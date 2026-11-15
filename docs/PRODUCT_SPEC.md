@@ -33,8 +33,8 @@ Multiple accounts: bank, cash, savings, emergency reserve, credit card, receivab
 ### Transactions and accounting
 Support income, expense, transfer, cash withdrawal/deposit, card purchase/payment, money lent/borrowed, receivable/payable settlement, company expense paid personally, bank fees, and refunds. Use auditable journal entries and balanced postings. A transfer is not income or expense; cash withdrawal is not an expense; credit-card payment settles liability rather than recording a second expense.
 
-### Budgets
-Hierarchical categories and subcategories, per-currency limits, monthly and custom periods, actual vs planned, threshold alerts, and historical comparisons.
+### Budgets and reconciliation
+Hierarchical categories and subcategories, per-currency limits, monthly and custom periods, actual vs planned, configurable threshold alerts (the earlier 70% / 90% / 100% warning stages are a starting default), and historical comparisons. Include account reconciliation and trial-balance health checks.
 
 ### People and ledgers
 Individuals and companies with contact details, notes, currency-specific balances, statement view, transaction history, and settlement actions. Never mix balances of different currencies.
@@ -45,17 +45,17 @@ Recurring obligations with frequency, due dates, individual installment amount/s
 ### Salary-cycle planning
 Keep expected salary date separate from actual receipt date. Allocate obligations to the salary cycle that funds them, rather than relying only on calendar month. Example: a payment due on November 1 may be assigned to the October salary cycle. Show planned vs paid.
 
-### Wealth
-Properties with unit identity, acquisition details, valuation, installment schedule, paid/outstanding amounts; gold by weight and karat with price assumptions and valuation date; other assets/liabilities; consolidated net worth with drill-down and valuation timestamps.
+### Wealth and Zakat
+Properties with unit identity, acquisition details, valuation, installment schedule, paid/outstanding amounts; gold by weight and karat (including 21k and 24k) with price assumptions and valuation date; other assets/liabilities; consolidated net worth with drill-down and valuation timestamps. Include a configurable Zakat assessment with a visible nisab threshold, zakatable asset breakdown, eligible collectible receivables, short-term debt treatment, and a clear 2.5% calculation when applicable. Do not assume all property value is zakatable cash; make the treatment of each asset/liability explicit and auditable.
 
 ### Goals and savings
 Targets, deadlines, contributions, linked accounts/transactions, and progress.
 
-### Bills and reminders
-Recurring utilities/services, expected amount, currency, due-day/date, payment state, and notification controls.
+### Bills, reminders, and home inventory
+Recurring utilities/services, expected amount, currency, due-day/date, payment state, and notification controls. Track household inventory/items where useful, with ownership, notes, and linked documents.
 
 ### Family and life records
-Family members, important dates/events, and personal records managed by the user. Health records are optional and private, never inferred.
+Family members, important dates/events, gift budgets, and personal records managed by the user. Support family/children records such as growth entries, school-related costs, and user-entered care history. Health records are optional and private, never inferred. Daily wellbeing logs may include steps, sleep, hydration, and blood pressure when manually entered or explicitly connected; Apple Health/HealthKit must remain marked unverified until native-device testing passes.
 
 ### Documents
 Receipts and documents linked to transactions, assets, people, or commitments; search, preview, and export.
