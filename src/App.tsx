@@ -3,10 +3,11 @@ import {
   Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart, Home,
   Moon, Plus, Search, Settings2, ShieldCheck, Sparkles, Sun,
-  Target, Wallet, Gem, Menu, X
+  Target, Wallet, Gem, Menu, X, Send, Bot, LoaderCircle
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type Section = 'home' | 'money' | 'commitments' | 'wealth' | 'goals' | 'life' | 'documents' | 'assistant' | 'reports' | 'settings';
 
 const copy = {
@@ -79,6 +80,33 @@ function App() {
   const [dark, setDark] = useState(false);
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState('');
+  const sendChat = async () => {
+    const message = chatDraft.trim();
+    if (!message || chatSending) return;
+    const nextMessages: ChatMessage[] = [...chatMessages, { role: 'user', content: message }];
+    setChatMessages(nextMessages);
+    setChatDraft('');
+    setChatError('');
+    setChatSending(true);
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: nextMessages }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || (rtl ? 'تعذر الاتصال بالمساعد.' : 'The assistant could not connect.'));
+      setChatMessages([...nextMessages, { role: 'assistant', content: data.reply }]);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : (rtl ? 'حدث خطأ غير متوقع.' : 'An unexpected error occurred.'));
+    } finally {
+      setChatSending(false);
+    }
+  };
   const t = copy[language];
   const rtl = language === 'ar';
   const navLabels = useMemo(() => t.nav, [t.nav]);
@@ -151,7 +179,23 @@ function App() {
                 <div className="empty-panel compact"><div className="empty-icon"><Target size={21} /></div><strong>{t.noData}</strong></div>
               </article>
             </section>
-          </> : <section className="module-placeholder"><div className="module-icon"><Sparkles size={24} /></div><span className="eyebrow">{rtl ? 'قيد البناء' : 'IN PROGRESS'}</span><h2>{navLabels[navItems.findIndex(n => n.id === active)]}</h2><p>{rtl ? 'هذه الوحدة ستُبنى على نموذج بيانات واضح واختبارات مستقلة قبل ربطها ببقية التطبيق.' : 'This module will be built on a clear domain model with independent tests before integration.'}</p><button className="secondary-button" onClick={() => setActive('home')}><Home size={16} />{rtl ? 'العودة للرئيسية' : 'Back home'}</button></section>}
+          </> : active === 'assistant' ? <section className="assistant-page">
+            <div className="assistant-intro">
+              <div className="assistant-orb"><Sparkles size={22} /></div>
+              <div><span className="eyebrow">{rtl ? 'مساعدك الذكي' : 'YOUR AI ASSISTANT'}</span><h2>{rtl ? 'خلّينا نفكر في خطواتك المالية معًا' : 'Let’s think through your finances together'}</h2><p>{rtl ? 'اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.' : 'Ask about planning, budgeting, commitments, and financial concepts.'}</p></div>
+            </div>
+            <div className="chat-disclosure"><ShieldCheck size={15} /><span>{rtl ? 'المساعد لا يرى حساباتك أو سجلاتك المالية حاليًا. لا ترسل بيانات حساسة أو أرقام حسابات.' : 'The assistant cannot access your accounts or financial records yet. Do not send sensitive details or account numbers.'}</span></div>
+            <div className="chat-window" aria-live="polite">
+              {chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24} /></div><strong>{rtl ? 'أهلًا بك في مساعد أعمالي' : 'Welcome to Aamaly Assistant'}</strong><span>{rtl ? 'ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.' : 'Start with a question and I’ll help you understand your options.'}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟', 'اشرح لي صافي الثروة', 'كيف أرتب سداد الالتزامات؟'] : ['How do I start a monthly budget?', 'Explain net worth', 'How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> :
+                <div className="chat-thread">{chatMessages.map((m, i) => <div key={i} className={`chat-message ${m.role}`}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16} /> : <User size={16} />}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16} /></div><div className="chat-bubble typing"><LoaderCircle size={15} />{rtl ? 'يفكر...' : 'Thinking...'}</div></div>}</div>}
+            </div>
+            {chatError && <p className="chat-error" role="alert">{chatError}</p>}
+            <form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}>
+              <textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendChat(); } }} placeholder={rtl ? 'اكتب سؤالك هنا...' : 'Write your question...'} rows={2} disabled={chatSending} />
+              <button type="submit" disabled={!chatDraft.trim() || chatSending} aria-label={rtl ? 'إرسال' : 'Send'}><Send size={17} /></button>
+            </form>
+            <div className="chat-footnote">{rtl ? 'قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.' : 'AI can make mistakes. Verify important information before making financial decisions.'}</div>
+          </section> : <section className="module-placeholder"><div className="module-icon"><Sparkles size={24} /></div><span className="eyebrow">{rtl ? 'قيد البناء' : 'IN PROGRESS'}</span><h2>{navLabels[navItems.findIndex(n => n.id === active)]}</h2><p>{rtl ? 'هذه الوحدة ستُبنى على نموذج بيانات واضح واختبارات مستقلة قبل ربطها ببقية التطبيق.' : 'This module will be built on a clear domain model with independent tests before integration.'}</p><button className="secondary-button" onClick={() => setActive('home')}><Home size={16} />{rtl ? 'العودة للرئيسية' : 'Back home'}</button></section>}
         </div>
         <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14} />{t.private}</span><span>v0.1 · Foundation</span></footer>
       </main>
