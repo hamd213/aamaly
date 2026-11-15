@@ -8,6 +8,8 @@ const CURRENCY_SCALE: Record<CurrencyCode, number> = {
   SAR: 2,
 };
 
+const RATE_SCALE = 1_000_000_000n;
+
 export function currencyScale(currency: CurrencyCode): number {
   return CURRENCY_SCALE[currency];
 }
@@ -43,6 +45,26 @@ export function addMoney(values: readonly bigint[]): bigint {
   return values.reduce((total, value) => total + value, 0n);
 }
 
+function parseRate(value: string): bigint {
+  const match = /^(\d+)(?:\.(\d{1,9}))?$/.exec(value.trim());
+  if (!match) throw new Error('Exchange rate must be a positive decimal with up to 9 places.');
+  const [, whole, fraction = ''] = match;
+  const rate = BigInt(whole) * RATE_SCALE + BigInt((fraction + '0'.repeat(9)).slice(0, 9));
+  if (rate <= 0n) throw new Error('Exchange rate must be positive.');
+  return rate;
+}
+
+function roundedDivision(numerator: bigint, denominator: bigint): bigint {
+  if (denominator <= 0n) throw new Error('Invalid conversion denominator.');
+  const sign = numerator < 0n ? -1n : 1n;
+  const absolute = numerator < 0n ? -numerator : numerator;
+  return sign * ((absolute + denominator / 2n) / denominator);
+}
+
+/**
+ * Convert using a quote expressed as base-currency major units per one major unit
+ * of the non-base currency. Cross conversions require two quotes and are rejected.
+ */
 export function convertMinor(
   amountMinor: bigint,
   from: CurrencyCode,
@@ -51,18 +73,17 @@ export function convertMinor(
   baseCurrency: CurrencyCode,
 ): bigint {
   if (from === to) return amountMinor;
-  const rate = Number(rateToBase);
-  if (!Number.isFinite(rate) || rate <= 0) throw new Error('Exchange rate must be positive.');
+  if (from !== baseCurrency && to !== baseCurrency) {
+    throw new Error('Cross-currency conversion requires a base-currency rate for each side.');
+  }
 
-  const fromScale = currencyScale(from);
-  const toScale = currencyScale(to);
-  const baseScale = currencyScale(baseCurrency);
-  const amountMajor = Number(amountMinor) / 10 ** fromScale;
-  const convertedMajor = from === baseCurrency
-    ? amountMajor / rate
-    : to === baseCurrency
-      ? amountMajor * rate
-      : (() => { throw new Error('Cross-currency conversion requires a base-currency rate for each side.'); })();
+  const rate = parseRate(rateToBase);
+  const baseScale = 10n ** BigInt(currencyScale(baseCurrency));
+  if (to === baseCurrency) {
+    const fromScale = 10n ** BigInt(currencyScale(from));
+    return roundedDivision(amountMinor * rate * baseScale, fromScale * RATE_SCALE);
+  }
 
-  return BigInt(Math.round(convertedMajor * 10 ** toScale));
+  const toScale = 10n ** BigInt(currencyScale(to));
+  return roundedDivision(amountMinor * RATE_SCALE * toScale, baseScale * rate);
 }
