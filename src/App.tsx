@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
-  Activity, ArrowDownLeft, ArrowUpLeft, Bell, Building2, CalendarClock,
-  ChevronLeft, CircleHelp, CreditCard, FileText, Globe2, Heart, Home,
-  Landmark, Moon, Plus, Search, Settings2, ShieldCheck, Sparkles, Sun,
-  Target, Users, Wallet, Gem, Menu, X
+  Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarClock,
+  ChevronLeft, CreditCard, FileText, Globe2, Heart, Home,
+  Moon, Plus, Search, Settings2, ShieldCheck, Sparkles, Sun,
+  Target, Wallet, Gem, Menu, X
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
