@@ -14,7 +14,16 @@ describe('decimal-safe money', () => {
     expect(addMoney([parseMoney('0.1', 'KWD'), parseMoney('0.2', 'KWD')])).toBe(300n);
   });
 
-  it('converts using an exact base-currency quote', () => {\n    expect(convertMinor(1000n, 'KWD', 'USD', '0.250000000', 'KWD')).toBe(400n);\n    expect(convertMinor(400n, 'USD', 'KWD', '0.250000000', 'KWD')).toBe(1000n);\n  });\n\n  it('rejects cross-currency conversion without both rates', () => {\n    expect(() => convertMinor(100n, 'EGP', 'USD', '0.006', 'KWD')).toThrow();\n  });\n\n  it('formats signed values', () => {
+  it('converts using an exact base-currency quote', () => {
+    expect(convertMinor(1000n, 'KWD', 'USD', '0.250000000', 'KWD')).toBe(400n);
+    expect(convertMinor(400n, 'USD', 'KWD', '0.250000000', 'KWD')).toBe(1000n);
+  });
+
+  it('rejects cross-currency conversion without both rates', () => {
+    expect(() => convertMinor(100n, 'EGP', 'USD', '0.006', 'KWD')).toThrow();
+  });
+
+  it('formats signed values', () => {
     expect(formatMoney(-1234n, 'KWD')).toBe('-1.234 KWD');
   });
 });
