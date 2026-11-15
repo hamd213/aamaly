@@ -3,7 +3,7 @@ import {
   Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart, Home,
   Moon, Plus, Search, Settings2, ShieldCheck, Sparkles, Sun,
-  Target, Wallet, Gem, Menu, X, Send, Bot, LoaderCircle
+  Target, Wallet, Gem, Menu, X, Send, Bot, LoaderCircle, User
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
