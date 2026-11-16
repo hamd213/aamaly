@@ -47,6 +47,8 @@ function readPreference<T>(key: string, fallback: T): T {
   }
 }
 
+const localDate = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
+
 function writePreference(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
@@ -67,7 +69,7 @@ function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
-  const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' });
+  const [form, setForm] = useState({ title: '', amount: '', date: localDate(), category: 'مصروف' });
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
