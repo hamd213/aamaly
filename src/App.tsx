@@ -117,32 +117,69 @@ function App() {
   };
   const switchTo = (id: Section) => { setActive(id); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
-  const renderHome = () => <div className="screen-enter">
-    <section className="hero-card">
-      <div className="hero-top"><div><span className="eyebrow light">{t('ملخصك المالي','YOUR FINANCIAL OVERVIEW')}</span><h2>{t('أهلاً بك في أعمالي','Welcome to Aamaly')}</h2><p>{t('كل تفاصيل حياتك المالية في مكان واحد.','Your financial life, thoughtfully organized.')}</p></div><button className="visibility-button" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الأرصدة','Toggle balances')}>{showBalance ? <Eye size={18}/> : <EyeOff size={18}/>}</button></div>
-      <div className="hero-balance-label">{t('صافي الثروة','NET WORTH')}</div><div className="hero-balance">{showBalance ? '— — —' : '••••••'} <small>{t('د.ك','KWD')}</small></div>
-      <div className="hero-bottom"><div><span>{t('إجمالي الأصول','TOTAL ASSETS')}</span><strong>—</strong></div><div><span>{t('إجمالي الالتزامات','TOTAL LIABILITIES')}</span><strong>—</strong></div><div><span>{t('السيولة المتاحة','AVAILABLE CASH')}</span><strong>—</strong></div></div>
-      <div className="hero-pattern" aria-hidden="true">✳</div>
-    </section>
-    <div className="section-title-row"><div><span className="eyebrow">{t('نظرة شاملة','AT A GLANCE')}</span><h2>{t('لوحة التحكم','Dashboard')}</h2></div><button className="subtle-button" onClick={() => setCustomize(v => !v)}><SlidersHorizontal size={16}/>{t('تخصيص','Customize')}</button></div>
-    {customize && <div className="customize-panel"><strong>{t('خصص لوحة التحكم','Customize your dashboard')}</strong><span>{t('اخفِ البطاقات التي لا تحتاجها الآن.','Hide cards you do not need right now.')}</span><div className="chip-row">{['cash','income','expenses','upcoming','goals'].map(key => <button key={key} className={hiddenCards.includes(key) ? 'filter-chip selected' : 'filter-chip'} onClick={() => setHiddenCards(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key])}>{t(({cash:'السيولة',income:'الدخل',expenses:'المصروفات',upcoming:'الاستحقاقات',goals:'الأهداف'} as Record<string,string>)[key], key)}</button>)}</div></div>}
-    <div className="stat-grid">
-      {!hiddenCards.includes('cash') && <StatCard icon={Wallet} title={t('السيولة المتاحة','Available liquidity')} value="—" suffix="KWD" tone="green" note={t('لا توجد حسابات مسجلة','No accounts recorded')}/>}
-      {!hiddenCards.includes('income') && <StatCard icon={ArrowDownLeft} title={t('الدخل هذا الشهر','Income this month')} value="—" suffix="KWD" tone="mint" note={t('بانتظار تسجيل الدخل','Awaiting income records')}/>}
-      {!hiddenCards.includes('expenses') && <StatCard icon={ArrowUpLeft} title={t('المصروفات هذا الشهر','Expenses this month')} value="—" suffix="KWD" tone="gold" note={t('بانتظار تسجيل المصروفات','Awaiting expense records')}/>}
-      <StatCard icon={PiggyBank} title={t('المدخرات','Savings')} value="—" suffix="KWD" tone="blue" note={t('المتاح والمخصص','Free and allocated')}/>
-    </div>
-    <div className="dashboard-grid">
-      <section className="surface-card cashflow-card"><div className="card-heading"><div><span className="eyebrow">{t('تحليل مالي','FINANCIAL ANALYSIS')}</span><h3>{t('التدفق النقدي','Cash flow')}</h3></div><select value={period} onChange={e => setPeriod(e.target.value)}><option value="month">{t('هذا الشهر','This month')}</option><option value="quarter">{t('3 أشهر','3 months')}</option><option value="year">{t('هذه السنة','This year')}</option></select></div><div className="chart-empty-state"><div className="chart-icon"><ChartNoAxesCombined size={24}/></div><strong>{t('ستظهر تحليلاتك هنا','Your analysis will appear here')}</strong><span>{t('أضف حساباتك وحركاتك لعرض مقارنة الدخل والمصروفات.','Add accounts and transactions to compare income and expenses.')}</span></div></section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('يحتاج انتباهك','NEEDS ATTENTION')}</span><h3>{t('الاستحقاقات القادمة','Upcoming items')}</h3></div><CalendarClock size={19}/></div><div className="empty-row"><CalendarDays size={22}/><span>{t('لا توجد استحقاقات مسجلة بعد','No upcoming items recorded')}</span></div></section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('آخر التحديثات','RECENT UPDATES')}</span><h3>{t('الحركات المالية','Recent activity')}</h3></div><button className="icon-plain" onClick={() => switchTo('money')}><ChevronLeft size={18}/></button></div>
-        {entries.length ? <div className="entry-list">{entries.slice(0,4).map(entry => <EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={() => openEdit(entry)} onDelete={() => setEntries(old => old.filter(x => x.id !== entry.id))}/>)}</div> : <div className="empty-row"><Receipt size={22}/><span>{t('ستظهر هنا آخر الحركات التي تضيفها','Your latest entries will appear here')}</span></div>}</section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('خططك للمستقبل','LOOKING AHEAD')}</span><h3>{t('الأهداف المالية','Financial goals')}</h3></div><Target size={19}/></div><div className="empty-row"><Target size={22}/><span>{t('ابدأ بإضافة هدف مالي لمتابعة تقدمك','Add a goal to track your progress')}</span></div></section>
-    </div>
-    <div className="section-title-row modules-title"><div><span className="eyebrow">{t('مساحتك المتكاملة','YOUR WORKSPACE')}</span><h2>{t('كل موديولات أعمالي','Explore your modules')}</h2></div><span className="module-count">{modules.length} {t('موديول','modules')}</span></div>
-    <div className="module-grid">{modules.map((m, i) => <button key={m.id} className="module-card" style={{ animationDelay: (i * 35) + 'ms' }} onClick={() => switchTo(m.id)}><span className={'module-icon '+m.tone}><m.icon size={21}/></span><span className="module-copy"><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.desc : moduleDescriptions[m.id]}</small></span><ChevronLeft className="module-arrow" size={17}/></button>)}</div>
-    <div className="quick-actions"><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة حركة مالية','Add transaction')}</button><button className="secondary-button" onClick={() => switchTo('installments')}><CalendarDays size={17}/>{t('جدول الأقساط','Installments')}</button><button className="secondary-button" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={17}/>{t('التقارير','Reports')}</button></div>
-  </div>;
+  const renderHome = () => {
+    const featuredIds: Section[] = ['installments', 'salary', 'wealth', 'goals', 'reports', 'assistant'];
+    const featured = modules.filter(m => featuredIds.includes(m.id));
+    return <div className="am-home screen-enter">
+      <section className="am-greeting">
+        <div className="am-avatar">م</div>
+        <div className="am-greeting-copy">
+          <span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span>
+          <h1>{t('أهلاً محمد','Welcome back')}</h1>
+        </div>
+        <button className="am-profile-button" onClick={() => switchTo('settings')} aria-label={t('الإعدادات','Settings')}><User size={18}/></button>
+      </section>
+      <section className="am-wealth-card">
+        <div className="am-wealth-ornament am-ornament-one">✧</div>
+        <div className="am-wealth-ornament am-ornament-two">✦</div>
+        <div className="am-wealth-top">
+          <span>{t('✦ الوضع المالي والادخار','✦ FINANCIAL WELLBEING')}</span>
+          <button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button>
+        </div>
+        <div className="am-wealth-value">{showBalance ? '— — —' : '••••••'} <small>{t('د.ك','KWD')}</small></div>
+        <div className="am-wealth-divider"/>
+        <div className="am-wealth-bottom">
+          <span>{t('صافي الثروة والمدخرات','NET WORTH & SAVINGS')}</span>
+          <strong>{t('أضف أصولك والتزاماتك','Add assets and liabilities')}</strong>
+        </div>
+        <div className="am-mihrab" aria-hidden="true"><span>✦</span></div>
+      </section>
+      <div className="am-section-heading">
+        <div><span>{t('مساحتك المتكاملة','YOUR FINANCIAL WORKSPACE')}</span><h2>{t('خدمات أعمالي','Aamaly services')}</h2></div>
+        <button onClick={() => setMenuOpen(true)}>{t('كل الموديولات','All modules')} <ChevronLeft size={15}/></button>
+      </div>
+      <div className="am-module-grid">
+        {featured.map((m, i) => {
+          const Icon = m.icon;
+          const subtitles: Record<string,[string,string]> = {
+            installments:['جدول سداد ذكي ومرن','Smart, flexible payment schedule'],
+            salary:['راتبك وإجازاتك ومستحقاتك','Salary, leave and benefits'],
+            wealth:['عقاراتك وأصولك واستثماراتك','Properties, assets and investments'],
+            goals:['خططك وادخارك خطوة بخطوة','Your plans and savings progress'],
+            reports:['رؤية أوضح لأرقامك وقراراتك','Clearer insights for better decisions'],
+            assistant:['مساعدك في التخطيط والفهم','Your personal planning assistant']
+          };
+          return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*35)+'ms'}} onClick={()=>switchTo(m.id)}>
+            <span className="am-medallion"><span className="am-rosette">✥</span><Icon size={20}/></span>
+            <span className="am-module-copy"><span className="am-module-tag">{t('متاح','READY')}</span><strong>{rtl?m.ar:m.en}</strong><small>{subtitles[m.id]?.[rtl?0:1] ?? (rtl?m.desc:moduleDescriptions[m.id])}</small></span>
+            <ChevronLeft className="am-module-arrow" size={16}/>
+          </button>;
+        })}
+      </div>
+      <section className="am-cashflow">
+        <div><span>{t('نظرة شهرية','MONTHLY OVERVIEW')}</span><h3>{t('التدفق النقدي','Cash flow')}</h3><strong>— <small>{t('د.ك','KWD')}</small></strong><p>{t('أضف حركاتك المالية لعرض ملخص الشهر.','Add transactions to see your monthly summary.')}</p></div>
+        <div className="am-cashflow-mark"><ChartNoAxesCombined size={27}/><span>✦</span></div>
+      </section>
+      {entries.length>0 && <section className="am-recent">
+        <div className="am-section-heading"><div><span>{t('آخر التحديثات','RECENT UPDATES')}</span><h2>{t('الحركات المالية','Recent activity')}</h2></div><button onClick={()=>switchTo('money')}>{t('عرض الكل','View all')} <ChevronLeft size={15}/></button></div>
+        <div className="entry-list">{entries.slice(0,3).map(entry=><EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={()=>openEdit(entry)} onDelete={()=>setEntries(old=>old.filter(x=>x.id!==entry.id))}/>)}</div>
+      </section>}
+      <div className="am-quick-actions">
+        <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة حركة مالية','Add transaction')}</button>
+        <button className="secondary-button" onClick={()=>switchTo('installments')}><CalendarDays size={17}/>{t('جدول الأقساط','Installments')}</button>
+      </div>
+    </div>;
+  };
   const renderModule = () => {
     const module = modules.find(m => m.id === active);
     if (active === 'islamic') return <PrayerModule language={language}/>;
