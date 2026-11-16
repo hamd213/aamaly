@@ -1,0 +1,9 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="5.75" y="9.75" width="12.5" height="9.5" rx="1.25" stroke="#055C47" stroke-width="1.5"/>
+<line x1="4" y1="8.1" x2="12" y2="8.11" stroke="#D18F2E" stroke-width="1.8"/>
+<line x1="12" y1="2.1" x2="20" y2="8.1" stroke="#D18F2E" stroke-width="1.8"/>
+<mask id="path-4-inside-1_30_13" fill="white">
+<rect x="10" y="14" width="4" height="6" rx="1"/>
+</mask>
+<rect x="10" y="14" width="4" height="6" rx="1" stroke="#055C47" stroke-width="3" mask="url(#path-4-inside-1_30_13)"/>
+</svg>
