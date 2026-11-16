@@ -28,6 +28,15 @@ function readLocalData(): Record<string, unknown> {
   return data;
 }
 
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return '{' + Object.keys(record).sort().map(key => JSON.stringify(key) + ':' + stableStringify(record[key])).join(',') + '}';
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 function restoreLocalData(data: Record<string, unknown>) {
   for (const key of STORAGE_KEYS) {
     if (!(key in data)) continue;
@@ -91,7 +100,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       }, payload => {
         const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
         if (!incoming || typeof incoming !== 'object') return;
-        if (JSON.stringify(incoming) === JSON.stringify(readLocalData())) return;
+        if (stableStringify(incoming) === stableStringify(readLocalData())) return;
         restoreLocalData(incoming);
         window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
       })
