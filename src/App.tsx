@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import PrayerModule from './modules/PrayerModule';
+import { useCloudSync } from './lib/cloud-sync';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
@@ -56,6 +57,7 @@ function writePreference(key: string, value: unknown): void {
 }
 
 function App() {
+  const { syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [active, setActive] = useState<Section>('home');
@@ -80,12 +82,13 @@ function App() {
   useEffect(() => {
     try { const saved = localStorage.getItem('aamaly-demo-entries'); if (saved) setEntries(JSON.parse(saved) as Entry[]); } catch { /* ignore invalid local draft */ }
   }, []);
-  useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); } catch { /* storage may be unavailable */ } }, [entries]);
+  useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); syncNow(); } catch { /* storage may be unavailable */ } }, [entries, syncNow]);
   useEffect(() => {
     writePreference('aamaly-language', language);
     writePreference('aamaly-dark-theme', dark);
     writePreference('aamaly-dashboard-hidden-cards', hiddenCards);
-  }, [language, dark, hiddenCards]);
+    syncNow();
+  }, [language, dark, hiddenCards, syncNow]);
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'money' as Section, icon: Wallet },
     { id: 'people' as Section, icon: Users }, { id: 'commitments' as Section, icon: CalendarClock }, { id: 'installments' as Section, icon: CalendarDays },
