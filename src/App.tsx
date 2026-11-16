@@ -34,15 +34,35 @@ const labels: Record<Section, [string, string]> = {
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['زاد المسلم', 'Islamic'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
 };
+function readPreference<T>(key: string, fallback: T): T {
+  try {
+    const stored = window.localStorage.getItem(key);
+    return stored === null ? fallback : JSON.parse(stored) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePreference(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Preferences are optional; storage can be unavailable or full.
+  }
+}
+
 function App() {
-  const [language, setLanguage] = useState<Language>('ar');
-  const [dark, setDark] = useState(false);
+  const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
+  const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [period, setPeriod] = useState('month');
   const [customize, setCustomize] = useState(false);
-  const [hiddenCards, setHiddenCards] = useState<string[]>([]);
+  const [hiddenCards, setHiddenCards] = useState<string[]>(() => {
+    const saved = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
+    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
+  });
   const [entries, setEntries] = useState<Entry[]>([]);
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -57,6 +77,11 @@ function App() {
     try { const saved = localStorage.getItem('aamaly-demo-entries'); if (saved) setEntries(JSON.parse(saved) as Entry[]); } catch { /* ignore invalid local draft */ }
   }, []);
   useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); } catch { /* storage may be unavailable */ } }, [entries]);
+  useEffect(() => {
+    writePreference('aamaly-language', language);
+    writePreference('aamaly-dark-theme', dark);
+    writePreference('aamaly-dashboard-hidden-cards', hiddenCards);
+  }, [language, dark, hiddenCards]);
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'money' as Section, icon: Wallet },
     { id: 'commitments' as Section, icon: CalendarClock }, { id: 'installments' as Section, icon: CalendarDays },
