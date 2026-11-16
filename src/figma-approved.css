@@ -163,3 +163,25 @@
 .am-rosette-image{position:absolute;width:18px;height:18px;z-index:1;opacity:.82}
 .am-medallion>svg{z-index:2;color:#D18F2E}
 .mobile-tabbar button img{width:24px;height:24px;object-fit:contain}
+
+
+/* Daily bottom navigation and universal quick-create */
+.mobile-tabbar{align-items:center}
+.mobile-tabbar button{gap:4px;font-size:9px}
+.mobile-tabbar button>svg{color:currentColor}
+.mobile-tabbar button.selected{color:var(--green);background:rgba(4,120,87,.075)}
+.mobile-tabbar .tab-add{flex:0 0 54px;width:54px;height:54px;min-width:54px;align-self:flex-start;margin-top:-22px;border:3px solid var(--bg);border-radius:19px;background:linear-gradient(145deg,#07805d,#0c9a79);color:#fff;box-shadow:0 6px 18px rgba(4,120,87,.28);display:grid;place-items:center}
+.mobile-tabbar .tab-add svg{width:25px;height:25px;color:#fff}
+.quick-add-backdrop{position:fixed;z-index:60;inset:0;background:rgba(5,22,16,.48);backdrop-filter:blur(5px);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(86px + var(--safe-bottom))}
+.quick-add-sheet{width:min(560px,100%);padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 80px rgba(0,0,0,.24);animation:screen-in .2s both}
+.quick-add-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.quick-add-heading>div>span{font-size:9px;letter-spacing:.12em;color:var(--gold);font-weight:900}
+.quick-add-heading h2{font-size:17px;margin:3px 0 0;color:var(--ink)}
+.quick-add-heading>button{width:34px;height:34px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--muted);display:grid;place-items:center}
+.quick-add-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.quick-add-grid>button{min-width:0;display:flex;align-items:center;gap:9px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);text-align:start}
+.quick-add-grid>button>span{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:12px;background:#e8f5ed;color:var(--green)}
+.quick-add-grid>button strong{flex:1;font-size:11px}
+.quick-add-grid>button>svg{color:var(--muted)}
+.theme-dark .quick-add-grid>button>span{background:#1b352d;color:#9be0b9}
+@media(min-width:721px){.quick-add-backdrop{align-items:center;padding:20px}.mobile-tabbar{display:none!important}}
