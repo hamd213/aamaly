@@ -67,6 +67,11 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const Icon = cfg.icon;
   const { syncNow } = useCloudSync();
   const [all, setAll] = useState<Record<string, RecordItem[]>>(readAll);
+  useEffect(() => {
+    const refreshFromCloud = () => setAll(readAll());
+    window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+  }, []);
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
