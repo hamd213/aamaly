@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
-  ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, FileText, Globe2, Heart,
-  Home, LayoutDashboard, Menu, Moon, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
+  ChevronLeft, CreditCard, FileText, Globe2, Heart,
+  Home, Menu, Moon, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Pencil, Trash2,
-  Banknote, Building2, Car, ChartNoAxesCombined, Clock3, Coins, Download, Ellipsis, FolderOpen,
-  HandCoins, Landmark, ListChecks, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
-  Users, BriefcaseBusiness, BadgeDollarSign, House, CirclePlus, ChevronUp, Eye, EyeOff
+  Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
+  HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
+  Users, BriefcaseBusiness, BadgeDollarSign, House, Eye, EyeOff
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -31,7 +31,6 @@ const labels: Record<Section, [string, string]> = {
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
 };
-const moneyFormat = (v: number) => new Intl.NumberFormat('ar-KW', { maximumFractionDigits: 3 }).format(v);
 function App() {
   const [language, setLanguage] = useState<Language>('ar');
   const [dark, setDark] = useState(false);
