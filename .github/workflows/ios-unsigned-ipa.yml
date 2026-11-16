@@ -2,6 +2,11 @@ name: Build unsigned iOS IPA
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/aamaly-unsigned-ipa
+    paths:
+      - ".github/workflows/ios-unsigned-ipa.yml"
 
 permissions:
   contents: read
