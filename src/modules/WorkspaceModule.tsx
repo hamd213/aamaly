@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Activity, Banknote, CalendarClock, CalendarDays, Check, CirclePlus, FileText,
-  Gem, Heart, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
-  Users, Wallet, X, Download, Upload
+  Gem, Heart, Home, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
+  Users, Wallet, X, Download, Upload, type LucideIcon
 } from 'lucide-react';
 import './workspace-modules.css';
 
