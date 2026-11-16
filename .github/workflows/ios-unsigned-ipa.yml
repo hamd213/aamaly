@@ -10,6 +10,7 @@ on:
       - "src/assets/aamaly-mark.svg"
       - "capacitor.config.ts"
       - "index.html"
+      - "package.json"
       - "public/aamaly-mark.svg"
       - "src/App.tsx"
 
@@ -31,6 +32,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Verify OtaKit rollback-fix plugin version
+        run: npm ls @otakit/capacitor-updater
 
       - name: Validate public Supabase build configuration
         env:
