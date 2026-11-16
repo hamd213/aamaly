@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import PrayerModule from './modules/PrayerModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
@@ -11,7 +12,7 @@ import {
 
 type Language = 'ar' | 'en';
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
-type Section = 'home' | 'money' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'documents' | 'reports' | 'assistant' | 'settings';
+type Section = 'home' | 'money' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
   { id: 'money', ar: 'الحسابات والأموال', en: 'Money & accounts', desc: 'الحسابات البنكية والنقدية والحركات والتحويلات', icon: Wallet, tone: 'mint' },
@@ -23,13 +24,15 @@ const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof
   { id: 'family', ar: 'العائلة', en: 'Family', desc: 'أفراد الأسرة والمناسبات والمصروفات العائلية', icon: Users, tone: 'rose' },
   { id: 'documents', ar: 'المستندات', en: 'Documents', desc: 'العقود والفواتير والإيصالات والملفات', icon: FolderOpen, tone: 'gold' },
   { id: 'reports', ar: 'التقارير والتحليلات', en: 'Reports & insights', desc: 'تقارير شهرية وسنوية وتوقعات مالية', icon: ChartNoAxesCombined, tone: 'blue' },
+  { id: 'islamic', ar: 'زاد المسلم', en: 'Islamic', desc: 'مواقيت الصلاة والصلاة القادمة ومتابعة يومك الإيماني', icon: Moon, tone: 'mint' },
   { id: 'assistant', ar: 'المساعد الذكي', en: 'AI assistant', desc: 'اسأل وحلل وضعك المالي بمعلوماتك المصرح بها', icon: Sparkles, tone: 'mint' },
+
 ];
 const labels: Record<Section, [string, string]> = {
   home: ['الرئيسية', 'Home'], money: ['الحسابات والأموال', 'Money & accounts'], commitments: ['الالتزامات', 'Commitments'],
   installments: ['جدول الأقساط', 'Installments'], salary: ['الراتب والتخطيط', 'Salary & planning'], wealth: ['الثروة والأصول', 'Wealth & assets'],
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], documents: ['المستندات', 'Documents'],
-  reports: ['التقارير', 'Reports'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
+  reports: ['التقارير', 'Reports'], islamic: ['زاد المسلم', 'Islamic'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
 };
 function App() {
   const [language, setLanguage] = useState<Language>('ar');
@@ -60,7 +63,7 @@ function App() {
     { id: 'salary' as Section, icon: BriefcaseBusiness }, { id: 'wealth' as Section, icon: Gem },
     { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
     { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
-    { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
+    { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
   ], []);
   const activeLabel = labels[active][rtl ? 0 : 1];
   const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' }); setModal('add'); };
@@ -107,12 +110,13 @@ function App() {
         {entries.length ? <div className="entry-list">{entries.slice(0,4).map(entry => <EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={() => openEdit(entry)} onDelete={() => setEntries(old => old.filter(x => x.id !== entry.id))}/>)}</div> : <div className="empty-row"><Receipt size={22}/><span>{t('ستظهر هنا آخر الحركات التي تضيفها','Your latest entries will appear here')}</span></div>}</section>
       <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('خططك للمستقبل','LOOKING AHEAD')}</span><h3>{t('الأهداف المالية','Financial goals')}</h3></div><Target size={19}/></div><div className="empty-row"><Target size={22}/><span>{t('ابدأ بإضافة هدف مالي لمتابعة تقدمك','Add a goal to track your progress')}</span></div></section>
     </div>
-    <div className="section-title-row modules-title"><div><span className="eyebrow">{t('مساحتك المتكاملة','YOUR WORKSPACE')}</span><h2>{t('كل موديولات أعمالي','Explore your modules')}</h2></div><span className="module-count">11 {t('موديول','modules')}</span></div>
+    <div className="section-title-row modules-title"><div><span className="eyebrow">{t('مساحتك المتكاملة','YOUR WORKSPACE')}</span><h2>{t('كل موديولات أعمالي','Explore your modules')}</h2></div><span className="module-count">12 {t('موديول','modules')}</span></div>
     <div className="module-grid">{modules.map((m, i) => <button key={m.id} className="module-card" style={{ animationDelay: (i * 35) + 'ms' }} onClick={() => switchTo(m.id)}><span className={'module-icon '+m.tone}><m.icon size={21}/></span><span className="module-copy"><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.desc : moduleDescriptions[m.id]}</small></span><ChevronLeft className="module-arrow" size={17}/></button>)}</div>
     <div className="quick-actions"><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة حركة مالية','Add transaction')}</button><button className="secondary-button" onClick={() => switchTo('installments')}><CalendarDays size={17}/>{t('جدول الأقساط','Installments')}</button><button className="secondary-button" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={17}/>{t('التقارير','Reports')}</button></div>
   </div>;
   const renderModule = () => {
     const module = modules.find(m => m.id === active);
+    if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button></div>
@@ -142,7 +146,7 @@ function App() {
   </div>;
 }
 const moduleDescriptions: Record<string,string> = {
- money:'Accounts, transactions, transfers, and budgets',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',assistant:'Ask questions and explore financial scenarios'
+ money:'Accounts, transactions, transfers, and budgets',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
 };
 function StatCard({icon:Icon,title,value,suffix,tone,note}:{icon:typeof Wallet;title:string;value:string;suffix:string;tone:string;note:string}) {
   return <article className="stat-card"><div className="stat-card-top"><span className={'stat-icon '+tone}><Icon size={18}/></span><span className="stat-title">{title}</span></div><div className="stat-value">{value}<small>{suffix}</small></div><div className="stat-note">{note}</div></article>;
