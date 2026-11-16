@@ -102,7 +102,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
     const last = Math.round((total - regular * (count - 1)) * 1000) / 1000;
     const base = new Date(draft.date + 'T12:00:00');
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
-      const due = new Date(base);
+      const due = new Date(base.getTime());
       if (schedule.frequency === 'monthly' || schedule.frequency === 'quarterly') {
         const day = base.getDate();
         const months = schedule.frequency === 'monthly' ? i : i * 3;
