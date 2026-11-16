@@ -131,9 +131,9 @@ export default function WorkspaceModule({ section, language, openCreateSignal = 
     const amount = Number(salaryDraft.amount);
     if (!salaryDraft.title.trim() || !Number.isFinite(amount) || amount <= 0) { setNotice(text(c('أدخل اسماً ومبلغاً صحيحاً أكبر من صفر.','Enter a name and a valid amount greater than zero.'))); return; }
     if (salaryDraft.endDate && salaryDraft.endDate < salaryDraft.startDate) { setNotice(text(c('تاريخ النهاية يجب أن يكون بعد تاريخ البداية.','End date must be on or after the start date.'))); return; }
-    const record: RecordItem = { id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()), title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency, date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate, status: salaryDraft.status, details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType, plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate, endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)), priority: salaryDraft.priority, paidDate: salaryDraft.paidDate };
-    setAll(prev => ({ ...prev, salary: [record, ...(prev.salary ?? [])] }));
-    setModal(false); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
+    const record: RecordItem = { id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency, date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate, status: salaryDraft.status, details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType, plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate, endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)), priority: salaryDraft.priority, paidDate: salaryDraft.paidDate };
+    setAll(prev => ({ ...prev, salary: editing ? (prev.salary ?? []).map(item => item.id === editing.id ? record : item) : [record, ...(prev.salary ?? [])] }));
+    setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
   };
   const openCreate = () => {
     setEditing(null); setDraft(blankDraft());
