@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useCloudSync } from './lib/cloud-sync';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
-  Home, Menu, Moon, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
+  Home, Menu, Moon, Plus, Search, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Pencil, Trash2,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
@@ -47,6 +48,8 @@ function readPreference<T>(key: string, fallback: T): T {
   }
 }
 
+const localDate = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
+
 function writePreference(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
@@ -56,36 +59,51 @@ function writePreference(key: string, value: unknown): void {
 }
 
 function App() {
+  const { syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddSignal, setQuickAddSignal] = useState(0);
+  const [quickAddType, setQuickAddType] = useState('');
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantMinimized, setAssistantMinimized] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
-  const [period, setPeriod] = useState('month');
-  const [customize, setCustomize] = useState(false);
-  const [hiddenCards, setHiddenCards] = useState<string[]>(() => {
-    const saved = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
-    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
-  });
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(() => { try { const saved = localStorage.getItem('aamaly-demo-entries'); return saved ? JSON.parse(saved) as Entry[] : []; } catch { return []; } });
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
-  const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' });
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [form, setForm] = useState({ title: '', amount: '', date: localDate(), category: 'مصروف' });
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => { try { const saved = localStorage.getItem('aamaly-chat-messages'); const parsed: unknown = saved ? JSON.parse(saved) : []; return Array.isArray(parsed) ? parsed.filter((m): m is ChatMessage => !!m && typeof m === 'object' && ['user','assistant'].includes((m as ChatMessage).role) && typeof (m as ChatMessage).content === 'string') : []; } catch { return []; } });
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState('');
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
   useEffect(() => {
-    try { const saved = localStorage.getItem('aamaly-demo-entries'); if (saved) setEntries(JSON.parse(saved) as Entry[]); } catch { /* ignore invalid local draft */ }
+    const refreshFromCloud = () => {
+      try {
+        const saved = localStorage.getItem('aamaly-demo-entries');
+        setEntries(saved ? JSON.parse(saved) as Entry[] : []);
+        setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
+        setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
+      } catch { /* Keep current view if remote data is malformed. */ }
+    };
+    window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
   }, []);
-  useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); } catch { /* storage may be unavailable */ } }, [entries]);
+  useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); syncNow(); } catch { /* storage may be unavailable */ } }, [entries, syncNow]);
   useEffect(() => {
     writePreference('aamaly-language', language);
     writePreference('aamaly-dark-theme', dark);
-    writePreference('aamaly-dashboard-hidden-cards', hiddenCards);
-  }, [language, dark, hiddenCards]);
+    syncNow();
+  }, [language, dark, syncNow]);
+  useEffect(() => { try { localStorage.setItem('aamaly-chat-messages', JSON.stringify(chatMessages)); } catch { /* optional local history */ } }, [chatMessages]);
+  useEffect(() => {
+    const locked = menuOpen || quickAddOpen || assistantOpen;
+    document.body.classList.toggle('aamaly-scroll-locked', locked);
+    return () => document.body.classList.remove('aamaly-scroll-locked');
+  }, [menuOpen, quickAddOpen, assistantOpen]);
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'money' as Section, icon: Wallet },
     { id: 'people' as Section, icon: Users }, { id: 'commitments' as Section, icon: CalendarClock }, { id: 'installments' as Section, icon: CalendarDays },
@@ -105,50 +123,102 @@ function App() {
     setModal(null); setEditing(null);
   };
   const sendChat = async () => {
-    const message = chatDraft.trim(); if (!message || chatSending) return;
-    const next = [...chatMessages, { role: 'user' as const, content: message }];
-    setChatMessages(next); setChatDraft(''); setChatError(''); setChatSending(true);
+    const message = chatDraft.trim();
+    if (!message || chatSending) return;
+    const userMessage: ChatMessage = { role: 'user', content: message };
+    const nextMessages = [...chatMessages, userMessage];
+    setChatMessages(nextMessages);
+    setChatDraft('');
+    setChatError('');
+    setChatSending(true);
     try {
-      const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next }) });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error || t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
-      setChatMessages([...next, { role: 'assistant', content: data.reply }]);
-    } catch (error) { setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.')); }
-    finally { setChatSending(false); }
+      const response = await fetch('https://aamaly.vercel.app/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: nextMessages }),
+      });
+      const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
+      if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
+      setChatMessages(current => [...current, { role: 'assistant', content: (data.reply as string).trim() }]);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
+    } finally {
+      setChatSending(false);
+    }
   };
-  const switchTo = (id: Section) => { setActive(id); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); setAssistantMinimized(false); return; } setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
-  const renderHome = () => <div className="screen-enter">
-    <section className="hero-card">
-      <div className="hero-top"><div><span className="eyebrow light">{t('ملخصك المالي','YOUR FINANCIAL OVERVIEW')}</span><h2>{t('أهلاً بك في أعمالي','Welcome to Aamaly')}</h2><p>{t('كل تفاصيل حياتك المالية في مكان واحد.','Your financial life, thoughtfully organized.')}</p></div><button className="visibility-button" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الأرصدة','Toggle balances')}>{showBalance ? <Eye size={18}/> : <EyeOff size={18}/>}</button></div>
-      <div className="hero-balance-label">{t('صافي الثروة','NET WORTH')}</div><div className="hero-balance">{showBalance ? '— — —' : '••••••'} <small>{t('د.ك','KWD')}</small></div>
-      <div className="hero-bottom"><div><span>{t('إجمالي الأصول','TOTAL ASSETS')}</span><strong>—</strong></div><div><span>{t('إجمالي الالتزامات','TOTAL LIABILITIES')}</span><strong>—</strong></div><div><span>{t('السيولة المتاحة','AVAILABLE CASH')}</span><strong>—</strong></div></div>
-      <div className="hero-pattern" aria-hidden="true">✳</div>
-    </section>
-    <div className="section-title-row"><div><span className="eyebrow">{t('نظرة شاملة','AT A GLANCE')}</span><h2>{t('لوحة التحكم','Dashboard')}</h2></div><button className="subtle-button" onClick={() => setCustomize(v => !v)}><SlidersHorizontal size={16}/>{t('تخصيص','Customize')}</button></div>
-    {customize && <div className="customize-panel"><strong>{t('خصص لوحة التحكم','Customize your dashboard')}</strong><span>{t('اخفِ البطاقات التي لا تحتاجها الآن.','Hide cards you do not need right now.')}</span><div className="chip-row">{['cash','income','expenses','upcoming','goals'].map(key => <button key={key} className={hiddenCards.includes(key) ? 'filter-chip selected' : 'filter-chip'} onClick={() => setHiddenCards(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key])}>{t(({cash:'السيولة',income:'الدخل',expenses:'المصروفات',upcoming:'الاستحقاقات',goals:'الأهداف'} as Record<string,string>)[key], key)}</button>)}</div></div>}
-    <div className="stat-grid">
-      {!hiddenCards.includes('cash') && <StatCard icon={Wallet} title={t('السيولة المتاحة','Available liquidity')} value="—" suffix="KWD" tone="green" note={t('لا توجد حسابات مسجلة','No accounts recorded')}/>}
-      {!hiddenCards.includes('income') && <StatCard icon={ArrowDownLeft} title={t('الدخل هذا الشهر','Income this month')} value="—" suffix="KWD" tone="mint" note={t('بانتظار تسجيل الدخل','Awaiting income records')}/>}
-      {!hiddenCards.includes('expenses') && <StatCard icon={ArrowUpLeft} title={t('المصروفات هذا الشهر','Expenses this month')} value="—" suffix="KWD" tone="gold" note={t('بانتظار تسجيل المصروفات','Awaiting expense records')}/>}
-      <StatCard icon={PiggyBank} title={t('المدخرات','Savings')} value="—" suffix="KWD" tone="blue" note={t('المتاح والمخصص','Free and allocated')}/>
-    </div>
-    <div className="dashboard-grid">
-      <section className="surface-card cashflow-card"><div className="card-heading"><div><span className="eyebrow">{t('تحليل مالي','FINANCIAL ANALYSIS')}</span><h3>{t('التدفق النقدي','Cash flow')}</h3></div><select value={period} onChange={e => setPeriod(e.target.value)}><option value="month">{t('هذا الشهر','This month')}</option><option value="quarter">{t('3 أشهر','3 months')}</option><option value="year">{t('هذه السنة','This year')}</option></select></div><div className="chart-empty-state"><div className="chart-icon"><ChartNoAxesCombined size={24}/></div><strong>{t('ستظهر تحليلاتك هنا','Your analysis will appear here')}</strong><span>{t('أضف حساباتك وحركاتك لعرض مقارنة الدخل والمصروفات.','Add accounts and transactions to compare income and expenses.')}</span></div></section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('يحتاج انتباهك','NEEDS ATTENTION')}</span><h3>{t('الاستحقاقات القادمة','Upcoming items')}</h3></div><CalendarClock size={19}/></div><div className="empty-row"><CalendarDays size={22}/><span>{t('لا توجد استحقاقات مسجلة بعد','No upcoming items recorded')}</span></div></section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('آخر التحديثات','RECENT UPDATES')}</span><h3>{t('الحركات المالية','Recent activity')}</h3></div><button className="icon-plain" onClick={() => switchTo('money')}><ChevronLeft size={18}/></button></div>
-        {entries.length ? <div className="entry-list">{entries.slice(0,4).map(entry => <EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={() => openEdit(entry)} onDelete={() => setEntries(old => old.filter(x => x.id !== entry.id))}/>)}</div> : <div className="empty-row"><Receipt size={22}/><span>{t('ستظهر هنا آخر الحركات التي تضيفها','Your latest entries will appear here')}</span></div>}</section>
-      <section className="surface-card"><div className="card-heading"><div><span className="eyebrow">{t('خططك للمستقبل','LOOKING AHEAD')}</span><h3>{t('الأهداف المالية','Financial goals')}</h3></div><Target size={19}/></div><div className="empty-row"><Target size={22}/><span>{t('ابدأ بإضافة هدف مالي لمتابعة تقدمك','Add a goal to track your progress')}</span></div></section>
-    </div>
-    <div className="section-title-row modules-title"><div><span className="eyebrow">{t('مساحتك المتكاملة','YOUR WORKSPACE')}</span><h2>{t('كل موديولات أعمالي','Explore your modules')}</h2></div><span className="module-count">{modules.length} {t('موديول','modules')}</span></div>
-    <div className="module-grid">{modules.map((m, i) => <button key={m.id} className="module-card" style={{ animationDelay: (i * 35) + 'ms' }} onClick={() => switchTo(m.id)}><span className={'module-icon '+m.tone}><m.icon size={21}/></span><span className="module-copy"><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.desc : moduleDescriptions[m.id]}</small></span><ChevronLeft className="module-arrow" size={17}/></button>)}</div>
-    <div className="quick-actions"><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة حركة مالية','Add transaction')}</button><button className="secondary-button" onClick={() => switchTo('installments')}><CalendarDays size={17}/>{t('جدول الأقساط','Installments')}</button><button className="secondary-button" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={17}/>{t('التقارير','Reports')}</button></div>
-  </div>;
+  const renderHome = () => {
+    const featuredIds: Section[] = ['installments', 'salary', 'wealth', 'goals', 'reports', 'assistant'];
+    const featured = modules.filter(m => featuredIds.includes(m.id));
+    return <div className="am-home screen-enter">
+      <section className="am-greeting">
+        <div className="am-avatar"><img src="/assets/figma/avatar-frame.svg" alt=""/><b>م</b></div>
+        <div className="am-greeting-copy">
+          <span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span>
+          <h1>{t('أهلاً محمد','Welcome back')}</h1>
+        </div>
+        <button className="am-profile-button" onClick={() => switchTo('settings')} aria-label={t('الإعدادات','Settings')}><User size={18}/></button>
+      </section>
+      <section className="am-wealth-card">
+        <div className="am-wealth-ornament am-ornament-one">✧</div>
+        <div className="am-wealth-ornament am-ornament-two">✦</div>
+        <div className="am-wealth-top">
+          <span>{t('✦ الوضع المالي والادخار','✦ FINANCIAL WELLBEING')}</span>
+          <button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button>
+        </div>
+        <div className="am-wealth-value">{showBalance ? '— — —' : '••••••'} <small>{t('د.ك','KWD')}</small></div>
+        <div className="am-wealth-divider"/>
+        <div className="am-wealth-bottom">
+          <span>{t('صافي الثروة والمدخرات','NET WORTH & SAVINGS')}</span>
+          <strong>{t('أضف أصولك والتزاماتك','Add assets and liabilities')}</strong>
+        </div>
+        <div className="am-mihrab" aria-hidden="true"><span>✦</span></div>
+      </section>
+      <div className="am-section-heading">
+        <div><span>{t('مساحتك المتكاملة','YOUR FINANCIAL WORKSPACE')}</span><h2>{t('خدمات أعمالي','Aamaly services')}</h2></div>
+        <button onClick={() => setMenuOpen(true)}>{t('كل الموديولات','All modules')} <ChevronLeft size={15}/></button>
+      </div>
+      <div className="am-module-grid">
+        {featured.map((m, i) => {
+          const Icon = m.icon;
+          const subtitles: Record<string,[string,string]> = {
+            installments:['جدول سداد ذكي ومرن','Smart, flexible payment schedule'],
+            salary:['راتبك وإجازاتك ومستحقاتك','Salary, leave and benefits'],
+            wealth:['عقاراتك وأصولك واستثماراتك','Properties, assets and investments'],
+            goals:['خططك وادخارك خطوة بخطوة','Your plans and savings progress'],
+            reports:['رؤية أوضح لأرقامك وقراراتك','Clearer insights for better decisions'],
+            assistant:['مساعدك في التخطيط والفهم','Your personal planning assistant']
+          };
+          return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*35)+'ms'}} onClick={()=>switchTo(m.id)}>
+            <span className="am-medallion"><img className="am-medallion-base" src="/assets/figma/ornate-medallion.svg" alt=""/><img className="am-rosette-image" src="/assets/figma/eight-point-rosette.svg" alt=""/><Icon size={20}/></span>
+            <span className="am-module-copy"><span className="am-module-tag">{t('متاح','READY')}</span><strong>{rtl?m.ar:m.en}</strong><small>{subtitles[m.id]?.[rtl?0:1] ?? (rtl?m.desc:moduleDescriptions[m.id])}</small></span>
+            <ChevronLeft className="am-module-arrow" size={16}/>
+          </button>;
+        })}
+      </div>
+      <section className="am-cashflow">
+        <div><span>{t('نظرة شهرية','MONTHLY OVERVIEW')}</span><h3>{t('التدفق النقدي','Cash flow')}</h3><strong>— <small>{t('د.ك','KWD')}</small></strong><p>{t('أضف حركاتك المالية لعرض ملخص الشهر.','Add transactions to see your monthly summary.')}</p></div>
+        <div className="am-cashflow-mark"><ChartNoAxesCombined size={27}/><span>✦</span></div>
+      </section>
+      {entries.length>0 && <section className="am-recent">
+        <div className="am-section-heading"><div><span>{t('آخر التحديثات','RECENT UPDATES')}</span><h2>{t('الحركات المالية','Recent activity')}</h2></div><button onClick={()=>switchTo('money')}>{t('عرض الكل','View all')} <ChevronLeft size={15}/></button></div>
+        <div className="entry-list">{entries.slice(0,3).map(entry=><EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={()=>openEdit(entry)} onDelete={()=>setEntries(old=>old.filter(x=>x.id!==entry.id))}/>)}</div>
+      </section>}
+      <div className="am-quick-actions">
+        <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة حركة مالية','Add transaction')}</button>
+        <button className="secondary-button" onClick={()=>switchTo('installments')}><CalendarDays size={17}/>{t('جدول الأقساط','Installments')}</button>
+      </div>
+    </div>;
+  };
+  const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
   const renderModule = () => {
     const module = modules.find(m => m.id === active);
     if (active === 'islamic') return <PrayerModule language={language}/>;
-    if (active === 'assistant') return <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
+    if (active === 'assistant') return renderAssistant();
     if (['money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports', 'settings'].includes(active)) {
-      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant'>} language={language}/>;
+      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button></div>
@@ -166,23 +236,54 @@ function App() {
     </section>;
   };
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
-    <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}><div className="brand"><div className="brand-mark"><span>أ</span></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><div className="workspace-label">{t('مساحتك الشخصية','PERSONAL WORKSPACE')}</div><nav className="side-nav" aria-label="Main navigation">{navItems.map(item=>{const Icon=item.icon;return <button key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)}><Icon size={18}/><span>{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>;})}</nav><div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><div className="profile-chip"><div className="avatar">م</div><div><strong>{t('مساحتك','Your workspace')}</strong><small>{t('حساب شخصي','Personal account')}</small></div><ChevronLeft size={16}/></div></div></aside>
+    <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}><div className="brand"><div className="brand-mark"><img src="/assets/figma/drawer-star.svg" alt=""/><span>أ</span></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><div className="workspace-label">{t('مساحتك الشخصية','PERSONAL WORKSPACE')}</div><nav className="side-nav" aria-label="Main navigation">{navItems.map(item=>{const Icon=item.icon;return <button key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)}><Icon size={18}/><span>{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>;})}</nav><div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><div className="profile-chip"><div className="avatar">م</div><div><strong>{t('مساحتك','Your workspace')}</strong><small>{t('حساب شخصي','Personal account')}</small></div><ChevronLeft size={16}/></div></div></aside>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb"><span className="breadcrumb-brand">أعمالي</span><ChevronLeft size={14}/><span>{activeLabel}</span></div><div className="top-actions"><label className="search-box"><Search size={16}/><input placeholder={t('ابحث في أعمالك','Search Aamaly')} aria-label="Search"/></label><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/></button><button className="icon-button" onClick={()=>setLanguage(rtl?'en':'ar')} aria-label="Switch language"><Globe2 size={18}/><span className="tiny-label">{rtl?'EN':'ع'}</span></button><button className="icon-button" onClick={()=>setDark(v=>!v)} aria-label="Toggle theme">{dark?<Sun size={18}/>:<Moon size={18}/>}</button></div></header>
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
-    <nav className="mobile-tabbar" aria-label="Primary navigation">{(['home','money','installments','islamic','life'] as Section[]).map(id=>{const Icon=navItems.find(n=>n.id===id)!.icon;return <button key={id} className={active===id?'selected':''} onClick={()=>switchTo(id)}><Icon size={19}/><span>{navTitle(id)}</span></button>;})}<button className="tab-more" onClick={()=>setMenuOpen(true)}><MoreHorizontal size={20}/><span>{t('المزيد','More')}</span></button></nav>
-    {active!=='assistant'&&<button className="assistant-fab" onClick={()=>switchTo('assistant')} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>}
+    <nav className="mobile-tabbar" aria-label="Primary navigation">
+      <button className={active==='islamic'?'selected':''} onClick={()=>switchTo('islamic')}><Moon size={20}/><span>{t('الصلاة','Prayer')}</span></button>
+      <button className={active==='home'?'selected':''} onClick={()=>switchTo('home')}><Home size={20}/><span>{t('الرئيسية','Home')}</span></button>
+      <button className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة عامة','Quick add')}><Plus size={25}/></button>
+      <button className={active==='installments'?'selected':''} onClick={()=>switchTo('installments')}><CalendarDays size={20}/><span>{t('الأقساط','Installments')}</span></button>
+      <button className={active==='money'?'selected':''} onClick={()=>switchTo('money')}><Wallet size={20}/><span>{t('الأموال','Money')}</span></button>
+    </nav>
+    {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
+      <section className="quick-add-sheet" role="dialog" aria-modal="true" aria-label={t('إضافة جديدة','Quick add')}>
+        <div className="quick-add-heading"><div><span>{t('إضافة سريعة','QUICK CREATE')}</span><h2>{t('ماذا تريد أن تضيف؟','What would you like to add?')}</h2></div><button onClick={()=>setQuickAddOpen(false)} aria-label={t('إغلاق','Close')}><X size={19}/></button></div>
+        <div className="quick-add-grid">
+          {[
+            {type:'bank',section:'money' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},
+            {type:'expense',section:'money' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
+            {type:'income',section:'money' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
+            {type:'installment',section:'installments' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
+            {type:'association',section:'installments' as Section,ar:'جمعية',en:'Association',icon:Users},
+            {type:'asset',section:'wealth' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
+            {type:'commitment',section:'commitments' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
+            {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
+            {type:'person',section:'people' as Section,ar:'شخص أو جهة',en:'Person or entity',icon:Users},
+            {type:'bill',section:'life' as Section,ar:'فاتورة أو مهمة',en:'Bill or task',icon:Receipt},
+            {type:'document',section:'documents' as Section,ar:'مستند',en:'Document',icon:FileText},
+            {type:'family',section:'family' as Section,ar:'مناسبة عائلية',en:'Family event',icon:Heart},
+          ].map(item=>{const Icon=item.icon;return <button key={item.type} onClick={()=>{setQuickAddType(item.type);setActive(item.section);setQuickAddOpen(false);setQuickAddSignal(v=>v+1);window.scrollTo({top:0,behavior:'smooth'});}}><span><Icon size={19}/></span><strong>{t(item.ar,item.en)}</strong><ChevronLeft size={15}/></button>;})}
+        </div>
+      </section>
+    </div>}
+    <button className="assistant-fab" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
+    {assistantMinimized && <button className="assistant-mini" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}}><Sparkles size={16}/>{t('المساعد الذكي','Aamaly Assistant')}</button>}
+    {assistantOpen && !assistantMinimized && <div className="assistant-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAssistantOpen(false);}}>
+      <section className="assistant-floating" role="dialog" aria-modal="true" aria-label={t('المساعد الذكي','AI assistant')}>
+        <header className="assistant-floating-header"><div><Sparkles size={18}/><strong>{t('مساعد أعمالي','Aamaly Assistant')}</strong></div><div><button type="button" onClick={()=>setAssistantMinimized(true)} aria-label={t('تصغير','Minimize')}>−</button><button type="button" onClick={()=>setAssistantOpen(false)} aria-label={t('إغلاق','Close')}>×</button></div></header>
+        {renderAssistant()}
+      </section>
+    </div>}
     {modal && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="entry-modal" onSubmit={saveEntry}><div className="modal-heading"><div><span className="eyebrow">{t('إدارة بياناتك','MANAGE YOUR DATA')}</span><h3>{modal==='edit'?t('تعديل السجل','Edit record'):t('إضافة سجل جديد','Add a record')}</h3></div><button type="button" className="icon-button" onClick={()=>setModal(null)} aria-label="Close"><X size={18}/></button></div><label>{t('البيان','Description')}<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder={t('مثال: مصروف المنزل','e.g. Household expense')}/></label><div className="form-two"><label>{t('المبلغ','Amount')}<input required inputMode="decimal" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0.000"/></label><label>{t('النوع','Type')}<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option>مصروف</option><option>دخل</option><option>تحويل</option><option>قسط</option><option>هدف</option></select></label></div><label>{t('التاريخ','Date')}<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(null)}>{t('إلغاء','Cancel')}</button><button className="primary-button" type="submit">{t('حفظ','Save')}</button></div></form></div>}
   </div>;
 }
 const moduleDescriptions: Record<string,string> = {
  money:'Accounts, transactions, transfers, and budgets',people:'People, companies, statements, and settlements',life:'Bills, reminders, and home inventory',settings:'Language, theme, currency, privacy, and backups',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
 };
-function StatCard({icon:Icon,title,value,suffix,tone,note}:{icon:typeof Wallet;title:string;value:string;suffix:string;tone:string;note:string}) {
-  return <article className="stat-card"><div className="stat-card-top"><span className={'stat-icon '+tone}><Icon size={18}/></span><span className="stat-title">{title}</span></div><div className="stat-value">{value}<small>{suffix}</small></div><div className="stat-note">{note}</div></article>;
-}
 function EntryRow({entry,rtl,onEdit,onDelete}:{entry:Entry;rtl:boolean;onEdit:()=>void;onDelete:()=>void}) {
   return <div className="entry-row"><span className="entry-mark"><Receipt size={16}/></span><div className="entry-main"><strong>{entry.title}</strong><small>{entry.category} · {entry.date}</small></div><b>{entry.amount}</b><button className="icon-plain" onClick={onEdit} aria-label={rtl?'تعديل':'Edit'}><Pencil size={15}/></button><button className="icon-plain danger" onClick={()=>{if(window.confirm(rtl?'هل تريد حذف هذا السجل؟':'Delete this record?'))onDelete();}} aria-label={rtl?'حذف':'Delete'}><Trash2 size={15}/></button></div>;
 }
