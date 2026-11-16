@@ -60,6 +60,9 @@ function App() {
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddSignal, setQuickAddSignal] = useState(0);
+  const [quickAddType, setQuickAddType] = useState('');
   const [showBalance, setShowBalance] = useState(true);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
@@ -178,7 +181,7 @@ function App() {
     if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
     if (['money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports', 'settings'].includes(active)) {
-      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant'>} language={language}/>;
+      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button></div>
@@ -202,7 +205,30 @@ function App() {
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
-    <nav className="mobile-tabbar" aria-label="Primary navigation">{(['home','commitments','wealth','assistant'] as Section[]).map(id=>{const asset=id==='home'?'nav-home.svg':id==='commitments'?'nav-obligations.svg':id==='wealth'?'nav-wealth.svg':'nav-assistant.svg';return <button key={id} className={active===id?'selected':''} onClick={()=>switchTo(id)}><img src={'/assets/figma/'+asset} alt=""/><span>{navTitle(id)}</span></button>;})}<button className="tab-more" onClick={()=>setMenuOpen(true)}><img src="/assets/figma/nav-all-modules.svg" alt=""/><span>{t('كل الموديولات','All modules')}</span></button></nav>
+    <nav className="mobile-tabbar" aria-label="Primary navigation">
+      <button className={active==='islamic'?'selected':''} onClick={()=>switchTo('islamic')}><Moon size={20}/><span>{t('الصلاة','Prayer')}</span></button>
+      <button className={active==='home'?'selected':''} onClick={()=>switchTo('home')}><Home size={20}/><span>{t('الرئيسية','Home')}</span></button>
+      <button className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة عامة','Quick add')}><Plus size={25}/></button>
+      <button className={active==='installments'?'selected':''} onClick={()=>switchTo('installments')}><CalendarDays size={20}/><span>{t('الأقساط','Installments')}</span></button>
+      <button className={active==='money'?'selected':''} onClick={()=>switchTo('money')}><Wallet size={20}/><span>{t('الأموال','Money')}</span></button>
+    </nav>
+    {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
+      <section className="quick-add-sheet" role="dialog" aria-modal="true" aria-label={t('إضافة جديدة','Quick add')}>
+        <div className="quick-add-heading"><div><span>{t('إضافة سريعة','QUICK CREATE')}</span><h2>{t('ماذا تريد أن تضيف؟','What would you like to add?')}</h2></div><button onClick={()=>setQuickAddOpen(false)} aria-label={t('إغلاق','Close')}><X size={19}/></button></div>
+        <div className="quick-add-grid">
+          {[
+            {type:'bank',section:'money' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},
+            {type:'expense',section:'money' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
+            {type:'income',section:'money' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
+            {type:'installment',section:'installments' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
+            {type:'association',section:'installments' as Section,ar:'جمعية',en:'Association',icon:Users},
+            {type:'asset',section:'wealth' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
+            {type:'commitment',section:'commitments' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
+            {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
+          ].map(item=>{const Icon=item.icon;return <button key={item.type} onClick={()=>{setQuickAddType(item.type);setActive(item.section);setQuickAddOpen(false);setQuickAddSignal(v=>v+1);window.scrollTo({top:0,behavior:'smooth'});}}><span><Icon size={19}/></span><strong>{t(item.ar,item.en)}</strong><ChevronLeft size={15}/></button>;})}
+        </div>
+      </section>
+    </div>}
     {active!=='assistant'&&<button className="assistant-fab" onClick={()=>switchTo('assistant')} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>}
     {modal && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="entry-modal" onSubmit={saveEntry}><div className="modal-heading"><div><span className="eyebrow">{t('إدارة بياناتك','MANAGE YOUR DATA')}</span><h3>{modal==='edit'?t('تعديل السجل','Edit record'):t('إضافة سجل جديد','Add a record')}</h3></div><button type="button" className="icon-button" onClick={()=>setModal(null)} aria-label="Close"><X size={18}/></button></div><label>{t('البيان','Description')}<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder={t('مثال: مصروف المنزل','e.g. Household expense')}/></label><div className="form-two"><label>{t('المبلغ','Amount')}<input required inputMode="decimal" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0.000"/></label><label>{t('النوع','Type')}<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option>مصروف</option><option>دخل</option><option>تحويل</option><option>قسط</option><option>هدف</option></select></label></div><label>{t('التاريخ','Date')}<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(null)}>{t('إلغاء','Cancel')}</button><button className="primary-button" type="submit">{t('حفظ','Save')}</button></div></form></div>}
   </div>;
