@@ -127,7 +127,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
     <div className="prayer-section-heading"><div><span>{t('جدول اليوم','TODAY’S SCHEDULE')}</span><h3>{t('الصلوات الخمس','The five daily prayers')}</h3></div><div className="prayer-date"><CalendarDays size={15}/><span>{today?.hijri || now.toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
     {error && <div className="prayer-error" role="alert">{error}<button onClick={() => setRefreshKey(value => value + 1)}><RefreshCw size={14}/>{t('إعادة المحاولة','Try again')}</button></div>}
     <div className="prayer-times-list">
-      {(today?.prayers || prayerMeta.map(item => ({ ...item, time: '--:--' }))).map((prayer, index) => {
+      {(today?.prayers || prayerMeta.map(item => ({ ...item, time: '--:--' }))).map(prayer => {
         const Icon = prayer.icon;
         const isNext = nextPrayer?.key === prayer.key && !nextPrayer.tomorrow;
         const isPassed = atTime(now, prayer.time).getTime() < now.getTime();
