@@ -225,6 +225,10 @@ function App() {
             {type:'asset',section:'wealth' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
             {type:'commitment',section:'commitments' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
             {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
+            {type:'person',section:'people' as Section,ar:'شخص أو جهة',en:'Person or entity',icon:Users},
+            {type:'bill',section:'life' as Section,ar:'فاتورة أو مهمة',en:'Bill or task',icon:Receipt},
+            {type:'document',section:'documents' as Section,ar:'مستند',en:'Document',icon:FileText},
+            {type:'family',section:'family' as Section,ar:'مناسبة عائلية',en:'Family event',icon:Heart},
           ].map(item=>{const Icon=item.icon;return <button key={item.type} onClick={()=>{setQuickAddType(item.type);setActive(item.section);setQuickAddOpen(false);setQuickAddSignal(v=>v+1);window.scrollTo({top:0,behavior:'smooth'});}}><span><Icon size={19}/></span><strong>{t(item.ar,item.en)}</strong><ChevronLeft size={15}/></button>;})}
         </div>
       </section>
