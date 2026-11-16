@@ -9,6 +9,8 @@ on:
       - ".github/workflows/ios-unsigned-ipa.yml"
       - "src/assets/aamaly-mark.svg"
       - "capacitor.config.ts"
+      - "index.html"
+      - "public/aamaly-mark.svg"
 
 permissions:
   contents: read
