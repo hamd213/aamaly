@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { BellRing, CalendarDays, Clock3, Compass, MapPin, MoonStar, Navigation, RefreshCw, Sunrise, Sun, Sunset } from 'lucide-react';
 import './prayer.css';
 
@@ -60,6 +63,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -92,18 +96,69 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   }, [today, tomorrow, now]);
 
   const remaining = nextPrayer ? countdown(nextPrayer.target, now) : ['--', '--', '--'];
-  const locate = () => {
-    if (!navigator.geolocation) { setError(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.')); return; }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(position => {
+  const locate = async () => {
+    setLocating(true); setError('');
+    try {
+      let position: { coords: { latitude: number; longitude: number } };
+      if (Capacitor.isNativePlatform()) {
+        let permission = await Geolocation.checkPermissions();
+        if (permission.location !== 'granted') permission = await Geolocation.requestPermissions();
+        if (permission.location !== 'granted') {
+          throw new Error(t('إذن الموقع غير مفعّل. افتح إعدادات iPhone ثم الخصوصية والأمان ← خدمات الموقع ← أعمالي.', 'Location access is off. Open iPhone Settings → Privacy & Security → Location Services → Aamaly.'));
+        }
+        position = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+      } else {
+        if (!navigator.geolocation) throw new Error(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.'));
+        position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }));
+      }
       setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       setCity(t('موقعي الحالي', 'Current location'));
-      setLocating(false);
-    }, () => {
-      setError(t('لم نتمكن من تحديد موقعك. يمكنك الاستمرار بمواقيت حولي الافتراضية.', 'Location permission was not granted. Hawally defaults remain active.'));
-      setLocating(false);
-    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+    } catch (caught) {
+      setError(caught instanceof Error && caught.message ? caught.message : t('لم نتمكن من تحديد موقعك. يمكنك الاستمرار بمواقيت حولي الافتراضية.', 'Could not access your location. Hawally defaults remain active.'));
+    } finally { setLocating(false); }
   };
+
+  const enablePrayerReminders = async () => {
+    setError('');
+    if (!Capacitor.isNativePlatform()) {
+      setError(t('فعّل التذكيرات من تطبيق أعمالي على iPhone.', 'Enable reminders from the Aamaly iPhone app.'));
+      return;
+    }
+    if (!today || !tomorrow) {
+      setError(t('انتظر تحميل مواقيت الصلاة ثم حاول مرة أخرى.', 'Wait for prayer times to load, then try again.'));
+      return;
+    }
+    try {
+      let permission = await LocalNotifications.checkPermissions();
+      if (permission.display !== 'granted') permission = await LocalNotifications.requestPermissions();
+      if (permission.display !== 'granted') {
+        throw new Error(t('إذن الإشعارات غير مفعّل. افتح إعدادات iPhone ← الإشعارات ← أعمالي.', 'Notifications are disabled. Open iPhone Settings → Notifications → Aamaly.'));
+      }
+      const base = new Date();
+      const events = [...today.prayers.map(p => ({ ...p, day: new Date(base) })), ...tomorrow.prayers.map(p => ({ ...p, day: new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1) }))];
+      const upcoming = events.map(p => ({ ...p, at: atTime(p.day, p.time) })).filter(p => p.at.getTime() > Date.now()).slice(0, 10);
+      if (!upcoming.length) throw new Error(t('لا توجد مواعيد قادمة لجدولتها.', 'There are no upcoming prayer times to schedule.'));
+      await LocalNotifications.cancel({ notifications: Array.from({ length: 10 }, (_, i) => ({ id: 9300 + i })) });
+      await LocalNotifications.schedule({ notifications: upcoming.map((p, i) => ({
+        id: 9300 + i,
+        title: t(`حان وقت صلاة ${p.ar}`, `${p.en} prayer time`),
+        body: t('حافظ على صلاتك في وقتها.', 'Take a moment for your prayer.'),
+        schedule: { at: p.at },
+        sound: 'default',
+      })) });
+      setRemindersEnabled(true);
+    } catch (caught) {
+      setRemindersEnabled(false);
+      setError(caught instanceof Error && caught.message ? caught.message : t('تعذر تفعيل تذكيرات الصلاة.', 'Could not enable prayer reminders.'));
+    }
+  };
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    LocalNotifications.getPending().then(({ notifications }) => {
+      setRemindersEnabled(notifications.some(n => n.id >= 9300 && n.id < 9310));
+    }).catch(() => setRemindersEnabled(false));
+  }, []);
 
   return <section className="prayer-module" dir={rtl ? 'rtl' : 'ltr'}>
     <header className="prayer-welcome">
@@ -150,7 +205,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
     <div className="prayer-section-heading prayer-tools-heading"><div><span>{t('مساحتك الإيمانية','YOUR WORSHIP SPACE')}</span><h3>{t('أدوات تساعدك','More ways to connect')}</h3></div></div>
     <div className="prayer-bottom-grid">
       <article className="prayer-info-card"><div className="prayer-info-icon"><Compass size={20}/></div><div className="prayer-info-copy"><strong>{t('اتجاه القبلة','Qibla direction')}</strong><p>{t('اعرف اتجاه القبلة أينما كنت.', 'Find the Qibla direction wherever you are.')}</p><span>{t('قريبًا','COMING SOON')}</span></div></article>
-      <article className="prayer-info-card"><div className="prayer-info-icon"><BellRing size={20}/></div><div className="prayer-info-copy"><strong>{t('تذكير بمواقيت الصلاة','Prayer reminders')}</strong><p>{t('تنبيهات تساعدك على الاستعداد لكل صلاة.', 'Gentle reminders to help you prepare for each prayer.')}</p><span>{t('قريبًا','COMING SOON')}</span></div></article>
+      <article className="prayer-info-card"><div className="prayer-info-icon"><BellRing size={20}/></div><div className="prayer-info-copy"><strong>{t('تذكير بمواقيت الصلاة','Prayer reminders')}</strong><p>{t('تنبيهات محلية على جهازك لمواعيد الصلوات القادمة.', 'Local alerts on your device for upcoming prayers.')}</p><button className={'prayer-reminder-button'+(remindersEnabled?' is-enabled':'')} onClick={()=>void enablePrayerReminders()}>{remindersEnabled ? t('التذكيرات مفعّلة','Reminders enabled') : t('تفعيل التنبيهات','Enable reminders')}</button></div></article>
     </div>
     <p className="prayer-method-note">{t('طريقة الحساب: الكويت (9) · المواقيت حسب الموقع المحدد.', 'Calculation method: Kuwait (9) · Times are based on the selected location.')}</p>
   </section>;
