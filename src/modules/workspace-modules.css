@@ -13,3 +13,8 @@
 .aw-tranches .aw-secondary{padding:7px 9px;font-size:9px;white-space:nowrap}
 .aw-schedule-card{cursor:default}
 @media(max-width:720px){.aw-payment-row{grid-template-columns:1fr}.aw-payment-row>.aw-secondary{justify-self:stretch}.aw-tranches>div{align-items:flex-start;flex-direction:column}.aw-tranches .aw-secondary{width:100%}}
+
+
+.aw-tranche-edit{display:grid;grid-template-columns:1fr 1fr;gap:7px;width:100%}
+.aw-tranche-edit label{display:grid;gap:4px;font-size:8px;color:var(--muted)}
+.aw-tranche-edit input{min-width:0;width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:10px}
