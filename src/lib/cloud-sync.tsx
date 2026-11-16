@@ -84,9 +84,16 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       user_id: user.id,
       data: readLocalData(),
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' }).then(({ error }) => {
-      if (error) console.error('Aamaly cloud sync failed:', error);
-    }).finally(() => setSyncing(false));
+    }, { onConflict: 'user_id' }).then(
+      ({ error }) => {
+        if (error) console.error('Aamaly cloud sync failed:', error);
+        setSyncing(false);
+      },
+      error => {
+        console.error('Aamaly cloud sync failed:', error);
+        setSyncing(false);
+      },
+    );
   }, [ready, user.id]);
 
   useEffect(() => {
