@@ -69,7 +69,12 @@ function App() {
     const saved = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
     return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
   });
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(() => {
+    try {
+      const saved = localStorage.getItem('aamaly-demo-entries');
+      return saved ? JSON.parse(saved) as Entry[] : [];
+    } catch { return []; }
+  });
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' });
@@ -79,9 +84,6 @@ function App() {
   const [chatError, setChatError] = useState('');
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
-  useEffect(() => {
-    try { const saved = localStorage.getItem('aamaly-demo-entries'); if (saved) setEntries(JSON.parse(saved) as Entry[]); } catch { /* ignore invalid local draft */ }
-  }, []);
   useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); syncNow(); } catch { /* storage may be unavailable */ } }, [entries, syncNow]);
   useEffect(() => {
     writePreference('aamaly-language', language);
