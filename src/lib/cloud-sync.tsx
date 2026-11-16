@@ -1,0 +1,90 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from './supabase';
+
+const STORAGE_KEYS = [
+  'aamaly-language',
+  'aamaly-dark-theme',
+  'aamaly-dashboard-hidden-cards',
+  'aamaly-demo-entries',
+  'aamaly-workspace-v1',
+] as const;
+
+type CloudContextValue = {
+  ready: boolean;
+  syncing: boolean;
+  syncNow: () => void;
+};
+
+const CloudContext = createContext<CloudContextValue>({ ready: false, syncing: false, syncNow: () => undefined });
+
+function readLocalData(): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const key of STORAGE_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw === null) continue;
+    try { data[key] = JSON.parse(raw); } catch { /* Ignore malformed local preferences. */ }
+  }
+  return data;
+}
+
+function restoreLocalData(data: Record<string, unknown>) {
+  for (const key of STORAGE_KEYS) {
+    if (!(key in data)) continue;
+    try { localStorage.setItem(key, JSON.stringify(data[key])); } catch { /* Keep the cloud copy if local storage is unavailable. */ }
+  }
+}
+
+export function CloudSyncProvider({ user, children }: { user: User; children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const initialise = async () => {
+      const { data: row, error } = await supabase
+        .from('user_data')
+        .select('data')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error) throw error;
+
+      if (row?.data && Object.keys(row.data as Record<string, unknown>).length > 0) {
+        restoreLocalData(row.data as Record<string, unknown>);
+      } else {
+        const { error: saveError } = await supabase.from('user_data').upsert({
+          user_id: user.id,
+          data: readLocalData(),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
+        if (saveError) throw saveError;
+      }
+      if (active) setReady(true);
+    };
+    initialise().catch(error => {
+      console.error('Aamaly cloud initialisation failed:', error);
+      if (active) setReady(false);
+    });
+    return () => { active = false; };
+  }, [user.id]);
+
+  const syncNow = useCallback(() => {
+    if (!ready) return;
+    setSyncing(true);
+    void supabase.from('user_data').upsert({
+      user_id: user.id,
+      data: readLocalData(),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' }).then(({ error }) => {
+      if (error) console.error('Aamaly cloud sync failed:', error);
+    }).finally(() => setSyncing(false));
+  }, [ready, user.id]);
+
+  const value = useMemo(() => ({ ready, syncing, syncNow }), [ready, syncing, syncNow]);
+  if (!ready) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ تجهيز بيانات أعمالي بأمان…</p></div>;
+  return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>;
+}
+
+export function useCloudSync() {
+  return useContext(CloudContext);
+}
