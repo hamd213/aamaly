@@ -10,7 +10,7 @@ type Section = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 
 type Lang = 'ar' | 'en';
 type RecordItem = {
   id: string; title: string; amount: string; currency: string; date: string;
-  status: string; details: string; related: string; scheduleId?: string;
+  status: string; details: string; related: string; scheduleId?: string; isDemo?: boolean;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -38,6 +38,26 @@ const config: Record<Section, {
 const today = () => new Date().toISOString().slice(0, 10);
 const statusValues: Record<Section, string[]> = { money: ['active','completed','pending'], people: ['active','inactive','pending'], commitments: ['due','paid','received'], installments: ['upcoming','paid','overdue'], salary: ['expected','received','closed'], wealth: ['owned','for-sale','disposed'], goals: ['active','completed','paused'], family: ['active','upcoming','completed'], life: ['upcoming','done','overdue'], documents: ['current','expired','archived'], reports: ['available'], settings: ['saved'] };
 const blankDraft = (): Draft => ({ title: '', amount: '', currency: 'KWD', date: today(), status: 'active', details: '', related: '' });
+const demoDate = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
+const makeDemo = (id: string, title: string, amount: string, currency: string, offset: number, status: string, details: string, related = ''): RecordItem => ({ id: 'demo-' + id, title, amount, currency, date: demoDate(offset), status, details, related, isDemo: true });
+const seedDemoData = (existing: Record<string, RecordItem[]>) => {
+  const demo: Record<string, RecordItem[]> = {
+    money: [makeDemo('money-1','حساب بنكي تجريبي','1250.000','KWD',0,'active','رصيد افتتاحي للاختبار'),makeDemo('money-2','تحويل إلى مصر','150.000','KWD',-4,'completed','ما يعادله 24,000 EGP بسعر صرف تجريبي')],
+    people: [makeDemo('people-1','شركة النور العقارية','','KWD',0,'active','جهة تجريبية لكشف الحساب'),makeDemo('people-2','أحمد — مثال تجريبي','5000.000','EGP',-2,'pending','مبلغ مستحق للمراجعة')],
+    commitments: [makeDemo('commit-1','قسط عقار في مصر','18000.000','EGP',8,'due','استحقاق تجريبي بالجنيه المصري','شقة القاهرة'),makeDemo('commit-2','فاتورة خدمات','25.000','KWD',-3,'paid','سجل مدفوع للاختبار')],
+    installments: [makeDemo('inst-1','قسط شقة — أكتوبر','180.000','KWD',-20,'paid','قسط تجريبي مدفوع','شقة تجريبية'),makeDemo('inst-2','قسط شقة — نوفمبر','180.000','KWD',-2,'overdue','قسط تجريبي متأخر','شقة تجريبية'),makeDemo('inst-3','قسط شقة — ديسمبر','180.000','KWD',14,'upcoming','قسط تجريبي قادم','شقة تجريبية')],
+    salary: [makeDemo('salary-1','راتب الكويت — دورة تجريبية','1015.000','KWD',-1,'received','استقطاع 10% = 101.500 KWD لمخصص التزامات مصر'),makeDemo('salary-2','مخصص مصر الشهري','101.500','KWD',5,'expected','توزيع تجريبي على الجمعية وأقساط العقار')],
+    wealth: [makeDemo('wealth-1','شقة سكنية — مثال','850000.000','EGP',0,'owned','100 متر × 8,500 EGP للمتر · مقدم 150,000 · إداري 5,000 · وديعة صيانة 20,000','القاهرة — تجريبي'),makeDemo('wealth-2','سيارة — مثال تجريبي','4200.000','KWD',0,'owned','قيمة تقديرية للاختبار')],
+    goals: [makeDemo('goal-1','صندوق تشطيب العقار','500000.000','EGP',180,'active','هدف ادخار تجريبي'),makeDemo('goal-2','احتياطي طوارئ','1500.000','KWD',365,'active','هدف تجريبي بالدينار')],
+    family: [makeDemo('family-1','ميزانية الأسرة','120.000','KWD',0,'active','مصروف شهري تجريبي'),makeDemo('family-2','مناسبة عائلية','75.000','KWD',20,'upcoming','تذكير تجريبي')],
+    life: [makeDemo('life-1','فاتورة الإنترنت','12.000','KWD',-5,'done','فاتورة تجريبية تم سدادها'),makeDemo('life-2','تجديد اشتراك','30.000','KWD',12,'upcoming','موعد تجريبي قادم')],
+    documents: [makeDemo('doc-1','عقد شقة — نسخة تجريبية','','EGP',0,'current','فهرس مستند فقط — لا يوجد ملف مرفق'),makeDemo('doc-2','إيصال تحويل إلى مصر','','KWD',-10,'archived','إيصال تجريبي — لا يمثل تحويلًا حقيقيًا')]
+  };
+  const next = { ...existing };
+  for (const [section, rows] of Object.entries(demo)) if (!(next[section] ?? []).some(row => row.isDemo)) next[section] = [...(next[section] ?? []), ...rows];
+  return next;
+};
+
 function readAll(): Record<string, RecordItem[]> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -64,7 +84,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
-  const [all, setAll] = useState<Record<string, RecordItem[]>>(readAll);
+  const [all, setAll] = useState<Record<string, RecordItem[]>>(() => { const current = readAll(); try { if (localStorage.getItem('aamaly-demo-seeded-v1') === 'yes') return current; const seeded = seedDemoData(current); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); return seeded; } catch { return seedDemoData(current); } });
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
@@ -74,6 +94,8 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const records = all[section] ?? [];
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({ ...prev, [section]: next }));
+  const demoCount = records.filter(r => r.isDemo).length;
+  const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords(records.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const totals = useMemo(() => records.reduce((acc, r) => {
     if (section === 'installments' && r.status === 'paid') return acc;
@@ -140,6 +162,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const paid = records.filter(r => ['paid','received','done','completed'].includes(r.status)).length;
   if (section === 'settings') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div></header>
+    {demoCount > 0 && <div className="aw-notice" role="note"><strong>{text(c('🧪 بيانات تجريبية','🧪 DEMO DATA'))}</strong><span> — {text(c('السجلات التجريبية مميزة ويمكن حذفها دون التأثير على بياناتك الحقيقية.','Demo records are marked and can be removed without affecting your real data.'))}</span><button type="button" className="aw-secondary" onClick={clearDemo}>{text(c('حذف بيانات هذا الموديول التجريبية','Remove this module’s demo data'))}</button></div>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}<div className="aw-settings-grid"><article className="aw-panel"><h2>{text(c('النسخ الاحتياطي','Backup'))}</h2><p>{text(c('صدّر جميع سجلات الموديولات إلى ملف JSON. احتفظ به في مكان آمن.','Export all module records to a JSON file and keep it somewhere safe.'))}</p><button className="aw-primary" onClick={exportBackup}><Download size={17}/>{text(cfg.action)}</button></article><article className="aw-panel"><h2>{text(c('استعادة البيانات','Restore data'))}</h2><p>{text(c('استعد نسخة سابقة. ستُستبدل البيانات المحلية الحالية بعد تأكيدك.','Restore a previous backup. Current local data is replaced only after confirmation.'))}</p><label className="aw-secondary aw-file"><Upload size={17}/>{text(c('اختيار ملف JSON','Choose JSON file'))}<input type="file" accept="application/json,.json" onChange={e => void importBackup(e.target.files?.[0])}/></label></article></div>
     <p className="aw-privacy"><ShieldCheck size={17}/>{text(c('البيانات حالياً محلية على هذا المتصفح/الجهاز، ولا تتم مزامنتها تلقائياً بين الأجهزة. احفظ نسخة احتياطية بانتظام.','Data is currently stored locally in this browser/device and is not automatically synced across devices. Back up regularly.'))}</p>
   </section>;
