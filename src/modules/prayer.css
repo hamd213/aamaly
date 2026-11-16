@@ -95,6 +95,3 @@
  .prayer-count-unit{flex:1}
  .prayer-time-row:last-child{grid-column:span 2}
 }
-
-.prayer-reminder-button{justify-self:start;margin-top:5px;padding:6px 10px;border:1px solid color-mix(in srgb,var(--green) 30%,var(--line));border-radius:20px;background:color-mix(in srgb,var(--green) 8%,var(--surface));color:var(--green);font-size:8px;font-weight:850}
-.prayer-reminder-button.is-enabled{background:var(--green);border-color:var(--green);color:#fff}

@@ -65,14 +65,16 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     } finally { setBusy(false); }
   };
 
-  useEffect(() => {
-    const handleSignOut = () => { void supabase.auth.signOut(); };
-    window.addEventListener('aamaly:signout', handleSignOut);
-    return () => window.removeEventListener('aamaly:signout', handleSignOut);
-  }, []);
+  const signOut = async () => { await supabase.auth.signOut(); };
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
-  if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>{children}</CloudSyncProvider>;
+  if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>
+    <div className="auth-session-bar" dir={rtl ? 'rtl' : 'ltr'}>
+      <span>{t('متصل بحسابك','Signed in as')} · {session.user.email}</span>
+      <button onClick={() => void signOut()}>{t('تسجيل الخروج','Sign out')}</button>
+    </div>
+    {children}
+  </CloudSyncProvider>;
 
   const heading = mode === 'signin' ? t('مرحباً بعودتك','Welcome back')
     : mode === 'signup' ? t('أنشئ حساب أعمالي','Create your Aamaly account')
