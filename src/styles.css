@@ -18,3 +18,35 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 .brand-mark{overflow:hidden;background:#132a24;box-shadow:none}.brand-mark img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+/* iOS viewport, input zoom and native safe-area repairs */
+html,body,#root{background:var(--bg);min-height:100%;overscroll-behavior-y:none}
+body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
+@media(max-width:720px){
+ input,select,textarea,.aw-toolbar input,.aw-modal input,.aw-modal select,.aw-modal textarea,.chat-composer textarea{font-size:16px!important}
+ .app-shell{min-height:100dvh;padding-bottom:0;background:var(--bg)}
+ .mobile-tabbar{bottom:0;left:0;right:0;padding-bottom:calc(7px + env(safe-area-inset-bottom));min-height:calc(70px + env(safe-area-inset-bottom));background:var(--bg)}
+ .page-content{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .sidebar{z-index:70;max-height:100dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .scrim{z-index:69;inset:0;background:rgba(5,18,14,.52)}
+ .assistant-fab{bottom:calc(84px + env(safe-area-inset-bottom));z-index:12}
+ .assistant-overlay{position:fixed;z-index:90;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px calc(82px + env(safe-area-inset-bottom));background:rgba(5,18,14,.38)}
+ .assistant-floating{width:100%;max-height:78dvh}
+ .assistant-floating .assistant-page{min-height:0;max-height:calc(78dvh - 52px)}
+ .assistant-floating .chat-window{min-height:160px;max-height:36dvh}
+ .assistant-mini{position:fixed;z-index:14;bottom:calc(84px + env(safe-area-inset-bottom));inset-inline-end:12px;display:flex;align-items:center;gap:8px;padding:11px 14px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--green);box-shadow:0 5px 20px #0002;font-size:11px;font-weight:800}
+}
+.assistant-overlay{position:fixed;z-index:90;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,18,14,.38)}
+.assistant-floating{width:min(560px,100%);max-height:82dvh;overflow:hidden;background:var(--bg);border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 80px #0005;display:flex;flex-direction:column}
+.assistant-floating-header{height:52px;flex:0 0 52px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.assistant-floating-header>div{display:flex;align-items:center;gap:9px;color:var(--green)}
+.assistant-floating-header strong{font-size:12px}
+.assistant-floating-header button{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:19px;line-height:1}
+.assistant-floating .assistant-page{width:100%;min-height:0;max-height:calc(82dvh - 52px);padding:14px;overflow:hidden}
+.assistant-floating .assistant-intro{margin:0 0 10px}
+.assistant-floating .assistant-intro h2{font-size:14px}
+.assistant-floating .assistant-intro p,.assistant-floating .chat-disclosure,.assistant-floating .chat-footnote{font-size:9px}
+.assistant-floating .chat-disclosure{margin-bottom:8px;padding:8px}
+.assistant-floating .chat-window{flex:1;min-height:170px;max-height:44dvh;padding:12px;overflow-y:auto;overscroll-behavior:contain}
+.assistant-floating .chat-composer{flex:0 0 auto}
+.assistant-floating .chat-composer textarea{font-size:16px}
