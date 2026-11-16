@@ -4,9 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - fix/aamaly-fixed-tabs-account-permissions-2026-11-16
+      - main
     paths:
       - ".github/workflows/ios-unsigned-ipa.yml"
+      - "src/assets/aamaly-mark.svg"
+      - "capacitor.config.ts"
 
 permissions:
   contents: read
@@ -55,6 +57,37 @@ jobs:
             npx cap add ios
           fi
           npx cap sync ios
+
+      - name: Generate iOS app icon from the Aamaly brand mark
+        run: |
+          python3 -m pip install --quiet --break-system-packages cairosvg
+          ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          mkdir -p "$ICON_DIR"
+          python3 - <<'PY'
+          import cairosvg
+          cairosvg.svg2png(
+              url="src/assets/aamaly-mark.svg",
+              write_to="ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+              output_width=1024,
+              output_height=1024,
+          )
+          PY
+          cat > "$ICON_DIR/Contents.json" <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          JSON
 
       - name: Add iOS privacy usage descriptions
         run: |
