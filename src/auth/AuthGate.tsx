@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { CloudSyncProvider } from '../lib/cloud-sync';
 import { supabase } from '../lib/supabase';
 import './auth.css';
+import aamalyMark from '../assets/aamaly-mark.svg';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
@@ -83,7 +84,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
     <div className="auth-card">
       <button className="auth-language" type="button" onClick={() => setLanguage(rtl ? 'en' : 'ar')}>{rtl ? 'English' : 'العربية'}</button>
-      <div className="auth-brand"><span className="auth-brand-mark">ع</span><div><strong>أعمالي</strong><small>AAMALY · PERSONAL FINANCE</small></div></div>
+      <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي" /><div><strong>أعمالي</strong><small>AAMALY · PERSONAL FINANCE</small></div></div>
       <span className="auth-eyebrow">{t('مساحتك المالية الخاصة','YOUR PRIVATE FINANCIAL SPACE')}</span>
       <h1>{heading}</h1>
       <p className="auth-subtitle">{t('بياناتك محفوظة في حسابك الخاص ومتاحة لك على أجهزتك.','Your data is securely stored in your account and available across your devices.')}</p>
