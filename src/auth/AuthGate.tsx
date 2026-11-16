@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { CloudSyncProvider } from '../lib/cloud-sync';
+import OtaKitReady from '../OtaKitReady';
 import { supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
@@ -69,6 +70,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
   if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>
+    <OtaKitReady />
     <div className="auth-session-bar" dir={rtl ? 'rtl' : 'ltr'}>
       <span>{t('متصل بحسابك','Signed in as')} · {session.user.email}</span>
       <button onClick={() => void signOut()}>{t('تسجيل الخروج','Sign out')}</button>
@@ -81,7 +83,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     : mode === 'forgot' ? t('استعادة كلمة المرور','Reset your password')
     : t('اختر كلمة مرور جديدة','Choose a new password');
 
-  return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
+  return <><OtaKitReady /><main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
     <div className="auth-card">
       <button className="auth-language" type="button" onClick={() => setLanguage(rtl ? 'en' : 'ar')}>{rtl ? 'English' : 'العربية'}</button>
       <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي" /><div><strong>أعمالي</strong><small>AAMALY · PERSONAL FINANCE</small></div></div>
@@ -102,5 +104,5 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <p className="auth-privacy">{t('كل حساب يرى بياناته فقط. لا يمكن لأي مستخدم آخر الوصول إلى سجلاتك.','Each account can only access its own records. Other users cannot see your data.')}</p>
     </div>
-  </main>;
+  </main></>;
 }
