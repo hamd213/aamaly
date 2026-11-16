@@ -28,7 +28,7 @@ const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof
   { id: 'documents', ar: 'المستندات', en: 'Documents', desc: 'العقود والفواتير والإيصالات والملفات', icon: FolderOpen, tone: 'gold' },
   { id: 'reports', ar: 'التقارير والتحليلات', en: 'Reports & insights', desc: 'تقارير شهرية وسنوية وتوقعات مالية', icon: ChartNoAxesCombined, tone: 'blue' },
   { id: 'settings', ar: 'الإعدادات', en: 'Settings', desc: 'اللغة والمظهر والعملة والخصوصية والنسخ الاحتياطي', icon: Settings2, tone: 'mint' },
-  { id: 'islamic', ar: 'زاد المسلم', en: 'Islamic', desc: 'مواقيت الصلاة والصلاة القادمة ومتابعة يومك الإيماني', icon: Moon, tone: 'mint' },
+  { id: 'islamic', ar: 'الصلاة والعبادات', en: 'Prayer & worship', desc: 'مواقيت الصلاة والصلوات اليومية والقبلة والأذكار', icon: Moon, tone: 'mint' },
   { id: 'assistant', ar: 'المساعد الذكي', en: 'AI assistant', desc: 'اسأل وحلل وضعك المالي بمعلوماتك المصرح بها', icon: Sparkles, tone: 'mint' },
 
 ];
@@ -36,7 +36,7 @@ const labels: Record<Section, [string, string]> = {
   home: ['الرئيسية', 'Home'], money: ['الحسابات والأموال', 'Money & accounts'], people: ['الأشخاص والجهات', 'People & entities'], commitments: ['الالتزامات', 'Commitments'],
   installments: ['جدول الأقساط', 'Installments'], salary: ['الراتب والتخطيط', 'Salary & planning'], wealth: ['الثروة والأصول', 'Wealth & assets'],
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
-  reports: ['التقارير', 'Reports'], islamic: ['زاد المسلم', 'Islamic'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
+  reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'],
 };
 function readPreference<T>(key: string, fallback: T): T {
   try {
@@ -172,7 +172,7 @@ function App() {
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
-    <nav className="mobile-tabbar" aria-label="Primary navigation">{(['home','money','people','installments','life'] as Section[]).map(id=>{const Icon=navItems.find(n=>n.id===id)!.icon;return <button key={id} className={active===id?'selected':''} onClick={()=>switchTo(id)}><Icon size={19}/><span>{navTitle(id)}</span></button>;})}<button className="tab-more" onClick={()=>setMenuOpen(true)}><MoreHorizontal size={20}/><span>{t('المزيد','More')}</span></button></nav>
+    <nav className="mobile-tabbar" aria-label="Primary navigation">{(['home','money','installments','islamic','life'] as Section[]).map(id=>{const Icon=navItems.find(n=>n.id===id)!.icon;return <button key={id} className={active===id?'selected':''} onClick={()=>switchTo(id)}><Icon size={19}/><span>{navTitle(id)}</span></button>;})}<button className="tab-more" onClick={()=>setMenuOpen(true)}><MoreHorizontal size={20}/><span>{t('المزيد','More')}</span></button></nav>
     {active!=='assistant'&&<button className="assistant-fab" onClick={()=>switchTo('assistant')} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>}
     {modal && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="entry-modal" onSubmit={saveEntry}><div className="modal-heading"><div><span className="eyebrow">{t('إدارة بياناتك','MANAGE YOUR DATA')}</span><h3>{modal==='edit'?t('تعديل السجل','Edit record'):t('إضافة سجل جديد','Add a record')}</h3></div><button type="button" className="icon-button" onClick={()=>setModal(null)} aria-label="Close"><X size={18}/></button></div><label>{t('البيان','Description')}<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder={t('مثال: مصروف المنزل','e.g. Household expense')}/></label><div className="form-two"><label>{t('المبلغ','Amount')}<input required inputMode="decimal" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0.000"/></label><label>{t('النوع','Type')}<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option>مصروف</option><option>دخل</option><option>تحويل</option><option>قسط</option><option>هدف</option></select></label></div><label>{t('التاريخ','Date')}<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(null)}>{t('إلغاء','Cancel')}</button><button className="primary-button" type="submit">{t('حفظ','Save')}</button></div></form></div>}
   </div>;
