@@ -185,3 +185,5 @@
 .quick-add-grid>button>svg{color:var(--muted)}
 .theme-dark .quick-add-grid>button>span{background:#1b352d;color:#9be0b9}
 @media(min-width:721px){.quick-add-backdrop{align-items:center;padding:20px}.mobile-tabbar{display:none!important}}
+
+/* Production OTA release trigger — approved Figma UI */
