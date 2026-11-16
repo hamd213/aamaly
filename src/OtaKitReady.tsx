@@ -5,8 +5,7 @@ import { OtaKit } from '@otakit/capacitor-updater';
 const DIAGNOSTICS_KEY = 'aamaly-otakit-diagnostics';
 const MAX_DIAGNOSTIC_ENTRIES = 100;
 
-// StrictMode may replay effects in development. Keep readiness confirmation
-// once per WebView runtime, while allowing diagnostic listeners to reattach.
+// React StrictMode can replay effects; confirm readiness once per WebView runtime.
 let readinessConfirmationStarted = false;
 
 type DiagnosticRecord = {
@@ -44,19 +43,19 @@ function errorDetails(error: unknown) {
 }
 
 /**
- * Reconciles OtaKit state on startup, records lifecycle events, and confirms
- * app readiness only after AuthGate has completed its initial session check.
+ * Reconciles OtaKit state at app startup and records update lifecycle events.
+ * The readiness confirmation runs after the initial React tree has committed.
  */
-export function useOtaKitReady(appLoaded: boolean) {
+export default function OtaKitReady() {
   useEffect(() => {
-    if (!appLoaded || !Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform()) return;
 
     let disposed = false;
     const handles: Array<{ remove: () => Promise<void> }> = [];
 
     recordDiagnostic('startup', {
       platform: Capacitor.getPlatform(),
-      appLoaded,
+      phase: 'initial-react-commit',
     });
 
     void OtaKit.getLastFailure()
@@ -100,6 +99,13 @@ export function useOtaKitReady(appLoaded: boolean) {
       }
     });
 
+    if (!readinessConfirmationStarted) {
+      readinessConfirmationStarted = true;
+      void OtaKit.notifyAppReady()
+        .then(() => recordDiagnostic('notify_app_ready_success'))
+        .catch((error: unknown) => recordDiagnostic('notify_app_ready_failed', errorDetails(error)));
+    }
+
     return () => {
       disposed = true;
       for (const handle of handles) {
@@ -108,14 +114,7 @@ export function useOtaKitReady(appLoaded: boolean) {
         });
       }
     };
-  }, [appLoaded]);
+  }, []);
 
-  useEffect(() => {
-    if (!appLoaded || !Capacitor.isNativePlatform() || readinessConfirmationStarted) return;
-
-    readinessConfirmationStarted = true;
-    void OtaKit.notifyAppReady()
-      .then(() => recordDiagnostic('notify_app_ready_success'))
-      .catch((error: unknown) => recordDiagnostic('notify_app_ready_failed', errorDetails(error)));
-  }, [appLoaded]);
+  return null;
 }
