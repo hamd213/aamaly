@@ -18,3 +18,21 @@
 .aw-tranche-edit{display:grid;grid-template-columns:1fr 1fr;gap:7px;width:100%}
 .aw-tranche-edit label{display:grid;gap:4px;font-size:8px;color:var(--muted)}
 .aw-tranche-edit input{min-width:0;width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:10px}
+
+
+/* Property schedule detail view */
+.aw-schedule-card{cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.aw-schedule-card:hover,.aw-schedule-card:focus-visible{transform:translateY(-2px);border-color:var(--green);box-shadow:0 8px 22px rgba(4,120,87,.09);outline:none}
+.aw-schedule-open-hint{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--green);font-size:10px;font-weight:800}
+.aw-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.aw-panel-heading h2{margin:0}
+.aw-panel-heading>strong{font-size:18px;color:var(--green);font-variant-numeric:tabular-nums}
+.aw-downpayment-panel{display:grid;gap:12px}
+.aw-downpayment-panel>label,.aw-payment-notes{display:grid;gap:6px;font-size:10px;color:var(--muted);font-weight:700}
+.aw-downpayment-panel textarea,.aw-payment-notes textarea{width:100%;min-height:54px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);font:inherit;font-size:11px;line-height:1.6}
+.aw-payment-row{grid-template-columns:minmax(140px,.8fr) minmax(160px,1fr) minmax(180px,1.2fr);align-items:start}
+.aw-payment-row>div:first-child{gap:7px}
+.aw-payment-row>div:first-child .aw-status{justify-self:start}
+.aw-payment-notes{min-width:0}
+.aw-payment-notes textarea{min-height:62px}
+@media(max-width:720px){.aw-payment-row{grid-template-columns:1fr}.aw-payment-notes{width:100%}.aw-schedule-open-hint{justify-self:start}}
