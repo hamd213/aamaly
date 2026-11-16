@@ -54,6 +54,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (password !== confirmPassword) throw new Error(t('كلمتا المرور غير متطابقتين.','Passwords do not match.'));
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
+        await supabase.auth.signOut();
         setMode('signin'); setPassword(''); setConfirmPassword('');
         setNotice(t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -66,7 +67,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const signOut = async () => { await supabase.auth.signOut(); };
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
-  if (session) return <CloudSyncProvider user={session.user}>
+  if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>
     <div className="auth-session-bar" dir={rtl ? 'rtl' : 'ltr'}>
       <span>{t('متصل بحسابك','Signed in as')} · {session.user.email}</span>
       <button onClick={() => void signOut()}>{t('تسجيل الخروج','Sign out')}</button>
