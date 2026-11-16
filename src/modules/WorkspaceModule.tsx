@@ -5,6 +5,7 @@ import {
   Users, Wallet, X, Download, Upload, type LucideIcon
 } from 'lucide-react';
 import './workspace-modules.css';
+import { useCloudSync } from '../lib/cloud-sync';
 
 type Section = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'settings';
 type Lang = 'ar' | 'en';
@@ -64,6 +65,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
+  const { syncNow } = useCloudSync();
   const [all, setAll] = useState<Record<string, RecordItem[]>>(readAll);
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
@@ -72,7 +74,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly' });
   const [notice, setNotice] = useState('');
   const records = all[section] ?? [];
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
+  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); syncNow(); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all, syncNow]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({ ...prev, [section]: next }));
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const totals = useMemo(() => records.reduce((acc, r) => {
