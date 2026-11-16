@@ -59,6 +59,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -74,7 +75,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
       .catch(() => { if (!cancelled) setError(t('تعذر تحميل مواقيت الصلاة. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.', 'Could not load prayer times. Check your connection and try again.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [coords.latitude, coords.longitude]);
+  }, [coords.latitude, coords.longitude, refreshKey]);
 
   const nextPrayer = useMemo(() => {
     if (!today) return null;
@@ -124,7 +125,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
     </div>
 
     <div className="prayer-section-heading"><div><span>{t('جدول اليوم','TODAY’S SCHEDULE')}</span><h3>{t('الصلوات الخمس','The five daily prayers')}</h3></div><div className="prayer-date"><CalendarDays size={15}/><span>{today?.hijri || now.toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
-    {error && <div className="prayer-error" role="alert">{error}<button onClick={() => setCoords(value => ({ ...value }))}><RefreshCw size={14}/>{t('إعادة المحاولة','Try again')}</button></div>}
+    {error && <div className="prayer-error" role="alert">{error}<button onClick={() => setRefreshKey(value => value + 1)}><RefreshCw size={14}/>{t('إعادة المحاولة','Try again')}</button></div>}
     <div className="prayer-times-list">
       {(today?.prayers || prayerMeta.map(item => ({ ...item, time: '--:--' }))).map((prayer, index) => {
         const Icon = prayer.icon;
