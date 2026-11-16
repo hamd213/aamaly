@@ -38,7 +38,7 @@ const config: Record<Section, {
 const today = () => new Date().toISOString().slice(0, 10);
 const statusValues: Record<Section, string[]> = { money: ['active','completed','pending'], people: ['active','inactive','pending'], commitments: ['due','paid','received'], installments: ['upcoming','paid','overdue'], salary: ['expected','received','closed'], wealth: ['owned','for-sale','disposed'], goals: ['active','completed','paused'], family: ['active','upcoming','completed'], life: ['upcoming','done','overdue'], documents: ['current','expired','archived'], reports: ['available'], settings: ['saved'] };
 const blankDraft = (): Draft => ({ title: '', amount: '', currency: 'KWD', date: today(), status: 'active', details: '', related: '' });
-const demoDate = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
+const demoDate = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
 const makeDemo = (id: string, title: string, amount: string, currency: string, offset: number, status: string, details: string, related = ''): RecordItem => ({ id: 'demo-' + id, title, amount, currency, date: demoDate(offset), status, details, related, isDemo: true });
 const seedDemoData = (existing: Record<string, RecordItem[]>) => {
   const demo: Record<string, RecordItem[]> = {
@@ -84,7 +84,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
-  const [all, setAll] = useState<Record<string, RecordItem[]>>(() => { const current = readAll(); try { if (localStorage.getItem('aamaly-demo-seeded-v1') === 'yes') return current; const seeded = seedDemoData(current); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); return seeded; } catch { return seedDemoData(current); } });
+  const [all, setAll] = useState<Record<string, RecordItem[]>>(() => { const current = readAll(); try { if (localStorage.getItem('aamaly-demo-seeded-v1') === 'yes') return current; } catch { /* continue with local demo records when storage is unavailable */ } return seedDemoData(current); });
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
@@ -92,7 +92,7 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
   const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly' });
   const [notice, setNotice] = useState('');
   const records = all[section] ?? [];
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
+  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({ ...prev, [section]: next }));
   const demoCount = records.filter(r => r.isDemo).length;
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords(records.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
