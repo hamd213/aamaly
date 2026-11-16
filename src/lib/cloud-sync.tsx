@@ -80,6 +80,25 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     }).finally(() => setSyncing(false));
   }, [ready, user.id]);
 
+  useEffect(() => {
+    if (!ready) return;
+    const channel = supabase.channel('aamaly-user-data-' + user.id)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_data',
+        filter: 'user_id=eq.' + user.id,
+      }, payload => {
+        const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
+        if (!incoming || typeof incoming !== 'object') return;
+        if (JSON.stringify(incoming) === JSON.stringify(readLocalData())) return;
+        restoreLocalData(incoming);
+        window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [ready, user.id]);
+
   const value = useMemo(() => ({ ready, syncing, syncNow }), [ready, syncing, syncNow]);
   if (!ready) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ تجهيز بيانات أعمالي بأمان…</p></div>;
   return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>;
