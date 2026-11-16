@@ -147,6 +147,9 @@ export default function WorkspaceModule({ section, language, openCreateSignal = 
     const last = Math.round((total - regular * (count - 1)) * 1000) / 1000;
     const base = new Date(draft.date + 'T12:00:00');
     const dueDates: string[] = [];
+    let assetId = schedule.assetId;
+    let nextWealth = all.wealth ?? [];
+    const linkedAsset = nextWealth.find(asset => asset.id === assetId);
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
       const due = new Date(base.getTime());
       if (schedule.frequency === 'monthly' || schedule.frequency === 'quarterly') {
@@ -177,9 +180,6 @@ export default function WorkspaceModule({ section, language, openCreateSignal = 
         associationEnd: schedule.type === 'association' ? dueDate : undefined, tranches
       };
     });
-    let assetId = schedule.assetId;
-    let nextWealth = all.wealth ?? [];
-    const linkedAsset = nextWealth.find(asset => asset.id === assetId);
     if (schedule.type === 'property') {
       if (assetId === 'new' || !nextWealth.some(asset => asset.id === assetId)) {
         assetId = 'asset-' + scheduleId;
