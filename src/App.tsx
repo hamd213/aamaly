@@ -4,7 +4,7 @@ import WorkspaceModule from './modules/WorkspaceModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
-  Home, Menu, Moon, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
+  Home, Menu, Moon, Plus, Search, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Pencil, Trash2,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
@@ -61,12 +61,6 @@ function App() {
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
-  const [period, setPeriod] = useState('month');
-  const [customize, setCustomize] = useState(false);
-  const [hiddenCards, setHiddenCards] = useState<string[]>(() => {
-    const saved = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
-    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
-  });
   const [entries, setEntries] = useState<Entry[]>([]);
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -84,8 +78,7 @@ function App() {
   useEffect(() => {
     writePreference('aamaly-language', language);
     writePreference('aamaly-dark-theme', dark);
-    writePreference('aamaly-dashboard-hidden-cards', hiddenCards);
-  }, [language, dark, hiddenCards]);
+  }, [language, dark]);
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'money' as Section, icon: Wallet },
     { id: 'people' as Section, icon: Users }, { id: 'commitments' as Section, icon: CalendarClock }, { id: 'installments' as Section, icon: CalendarDays },
@@ -217,9 +210,6 @@ function App() {
 const moduleDescriptions: Record<string,string> = {
  money:'Accounts, transactions, transfers, and budgets',people:'People, companies, statements, and settlements',life:'Bills, reminders, and home inventory',settings:'Language, theme, currency, privacy, and backups',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
 };
-function StatCard({icon:Icon,title,value,suffix,tone,note}:{icon:typeof Wallet;title:string;value:string;suffix:string;tone:string;note:string}) {
-  return <article className="stat-card"><div className="stat-card-top"><span className={'stat-icon '+tone}><Icon size={18}/></span><span className="stat-title">{title}</span></div><div className="stat-value">{value}<small>{suffix}</small></div><div className="stat-note">{note}</div></article>;
-}
 function EntryRow({entry,rtl,onEdit,onDelete}:{entry:Entry;rtl:boolean;onEdit:()=>void;onDelete:()=>void}) {
   return <div className="entry-row"><span className="entry-mark"><Receipt size={16}/></span><div className="entry-main"><strong>{entry.title}</strong><small>{entry.category} · {entry.date}</small></div><b>{entry.amount}</b><button className="icon-plain" onClick={onEdit} aria-label={rtl?'تعديل':'Edit'}><Pencil size={15}/></button><button className="icon-plain danger" onClick={()=>{if(window.confirm(rtl?'هل تريد حذف هذا السجل؟':'Delete this record?'))onDelete();}} aria-label={rtl?'حذف':'Delete'}><Trash2 size={15}/></button></div>;
 }
