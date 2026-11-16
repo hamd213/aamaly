@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, Banknote, CalendarClock, CalendarDays,
-  Check, ChevronDown, CirclePlus, Coins, FileText, Gem, HandCoins, Heart,
-  Home, Landmark, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
-  Users, Wallet, X, Download, Upload, type LucideIcon
+  Activity, Banknote, CalendarClock, CalendarDays, Check, CirclePlus, FileText,
+  Gem, Heart, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
+  Users, Wallet, X, Download, Upload
 } from 'lucide-react';
 import './workspace-modules.css';
 
@@ -42,7 +41,13 @@ const blankDraft = (): Draft => ({ title: '', amount: '', currency: 'KWD', date:
 function readAll(): Record<string, RecordItem[]> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      const legacy = localStorage.getItem('aamaly-demo-entries');
+      if (!legacy) return {};
+      const old: unknown = JSON.parse(legacy);
+      if (!Array.isArray(old)) return {};
+      return { money: old.filter((item): item is { id: number; title: string; amount: string; date: string; category: string } => !!item && typeof item === 'object' && typeof item.title === 'string').map(item => ({ id: String(item.id), title: item.title, amount: item.amount, currency: 'KWD', date: item.date, status: 'completed', details: item.category, related: '' })) };
+    }
     const value: unknown = JSON.parse(raw);
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, RecordItem[]> : {};
   } catch { return {}; }
@@ -95,12 +100,21 @@ export default function WorkspaceModule({ section, language }: { section: Sectio
     if (!draft.title.trim() || !Number.isFinite(total) || total <= 0 || !Number.isInteger(count) || count < 1 || count > 600) { setNotice(text(c('راجع اسم الجدول والإجمالي وعدد الأقساط (من 1 إلى 600).','Check the schedule name, total, and installment count (1–600).'))); return; }
     const regular = Math.floor((total / count) * 1000) / 1000;
     const last = Math.round((total - regular * (count - 1)) * 1000) / 1000;
-    const base = new Date(schedule.firstDate + 'T12:00:00');
+    const base = new Date(draft.date + 'T12:00:00');
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
       const due = new Date(base);
-      if (schedule.frequency === 'monthly') due.setMonth(base.getMonth() + i);
-      else if (schedule.frequency === 'quarterly') due.setMonth(base.getMonth() + i * 3);
-      else due.setFullYear(base.getFullYear() + i);
+      if (schedule.frequency === 'monthly' || schedule.frequency === 'quarterly') {
+        const day = base.getDate();
+        const months = schedule.frequency === 'monthly' ? i : i * 3;
+        due.setDate(1); due.setMonth(base.getMonth() + months);
+        const lastDay = new Date(due.getFullYear(), due.getMonth() + 1, 0).getDate();
+        due.setDate(Math.min(day, lastDay));
+      } else {
+        const month = base.getMonth(); const day = base.getDate();
+        due.setDate(1); due.setFullYear(base.getFullYear() + i); due.setMonth(month);
+        const lastDay = new Date(due.getFullYear(), month + 1, 0).getDate();
+        due.setDate(Math.min(day, lastDay));
+      }
       return { id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now() + i)), title: draft.title.trim(), amount: String(i === count - 1 ? last : regular.toFixed(3)), currency: draft.currency, date: due.toISOString().slice(0, 10), status: 'upcoming', details: i === count - 1 ? text(c('القسط الأخير — تمت تسوية فرق التقريب.','Final installment — rounding remainder applied.')) : text(c('قسط دوري','Regular installment')), related: draft.related, scheduleId: 'schedule-' + Date.now() };
     });
     updateRecords([...rows, ...records]); setModal(false); setNotice(text(c('تم إنشاء الجدول محلياً. يمكنك تعديل أي قسط منفرداً.','Schedule created locally. You can edit any installment individually.')));
