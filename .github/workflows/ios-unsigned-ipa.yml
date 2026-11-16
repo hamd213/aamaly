@@ -11,6 +11,7 @@ on:
       - "capacitor.config.ts"
       - "index.html"
       - "public/aamaly-mark.svg"
+      - "src/App.tsx"
 
 permissions:
   contents: read
