@@ -1,7 +1,7 @@
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Bell,
   CalendarClock, CalendarDays, Car, ChartNoAxesCombined, CheckCircle2,
-  ChevronLeft, CircleHelp, Coins, CreditCard, FileText, FolderOpen, Gem,
+  ChevronLeft, Coins, CreditCard, FileText, FolderOpen, Gem,
   HandCoins, Heart, Home, House, Landmark, LockKeyhole, Package, PiggyBank,
   Plus, Receipt, Repeat2, ShieldCheck, Sparkles, Target, TrendingUp, Users,
   Wallet, type LucideIcon
