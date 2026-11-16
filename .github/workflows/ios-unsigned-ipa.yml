@@ -91,3 +91,5 @@ jobs:
           path: Aamaly-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+# Rebuild trigger after latest account, navigation, and native-permission fixes.
