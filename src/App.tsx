@@ -75,6 +75,20 @@ function App() {
       return saved ? JSON.parse(saved) as Entry[] : [];
     } catch { return []; }
   });
+  useEffect(() => {
+    const refreshFromCloud = () => {
+      try {
+        const savedEntries = localStorage.getItem('aamaly-demo-entries');
+        setEntries(savedEntries ? JSON.parse(savedEntries) as Entry[] : []);
+        setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
+        setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
+        const savedHidden = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
+        setHiddenCards(Array.isArray(savedHidden) ? savedHidden.filter((item): item is string => typeof item === 'string') : []);
+      } catch { /* Keep the current view if a remote value is malformed. */ }
+    };
+    window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+  }, []);
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' });
