@@ -305,9 +305,6 @@ export default function WorkspaceModule({ section, language, openCreateSignal = 
       return true;
     };
     const monthItems = salaryItems.filter(occursInMonth);
-    const incomeTotal = monthItems.filter(r=>r.plannerType==='income').reduce((n,r)=>n+Number(r.amount||0),0);
-    const commitmentTotal = monthItems.filter(r=>r.plannerType==='commitment').reduce((n,r)=>n+Number(r.amount||0),0);
-    const paidTotal = monthItems.filter(r=>r.plannerType==='commitment' && r.status==='paid').reduce((n,r)=>n+Number(r.amount||0),0);
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
     const dueDateFor = (r:RecordItem) => r.recurrence==='once' ? r.date : [planningMonth, String(Math.min(r.dueDay||1,monthEnd)).padStart(2,'0')].join('-');
