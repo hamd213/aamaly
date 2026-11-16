@@ -148,3 +148,15 @@
   .theme-dark .mobile-tabbar button.selected:before{background:#1B493B}
   .aw-workspace{gap:12px}
 }
+
+/* Exact exported Figma SVG layers */
+.am-avatar{position:relative;overflow:hidden}
+.am-avatar img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.am-avatar b{position:relative;z-index:1;font-size:22px;line-height:1;color:var(--green)}
+.brand-mark img{position:absolute;z-index:1;width:36px;height:36px;top:16px;left:50%;transform:translateX(-50%)}
+.brand-mark span{z-index:2}
+.am-medallion{overflow:hidden}
+.am-medallion-base{position:absolute;inset:0;width:100%;height:100%}
+.am-rosette-image{position:absolute;width:18px;height:18px;z-index:1;opacity:.82}
+.am-medallion>svg{z-index:2;color:#D18F2E}
+.mobile-tabbar button img{width:24px;height:24px;object-fit:contain}
