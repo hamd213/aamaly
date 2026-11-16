@@ -111,7 +111,7 @@ export default function WorkspaceModule({ section, language, openCreateSignal = 
   }, {} as Record<string, number>), [records, section]);
   const openCreate = () => {
     setEditing(null); setDraft(blankDraft());
-    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', trancheCount: '1' });
+    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', trancheCount: '1' });
     setNotice(''); setModal(true);
   };
   useEffect(() => {
