@@ -221,3 +221,38 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
     z-index:105;
   }
 }
+
+
+/* Restore the mobile top navigation above the app content and bottom tabs. */
+@media (max-width: 900px) {
+  .main-area > .topbar {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 120 !important;
+    width: 100% !important;
+    height: calc(57px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(57px + env(safe-area-inset-top, 0px)) !important;
+    box-sizing: border-box !important;
+    transform: none !important;
+    background: var(--bg) !important;
+  }
+
+  .main-area > .topbar .mobile-menu {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: relative !important;
+    z-index: 121 !important;
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
