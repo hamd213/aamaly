@@ -5,7 +5,7 @@ import WorkspaceModule from './modules/WorkspaceModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
-  Home, Menu, Moon, Plus, Search, Settings2, ShieldCheck,
+  Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Pencil, Trash2,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
@@ -146,7 +146,6 @@ function App() {
     if(list.length===0 && dashboardStats.totalCount===0 && Object.values(dashboardStats.counts).every(count=>count===0)) list.push({id:'welcome',title:t('ابدأ بتنظيم مساحتك','Start organizing your workspace'),detail:t('لا توجد سجلات فعلية بعد. أضف أول سجل لتظهر ملخصاتك وتنبيهاتك هنا.','No actual records yet. Add your first record to populate your dashboard and alerts.'),section:'money'});
     return list.slice(0,8);
   },[dashboardStats,workspaceData,rtl]);
-  const activeLabel = labels[active][rtl ? 0 : 1];
   const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' }); setModal('add'); };
   const openEdit = (entry: Entry) => { setEditing(entry); setForm({ title: entry.title, amount: entry.amount, date: entry.date, category: entry.category }); setModal('edit'); };
   const saveEntry = (e: React.FormEvent) => {
