@@ -391,3 +391,9 @@
     margin-top: -14px !important;
   }
 }
+
+
+/* TEMPORARY 10-second CSS delivery test: remove after verification. */
+.am-greeting h1 {
+  color: red !important;
+}
