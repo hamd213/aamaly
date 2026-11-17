@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Aamaly',
   webDir: 'dist',
   server: { androidScheme: 'https' },
-  ios: { contentInset: 'automatic' },
+  ios: { contentInset: 'never' },
   plugins: {
     OtaKit: {
       appId: '6a1893c8-4ab7-478f-b275-882ffb32a774',
