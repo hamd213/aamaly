@@ -256,7 +256,7 @@
 
 
 /* ==========================================================================
-   FINAL OVERRIDE: Clean iOS Native-Like Header & Tabbar (No Double Safe-Area)
+   FINAL POLISH: Tightest Possible iOS Header & Tabbar
    ========================================================================== */
 @media (max-width: 720px) {
   html,
@@ -276,7 +276,6 @@
   }
 
   .app-shell {
-    position: relative !important;
     width: 100% !important;
     height: 100dvh !important;
     min-height: 100dvh !important;
@@ -286,57 +285,58 @@
     overflow: hidden !important;
   }
 
-  /* 1. Compact top bar, positioned below the Dynamic Island safe area. */
+  /* Reduce the top gap while retaining the remaining safe-area inset. */
   .main-area > header.topbar {
     position: fixed !important;
     top: 0 !important;
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
-    height: calc(42px + env(safe-area-inset-top, 0px)) !important;
-    min-height: calc(42px + env(safe-area-inset-top, 0px)) !important;
-    max-height: calc(42px + env(safe-area-inset-top, 0px)) !important;
-    padding: env(safe-area-inset-top, 0px) 12px 0 !important;
+    height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
+    min-height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
+    max-height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
+    padding: max(0px, calc(env(safe-area-inset-top, 0px) - 8px)) 12px 0 !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     display: flex !important;
     align-items: center !important;
+    justify-content: space-between !important;
     background: var(--bg) !important;
-    border-bottom: 1px solid rgba(234, 226, 211, 0.6) !important;
+    border-bottom: 1px solid rgba(234, 226, 211, 0.45) !important;
     z-index: 200 !important;
   }
 
-  .main-area > header.topbar > button.mobile-menu {
+  .main-area > header.topbar > button.mobile-menu,
+  .main-area > header.topbar .top-actions .icon-button {
     display: inline-flex !important;
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    flex: 0 0 34px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    flex: 0 0 30px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
   }
 
-  /* 2. Reserve top-bar space once; no bottom reservation here. */
   .main-area {
-    position: relative !important;
     width: 100% !important;
     height: 100dvh !important;
     min-height: 100dvh !important;
     max-height: 100dvh !important;
     margin: 0 !important;
-    padding-top: calc(42px + env(safe-area-inset-top, 0px)) !important;
+    padding-top: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
     padding-bottom: 0 !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
   }
 
-  /* 3. Internal scrolling region. */
   .page-content {
     flex: 1 1 auto !important;
     width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 8px 13px calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 13px calc(56px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch !important;
@@ -346,20 +346,19 @@
   .am-greeting {
     margin-top: 0 !important;
     padding-top: 0 !important;
-    min-height: 46px !important;
+    min-height: 44px !important;
   }
 
-  /* 4. Compact bottom navigation with one safe-area allowance. */
   .mobile-tabbar {
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
     width: 100% !important;
-    height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
-    min-height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
-    max-height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 4px 4px env(safe-area-inset-bottom, 0px) !important;
+    height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
+    min-height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
+    max-height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
+    padding: 3px 4px max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px)) !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     display: flex !important;
@@ -371,9 +370,9 @@
   }
 
   .mobile-tabbar button:not(.tab-add) {
-    height: 44px !important;
-    min-height: 44px !important;
-    padding: 2px 0 !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
     margin: 0 !important;
     display: flex !important;
     flex-direction: column !important;
@@ -384,11 +383,10 @@
   }
 
   .mobile-tabbar .tab-add {
-    width: 46px !important;
-    height: 46px !important;
-    min-width: 46px !important;
-    flex: 0 0 46px !important;
-    margin-top: -14px !important;
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    flex: 0 0 42px !important;
+    margin-top: -12px !important;
   }
 }
-
