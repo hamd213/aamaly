@@ -143,6 +143,7 @@ function App() {
       }
     }
     if(dashboardStats.totalExpense>dashboardStats.totalIncome&&dashboardStats.totalExpense>0) list.push({id:'cashflow',title:t('تنبيه التدفق النقدي','Cash flow alert'),detail:t('المصروفات المسجلة تتجاوز الدخل المسجل.','Recorded expenses exceed recorded income.'),section:'reports'});
+    if(list.length===0 && dashboardStats.totalCount===0 && Object.values(dashboardStats.counts).every(count=>count===0)) list.push({id:'welcome',title:t('ابدأ بتنظيم مساحتك','Start organizing your workspace'),detail:t('لا توجد سجلات فعلية بعد. أضف أول سجل لتظهر ملخصاتك وتنبيهاتك هنا.','No actual records yet. Add your first record to populate your dashboard and alerts.'),section:'money'});
     return list.slice(0,8);
   },[dashboardStats,workspaceData,rtl]);
   const activeLabel = labels[active][rtl ? 0 : 1];
