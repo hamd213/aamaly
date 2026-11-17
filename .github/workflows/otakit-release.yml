@@ -1,20 +1,7 @@
 name: Aamaly OTA Release
 
 on:
-  push:
-    branches: ["main"]
-    paths-ignore:
-      - "ios/**"
-      - "android/**"
-      - ".github/workflows/**"
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: aamaly-otakit-production
-  cancel-in-progress: false
 
 jobs:
   build-and-release:
