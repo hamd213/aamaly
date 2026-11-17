@@ -255,45 +255,68 @@
 }
 
 
-/* Final iPhone spacing calibration: compact header and bottom navigation.
-   Uses the actual Aamaly selectors; keeps safe areas and the floating add action. */
+/* Consolidated iPhone spacing: one safe-area allowance, compact content and navigation. */
 @media (max-width: 720px) {
   .main-area {
-    padding-top: calc(52px + env(safe-area-inset-top, 0px)) !important;
+    padding-top: calc(48px + env(safe-area-inset-top, 0px)) !important;
     padding-bottom: 0 !important;
   }
 
   .main-area > header.topbar {
-    height: calc(52px + env(safe-area-inset-top, 0px)) !important;
-    min-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 13px 10px !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    padding: env(safe-area-inset-top, 0px) 13px 0 !important;
     box-sizing: border-box !important;
+    z-index: 140 !important;
   }
 
   .main-area > header.topbar > button.mobile-menu {
-    flex-basis: 34px !important;
+    display: inline-flex !important;
+    flex: 0 0 34px !important;
     width: 34px !important;
     min-width: 34px !important;
     height: 34px !important;
   }
 
+  .page-content {
+    padding-top: 4px !important;
+    padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
   .mobile-tabbar {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    padding: 8px 4px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 4px env(safe-area-inset-bottom, 0px) !important;
     box-sizing: border-box !important;
     align-items: center !important;
+    justify-content: space-around !important;
+    gap: 1px !important;
+    z-index: 1000 !important;
   }
 
   .mobile-tabbar button:not(.tab-add) {
-    min-height: 34px !important;
-    padding: 1px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
     gap: 2px !important;
-    line-height: 1.2 !important;
+    line-height: 1.15 !important;
+    align-self: center !important;
   }
 
   .mobile-tabbar .tab-add {
-    margin-top: -17px !important;
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px !important;
+    flex: 0 0 46px !important;
+    margin-top: -12px !important;
   }
 }
