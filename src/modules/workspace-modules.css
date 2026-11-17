@@ -55,3 +55,15 @@
 .aw-workspace .aw-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .aw-workspace .aw-panel-heading h2{margin:0}
 @media(max-width:680px){.aw-planner-toolbar{align-items:stretch}.aw-planner-toolbar label{flex:1}.aw-planner-toolbar input{width:100%;min-width:0}.aw-planner-table{min-width:900px}}
+
+
+/* Excel-style installment ledger */
+.aw-installment-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:14px}
+.aw-installment-table{width:100%;min-width:620px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.aw-installment-table th{position:sticky;top:0;background:var(--surface-soft);font-size:10px;font-weight:800;padding:10px 8px;border-inline-end:1px solid var(--line);white-space:nowrap}
+.aw-installment-table td{padding:8px;border-top:1px solid var(--line);border-inline-end:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.aw-excel-remaining{font-weight:900;color:var(--green);direction:ltr;text-align:start}
+.aw-excel-status-btn{padding:5px 10px;border-radius:999px;border:1px solid var(--line);font-size:10px;font-weight:800;background:var(--surface-soft);color:var(--muted);cursor:pointer}
+.aw-excel-status-btn.is-paid{background:#e4f4eb;border-color:var(--green);color:#16734f}
+.aw-installment-table td small{display:block;margin-top:4px;color:var(--muted)}
+.aw-installment-table td .aw-secondary{margin-top:5px}
