@@ -270,6 +270,13 @@
     box-sizing: border-box !important;
   }
 
+  .main-area > header.topbar > button.mobile-menu {
+    flex-basis: 34px !important;
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+  }
+
   .mobile-tabbar {
     height: auto !important;
     min-height: 0 !important;
