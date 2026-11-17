@@ -256,3 +256,36 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
     justify-content: center !important;
   }
 }
+
+
+/* Compact iPhone chrome spacing: preserve safe areas without oversized gaps. */
+@media (max-width: 720px) {
+  .main-area {
+    padding-top: calc(44px + var(--safe-top)) !important;
+    padding-bottom: calc(54px + var(--safe-bottom)) !important;
+  }
+
+  .main-area > .topbar {
+    height: calc(44px + var(--safe-top)) !important;
+    min-height: calc(44px + var(--safe-top)) !important;
+    padding: var(--safe-top) 13px 0 !important;
+  }
+
+  .page-content {
+    padding-top: 9px !important;
+  }
+
+  .mobile-tabbar {
+    height: calc(54px + var(--safe-bottom)) !important;
+    min-height: calc(54px + var(--safe-bottom)) !important;
+    max-height: calc(54px + var(--safe-bottom)) !important;
+    padding: 4px 5px var(--safe-bottom) !important;
+    align-items: center !important;
+  }
+
+  .mobile-tabbar button {
+    gap: 2px !important;
+    padding: 1px !important;
+    line-height: 1.2 !important;
+  }
+}
