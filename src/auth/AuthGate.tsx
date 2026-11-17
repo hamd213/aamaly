@@ -4,7 +4,6 @@ import { CloudSyncProvider } from '../lib/cloud-sync';
 import { supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
-import OtaKitReady from '../OtaKitReady';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
@@ -73,14 +72,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
-  if (session && mode !== 'update') return <><OtaKitReady /><CloudSyncProvider user={session.user}>{children}</CloudSyncProvider></>;
+  if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>{children}</CloudSyncProvider>;
 
   const heading = mode === 'signin' ? t('مرحباً بعودتك','Welcome back')
     : mode === 'signup' ? t('أنشئ حساب أعمالي','Create your Aamaly account')
     : mode === 'forgot' ? t('استعادة كلمة المرور','Reset your password')
     : t('اختر كلمة مرور جديدة','Choose a new password');
 
-  return <><OtaKitReady /><main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
+  return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
     <div className="auth-card">
       <button className="auth-language" type="button" onClick={() => setLanguage(rtl ? 'en' : 'ar')}>{rtl ? 'English' : 'العربية'}</button>
       <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي" /><div><strong>أعمالي</strong><small>AAMALY · PERSONAL FINANCE</small></div></div>
@@ -101,5 +100,5 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <p className="auth-privacy">{t('كل حساب يرى بياناته فقط. لا يمكن لأي مستخدم آخر الوصول إلى سجلاتك.','Each account can only access its own records. Other users cannot see your data.')}</p>
     </div>
-  </main></>;
+  </main>;
 }
