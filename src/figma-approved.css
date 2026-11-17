@@ -854,3 +854,30 @@
     display: none !important;
   }
 }
+
+
+/* EXECUTIVE DASHBOARD — merged greeting, live alerts and report grid */
+.topbar-right-group{display:flex;align-items:center;gap:8px;min-width:0}.topbar-greeting{display:flex;align-items:center;gap:7px;min-width:0}
+.topbar-avatar{width:31px;height:31px;flex:0 0 31px;border-radius:50%;display:grid;place-items:center;background:#e8f5ed;border:1px solid rgba(217,119,6,.42);color:var(--green);font-size:15px;font-weight:900}
+.topbar-greeting>div{display:grid;line-height:1.15;min-width:0}.topbar-greeting span{font-size:8px;font-weight:800;color:var(--gold);white-space:nowrap}.topbar-greeting strong{font-size:12px;font-weight:900;color:var(--ink);white-space:nowrap}
+.topbar-signout{color:#b91c1c!important}.topbar .notification-button{position:relative!important}
+.notif-count{position:absolute;top:-4px;inset-inline-end:-4px;min-width:15px;height:15px;padding:0 3px;border-radius:20px;background:#dc2626;color:#fff;font-size:9px;font-weight:900;display:grid;place-items:center;border:1.5px solid var(--surface)}
+.notif-popover-backdrop{position:fixed;inset:0;z-index:500;background:rgba(7,26,21,.25);backdrop-filter:blur(3px);display:flex;justify-content:center;align-items:flex-start;padding:calc(56px + env(safe-area-inset-top,0px)) 14px 14px}
+.notif-popover{width:min(420px,100%);max-height:min(70dvh,560px);overflow:auto;background:var(--surface);border:1px solid rgba(217,119,6,.28);border-radius:20px;padding:14px;box-shadow:0 18px 50px rgba(19,42,36,.22)}
+.notif-popover-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}.notif-popover-head strong{font-size:13px;color:var(--ink)}
+.notif-popover-head button{width:28px;height:28px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--muted);display:grid;place-items:center}
+.notif-list{display:grid;gap:8px}.notif-item{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--bg);text-align:start;color:var(--ink)}
+.notif-badge{width:32px;height:32px;border-radius:10px;background:#fef3c7;color:var(--gold);display:grid;place-items:center;flex-shrink:0}.notif-item>div{flex:1;min-width:0;display:grid;gap:2px}
+.notif-item strong{font-size:11px}.notif-item small{font-size:9px;color:var(--muted)}.notif-empty{padding:14px;text-align:center;color:var(--muted);font-size:12px}
+.am-dashboard-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 18px}
+.am-dashboard-strip button{display:grid;gap:3px;justify-items:start;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:start}
+.am-dashboard-strip strong{font-size:18px;font-weight:900;color:var(--green);font-variant-numeric:tabular-nums}.am-dashboard-strip span{font-size:9px;color:var(--muted);font-weight:700}
+.report-action-chip{display:inline-flex!important;align-items:center;gap:5px;padding:5px 10px!important;border-radius:20px!important;background:#e8f5ed!important;color:var(--green)!important;font-size:9.5px!important;font-weight:800!important}
+@media(max-width:720px){
+ .main-area>header.topbar{height:calc(48px + env(safe-area-inset-top,0px))!important;min-height:calc(48px + env(safe-area-inset-top,0px))!important;max-height:calc(48px + env(safe-area-inset-top,0px))!important;padding:env(safe-area-inset-top,0px) 9px 3px!important;gap:5px!important}
+ .main-area>header.topbar .breadcrumb{display:none!important}.topbar-right-group{gap:5px!important}.topbar-greeting{gap:5px!important}
+ .topbar-avatar{width:28px;height:28px;flex-basis:28px;font-size:13px}.topbar-greeting span{font-size:7px}.topbar-greeting strong{font-size:10px}
+ .main-area>header.topbar .top-actions{display:flex!important;gap:1px!important}.main-area>header.topbar .top-actions .icon-button{width:27px!important;height:27px!important;min-width:27px!important;flex:0 0 27px!important;padding:0!important}
+ .main-area>header.topbar .top-actions .notification-button,.main-area>header.topbar .top-actions .topbar-signout{display:inline-flex!important}
+ .page-content{padding-top:calc(56px + env(safe-area-inset-top,0px))!important}.am-dashboard-strip{gap:6px}.am-dashboard-strip button{padding:9px 8px}.am-dashboard-strip strong{font-size:16px}.am-dashboard-strip span{font-size:8px}
+}
