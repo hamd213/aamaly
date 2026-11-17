@@ -390,3 +390,36 @@
     margin-top: -12px !important;
   }
 }
+
+/* Mobile sidebar overlay: keep the full profile area scrollable above the tab bar. */
+@media (max-width: 720px) {
+  .sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    box-sizing: border-box !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    z-index: 1200 !important;
+  }
+
+  .sidebar-open {
+    z-index: 1200 !important;
+  }
+
+  .scrim {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1190 !important;
+  }
+
+  .sidebar-bottom {
+    margin-top: 12px !important;
+    padding-bottom: 12px !important;
+  }
+}
