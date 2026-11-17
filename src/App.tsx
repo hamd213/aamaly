@@ -122,7 +122,7 @@ function App() {
     { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 }, { id: 'account' as Section, icon: User },
   ], []);
   const dashboardStats = useMemo(() => {
-    const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\\d.-]/g, '')) || 0;
+    const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const totalIncome = entries.filter(e => e.category === 'دخل').reduce((sum,e) => sum + parseVal(e.amount),0);
     const totalExpense = entries.filter(e => e.category === 'مصروف').reduce((sum,e) => sum + parseVal(e.amount),0);
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
