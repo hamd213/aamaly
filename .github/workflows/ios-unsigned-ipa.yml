@@ -2,20 +2,6 @@ name: Build unsigned iOS IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/ios-unsigned-ipa.yml"
-      - "src/assets/aamaly-mark.svg"
-      - "capacitor.config.ts"
-      - "index.html"
-      - "package.json"
-      - "public/aamaly-mark.svg"
-      - "src/App.tsx"
-
-permissions:
-  contents: read
 
 jobs:
   build-unsigned-ipa:
