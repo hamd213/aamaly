@@ -185,7 +185,7 @@ function App() {
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const reportModules: {id:Section;ar:string;en:string;metricAr:string;metricEn:string;subAr:string;subEn:string;icon:typeof Home;tone:string}[] = [
-      {id:'money',ar:'الحسابات والأموال',en:'Money & accounts',metricAr:`${dashboardStats.totalCount} حركة`,metricEn:`${dashboardStats.totalCount} entries`,subAr:`دخل ${dashboardStats.totalIncome} · مصروف ${dashboardStats.totalExpense}`,subEn:`In ${dashboardStats.totalIncome} · Out ${dashboardStats.totalExpense}`,icon:Wallet,tone:'mint'},
+      {id:'money',ar:'الحسابات والأموال',en:'Money & accounts',metricAr:`${dashboardStats.counts.money} سجل`,metricEn:`${dashboardStats.counts.money} records`,subAr:`دخل ${dashboardStats.totalIncome} · مصروف ${dashboardStats.totalExpense}`,subEn:`In ${dashboardStats.totalIncome} · Out ${dashboardStats.totalExpense}`,icon:Wallet,tone:'mint'},
       {id:'installments',ar:'جدول الأقساط',en:'Installments',metricAr:`${dashboardStats.counts.installments} جدول`,metricEn:`${dashboardStats.counts.installments} schedules`,subAr:'جداول السداد المسجلة',subEn:'Saved payment schedules',icon:CalendarDays,tone:'blue'},
       {id:'commitments',ar:'الالتزامات والديون',en:'Commitments',metricAr:`${dashboardStats.counts.commitments} سجل`,metricEn:`${dashboardStats.counts.commitments} records`,subAr:'الالتزامات المسجلة',subEn:'Saved commitments',icon:CalendarClock,tone:'gold'},
       {id:'wealth',ar:'الثروة والأصول',en:'Wealth & assets',metricAr:`${dashboardStats.counts.wealth} أصل`,metricEn:`${dashboardStats.counts.wealth} assets`,subAr:'الأصول المسجلة',subEn:'Recorded assets',icon:Gem,tone:'gold'},
@@ -198,7 +198,7 @@ function App() {
     ];
     return <div className="am-home screen-enter">
       <section className="am-wealth-card"><div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
-        <div className="am-wealth-top"><span>{t('✦ الملخص المالي العام','✦ EXECUTIVE FINANCIAL SUMMARY')}</span><button className="am-visibility" onClick={()=>setShowBalance(v=>!v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance?<Eye size={16}/>:<EyeOff size={16}/>}</button></div>
+        <div className="am-wealth-top"><span>{t('✦ صافي الحركات المسجلة','✦ RECORDED CASH FLOW')}</span><button className="am-visibility" onClick={()=>setShowBalance(v=>!v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance?<Eye size={16}/>:<EyeOff size={16}/>}</button></div>
         <div className="am-wealth-value">{showBalance?dashboardStats.netBalance.toLocaleString(rtl?'ar-KW':'en-KW',{minimumFractionDigits:2,maximumFractionDigits:2}):'••••••'} <small>{t('د.ك','KWD')}</small></div><div className="am-wealth-divider"/>
         <div className="am-wealth-bottom"><span>{t(`الدخل: ${dashboardStats.totalIncome} · المصروف: ${dashboardStats.totalExpense}`,`In: ${dashboardStats.totalIncome} · Out: ${dashboardStats.totalExpense}`)}</span><strong>{t(`${dashboardStats.totalCount} حركة مالية سريعة`,`${dashboardStats.totalCount} quick entries`)}</strong></div><div className="am-mihrab" aria-hidden="true"><span>✦</span></div>
       </section>
