@@ -32,6 +32,30 @@ function countdown(target: Date, now: Date) {
   const seconds = total % 60;
   return [hours, minutes, seconds].map(v => String(v).padStart(2, '0'));
 }
+
+function calculateQiblaAngle(lat: number, lon: number): number {
+  const phiK = 21.4225 * Math.PI / 180;
+  const lambdaK = 39.8262 * Math.PI / 180;
+  const phi = lat * Math.PI / 180;
+  const delta = lambdaK - lon * Math.PI / 180;
+  const psi = Math.atan2(Math.sin(delta), Math.cos(phi) * Math.tan(phiK) - Math.sin(phi) * Math.cos(delta));
+  return Math.round((psi * 180 / Math.PI + 360) % 360);
+}
+const adhkarSets = {
+  morning: [
+    { text: 'أصبحنا وأصبح الملك لله', count: 1 },
+    { text: 'اللهم بك أصبحنا وبك أمسينا', count: 1 },
+    { text: 'سبحان الله وبحمده', count: 100 },
+    { text: 'أستغفر الله وأتوب إليه', count: 100 },
+  ],
+  evening: [
+    { text: 'أمسينا وأمسى الملك لله', count: 1 },
+    { text: 'اللهم بك أمسينا وبك أصبحنا', count: 1 },
+    { text: 'سبحان الله وبحمده', count: 100 },
+    { text: 'أستغفر الله وأتوب إليه', count: 100 },
+  ],
+};
+
 async function loadDay(date: Date, latitude: number, longitude: number): Promise<DaySchedule> {
   const dateKey = [String(date.getDate()).padStart(2, '0'), String(date.getMonth() + 1).padStart(2, '0'), date.getFullYear()].join('-');
   const url = new URL(`https://api.aladhan.com/v1/timings/${dateKey}`);
@@ -60,6 +84,21 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const dayKey = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+  const [completedPrayers, setCompletedPrayers] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('aamaly-prayer-checklist-' + dayKey) || '[]') as string[]; } catch { return []; } });
+  const [tasbihType, setTasbihType] = useState('سبحان الله');
+  const [tasbihTarget, setTasbihTarget] = useState(33);
+  const [tasbihCount, setTasbihCount] = useState(0);
+  const [adhkarPeriod, setAdhkarPeriod] = useState<'morning' | 'evening'>('morning');
+  const [adhkarCounts, setAdhkarCounts] = useState<Record<string, number>>({});
+  const qiblaAngle = calculateQiblaAngle(coords.latitude, coords.longitude);
+  const togglePrayer = (key: string) => setCompletedPrayers(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
+  const tapTasbih = () => { setTasbihCount(value => value >= tasbihTarget ? 1 : value + 1); if (typeof navigator !== 'undefined') navigator.vibrate?.(15); };
+  useEffect(() => { try { localStorage.setItem('aamaly-prayer-checklist-' + dayKey, JSON.stringify(completedPrayers)); } catch { /* optional local progress */ } }, [completedPrayers, dayKey]);
+  useEffect(() => { try { setCompletedPrayers(JSON.parse(localStorage.getItem('aamaly-prayer-checklist-' + dayKey) || '[]') as string[]); } catch { setCompletedPrayers([]); } }, [dayKey]);
+  useEffect(() => { try { setTasbihCount(Number(localStorage.getItem('aamaly-tasbih-' + dayKey) || 0)); } catch { setTasbihCount(0); } }, [dayKey]);
+  useEffect(() => { try { localStorage.setItem('aamaly-tasbih-' + dayKey, String(tasbihCount)); } catch { /* optional counter persistence */ } }, [tasbihCount, dayKey]);
+
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -147,10 +186,24 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
       })}
     </div>
 
-    <div className="prayer-section-heading prayer-tools-heading"><div><span>{t('مساحتك الإيمانية','YOUR WORSHIP SPACE')}</span><h3>{t('أدوات تساعدك','More ways to connect')}</h3></div></div>
+    <section className="prayer-tool-section">
+      <div className="prayer-section-heading"><div><span>{t('متابعة يومية','DAILY TRACKER')}</span><h3>{t('إنجاز الصلوات','Prayer checklist')}</h3></div><strong className="prayer-completion-count">{completedPrayers.length}/5</strong></div>
+      <div className="prayer-checklist-bar">{prayerMeta.map(item => { const done = completedPrayers.includes(item.key); return <button type="button" key={item.key} className={'prayer-check-pill' + (done ? ' done' : '')} aria-pressed={done} onClick={() => togglePrayer(item.key)}><span>{t(item.ar,item.en)}</span><strong>{done ? t('أُدّيت ✓','Done ✓') : t('لم تُؤدَّ','Pending')}</strong></button>; })}</div>
+      <div className="prayer-check-progress"><span style={{width: (completedPrayers.length / 5 * 100) + '%'}}/></div>
+    </section>
+    <section className="prayer-tool-section tasbih-box">
+      <div className="prayer-section-heading"><div><span>{t('ذكر وتسبيح','REMEMBRANCE')}</span><h3>{t('المسبحة الإلكترونية','Digital tasbih')}</h3></div></div>
+      <select value={tasbihType} onChange={e=>{setTasbihType(e.target.value);setTasbihCount(0);}} aria-label={t('اختر الذكر','Choose dhikr')}><option>سبحان الله</option><option>الحمد لله</option><option>الله أكبر</option><option>أستغفر الله</option><option>لا إله إلا الله</option></select>
+      <div className="tasbih-count">{tasbihCount}<small> / {tasbihTarget}</small></div>
+      <button type="button" className="tasbih-tap-btn" onClick={tapTasbih} aria-label={t('زيادة العداد','Increment counter')}>＋</button>
+      <div className="tasbih-controls"><label>{t('الهدف','Target')} <select value={tasbihTarget} onChange={e=>{setTasbihTarget(Number(e.target.value));setTasbihCount(0);}}><option value={33}>33</option><option value={100}>100</option></select></label><button type="button" onClick={()=>setTasbihCount(0)}>{t('تصفير','Reset')}</button></div>
+      <div className="prayer-check-progress"><span style={{width: Math.min(100,tasbihCount/tasbihTarget*100)+'%'}}/></div>
+      <strong className="tasbih-selected">{tasbihType}</strong>
+    </section>
+    <div className="prayer-section-heading prayer-tools-heading"><div><span>{t('أذكار واتجاه القبلة','ADHKAR & QIBLA')}</span><h3>{t('زاد يومك','Daily remembrance')}</h3></div></div>
     <div className="prayer-bottom-grid">
-      <article className="prayer-info-card"><div className="prayer-info-icon"><Compass size={20}/></div><div className="prayer-info-copy"><strong>{t('اتجاه القبلة','Qibla direction')}</strong><p>{t('اعرف اتجاه القبلة أينما كنت.', 'Find the Qibla direction wherever you are.')}</p><span>{t('قريبًا','COMING SOON')}</span></div></article>
-      <article className="prayer-info-card"><div className="prayer-info-icon"><BellRing size={20}/></div><div className="prayer-info-copy"><strong>{t('تذكير بمواقيت الصلاة','Prayer reminders')}</strong><p>{t('تنبيهات تساعدك على الاستعداد لكل صلاة.', 'Gentle reminders to help you prepare for each prayer.')}</p><span>{t('قريبًا','COMING SOON')}</span></div></article>
+      <article className="adhkar-card"><strong>{t('الأذكار المختصرة','Daily adhkar')}</strong><div className="adhkar-tabs"><button type="button" className={adhkarPeriod==='morning'?'active':''} onClick={()=>setAdhkarPeriod('morning')}>{t('الصباح','Morning')}</button><button type="button" className={adhkarPeriod==='evening'?'active':''} onClick={()=>setAdhkarPeriod('evening')}>{t('المساء','Evening')}</button></div>{adhkarSets[adhkarPeriod].map((item,index)=>{const key=adhkarPeriod+'-'+index;const remainingCount=adhkarCounts[key]??item.count;return <button type="button" className={'adhkar-item'+(remainingCount===0?' done':'')} key={key} disabled={remainingCount===0} onClick={()=>setAdhkarCounts(current=>({...current,[key]:Math.max(0,remainingCount-1)}))}><span>{item.text}</span><b>{remainingCount===0?t('اكتمل ✓','Complete ✓'):remainingCount}</b></button>;})}<button type="button" className="adhkar-reset" onClick={()=>setAdhkarCounts(current=>{const next={...current};adhkarSets[adhkarPeriod].forEach((item,index)=>{next[adhkarPeriod+'-'+index]=item.count;});return next;})}>{t('إعادة عدادات الأذكار','Reset adhkar counters')}</button></article>
+      <article className="adhkar-card qibla-card"><div className="prayer-info-icon"><Compass size={20}/></div><strong>{t('اتجاه القبلة','Qibla direction')}</strong><p>{t('زاوية القبلة محسوبة من موقعك الحالي إلى الكعبة المشرفة.','Bearing calculated from your current coordinates to the Kaaba.')}</p><div className="qibla-compass"><span style={{transform:'rotate('+qiblaAngle+'deg)'}}>▲</span></div><strong className="qibla-angle">{qiblaAngle}°</strong><small>{t('من الشمال مع عقارب الساعة','Clockwise from true north')}</small><button type="button" className="prayer-reminder-button" onClick={locate}>{t('تحديث موقعي','Refresh location')}</button></article>
     </div>
     <p className="prayer-method-note">{t('طريقة الحساب: الكويت (9) · المواقيت حسب الموقع المحدد.', 'Calculation method: Kuwait (9) · Times are based on the selected location.')}</p>
   </section>;
