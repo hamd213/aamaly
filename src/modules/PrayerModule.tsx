@@ -99,6 +99,9 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const tapTasbih = () => { setTasbihCount(value => value >= tasbihTarget ? 1 : value + 1); if (typeof navigator !== 'undefined') navigator.vibrate?.(15); };
   useEffect(() => { if (completedPrayerData.day === dayKey) { try { localStorage.setItem('aamaly-prayer-checklist-' + dayKey, JSON.stringify(completedPrayerData.prayers)); } catch { /* optional local progress */ } } }, [completedPrayerData, dayKey]);
   useEffect(() => { if (tasbihData.day === dayKey) { try { localStorage.setItem('aamaly-tasbih-' + dayKey, String(tasbihData.count)); } catch { /* optional counter persistence */ } } }, [tasbihData, dayKey]);
+  useEffect(() => { if (completedPrayerData.day !== dayKey) { try { setCompletedPrayerData({ day: dayKey, prayers: JSON.parse(localStorage.getItem('aamaly-prayer-checklist-' + dayKey) || '[]') as string[] }); } catch { setCompletedPrayerData({ day: dayKey, prayers: [] }); } } }, [dayKey, completedPrayerData.day]);
+  useEffect(() => { if (tasbihData.day !== dayKey) { try { setTasbihData({ day: dayKey, count: Number(localStorage.getItem('aamaly-tasbih-' + dayKey) || 0) }); } catch { setTasbihData({ day: dayKey, count: 0 }); } } }, [dayKey, tasbihData.day]);
+
 
 
   useEffect(() => {
