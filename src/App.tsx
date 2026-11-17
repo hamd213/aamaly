@@ -164,7 +164,7 @@ function App() {
       list.push({
         id: 'welcome-synced',
         title: t('حسابك جاهز ومزامن', 'Workspace synced & ready'),
-        detail: t('لا توجد متأخرات. أضف أول حركة مالية أو قسط لمتابعته هنا.', 'No overdue items. Add a transaction or installment to track it here.'),
+        detail: t('لا توجد تنبيهات إضافية الآن. أضف حركة مالية أو قسطًا لمتابعته هنا.', 'No additional alerts right now. Add a transaction or installment to track it here.'),
         section: 'money',
       });
     }
