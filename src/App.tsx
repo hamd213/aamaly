@@ -71,6 +71,14 @@ function App() {
   const [assistantMinimized, setAssistantMinimized] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [readAlertIds, setReadAlertIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('aamaly-read-alerts');
+      return saved ? (JSON.parse(saved) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [workspaceData, setWorkspaceData] = useState<Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;isDemo?:boolean}>>>(() => {
     try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
   });
@@ -84,6 +92,11 @@ function App() {
   const [chatError, setChatError] = useState('');
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
+  useEffect(() => {
+    try {
+      localStorage.setItem('aamaly-read-alerts', JSON.stringify(readAlertIds));
+    } catch { /* ignore */ }
+  }, [readAlertIds]);
   useEffect(() => {
     const refreshWorkspace = () => {
       try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
@@ -130,22 +143,47 @@ function App() {
     return {totalIncome,totalExpense,netBalance:totalIncome-totalExpense,installmentsCount:counts.installments??0,goalsCount:counts.goals??0,totalCount:entries.length,counts};
   },[entries,workspaceData]);
   const smartAlerts = useMemo(() => {
-    const today=new Date(); today.setHours(0,0,0,0);
-    const horizon=new Date(today); horizon.setDate(horizon.getDate()+7);
-    const list:{id:string;title:string;detail:string;section:Section}[]=[];
-    for(const section of ['installments','commitments','life'] as const){
-      for(const row of (workspaceData[section]??[]).filter(item=>!item.isDemo)){
-        if(['paid','received','closed','done','completed'].includes(row.status)) continue;
-        const due=new Date((row.date||'')+'T00:00:00');
-        if(!Number.isFinite(due.getTime())||due>horizon) continue;
-        const overdue=due<today||row.status==='overdue';
-        list.push({id:row.id,title:overdue?t('استحقاق متأخر','Overdue item'):t('استحقاق قريب','Upcoming due item'),detail:row.title+' · '+(row.date||''),section});
-      }
+    const list: { id: string; title: string; detail: string; section: Section }[] = [];
+    if (dashboardStats.installmentsCount > 0) {
+      list.push({
+        id: `inst-${dashboardStats.installmentsCount}`,
+        title: t('أقساط مسجلة للمتابعة', 'Active installments'),
+        detail: t(`لديك ${dashboardStats.installmentsCount} قسط مسجل في جدولك`, `You have ${dashboardStats.installmentsCount} recorded installments`),
+        section: 'installments',
+      });
     }
-    if(dashboardStats.totalExpense>dashboardStats.totalIncome&&dashboardStats.totalExpense>0) list.push({id:'cashflow',title:t('تنبيه التدفق النقدي','Cash flow alert'),detail:t('المصروفات المسجلة تتجاوز الدخل المسجل.','Recorded expenses exceed recorded income.'),section:'reports'});
-    if(list.length===0 && dashboardStats.totalCount===0 && Object.values(dashboardStats.counts).every(count=>count===0)) list.push({id:'welcome',title:t('ابدأ بتنظيم مساحتك','Start organizing your workspace'),detail:t('لا توجد سجلات فعلية بعد. أضف أول سجل لتظهر ملخصاتك وتنبيهاتك هنا.','No actual records yet. Add your first record to populate your dashboard and alerts.'),section:'money'});
-    return list.slice(0,8);
-  },[dashboardStats,workspaceData,rtl]);
+    if (dashboardStats.totalExpense > dashboardStats.totalIncome && dashboardStats.totalExpense > 0) {
+      list.push({
+        id: `exp-${dashboardStats.totalExpense}`,
+        title: t('تنبيه التدفق النقدي', 'Cash flow alert'),
+        detail: t('المصروفات المسجلة تتجاوز الدخل الحالي', 'Recorded expenses exceed current income'),
+        section: 'reports',
+      });
+    }
+    if (list.length === 0) {
+      list.push({
+        id: 'welcome-synced',
+        title: t('حسابك جاهز ومزامن', 'Workspace synced & ready'),
+        detail: t('لا توجد متأخرات. أضف أول حركة مالية أو قسط لمتابعته هنا.', 'No overdue items. Add a transaction or installment to track it here.'),
+        section: 'money',
+      });
+    }
+    return list;
+  }, [dashboardStats, rtl]);
+
+  const unreadAlertsCount = useMemo(
+    () => smartAlerts.filter(a => !readAlertIds.includes(a.id)).length,
+    [smartAlerts, readAlertIds]
+  );
+
+  const markAlertRead = (id: string) => {
+    setReadAlertIds(prev => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
+  const markAllAlertsRead = () => {
+    setReadAlertIds(prev => Array.from(new Set([...prev, ...smartAlerts.map(a => a.id)])));
+  };
+
   const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' }); setModal('add'); };
   const openEdit = (entry: Entry) => { setEditing(entry); setForm({ title: entry.title, amount: entry.amount, date: entry.date, category: entry.category }); setModal('edit'); };
   const saveEntry = (e: React.FormEvent) => {
@@ -246,14 +284,63 @@ function App() {
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
 <div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>{t('أهلاً محمد','Welcome back')}</strong></div></div></div>
 <div className="top-actions">
-<button className="icon-button notification-button" onClick={()=>setNotificationsOpen(v=>!v)} aria-label={t('التنبيهات','Notifications')}><Bell size={17}/>{smartAlerts.length>0&&<span className="notif-count">{smartAlerts.length}</span>}</button>
+<button
+            className="icon-button notification-button"
+            onClick={() => setNotificationsOpen(v => !v)}
+            aria-label={t('التنبيهات', 'Notifications')}
+          >
+            <Bell size={17}/>
+            {unreadAlertsCount > 0 && <span className="notif-dot"/>}
+          </button>
 <button className="icon-button" onClick={()=>setLanguage(rtl?'en':'ar')} aria-label="Switch language"><span className="tiny-label">{rtl?'EN':'ع'}</span></button>
 <button className="icon-button" onClick={()=>setDark(v=>!v)} aria-label="Toggle theme">{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
 <button className="icon-button topbar-signout" onClick={()=>{if(window.confirm(t('هل تريد تسجيل الخروج؟','Sign out of your account?')))window.dispatchEvent(new Event('aamaly:signout'));}} aria-label={t('تسجيل الخروج','Sign out')} title={t('تسجيل الخروج','Sign out')}><LogOut size={17}/></button></div></header>
-{notificationsOpen&&<div className="notif-popover-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setNotificationsOpen(false);}}><div className="notif-popover" role="dialog" aria-label={t('التنبيهات','Notifications')}>
-<div className="notif-popover-head"><strong>{t('التنبيهات والتذكيرات','Alerts & reminders')}</strong><button onClick={()=>setNotificationsOpen(false)} aria-label="Close"><X size={16}/></button></div>
-<div className="notif-list">{smartAlerts.length?smartAlerts.map(item=><button key={item.id} className="notif-item" onClick={()=>{setNotificationsOpen(false);switchTo(item.section);}}><span className="notif-badge"><Bell size={14}/></span><div><strong>{item.title}</strong><small>{item.detail}</small></div><ChevronLeft size={15}/></button>):<div className="notif-empty">{t('لا توجد استحقاقات قريبة مسجلة في الأقسام الحالية.','No upcoming due items in your current records.')}</div>}</div>
-</div></div>}
+{notificationsOpen && (
+        <div className="notif-popover-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setNotificationsOpen(false); }}>
+          <div className="notif-popover" role="dialog" aria-label={t('التنبيهات', 'Notifications')}>
+            <div className="notif-popover-head">
+              <strong>
+                {t('التنبيهات والتذكيرات', 'Alerts & Reminders')}
+                {unreadAlertsCount > 0 && <span className="notif-count-pill">{unreadAlertsCount}</span>}
+              </strong>
+              <div className="notif-head-actions">
+                {unreadAlertsCount > 0 && (
+                  <button type="button" className="notif-mark-all" onClick={markAllAlertsRead}>
+                    {t('تحديد الكل كمقروء', 'Mark all read')}
+                  </button>
+                )}
+                <button type="button" className="notif-close-btn" onClick={() => setNotificationsOpen(false)} aria-label="Close">
+                  <X size={16}/>
+                </button>
+              </div>
+            </div>
+            <div className="notif-list">
+              {smartAlerts.map(item => {
+                const isRead = readAlertIds.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    className={`notif-item ${isRead ? 'is-read' : 'is-unread'}`}
+                    onClick={() => {
+                      markAlertRead(item.id);
+                      setNotificationsOpen(false);
+                      switchTo(item.section);
+                    }}
+                  >
+                    <span className="notif-badge"><Bell size={14}/></span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>{item.detail}</small>
+                    </div>
+                    {!isRead && <span className="notif-item-unread-dot" aria-hidden="true"/>}
+                    <ChevronLeft size={15}/>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
