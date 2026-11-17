@@ -1019,3 +1019,129 @@
 /* Sidebar account shortcut is a real button */
 .sidebar .profile-chip{width:100%;font:inherit;color:var(--ink);text-align:start;cursor:pointer;appearance:none;-webkit-appearance:none}
 .sidebar .profile-chip:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+
+
+/* ==========================================================================
+   FIVE EQUAL MOBILE TABS + FLOATING QUICK ADD + VISIBLE ASSISTANT + LOGO
+   ========================================================================== */
+@media (max-width: 720px) {
+  .mobile-tabbar {
+    justify-content: space-around !important;
+    padding-inline: 8px !important;
+  }
+
+  .mobile-tabbar button {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 40px !important;
+    min-height: 40px !important;
+  }
+
+  .floating-quick-add {
+    position: fixed !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    inset-inline-end: 14px !important;
+    inset-inline-start: auto !important;
+    z-index: 195 !important;
+    height: 40px !important;
+    padding: 0 15px !important;
+    border-radius: 999px !important;
+    border: 1.5px solid rgba(251, 191, 36, 0.55) !important;
+    background: linear-gradient(135deg, #065f46 0%, #0d9488 100%) !important;
+    color: #ffffff !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    box-shadow: 0 8px 22px rgba(4, 120, 87, 0.28), 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+  }
+
+  .floating-quick-add:active { transform: scale(0.95) !important; }
+
+  .assistant-fab,
+  .assistant-mini {
+    position: fixed !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    inset-inline-start: 14px !important;
+    inset-inline-end: auto !important;
+    z-index: 190 !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 13px !important;
+    border-radius: 999px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    font-size: 10.5px !important;
+    white-space: nowrap !important;
+  }
+
+  .assistant-fab { display: inline-flex !important; }
+  .assistant-mini { display: inline-flex !important; }
+
+  .page-content {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Show the real brand mark clearly instead of the tiny decorative glyph. */
+  .sidebar .brand-mark {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  .sidebar .brand-mark:after { display: none !important; }
+  .sidebar .brand-mark img {
+    position: absolute !important;
+    top: 6px !important;
+    left: 50% !important;
+    width: 38px !important;
+    height: 38px !important;
+    transform: translateX(-50%) !important;
+    border-radius: 9px !important;
+    object-fit: contain !important;
+  }
+}
+
+@media (min-width: 721px) {
+  .floating-quick-add {
+    position: fixed;
+    bottom: 24px;
+    inset-inline-start: 24px;
+    z-index: 40;
+    height: 42px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(217, 119, 6, 0.4);
+    background: linear-gradient(135deg, #065f46, #0d9488);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: 0 8px 24px rgba(4, 120, 87, 0.22);
+  }
+
+  .sidebar .brand-mark {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  .sidebar .brand-mark:after { display: none !important; }
+  .sidebar .brand-mark img {
+    top: 50% !important;
+    left: 50% !important;
+    width: 70px !important;
+    height: 70px !important;
+    transform: translate(-50%, -50%) !important;
+    border-radius: 13px !important;
+    object-fit: contain !important;
+  }
+}
