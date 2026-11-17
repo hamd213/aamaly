@@ -98,3 +98,34 @@
 
 .prayer-reminder-button{justify-self:start;margin-top:5px;padding:6px 10px;border:1px solid color-mix(in srgb,var(--green) 30%,var(--line));border-radius:20px;background:color-mix(in srgb,var(--green) 8%,var(--surface));color:var(--green);font-size:8px;font-weight:850}
 .prayer-reminder-button.is-enabled{background:var(--green);border-color:var(--green);color:#fff}
+
+
+/* Daily worship tools */
+.prayer-tool-section{display:grid;gap:10px;padding:15px;border:1px solid var(--line);border-radius:17px;background:var(--surface)}
+.prayer-completion-count{font-size:13px;color:var(--green);font-variant-numeric:tabular-nums}
+.prayer-checklist-bar{display:flex;gap:6px;flex-wrap:wrap}
+.prayer-check-pill{flex:1;min-width:60px;padding:9px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:10px;font-weight:800;display:grid;justify-items:center;gap:5px;cursor:pointer}
+.prayer-check-pill.done{background:#e8f5ed;border-color:var(--green);color:var(--green)}
+.prayer-check-progress{height:6px;border-radius:20px;background:var(--line);overflow:hidden}
+.prayer-check-progress span{display:block;height:100%;border-radius:20px;background:var(--green);transition:width .2s}
+.tasbih-box{padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);display:grid;gap:12px;text-align:center}
+.tasbih-box>select,.tasbih-controls select{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--ink)}
+.tasbih-count{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--green)}
+.tasbih-count small{font-size:13px;color:var(--muted)}
+.tasbih-tap-btn{width:92px;height:92px;margin:0 auto;border-radius:50%;border:3px solid rgba(217,119,6,.35);background:linear-gradient(145deg,#047857,#0d9488);color:#fff;font-size:32px;font-weight:900;box-shadow:0 8px 22px rgba(4,120,87,.25);cursor:pointer;touch-action:manipulation}
+.tasbih-controls{display:flex;justify-content:center;align-items:center;gap:14px;font-size:10px}
+.tasbih-controls button,.adhkar-reset{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--surface-soft);color:var(--ink);font-size:10px}
+.tasbih-selected{font-size:13px;color:var(--green)}
+.adhkar-card{padding:14px;border-radius:15px;background:var(--surface);border:1px solid var(--line);display:grid;gap:8px;text-align:start;align-content:start}
+.adhkar-tabs{display:flex;gap:6px}
+.adhkar-tabs button{flex:1;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);color:var(--ink);font-size:10px}
+.adhkar-tabs button.active{background:var(--green);color:#fff;border-color:var(--green)}
+.adhkar-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--ink);text-align:start;font-size:10px}
+.adhkar-item b{flex:0 0 auto;min-width:28px;color:var(--green);text-align:center}
+.adhkar-item.done{opacity:.65}
+.qibla-card{justify-items:center;text-align:center}
+.qibla-compass{width:92px;height:92px;display:grid;place-items:center;border:2px solid var(--line);border-radius:50%;background:radial-gradient(circle,var(--surface) 50%,var(--surface-soft) 51%);color:var(--green);font-size:35px}
+.qibla-compass span{display:block;transform-origin:center;color:var(--green)}
+.qibla-angle{font-size:25px;color:var(--green);font-variant-numeric:tabular-nums}
+.qibla-card>small{color:var(--muted);font-size:9px}
+@media(max-width:720px){.prayer-tool-section{padding:12px}.prayer-check-pill{min-width:calc(20% - 6px);font-size:9px}.prayer-bottom-grid{grid-template-columns:1fr}.tasbih-tap-btn{width:86px;height:86px}}
