@@ -253,3 +253,40 @@
   .sidebar-open { z-index: 150 !important; }
   .scrim { z-index: 145 !important; }
 }
+
+
+/* Final iPhone spacing calibration: compact header and bottom navigation.
+   Uses the actual Aamaly selectors; keeps safe areas and the floating add action. */
+@media (max-width: 720px) {
+  .main-area {
+    padding-top: calc(50px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0 !important;
+  }
+
+  .main-area > header.topbar {
+    height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 13px 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  .mobile-tabbar {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 8px 4px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box !important;
+    align-items: center !important;
+  }
+
+  .mobile-tabbar button:not(.tab-add) {
+    min-height: 34px !important;
+    padding: 1px !important;
+    gap: 2px !important;
+    line-height: 1.2 !important;
+  }
+
+  .mobile-tabbar .tab-add {
+    margin-top: -17px !important;
+  }
+}
