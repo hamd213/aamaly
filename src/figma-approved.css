@@ -881,3 +881,136 @@
  .main-area>header.topbar .top-actions .notification-button,.main-area>header.topbar .top-actions .topbar-signout{display:inline-flex!important}
  .page-content{padding-top:calc(56px + env(safe-area-inset-top,0px))!important}.am-dashboard-strip{gap:6px}.am-dashboard-strip button{padding:9px 8px}.am-dashboard-strip strong{font-size:16px}.am-dashboard-strip span{font-size:8px}
 }
+
+/* ==========================================================================
+   NOTIFICATION READ STATES & SPACIOUS iOS TOPBAR CONTROLS
+   ========================================================================== */
+.notif-popover-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.notif-count-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.notif-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notif-mark-all {
+  width: auto !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(4, 120, 87, 0.25) !important;
+  background: #e8f5ed !important;
+  color: var(--green) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  white-space: nowrap;
+}
+
+.notif-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.notif-item.is-unread {
+  background: linear-gradient(120deg, var(--surface) 0%, #fef9ee 100%);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.notif-item.is-read {
+  opacity: 0.72;
+  background: var(--bg);
+}
+
+.notif-item.is-read .notif-badge {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.notif-item-unread-dot,
+.notif-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+  flex-shrink: 0;
+}
+
+.topbar .notification-button { position: relative !important; }
+.topbar .notification-button .notif-dot {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  border: 1.5px solid var(--surface);
+}
+
+@media (max-width: 720px) {
+  .main-area > header.topbar {
+    padding-inline: 14px !important;
+    gap: 10px !important;
+  }
+
+  .topbar-right-group {
+    gap: 10px !important;
+  }
+
+  .topbar-greeting {
+    gap: 8px !important;
+  }
+
+  /* Hide only the small subtitle, preserving the avatar and greeting. */
+  .topbar-greeting > div > span {
+    display: none !important;
+  }
+
+  .topbar-greeting strong {
+    font-size: 14px !important;
+  }
+
+  .main-area > header.topbar .top-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .main-area > header.topbar .top-actions .icon-button {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    flex: 0 0 34px !important;
+    padding: 0 !important;
+    border-radius: 11px !important;
+    background: var(--surface) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: 0 2px 6px rgba(19, 42, 36, 0.05) !important;
+  }
+
+  .main-area > header.topbar .topbar-right-group .mobile-menu {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    flex: 0 0 34px !important;
+  }
+}
