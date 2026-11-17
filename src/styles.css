@@ -68,3 +68,8 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
 @media(hover:none) and (pointer:coarse){
   .mobile-menu{display:inline-flex!important}
 }
+
+/* Keep the desktop footer out of the mobile app layout. */
+@media(max-width:720px){
+  .app-footer{display:none!important}
+}
