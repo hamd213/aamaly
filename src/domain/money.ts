@@ -87,3 +87,27 @@ export function convertMinor(
   const toScale = 10n ** BigInt(currencyScale(to));
   return roundedDivision(amountMinor * RATE_SCALE * toScale, baseScale * rate);
 }
+
+
+/** Parse Arabic/Persian digits, decimal separators, and common Arabic number words. */
+export function parseFlexibleNumber(raw: string | number): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  if (!raw) return 0;
+  const normalized = String(raw).trim()
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[،,٬]/g, '')
+    .replace(/٫/g, '.');
+  const directMatch = normalized.match(/-?\d+(\.\d+)?/);
+  if (directMatch) return Number.parseFloat(directMatch[0]) || 0;
+  const words: Record<string, number> = {
+    'نصف مليون': 500000, 'مليون': 1000000, 'عشرة آلاف': 10000,
+    'خمسة آلاف': 5000, 'ثلاثة آلاف': 3000, 'ألفين': 2000, 'الفين': 2000,
+    'ألف': 1000, 'الف': 1000, 'ثلاثمائة': 300, 'تلتمية': 300,
+    'مائتين': 200, 'ميتين': 200, 'مئة': 100, 'مائة': 100,
+    'أربعمائة': 400, 'خمسمئة': 500, 'خمسمائة': 500, 'ستمائة': 600,
+    'سبعمائة': 700, 'ثمانمائة': 800, 'تسعمائة': 900,
+  };
+  for (const [word, value] of Object.entries(words)) if (normalized.includes(word)) return value;
+  return 0;
+}
