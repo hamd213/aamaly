@@ -1014,3 +1014,8 @@
     flex: 0 0 34px !important;
   }
 }
+
+
+/* Sidebar account shortcut is a real button */
+.sidebar .profile-chip{width:100%;font:inherit;color:var(--ink);text-align:start;cursor:pointer;appearance:none;-webkit-appearance:none}
+.sidebar .profile-chip:focus-visible{outline:2px solid var(--green);outline-offset:3px}
