@@ -347,11 +347,20 @@ function App() {
     <nav className="mobile-tabbar" aria-label="Primary navigation">
       <button className={active==='home'?'selected':''} onClick={()=>switchTo('home')}><Home size={20}/><span>{t('الرئيسية','Home')}</span></button>
       <button className={active==='islamic'?'selected':''} onClick={()=>switchTo('islamic')}><Moon size={20}/><span>{t('الصلاة','Prayer')}</span></button>
-      <button className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة عامة','Quick add')}><Plus size={25}/></button>
       <button className={active==='installments'?'selected':''} onClick={()=>switchTo('installments')}><CalendarDays size={20}/><span>{t('الأقساط','Installments')}</span></button>
       <button className={active==='money'?'selected':''} onClick={()=>switchTo('money')}><Wallet size={20}/><span>{t('الأموال','Money')}</span></button>
-      
+      <button className={active==='account'?'selected':''} onClick={()=>switchTo('account')}><User size={20}/><span>{t('مساحتك','Your space')}</span></button>
     </nav>
+
+    <button
+      type="button"
+      className="floating-quick-add"
+      onClick={() => setQuickAddOpen(true)}
+      aria-label={t('إضافة سريعة', 'Quick add')}
+    >
+      <Plus size={17} strokeWidth={2.5} />
+      <span>{t('إضافة', 'Add')}</span>
+    </button>
     {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
       <section className="quick-add-sheet" role="dialog" aria-modal="true" aria-label={t('إضافة جديدة','Quick add')}>
         <div className="quick-add-heading"><div><span>{t('إضافة سريعة','QUICK CREATE')}</span><h2>{t('ماذا تريد أن تضيف؟','What would you like to add?')}</h2></div><button onClick={()=>setQuickAddOpen(false)} aria-label={t('إغلاق','Close')}><X size={19}/></button></div>
@@ -373,7 +382,7 @@ function App() {
         </div>
       </section>
     </div>}
-    <button className="assistant-fab" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
+    {!assistantMinimized && <button className="assistant-fab" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>}
     {assistantMinimized && <button className="assistant-mini" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}}><Sparkles size={16}/>{t('المساعد الذكي','Aamaly Assistant')}</button>}
     {assistantOpen && !assistantMinimized && <div className="assistant-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAssistantOpen(false);}}>
       <section className="assistant-floating" role="dialog" aria-modal="true" aria-label={t('المساعد الذكي','AI assistant')}>
