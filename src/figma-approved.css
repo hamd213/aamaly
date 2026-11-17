@@ -210,3 +210,46 @@
   .page-content{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
   .main-area{min-height:100dvh}
 }
+
+
+/* Final mobile navigation repair: keep the menu control above page content. */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .main-area > header.topbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 140 !important;
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 100% !important;
+    min-height: calc(57px + env(safe-area-inset-top, 0px)) !important;
+    height: calc(57px + env(safe-area-inset-top, 0px)) !important;
+    box-sizing: border-box !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    background: var(--bg) !important;
+    transform: none !important;
+  }
+
+  .main-area > header.topbar > button.mobile-menu {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: relative !important;
+    z-index: 141 !important;
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border: 1px solid var(--line) !important;
+    background: var(--surface) !important;
+    color: var(--ink) !important;
+    pointer-events: auto !important;
+  }
+
+  .sidebar-open { z-index: 150 !important; }
+  .scrim { z-index: 145 !important; }
+}
