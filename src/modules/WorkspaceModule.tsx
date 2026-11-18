@@ -303,17 +303,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }));
       return;
     }
-    if (section === 'installments' && record.scheduleId) {
-      const remaining = (all.installments ?? []).filter(row => row.scheduleId !== record.scheduleId);
-      const linkedAssetId = record.assetId ?? (all.installments ?? []).find(row => row.scheduleId === record.scheduleId)?.assetId;
-      setAll(prev => ({
-        ...prev,
-        installments: remaining,
-        ...(linkedAssetId ? { wealth: (prev.wealth ?? []).filter(asset => asset.id !== linkedAssetId || asset.isDemo) } : {})
-      }));
-      if (selectedScheduleId === record.scheduleId) setSelectedScheduleId(null);
-      return;
-    }
     updateRecords(records.filter(r => r.id !== record.id));
   };
   const exportBackup = () => {
