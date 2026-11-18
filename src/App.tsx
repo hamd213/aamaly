@@ -322,10 +322,9 @@ Use these figures only for questions about recorded data and clarify they are ba
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
     <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}>
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
-      <section className="drawer-focus" aria-label={t('مساحتك المالية','Your financial space')}>
-        <div className="drawer-focus-mark"><Sparkles size={19}/></div>
-        <div className="drawer-focus-copy"><span>{t('مساحة أعمالي','YOUR PERSONAL HUB')}</span><strong>{t('كل حياتك في مكان واحد','Your life, in balance')}</strong><small>{t('إدارة أموالك وحياتك بثقة','Manage life with clarity')}</small></div>
-        <span className="drawer-focus-orbit" aria-hidden="true"/>
+      <section className="drawer-focus" aria-label={t('مساحتك الشخصية','Your personal space')}>
+        <div className="drawer-focus-copy"><strong>{t('مساحتك الشخصية','Your personal space')}</strong><small>{t('إدارة أموالك وحياتك من مكان واحد','Manage your money and life in one place')}</small></div>
+        <div className="drawer-focus-mark" aria-hidden="true">م</div>
       </section>
       <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
         {navGroups.map(group => <section className="side-nav-group" key={group.id}>
@@ -333,7 +332,7 @@ Use these figures only for questions about recorded data and clarify they are ba
           {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-label={navTitle(item.id)} title={navTitle(item.id)} data-tooltip={navTitle(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
         </section>)}
       </nav>
-      <div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div className="avatar">م</div><div><strong>{t('حسابي','My account')}</strong><small>{t('إدارة الحساب والأمان','Account & security')}</small></div><ChevronLeft size={16}/></button></div>
+      <div className="sidebar-bottom"><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div><strong>{t('الإعدادات والحساب','Settings & account')}</strong><small>{t('الخصوصية · الأمان · التفضيلات','Privacy · Security · Preferences')}</small></div><span className="drawer-settings-icon" aria-hidden="true">⚙</span></button></div>
     </aside>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
