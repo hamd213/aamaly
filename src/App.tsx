@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
-  Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Trash2,
+  Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
   Users, BriefcaseBusiness, BadgeDollarSign, House, Eye, EyeOff, LogOut
