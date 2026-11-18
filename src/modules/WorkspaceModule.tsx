@@ -370,6 +370,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!linked || linked.currency !== draft.currency) { setNotice(text(c('الحساب المرتبط غير صالح أو عملته مختلفة عن عملة الحركة.','The linked account is invalid or uses a different currency from this transaction.'))); return; }
     }
     const isAccount = section === 'money' && (draft.kind === 'bank' || draft.kind === 'cash');
+    if (isAccount && (all.money ?? []).some(row => row.id !== editing?.id && (row.kind === 'bank' || row.kind === 'cash') && row.title.trim().toLocaleLowerCase() === draft.title.trim().toLocaleLowerCase())) {
+      setNotice(text(c('يوجد حساب آخر بالاسم نفسه. اختر اسمًا مميزًا حتى لا تختلط روابط الحركات القديمة.','Another account already uses this name. Choose a unique name to keep legacy transaction links unambiguous.')));
+      return;
+    }
     const valuationChanged = !!editing && section === 'wealth' && (
       editing.amount !== draft.amount ||
       (editing.valuationDate || editing.date) !== (draft.valuationDate || draft.date) ||
