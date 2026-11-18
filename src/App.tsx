@@ -330,7 +330,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
         {navGroups.map(group => <section className="side-nav-group" key={group.id}>
           <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
-          {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
+          {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-label={navTitle(item.id)} title={navTitle(item.id)} data-tooltip={navTitle(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
         </section>)}
       </nav>
       <div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div className="avatar">م</div><div><strong>{t('حسابي','My account')}</strong><small>{t('إدارة الحساب والأمان','Account & security')}</small></div><ChevronLeft size={16}/></button></div>
