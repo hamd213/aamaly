@@ -28,6 +28,8 @@ type RecordItem = {
   priority?: 'essential' | 'important' | 'flexible';
   paidDate?: string;
   actualAmount?: string;
+  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
+  sourceSalaryMonth?: string;
   assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
   valuationDate?: string;
   valuationSource?: string;
@@ -265,19 +267,59 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const actualAmount = salaryDraft.actualAmount.trim() ? parseFlexibleNumber(salaryDraft.actualAmount) : amount;
     const hasActualPosting = (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid');
     if (hasActualPosting && (!Number.isFinite(actualAmount) || actualAmount < 0)) { setNotice(text(c('أدخل قيمة فعلية صحيحة للاستلام أو السداد.','Enter a valid actual received or paid amount.'))); return; }
-    const record: RecordItem = { id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), title: salaryDraft.title.trim(), amount: amount.toFixed(3), actualAmount: hasActualPosting ? actualAmount.toFixed(3) : undefined, currency: salaryDraft.currency, date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate, status: salaryDraft.status, details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType, plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate, endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)), priority: salaryDraft.priority, paidDate: salaryDraft.paidDate, accountId: (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid') ? salaryDraft.accountId : undefined };
+    const occurrenceMonth = salaryDraft.recurrence === 'once' ? salaryDraft.date.slice(0, 7) : (editing ? planningMonth : salaryDraft.startDate.slice(0, 7));
+    const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : undefined, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : undefined };
+    const record: RecordItem = {
+      id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
+      title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency,
+      date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate,
+      status: salaryDraft.recurrence === 'once' ? salaryDraft.status : 'expected',
+      actualAmount: salaryDraft.recurrence === 'once' && hasActualPosting ? actualAmount.toFixed(3) : undefined,
+      details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType,
+      plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate,
+      endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)),
+      priority: salaryDraft.priority, paidDate: salaryDraft.recurrence === 'once' ? salaryDraft.paidDate : undefined,
+      accountId: salaryDraft.recurrence === 'once' && hasActualPosting ? salaryDraft.accountId : undefined,
+      occurrences: { ...(editing?.occurrences ?? {}), [occurrenceMonth]: occurrence }
+    };
     const linkedAccount = (all.money ?? []).find(item => item.id === salaryDraft.accountId && (item.kind === 'bank' || item.kind === 'cash') && item.currency === record.currency);
-    const shouldPostToLedger = (record.plannerType === 'income' && record.status === 'received') || (record.plannerType === 'commitment' && record.status === 'paid');
-    const linkedIncome: RecordItem | null = shouldPostToLedger && linkedAccount ? { id: 'salary-income-' + record.id, sourceSalaryId: record.id, title: record.title, amount: actualAmount.toFixed(3), currency: record.currency, date: record.paidDate || today(), status: 'completed', details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')), related: record.title, kind: record.plannerType === 'income' ? 'income' : 'expense', category: record.plannerCategory || (record.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title } : null;
-    setAll(prev => ({ ...prev, salary: editing ? (prev.salary ?? []).map(item => item.id === editing.id ? record : item) : [record, ...(prev.salary ?? [])], money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id), ...(linkedIncome ? [linkedIncome] : [])] }));
+    const linkedIncome: RecordItem | null = hasActualPosting && linkedAccount ? {
+      id: 'salary-income-' + record.id + '-' + occurrenceMonth, sourceSalaryId: record.id, sourceSalaryMonth: occurrenceMonth,
+      title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
+      date: salaryDraft.paidDate || today(), status: 'completed',
+      details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
+      related: record.title, kind: record.plannerType === 'income' ? 'income' : 'expense',
+      category: record.plannerCategory || (record.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title
+    } : null;
+    setAll(prev => ({
+      ...prev,
+      salary: editing ? (prev.salary ?? []).map(item => item.id === editing.id ? record : item) : [record, ...(prev.salary ?? [])],
+      money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : occurrenceMonth !== (editing?.startDate || editing?.date || '').slice(0, 7))), ...(linkedIncome ? [linkedIncome] : [])]
+    }));
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
   };
   const toggleSalaryStatus = (item: RecordItem) => {
+    const occurrenceMonth = planningMonth;
     const nextStatus = item.plannerType === 'income' ? (item.status === 'received' ? 'expected' : 'received') : (item.status === 'paid' ? 'expected' : 'paid');
-    const linkedAccount = (all.money ?? []).find(account => account.id === item.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === item.currency);
     const shouldPostToLedger = (item.plannerType === 'income' && nextStatus === 'received') || (item.plannerType === 'commitment' && nextStatus === 'paid');
-    const linkedIncome: RecordItem | null = shouldPostToLedger && linkedAccount ? { id: 'salary-income-' + item.id, sourceSalaryId: item.id, title: item.title, amount: parseFlexibleNumber(item.actualAmount ?? item.amount).toFixed(3), currency: item.currency, date: today(), status: 'completed', details: text(c(item.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',item.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')), related: item.title, kind: item.plannerType === 'income' ? 'income' : 'expense', category: item.plannerCategory || (item.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title } : null;
-    setAll(prev => ({ ...prev, salary: (prev.salary ?? []).map(row => row.id === item.id ? { ...row, status: nextStatus, paidDate: nextStatus === 'received' || nextStatus === 'paid' ? today() : '' } : row), money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id), ...(linkedIncome ? [linkedIncome] : [])] }));
+    const linkedAccount = shouldPostToLedger ? (all.money ?? []).find(account => account.id === item.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === item.currency) : undefined;
+    const actualAmount = parseFlexibleNumber(item.actualAmount ?? item.amount);
+    const occurrence = { status: nextStatus, actualAmount: shouldPostToLedger ? actualAmount.toFixed(3) : undefined, paidDate: shouldPostToLedger ? today() : undefined, accountId: shouldPostToLedger ? item.accountId : undefined };
+    const linkedIncome: RecordItem | null = shouldPostToLedger && linkedAccount ? {
+      id: 'salary-income-' + item.id + '-' + occurrenceMonth, sourceSalaryId: item.id, sourceSalaryMonth: occurrenceMonth,
+      title: item.title, amount: actualAmount.toFixed(3), currency: item.currency, date: today(), status: 'completed',
+      details: text(c(item.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',item.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
+      related: item.title, kind: item.plannerType === 'income' ? 'income' : 'expense',
+      category: item.plannerCategory || (item.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title
+    } : null;
+    setAll(prev => ({
+      ...prev,
+      salary: (prev.salary ?? []).map(row => row.id === item.id ? {
+        ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence },
+        ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {})
+      } : row),
+      money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id || (row.sourceSalaryMonth ? row.sourceSalaryMonth !== occurrenceMonth : occurrenceMonth !== (item.startDate || item.date || '').slice(0, 7))), ...(linkedIncome ? [linkedIncome] : [])]
+    }));
   };
   const openCreate = () => {
     setEditing(null); setDraft(blankDraft());
@@ -632,7 +674,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (r.recurrence === 'yearly') return start.slice(5,7) === planningMonth.slice(5,7);
       return true;
     };
-    const monthItems = salaryItems.filter(occursInMonth);
+    const monthItems = salaryItems.filter(occursInMonth).map(r => {
+      const occurrence = r.occurrences?.[planningMonth];
+      const firstMonth = (r.startDate || r.date).slice(0, 7);
+      const legacyStatus = r.recurrence === 'once' || firstMonth === planningMonth ? r.status : 'expected';
+      const isPosted = legacyStatus === 'received' || legacyStatus === 'paid';
+      return {
+        ...r,
+        status: occurrence?.status ?? legacyStatus,
+        actualAmount: occurrence?.actualAmount ?? (isPosted ? r.actualAmount : undefined),
+        paidDate: occurrence?.paidDate ?? (isPosted ? r.paidDate : undefined),
+        accountId: occurrence?.accountId ?? (isPosted ? r.accountId : undefined)
+      };
+    });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
