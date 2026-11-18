@@ -269,7 +269,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const hasActualPosting = (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid');
     if (hasActualPosting && (!Number.isFinite(actualAmount) || actualAmount < 0)) { setNotice(text(c('أدخل قيمة فعلية صحيحة للاستلام أو السداد.','Enter a valid actual received or paid amount.'))); return; }
     const occurrenceMonth = salaryDraft.recurrence === 'once' ? salaryDraft.date.slice(0, 7) : (editing ? planningMonth : salaryDraft.startDate.slice(0, 7));
-    const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : undefined, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : undefined };
+    const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId };
     const record: RecordItem = {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
       title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency,
@@ -305,7 +305,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const shouldPostToLedger = (item.plannerType === 'income' && nextStatus === 'received') || (item.plannerType === 'commitment' && nextStatus === 'paid');
     const linkedAccount = shouldPostToLedger ? (all.money ?? []).find(account => account.id === item.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === item.currency) : undefined;
     const actualAmount = parseFlexibleNumber(item.actualAmount ?? item.amount);
-    const occurrence = { status: nextStatus, actualAmount: shouldPostToLedger ? actualAmount.toFixed(3) : undefined, paidDate: shouldPostToLedger ? today() : undefined, accountId: shouldPostToLedger ? item.accountId : undefined };
+    const occurrence = { status: nextStatus, actualAmount: shouldPostToLedger ? actualAmount.toFixed(3) : item.actualAmount, paidDate: shouldPostToLedger ? today() : undefined, accountId: item.accountId };
     const linkedIncome: RecordItem | null = shouldPostToLedger && linkedAccount ? {
       id: 'salary-income-' + item.id + '-' + occurrenceMonth, sourceSalaryId: item.id, sourceSalaryMonth: occurrenceMonth,
       title: item.title, amount: actualAmount.toFixed(3), currency: item.currency, date: today(), status: 'completed',
