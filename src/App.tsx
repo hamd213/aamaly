@@ -10,7 +10,7 @@ import {
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
-  Users, BriefcaseBusiness, BadgeDollarSign, House, Eye, EyeOff, LogOut
+  Users, BadgeDollarSign, House, Eye, EyeOff, LogOut
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
