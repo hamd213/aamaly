@@ -2948,3 +2948,17 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .sidebar .profile-chip .drawer-settings-icon { color: #E8C99E !important; font-size: 18px !important; }
   .sidebar .profile-chip > svg { display: none !important; }
 }
+
+
+/* Preserve the Figma left/right placement of drawer contents in RTL */
+@media (max-width: 720px) {
+  .sidebar .drawer-focus,
+  .sidebar .profile-chip { direction: ltr !important; }
+  .sidebar .drawer-focus-copy,
+  .sidebar .profile-chip > div:not(.avatar) {
+    align-items: flex-end !important;
+    text-align: right !important;
+  }
+  .sidebar .nav-item { direction: ltr !important; }
+  .sidebar .nav-item .drawer-label { text-align: right !important; }
+}
