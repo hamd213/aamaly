@@ -526,7 +526,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const current = (prev.installments ?? []).find(row => row.id === rowId);
     const tranche = current?.tranches?.find(item => item.id === trancheId);
     if (!current || !tranche) return prev;
-    const nextStatus = tranche.status === 'collected' ? 'expected' : 'collected';
+    const nextStatus: 'expected' | 'collected' = tranche.status === 'collected' ? 'expected' : 'collected';
     const linkedAccount = (prev.money ?? []).find(account => account.id === current.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === current.currency);
     const ledgerEntry: RecordItem | null = nextStatus === 'collected' && linkedAccount ? {
       id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id,
