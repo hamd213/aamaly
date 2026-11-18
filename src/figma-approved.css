@@ -2065,3 +2065,82 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
     gap: 9px !important;
   }
 }
+
+
+/* Icon-first mobile drawer: reveal the selected destination name on tap */
+@media (max-width: 720px) {
+  .sidebar {
+    width: min(236px, 70vw) !important;
+  }
+  .sidebar .drawer-focus {
+    min-height: 68px !important;
+    margin: 10px 9px 12px !important;
+    padding: 9px !important;
+    gap: 8px !important;
+  }
+  .sidebar .drawer-focus-mark {
+    width: 36px !important;
+    height: 36px !important;
+    flex-basis: 36px !important;
+  }
+  .sidebar .drawer-focus-copy strong { font-size: 11px !important; }
+  .sidebar .drawer-focus-copy small { display: none !important; }
+  .sidebar .side-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    padding: 0 9px 12px !important;
+  }
+  .sidebar .side-nav-group {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+    align-items: start !important;
+  }
+  .sidebar .side-nav-group-title {
+    display: none !important;
+  }
+  .sidebar .nav-item {
+    min-width: 0 !important;
+    min-height: 54px !important;
+    height: 54px !important;
+    padding: 6px 2px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 3px !important;
+    border-radius: 12px !important;
+  }
+  .sidebar .nav-item .drawer-icon {
+    width: 34px !important;
+    height: 34px !important;
+    flex: 0 0 34px !important;
+  }
+  .sidebar .nav-item .drawer-label {
+    display: none !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+  }
+  .sidebar .nav-item.active {
+    min-height: 66px !important;
+    height: 66px !important;
+    background: rgba(222,184,135,.13) !important;
+    border-color: rgba(222,184,135,.38) !important;
+  }
+  .sidebar .nav-item.active .drawer-label {
+    display: block !important;
+    color: #F1D8B8 !important;
+  }
+  .sidebar .nav-item .nav-indicator { display: none !important; }
+  .sidebar .sidebar-bottom { padding-inline: 9px !important; }
+  .sidebar .privacy-note { display: none !important; }
+  .sidebar .profile-chip {
+    min-height: 48px !important;
+    padding: 6px 8px !important;
+  }
+}
