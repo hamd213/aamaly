@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCloudSync } from './lib/cloud-sync';
+import { supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
@@ -243,7 +244,10 @@ Use these figures only for questions about recorded data and clarify they are ba
       ),
     };
     try {
-      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [liveContext, ...nextMessages] }) });
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
+      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ context: liveContext.content, messages: nextMessages }) });
       const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
