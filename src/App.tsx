@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
-  Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Pencil, Trash2,
+  Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User, Trash2,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
   Users, BriefcaseBusiness, BadgeDollarSign, House, Eye, EyeOff, LogOut
@@ -68,7 +68,6 @@ function App() {
   const [quickAddSignal, setQuickAddSignal] = useState(0);
   const [quickAddType, setQuickAddType] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [assistantMinimized, setAssistantMinimized] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readAlertIds, setReadAlertIds] = useState<string[]>(() => {
@@ -153,12 +152,15 @@ function App() {
     const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + balanceFor(row), 0);
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
+    const activeInstallments = realRows('installments').filter(isOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
     const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
     const today = new Date().toISOString().slice(0,10);
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
-    return { kwdBalance, egpBalance, counts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue };
-  }, [workspaceData]);
+    const totalIncome = entries.filter(entry => entry.category === 'دخل').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
+    const totalExpense = entries.filter(entry => entry.category === 'مصروف').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
+    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, totalIncome, totalExpense, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue };
+  }, [workspaceData, entries]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
@@ -202,7 +204,6 @@ function App() {
   };
 
   const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' }); setModal('add'); };
-  const openEdit = (entry: Entry) => { setEditing(entry); setForm({ title: entry.title, amount: entry.amount, date: entry.date, category: entry.category }); setModal('edit'); };
   const saveEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.amount.trim()) return;
@@ -245,7 +246,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
-  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); setAssistantMinimized(false); return; } setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
@@ -421,7 +422,4 @@ Use these figures only for questions about recorded data and clarify they are ba
 const moduleDescriptions: Record<string,string> = {
  money:'Accounts, transactions, transfers, and budgets',people:'People, companies, statements, and settlements',life:'Bills, reminders, and home inventory',settings:'Language, theme, currency, privacy, and backups',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
 };
-function EntryRow({entry,rtl,onEdit,onDelete}:{entry:Entry;rtl:boolean;onEdit:()=>void;onDelete:()=>void}) {
-  return <div className="entry-row"><span className="entry-mark"><Receipt size={16}/></span><div className="entry-main"><strong>{entry.title}</strong><small>{entry.category} · {entry.date}</small></div><b>{entry.amount}</b><button className="icon-plain" onClick={onEdit} aria-label={rtl?'تعديل':'Edit'}><Pencil size={15}/></button><button className="icon-plain danger" onClick={()=>{if(window.confirm(rtl?'هل تريد حذف هذا السجل؟':'Delete this record?'))onDelete();}} aria-label={rtl?'حذف':'Delete'}><Trash2 size={15}/></button></div>;
-}
 export default App;
