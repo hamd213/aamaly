@@ -35,6 +35,7 @@ type RecordItem = {
   valuationHistory?: { date: string; value: string; source: string }[];
   sourceSalaryId?: string;
   sourceInstallmentId?: string;
+  sourceDownPaymentId?: string;
   sourceInstallmentTrancheId?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -258,7 +259,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
   }, [openCreateSignal]);
   const openEdit = (record: RecordItem) => {
-    if (record.sourceSalaryId || record.sourceInstallmentId) {
+    if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId) {
       setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary or installment entry. Edit its source item to keep the ledger synchronized.')));
       return;
     }
@@ -433,7 +434,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(prev => ({
         ...prev,
         installments: (prev.installments ?? []).filter(row => row.id !== record.id),
-        money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== record.id)
+        money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== record.id && row.sourceDownPaymentId !== record.id)
       }));
       return;
     }
@@ -500,11 +501,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
   });
   const updatePayment = (rowId: string, patch: Partial<RecordItem>) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? { ...row, ...patch } : row) }));
-  const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => ({
-    ...prev,
-    installments: (prev.installments ?? []).map(row => row.scheduleId === selectedScheduleId ? { ...row, ...patch } : row),
-    wealth: (prev.wealth ?? []).map(asset => asset.id === selectedGroup?.head.assetId ? { ...asset, ...patch } : asset)
-  }));
+  const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => {
+    const head = (prev.installments ?? []).find(row => row.scheduleId === selectedScheduleId);
+    if (!head) return prev;
+    const nextStatus = patch.downPaymentStatus ?? head.downPaymentStatus ?? 'upcoming';
+    const linkedAccount = (prev.money ?? []).find(account => account.id === head.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === head.currency);
+    const amount = parseFlexibleNumber(patch.downPayment ?? head.downPayment ?? 0);
+    const ledgerId = 'down-payment-ledger-' + head.id;
+    const ledgerEntry: RecordItem | null = nextStatus === 'paid' && linkedAccount && amount > 0 ? {
+      id: ledgerId, sourceDownPaymentId: head.id, title: text(c('مقدم العقار · ','Property down payment · ')) + head.title,
+      amount: amount.toFixed(3), currency: head.currency, date: patch.downPaymentDate || head.downPaymentDate || today(),
+      status: 'completed', details: text(c('قيد تلقائي من تسجيل دفع مقدم العقار','Automatically posted when property down payment is marked paid')),
+      related: head.title, kind: 'expense', category: 'مقدم عقار', accountId: linkedAccount.id, accountName: linkedAccount.title
+    } : null;
+    return {
+      ...prev,
+      installments: (prev.installments ?? []).map(row => row.scheduleId === selectedScheduleId ? { ...row, ...patch } : row),
+      wealth: (prev.wealth ?? []).map(asset => asset.id === selectedGroup?.head.assetId ? { ...asset, ...patch } : asset),
+      money: [...(prev.money ?? []).filter(row => row.sourceDownPaymentId !== head.id), ...(ledgerEntry ? [ledgerEntry] : [])]
+    };
+  });
   useEffect(() => { if (section !== 'installments') setSelectedScheduleId(null); }, [section]);
   if (section === 'settings') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div></header>
