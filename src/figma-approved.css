@@ -1340,6 +1340,6 @@
   }
 
   .page-content {
-    padding-bottom: calc(104px + env(safe-area-inset-bottom, 24px)) !important;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 24px)) !important;
   }
 }
