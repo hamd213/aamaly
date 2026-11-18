@@ -321,6 +321,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     if (section === 'installments' && editing) {
       const linkedLedger = (all.money ?? []).filter(row => row.sourceInstallmentId === editing.id);
+      if (editing.tranches?.length && draft.amount !== editing.amount) {
+        setNotice(text(c('هذا القسط مقسّم إلى دفعات جزئية. عدّل مبالغ الدفعات من تفاصيلها حتى يظل مجموعها مطابقاً.','This installment is split into collection tranches. Change tranche amounts in their breakdown so the total remains consistent.')));
+        return;
+      }
       if (linkedLedger.length && draft.currency !== editing.currency) {
         setNotice(text(c('لا يمكن تغيير عملة قسط له حركة مالية مسجلة.','The currency cannot be changed while this installment has a posted ledger entry.')));
         return;
