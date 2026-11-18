@@ -322,6 +322,11 @@ Use these figures only for questions about recorded data and clarify they are ba
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
     <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}>
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
+      <section className="drawer-focus" aria-label={t('مساحتك المالية','Your financial space')}>
+        <div className="drawer-focus-mark"><Sparkles size={19}/></div>
+        <div className="drawer-focus-copy"><span>{t('مساحة أعمالي','YOUR PERSONAL HUB')}</span><strong>{t('كل حياتك في مكان واحد','Your life, in balance')}</strong><small>{t('إدارة أموالك وحياتك بثقة','Manage life with clarity')}</small></div>
+        <span className="drawer-focus-orbit" aria-hidden="true"/>
+      </section>
       <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
         {navGroups.map(group => <section className="side-nav-group" key={group.id}>
           <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
