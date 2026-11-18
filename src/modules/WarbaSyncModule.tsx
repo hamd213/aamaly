@@ -27,19 +27,19 @@ const fingerprint = (value: string) => {
 const amountFrom = (value?: string) => value ? Number(value.replace(/,/g, '')) : undefined;
 function parseWarbaMessage(raw: string, cards: WarbaCard[]): Omit<ParsedMessage, 'id' | 'receivedAt' | 'status'> {
   const text = raw.trim();
-  const cardMatch = text.match(/(?:card|credit card|debit card)\\s*x{2,}(\\d{4})/i);
+  const cardMatch = text.match(/(?:card|credit card|debit card)\s*x{2,}(\d{4})/i);
   const cardLast4 = cardMatch?.[1] ?? '';
   const card = cards.find(item => item.last4 === cardLast4);
-  const balanceMatch = text.match(/available balance is\\s+([A-Z]{3})\\s+([\\d,]+(?:\\.\\d{1,3})?)/i);
-  const purchaseMatch = text.match(/purchase of\\s+([A-Z]{3})\\s+([\\d,]+(?:\\.\\d{1,3})?)/i)
-    ?? text.match(/transaction of\\s+([A-Z]{3})\\s+([\\d,]+(?:\\.\\d{1,3})?)/i);
-  const merchantMatch = text.match(/\\bat\\s+(.+?)\\s+using\\s+/i);
+  const balanceMatch = text.match(/available balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{1,3})?)/i);
+  const purchaseMatch = text.match(/purchase of\s+([A-Z]{3})\s+([\d,]+(?:\.\d{1,3})?)/i)
+    ?? text.match(/transaction of\s+([A-Z]{3})\s+([\d,]+(?:\.\d{1,3})?)/i);
+  const merchantMatch = text.match(/\bat\s+(.+?)\s+using\s+/i);
   const isDeclined = /declined|rejected/i.test(text);
   const isReload = /reload|top[ -]?up|topped up|added money|add money/i.test(text);
   const isPurchase = /purchase|payment|transaction/i.test(text) && !isDeclined && !isReload;
   const type: ParsedMessage['type'] = isDeclined ? 'declined' : isReload ? 'reload' : isPurchase ? 'purchase' : balanceMatch ? 'balance' : 'unknown';
   return {
-    fingerprint: fingerprint(text.replace(/\\s+/g, ' ').toLowerCase()),
+    fingerprint: fingerprint(text.replace(/\s+/g, ' ').toLowerCase()),
     raw: text,
     type,
     cardLast4,
@@ -65,7 +65,6 @@ export default function WarbaSyncModule({ language = 'ar' }: { language?: 'ar' |
   const [notice, setNotice] = useState('');
   const [showCardEditor, setShowCardEditor] = useState(false);
   const [editingCards, setEditingCards] = useState<WarbaCard[]>(cards);
-  const [saving, setSaving] = useState(false);
   const counts = useMemo(() => ({ total: events.length, purchases: events.filter(item => item.type === 'purchase').length, declined: events.filter(item => item.type === 'declined').length }), [events]);
 
   const analyze = () => {
@@ -83,7 +82,7 @@ export default function WarbaSyncModule({ language = 'ar' }: { language?: 'ar' |
     setMessage(''); setPreview(null); setNotice(t('تم حفظ الرسالة في سجل وربة. لم يتم ترحيل أي قيد مالي تلقائيًا.','Message saved to the Warba inbox. No financial entry was posted automatically.'));
   };
   const saveCards = () => {
-    if (editingCards.some(card => !/^\\d{4}$/.test(card.last4))) { setNotice(t('كل بطاقة يجب أن تحتوي على آخر 4 أرقام.','Each card must have exactly 4 ending digits.')); return; }
+    if (editingCards.some(card => !/^\d{4}$/.test(card.last4))) { setNotice(t('كل بطاقة يجب أن تحتوي على آخر 4 أرقام.','Each card must have exactly 4 ending digits.')); return; }
     const updated = editingCards.map(card => ({ ...card, last4: card.last4.trim() }));
     setCards(updated);
     try { localStorage.setItem(CARDS_KEY, JSON.stringify(updated)); } catch { /* keep the current session */ }
@@ -130,7 +129,7 @@ export default function WarbaSyncModule({ language = 'ar' }: { language?: 'ar' |
     <section className="warba-panel">
       <div className="warba-panel-heading"><div><span>{t('تعريف البطاقات','CARD MAPPING')}</span><h3>{t('بطاقاتك وحساباتك','Your cards & accounts')}</h3></div><button type="button" className="warba-text-button" onClick={() => { setEditingCards(cards.map(card => ({ ...card }))); setShowCardEditor(value => !value); }}>{showCardEditor ? t('إغلاق','Close') : t('تعديل','Edit')}</button></div>
       <div className="warba-card-list">{cards.map(card => <article key={card.last4} className="warba-card-row"><span className="warba-card-icon">{card.kind === 'credit' ? <CreditCard size={18}/> : card.kind === 'main' ? <Landmark size={18}/> : <Wallet size={18}/>}</span><div><strong>{card.label}</strong><small>•••• {card.last4} · {cardKindLabel(card.kind)}</small></div></article>)}</div>
-      {showCardEditor && <div className="warba-card-editor">{editingCards.map((card, index) => <div className="warba-card-edit-row" key={index}><label>{t('آخر 4 أرقام','Last 4 digits')}<input inputMode="numeric" maxLength={4} value={card.last4} onChange={event => updateCard(index, 'last4', event.target.value.replace(/\\D/g, '').slice(0,4))}/></label><label>{t('الاسم','Label')}<input value={card.label} onChange={event => updateCard(index, 'label', event.target.value)}/></label><label>{t('النوع','Type')}<select value={card.kind} onChange={event => updateCard(index, 'kind', event.target.value)}><option value="main">{t('حساب رئيسي','Main account')}</option><option value="prepaid">{t('Debit مسبقة الدفع','Prepaid debit')}</option><option value="credit">{t('Credit Card','Credit card')}</option></select></label></div>)}<button type="button" className="warba-primary" onClick={saveCards}>{t('حفظ تعريف البطاقات','Save card mapping')}</button></div>}
+      {showCardEditor && <div className="warba-card-editor">{editingCards.map((card, index) => <div className="warba-card-edit-row" key={index}><label>{t('آخر 4 أرقام','Last 4 digits')}<input inputMode="numeric" maxLength={4} value={card.last4} onChange={event => updateCard(index, 'last4', event.target.value.replace(/\D/g, '').slice(0,4))}/></label><label>{t('الاسم','Label')}<input value={card.label} onChange={event => updateCard(index, 'label', event.target.value)}/></label><label>{t('النوع','Type')}<select value={card.kind} onChange={event => updateCard(index, 'kind', event.target.value)}><option value="main">{t('حساب رئيسي','Main account')}</option><option value="prepaid">{t('Debit مسبقة الدفع','Prepaid debit')}</option><option value="credit">{t('Credit Card','Credit card')}</option></select></label></div>)}<button type="button" className="warba-primary" onClick={saveCards}>{t('حفظ تعريف البطاقات','Save card mapping')}</button></div>}
       <p className="warba-help">{t('8636 الحساب الرئيسي · 9163 بطاقة Debit مستقلة تحتاج Reload · 3262 بطاقة Credit ضمن الالتزامات. يمكنك تعديل التعريفات لاحقًا.','8636 main account · 9163 separate prepaid debit requiring reload · 3262 credit card under liabilities. You can edit these mappings later.')}</p>
     </section>
     <section className="warba-panel">
