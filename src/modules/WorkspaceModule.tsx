@@ -295,6 +295,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const remove = (record: RecordItem) => {
     if (!window.confirm(text(c('هل تريد حذف هذا السجل؟','Delete this record?')))) return;
+    if (section === 'salary') {
+      setAll(prev => ({
+        ...prev,
+        salary: (prev.salary ?? []).filter(row => row.id !== record.id),
+        money: (prev.money ?? []).filter(row => row.sourceSalaryId !== record.id)
+      }));
+      return;
+    }
+    if (section === 'installments' && record.scheduleId) {
+      const remaining = (all.installments ?? []).filter(row => row.scheduleId !== record.scheduleId);
+      const linkedAssetId = record.assetId ?? (all.installments ?? []).find(row => row.scheduleId === record.scheduleId)?.assetId;
+      setAll(prev => ({
+        ...prev,
+        installments: remaining,
+        ...(linkedAssetId ? { wealth: (prev.wealth ?? []).filter(asset => asset.id !== linkedAssetId || asset.isDemo) } : {})
+      }));
+      if (selectedScheduleId === record.scheduleId) setSelectedScheduleId(null);
+      return;
+    }
     updateRecords(records.filter(r => r.id !== record.id));
   };
   const exportBackup = () => {
