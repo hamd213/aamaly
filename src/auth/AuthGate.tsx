@@ -27,7 +27,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [lockError, setLockError] = useState('');
   const biometricBusy = useRef(false);
   const appLockedRef = useRef(false);
-  const biometricEnabledRef = useRef(false);
   const setLocked = (locked: boolean) => { appLockedRef.current = locked; setAppLocked(locked); };
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -58,12 +57,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     try {
       const { isSaved } = await NativeBiometric.isCredentialsSaved({ server: biometricServer });
       if (!isSaved) {
-        biometricEnabledRef.current = false;
         setHasSavedBiometric(false);
         setLocked(false);
         return;
       }
-      biometricEnabledRef.current = true;
       const availability = await NativeBiometric.isAvailable();
       if (!availability.isAvailable) throw new Error(t('المصادقة الحيوية غير متاحة. فعّل Face ID من إعدادات الجهاز.','Biometrics are unavailable. Enable Face ID in device settings.'));
       await NativeBiometric.verifyIdentity({
@@ -84,10 +81,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || !session || mode === 'update' || !hasSavedBiometric) {
-      if (!session) { biometricEnabledRef.current = false; setLocked(false); }
+      if (!session) setLocked(false);
       return;
     }
-    biometricEnabledRef.current = true;
     setLocked(true);
     void unlockApp();
     const handleVisibility = () => {
