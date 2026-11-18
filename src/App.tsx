@@ -137,9 +137,20 @@ function App() {
   const dashboardStats = useMemo(() => {
     const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
-    const balanceRows = realRows('money').filter(row => row.kind === 'bank' || row.kind === 'cash');
-    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + parseVal(row.amount), 0);
-    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + parseVal(row.amount), 0);
+    const moneyRows = realRows('money');
+    const balanceRows = moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash');
+    const balanceFor = (account: typeof balanceRows[number]) => {
+      const accountName = account.title.trim().toLocaleLowerCase();
+      const linkedMovements = moneyRows.filter(row =>
+        row.currency === account.currency &&
+        (row.related ?? '').trim().toLocaleLowerCase() === accountName &&
+        (row.kind === 'income' || row.kind === 'expense')
+      );
+      return parseVal(account.amount) + linkedMovements.reduce((sum, row) =>
+        sum + (row.kind === 'income' ? parseVal(row.amount) : -parseVal(row.amount)), 0);
+    };
+    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + balanceFor(row), 0);
+    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + balanceFor(row), 0);
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
