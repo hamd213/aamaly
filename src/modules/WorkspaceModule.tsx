@@ -417,7 +417,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const matches = (value?: string) => (value ?? '').trim().toLocaleLowerCase() === oldName;
           if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId) return {
             ...row,
-            ...(row.accountId === editing.id ? { accountName: record.title } : {}),
+            ...(row.accountId === editing.id || (!row.accountId && matches(row.accountName ?? row.related)) ? { accountId: editing.id, accountName: record.title } : {}),
             ...(row.fromAccountId === editing.id ? { fromAccount: record.title } : {}),
             ...(row.toAccountId === editing.id ? { toAccount: record.title } : {})
           };
