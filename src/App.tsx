@@ -381,12 +381,22 @@ Use these figures only for questions about recorded data and clarify they are ba
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
-    <nav className="mobile-tabbar" aria-label="Primary navigation">
-      <button className={active==='home'?'selected':''} onClick={()=>switchTo('home')}><Home size={20}/><span>{t('الرئيسية','Home')}</span></button>
-      <button className={active==='islamic'?'selected':''} onClick={()=>switchTo('islamic')}><Moon size={20}/><span>{t('الصلاة','Prayer')}</span></button>
-      <button className={active==='installments'?'selected':''} onClick={()=>switchTo('installments')}><CalendarDays size={20}/><span>{t('الأقساط','Installments')}</span></button>
-      <button className={active==='money'?'selected':''} onClick={()=>switchTo('money')}><Wallet size={20}/><span>{t('الأموال','Money')}</span></button>
-      <button className={active==='account'?'selected':''} onClick={()=>switchTo('account')}><User size={20}/><span>{t('مساحتك','Your space')}</span></button>
+    <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
+      <div className="mobile-tabbar-items" dir="ltr">
+        <button type="button" className={active==='islamic'?'selected':''} aria-current={active==='islamic'?'page':undefined} onClick={()=>switchTo('islamic')}>
+          <Moon size={20} strokeWidth={1.7}/><span dir="auto">{t('الصلاة والعبادات','Prayer & worship')}</span>
+        </button>
+        <button type="button" className={active==='money'?'selected':''} aria-current={active==='money'?'page':undefined} onClick={()=>switchTo('money')}>
+          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الأموال','Money')}</span>
+        </button>
+        <button type="button" className={active==='installments'?'selected':''} aria-current={active==='installments'?'page':undefined} onClick={()=>switchTo('installments')}>
+          <CalendarDays size={20} strokeWidth={1.7}/><span dir="auto">{t('الأقساط','Installments')}</span>
+        </button>
+        <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
+          <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
+        </button>
+      </div>
+      <div className="mobile-home-indicator" aria-hidden="true"><span/></div>
     </nav>
 
     {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
