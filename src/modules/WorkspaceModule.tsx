@@ -137,10 +137,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (row.kind === 'income' || row.kind === 'expense') {
           return row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
         }
-        return row.kind === 'transfer' && (row.fromAccountId || row.toAccountId ? row.fromAccountId === account.id || row.toAccountId === account.id : [row.fromAccount, row.toAccount].some(name => (name ?? '').trim().toLocaleLowerCase() === accountName));
+        return row.kind === 'transfer' && (
+          (row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName) ||
+          (row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName)
+        );
       });
       result[account.id] = opening + movements.reduce((sum, row) => {
-        if (row.kind === 'transfer') return sum + ((row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName) ? -1 : 1) * parseFlexibleNumber(row.amount || 0);
+        if (row.kind === 'transfer') {
+          const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
+          const isDestination = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
+          return sum + (isSource ? -1 : isDestination ? 1 : 0) * parseFlexibleNumber(row.amount || 0);
+        }
         return sum + (row.kind === 'income' ? 1 : -1) * parseFlexibleNumber(row.amount || 0);
       }, 0);
     }
@@ -308,13 +315,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return history;
     })() : draft.valuationHistory;
     const record: RecordItem = { ...draft, valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    if (section === 'installments' && editing && draft.status !== editing.status) {
+      setNotice(text(c('غيّر حالة القسط من زر السداد في الجدول حتى يتم تحديث الدفتر المالي تلقائياً.','Change installment status using the payment button in the schedule so the ledger stays synchronized.')));
+      return;
+    }
+    if (section === 'installments' && editing) {
+      const linkedLedger = (all.money ?? []).filter(row => row.sourceInstallmentId === editing.id);
+      if (linkedLedger.length && draft.currency !== editing.currency) {
+        setNotice(text(c('لا يمكن تغيير عملة قسط له حركة مالية مسجلة.','The currency cannot be changed while this installment has a posted ledger entry.')));
+        return;
+      }
+    }
     if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash')) {
       const oldName = editing.title.trim().toLocaleLowerCase();
       setAll(prev => ({
         ...prev,
         money: (prev.money ?? []).map(row => {
           if (row.id === editing.id) return record;
-          if (row.sourceSalaryId || row.sourceInstallmentId) return row;
+          if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId) return row;
           const matches = (value?: string) => (value ?? '').trim().toLocaleLowerCase() === oldName;
           return {
             ...row,
@@ -323,6 +341,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ...row.kind === 'transfer' && !row.toAccountId && matches(row.toAccount) ? { toAccountId: editing.id, toAccount: record.title } : {}
           };
         })
+      }));
+    } else if (section === 'installments' && editing) {
+      setAll(prev => ({
+        ...prev,
+        installments: (prev.installments ?? []).map(row => row.id === editing.id ? record : row),
+        money: (prev.money ?? []).map(row => row.sourceInstallmentId === editing.id && !row.sourceInstallmentTrancheId
+          ? { ...row, amount: record.amount, currency: record.currency }
+          : row)
       }));
     } else {
       updateRecords(editing ? records.map(r => r.id === editing.id ? record : r) : [record, ...records]);
