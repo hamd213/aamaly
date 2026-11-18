@@ -2144,3 +2144,108 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
     padding: 6px 8px !important;
   }
 }
+
+
+/* Aamaly vertical icon rail — labels appear only on hover/focus */
+@media (max-width: 720px) {
+  .sidebar {
+    width: min(104px, 27vw) !important;
+    min-width: 88px !important;
+  }
+  .sidebar .brand {
+    justify-content: center !important;
+    padding-inline: 6px !important;
+  }
+  .sidebar .brand > div:not(.brand-mark),
+  .sidebar .brand .mobile-close { display: none !important; }
+  .sidebar .brand-mark {
+    width: 42px !important; height: 42px !important; flex-basis: 42px !important;
+  }
+  .sidebar .drawer-focus {
+    min-height: 54px !important;
+    margin: 9px 8px 10px !important;
+    padding: 8px !important;
+    justify-content: center !important;
+  }
+  .sidebar .drawer-focus-copy,
+  .sidebar .drawer-focus-orbit { display: none !important; }
+  .sidebar .drawer-focus-mark { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
+  .sidebar .side-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 0 9px 12px !important;
+  }
+  .sidebar .side-nav-group {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 5px !important;
+  }
+  .sidebar .side-nav-group-title { display: none !important; }
+  .sidebar .nav-item {
+    position: relative !important;
+    display: flex !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    flex: 0 0 48px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    border-radius: 14px !important;
+  }
+  .sidebar .nav-item .drawer-icon {
+    width: 36px !important; height: 36px !important; flex: 0 0 36px !important;
+    display: grid !important; place-items: center !important;
+  }
+  .sidebar .nav-item .drawer-label,
+  .sidebar .nav-item .nav-indicator { display: none !important; }
+  .sidebar .nav-item::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    z-index: 1005;
+    top: 50%;
+    inset-inline-start: calc(100% + 10px);
+    transform: translateY(-50%) translateX(-4px);
+    width: max-content;
+    max-width: min(210px, 58vw);
+    padding: 9px 12px;
+    border: 1px solid rgba(222,184,135,.38);
+    border-radius: 10px;
+    background: #2B1924;
+    color: #FFF8EF;
+    box-shadow: 0 8px 24px rgba(0,0,0,.28);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: normal;
+    text-align: start;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease, visibility .16s ease;
+  }
+  .sidebar .nav-item:hover::after,
+  .sidebar .nav-item:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-50%) translateX(0);
+  }
+  .sidebar .sidebar-bottom {
+    padding: 9px 6px 4px !important;
+    display: flex !important;
+    justify-content: center !important;
+  }
+  .sidebar .privacy-note,
+  .sidebar .profile-chip > div:not(.avatar),
+  .sidebar .profile-chip > svg { display: none !important; }
+  .sidebar .profile-chip {
+    width: 48px !important; min-height: 48px !important;
+    justify-content: center !important; padding: 5px !important;
+  }
+  .sidebar .profile-chip .avatar { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
+}
