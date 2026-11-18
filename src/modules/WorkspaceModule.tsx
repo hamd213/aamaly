@@ -125,7 +125,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({ ...prev, [section]: next }));
   const availableBalances = useMemo(() => {
-    if (section !== 'money') return {} as Record<string, number>;
     const rows = all.money ?? [];
     const accounts = rows.filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
     const result: Record<string, number> = {};
@@ -152,7 +151,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }, 0);
     }
     return result;
-  }, [all, section]);
+  }, [all]);
   const demoCount = records.filter(r => r.isDemo).length;
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords(records.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
@@ -223,19 +222,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     return currencies.map(currency => {
       const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
       const opening = currencyAccounts.reduce((sum, account) => sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0), 0);
-      const ending = currencyAccounts.reduce((sum, account) => {
-        const name = account.title.trim().toLocaleLowerCase();
-        const movements = rows.filter(row => row.currency === currency && (row.kind === 'income' || row.kind === 'expense') &&
-          (row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === name));
-        return sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0) + movements.reduce((value, row) => value + (row.kind === 'income' ? 1 : -1) * parseFlexibleNumber(row.amount || 0), 0);
-      }, 0);
+      const ending = currencyAccounts.reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
       const linked = rows.filter(row => row.currency === currency && (row.kind === 'income' || row.kind === 'expense') && currencyAccounts.some(account =>
         row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
       const linkedIncome = linked.filter(row => row.kind === 'income').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
       const linkedExpense = linked.filter(row => row.kind === 'expense').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
       return { currency, opening, linkedIncome, linkedExpense, expected: opening + linkedIncome - linkedExpense, ending, difference: ending - (opening + linkedIncome - linkedExpense), accountCount: currencyAccounts.length };
     });
-  }, [all.money]);
+  }, [all.money, availableBalances]);
   const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
     const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
     if (!acc[key]) acc[key] = { income: 0, expense: 0 };
