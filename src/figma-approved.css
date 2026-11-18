@@ -2146,88 +2146,108 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
 }
 
 
-/* Aamaly vertical icon rail — labels appear only on hover/focus */
+
+/* Aamaly refined icon dock — quiet luxury, clear rhythm, readable hover labels */
 @media (max-width: 720px) {
   .sidebar {
-    width: min(104px, 27vw) !important;
-    min-width: 88px !important;
+    width: min(92px, 25vw) !important;
+    min-width: 82px !important;
+    padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    background: linear-gradient(180deg, #2B1A25 0%, #21141D 100%) !important;
+    border-inline-end: 1px solid rgba(211,177,137,.2) !important;
+    box-shadow: 12px 0 34px rgba(8,4,8,.3) !important;
   }
   .sidebar .brand {
+    min-height: 62px !important;
     justify-content: center !important;
-    padding-inline: 6px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 9px) 5px 9px !important;
+    border-bottom: 1px solid rgba(211,177,137,.14) !important;
   }
   .sidebar .brand > div:not(.brand-mark),
   .sidebar .brand .mobile-close { display: none !important; }
   .sidebar .brand-mark {
-    width: 42px !important; height: 42px !important; flex-basis: 42px !important;
+    width: 39px !important; height: 39px !important; flex: 0 0 39px !important;
+    border-radius: 13px !important;
   }
-  .sidebar .drawer-focus {
-    min-height: 54px !important;
-    margin: 9px 8px 10px !important;
-    padding: 8px !important;
-    justify-content: center !important;
-  }
-  .sidebar .drawer-focus-copy,
-  .sidebar .drawer-focus-orbit { display: none !important; }
-  .sidebar .drawer-focus-mark { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
+  .sidebar .drawer-focus { display: none !important; }
   .sidebar .side-nav {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 10px !important;
-    padding: 0 9px 12px !important;
+    gap: 5px !important;
+    padding: 12px 7px !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    scrollbar-width: none !important;
   }
+  .sidebar .side-nav::-webkit-scrollbar { display: none !important; }
   .sidebar .side-nav-group {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
-    gap: 5px !important;
+    gap: 4px !important;
+    padding: 0 0 8px !important;
+    margin: 0 0 3px !important;
+    border-bottom: 1px solid rgba(211,177,137,.12) !important;
   }
+  .sidebar .side-nav-group:last-child { border-bottom: 0 !important; }
   .sidebar .side-nav-group-title { display: none !important; }
   .sidebar .nav-item {
     position: relative !important;
-    display: flex !important;
-    width: 48px !important;
-    min-width: 48px !important;
-    height: 48px !important;
-    min-height: 48px !important;
-    flex: 0 0 48px !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 0 !important;
-    margin: 0 auto !important;
+    display: grid !important;
+    place-items: center !important;
+    width: 48px !important; min-width: 48px !important;
+    height: 46px !important; min-height: 46px !important;
+    flex: 0 0 46px !important;
+    padding: 0 !important; margin: 0 !important;
+    border: 1px solid transparent !important;
     border-radius: 14px !important;
+    background: transparent !important;
+    box-shadow: none !important;
   }
   .sidebar .nav-item .drawer-icon {
-    width: 36px !important; height: 36px !important; flex: 0 0 36px !important;
     display: grid !important; place-items: center !important;
+    width: 36px !important; height: 36px !important; flex: 0 0 36px !important;
+    border-radius: 12px !important;
+    background: rgba(255,255,255,.045) !important;
+    color: #D7C1A7 !important;
   }
+  .sidebar .nav-item .drawer-icon svg { width: 18px !important; height: 18px !important; }
   .sidebar .nav-item .drawer-label,
   .sidebar .nav-item .nav-indicator { display: none !important; }
+  .sidebar .nav-item.active {
+    border-color: rgba(218,183,137,.25) !important;
+    background: linear-gradient(145deg, rgba(218,183,137,.2), rgba(218,183,137,.07)) !important;
+    box-shadow: inset 2px 0 0 #D9B27F !important;
+  }
+  .sidebar .nav-item.active .drawer-icon {
+    color: #F0D7B5 !important;
+    background: rgba(218,183,137,.13) !important;
+  }
   .sidebar .nav-item::after {
     content: attr(data-tooltip);
     position: absolute;
-    z-index: 1005;
+    z-index: 1100;
     top: 50%;
-    inset-inline-start: calc(100% + 10px);
-    transform: translateY(-50%) translateX(-4px);
+    inset-inline-start: calc(100% + 9px);
+    transform: translateY(-50%) translateX(-3px);
     width: max-content;
-    max-width: min(210px, 58vw);
+    max-width: min(220px, 62vw);
     padding: 9px 12px;
-    border: 1px solid rgba(222,184,135,.38);
-    border-radius: 10px;
-    background: #2B1924;
+    border: 1px solid rgba(218,183,137,.32);
+    border-radius: 11px;
+    background: #30202A;
     color: #FFF8EF;
     box-shadow: 0 8px 24px rgba(0,0,0,.28);
     font-size: 12px;
     font-weight: 700;
     line-height: 1.4;
     white-space: normal;
-    text-align: start;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity .16s ease, transform .16s ease, visibility .16s ease;
+    transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
   }
   .sidebar .nav-item:hover::after,
   .sidebar .nav-item:focus-visible::after {
@@ -2236,16 +2256,23 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
     transform: translateY(-50%) translateX(0);
   }
   .sidebar .sidebar-bottom {
-    padding: 9px 6px 4px !important;
     display: flex !important;
     justify-content: center !important;
+    padding: 9px 5px calc(5px + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1px solid rgba(211,177,137,.14) !important;
   }
   .sidebar .privacy-note,
   .sidebar .profile-chip > div:not(.avatar),
   .sidebar .profile-chip > svg { display: none !important; }
   .sidebar .profile-chip {
-    width: 48px !important; min-height: 48px !important;
-    justify-content: center !important; padding: 5px !important;
+    display: grid !important; place-items: center !important;
+    width: 46px !important; min-height: 46px !important;
+    padding: 4px !important; border-radius: 14px !important;
+    background: rgba(255,255,255,.055) !important;
+    border: 1px solid rgba(218,183,137,.2) !important;
   }
-  .sidebar .profile-chip .avatar { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
+  .sidebar .profile-chip .avatar {
+    width: 34px !important; height: 34px !important; flex: 0 0 34px !important;
+    border-radius: 11px !important;
+  }
 }
