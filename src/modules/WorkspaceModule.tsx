@@ -34,6 +34,7 @@ type RecordItem = {
   liabilityAmount?: string;
   valuationHistory?: { date: string; value: string; source: string }[];
   sourceSalaryId?: string;
+  sourceInstallmentId?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -112,7 +113,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [draft, setDraft] = useState<Draft>(blankDraft);
-  const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
+  const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const [salaryDraft, setSalaryDraft] = useState({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
@@ -191,7 +192,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const openCreate = () => {
     setEditing(null); setDraft(blankDraft());
-    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
+    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
     setNotice(''); setModal(true);
   };
   useEffect(() => {
@@ -233,6 +234,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     event.preventDefault();
     const total = parseFlexibleNumber(schedule.total), count = Number(schedule.count), trancheCount = Number(schedule.trancheCount);
     if (!draft.title.trim() || !Number.isFinite(total) || total <= 0 || !Number.isInteger(count) || count < 1 || count > 600 || !Number.isInteger(trancheCount) || trancheCount < 1 || trancheCount > 6) { setNotice(text(c('راجع الاسم والإجمالي وعدد الأشهر/الأقساط وعدد دفعات التحصيل.','Check the name, total, number of periods, and collection tranches.'))); return; }
+    const scheduleAccount = (all.money ?? []).find(row => row.id === schedule.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+    if (schedule.accountId && (!scheduleAccount || scheduleAccount.currency !== (schedule.type === 'association' ? 'EGP' : draft.currency))) { setNotice(text(c('الحساب المختار غير صالح أو عملته مختلفة عن عملة الجدول.','The selected account is invalid or uses a different currency from the schedule.'))); return; }
     if (schedule.type === 'property' && (schedule.assetId === 'new' || !(all.wealth ?? []).some(asset => asset.id === schedule.assetId)) && (!schedule.area || parseFlexibleNumber(schedule.area) <= 0 || !schedule.pricePerMeter || parseFlexibleNumber(schedule.pricePerMeter) <= 0)) { setNotice(text(c('أدخل مساحة العقار وسعر المتر بشكل صحيح.','Enter a valid property area and price per square metre.'))); return; }
     const scheduleId = 'schedule-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now());
     const annualAmount = Number(schedule.annualAmount || 0);
@@ -270,7 +273,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now() + i)),
         title: draft.title.trim(), amount: String(monthlyAmount.toFixed(3)), currency: schedule.type === 'association' ? 'EGP' : draft.currency,
         date: dueDate, status: 'upcoming', details: '',
-        related: draft.related, scheduleId, scheduleType: schedule.type, scheduleTotal: String(total), scheduleCount: count, scheduleFrequency: schedule.frequency, rowType: 'regular',
+        related: draft.related, scheduleId, scheduleType: schedule.type, scheduleTotal: String(total), scheduleCount: count, scheduleFrequency: schedule.frequency, rowType: 'regular', accountId: schedule.accountId || undefined, accountName: scheduleAccount?.title,
         area: schedule.type === 'property' ? (schedule.area || linkedAsset?.area) : undefined, pricePerMeter: schedule.type === 'property' ? (schedule.pricePerMeter || linkedAsset?.pricePerMeter) : undefined,
         downPayment: schedule.type === 'property' ? (schedule.downPayment || linkedAsset?.downPayment) : undefined, adminFees: schedule.type === 'property' ? (schedule.adminFees || linkedAsset?.adminFees) : undefined,
         maintenanceDeposit: schedule.type === 'property' ? (schedule.maintenanceDeposit || linkedAsset?.maintenanceDeposit) : undefined, maintenanceDate: schedule.type === 'property' ? (schedule.maintenanceDate || linkedAsset?.maintenanceDate) : undefined, downPaymentDate: schedule.type === 'property' ? (schedule.downPaymentDate || linkedAsset?.downPaymentDate) : undefined, downPaymentStatus: schedule.type === 'property' ? (linkedAsset?.downPaymentStatus ?? 'upcoming') : undefined, downPaymentNotes: schedule.type === 'property' ? linkedAsset?.downPaymentNotes : undefined,
@@ -341,7 +344,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     : selectedGroup?.totalAmount ?? 0;
   const downPaymentAmount = parseFlexibleNumber(selectedGroup?.head.downPayment || linkedProperty?.downPayment || 0);
   const propertyPaidAmount = selectedGroup?.head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid' ? downPaymentAmount + (selectedGroup?.paidAmount ?? 0) : (selectedGroup?.paidAmount ?? 0);
-  const togglePaid = (rowId: string) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => { if (row.id !== rowId) return row; const nextStatus = row.status === 'paid' ? 'upcoming' : 'paid'; return { ...row, status: nextStatus, tranches: row.tranches?.map(tranche => ({ ...tranche, status: nextStatus === 'paid' ? 'collected' : 'expected', actualDate: nextStatus === 'paid' ? today() : undefined })) }; }) }));
+  const togglePaid = (rowId: string) => setAll(prev => {
+    const current = (prev.installments ?? []).find(row => row.id === rowId);
+    if (!current) return prev;
+    const nextStatus = current.status === 'paid' ? 'upcoming' : 'paid';
+    const nextRow = { ...current, status: nextStatus, tranches: current.tranches?.map(tranche => ({ ...tranche, status: nextStatus === 'paid' ? 'collected' as const : 'expected' as const, actualDate: nextStatus === 'paid' ? today() : undefined })) };
+    const linkedAccount = (prev.money ?? []).find(account => account.id === current.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === current.currency);
+    const ledgerEntry: RecordItem | null = nextStatus === 'paid' && linkedAccount && !current.tranches?.length ? { id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment payment', related: current.title, kind: current.scheduleType === 'association' ? 'income' : 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title } : null;
+    return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...(ledgerEntry ? [ledgerEntry] : [])] };
+  });
   const toggleTranche = (rowId: string, trancheId: string) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id !== rowId ? row : { ...row, tranches: (row.tranches ?? []).map(tranche => tranche.id !== trancheId ? tranche : { ...tranche, status: tranche.status === 'collected' ? 'expected' : 'collected', actualDate: tranche.status === 'collected' ? undefined : today() }) }) }));
   const updatePayment = (rowId: string, patch: Partial<RecordItem>) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? { ...row, ...patch } : row) }));
   const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => ({
@@ -430,7 +441,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
        {section === 'installments' && !editing ? <>
         <label>{text(c('نوع الجدول','Schedule type'))}<select value={schedule.type} onChange={e=>{const type=e.target.value as 'property'|'association'|'other';setSchedule({...schedule,type,assetId:'new'});if(type==='association')setDraft(prev=>({...prev,currency:'EGP'}));}}><option value="property">{text(c('شقة / عقار','Apartment / property'))}</option><option value="association">{text(c('جمعية','Association'))}</option><option value="other">{text(c('أقساط أخرى','Other installments'))}</option></select></label>
         <label>{text(c('إجمالي قيمة الجدول','Schedule total'))}<input required type="text" inputMode="decimal" value={schedule.total} onChange={e => { const totalStr=e.target.value; const totalNum=parseFlexibleNumber(totalStr); const areaNum=parseFlexibleNumber(schedule.area); setSchedule({ ...schedule, total: totalStr, pricePerMeter: areaNum>0&&totalNum>0?(Math.round(totalNum/areaNum*100)/100).toString():schedule.pricePerMeter }); }}/></label>
-        <label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: schedule.type==='association'?'EGP':e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label>
+        <label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: schedule.type==='association'?'EGP':e.target.value, accountId: '' })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label><label>{text(c('حساب السداد / التحصيل (اختياري)','Payment / collection account (optional)'))}<select value={schedule.accountId} onChange={e=>setSchedule({...schedule,accountId:e.target.value})}><option value="">{text(c('بدون ربط بحساب','No linked account'))}</option>{(all.money??[]).filter(row=>(row.kind==='bank'||row.kind==='cash')&&row.currency===(schedule.type==='association'?'EGP':draft.currency)).map(row=><option key={row.id} value={row.id}>{row.title} · {row.currency}</option>)}</select></label>
         <div className="aw-form-grid"><label>{text(c(schedule.type==='association'?'عدد الشهور':'عدد الأقساط',schedule.type==='association'?'Number of months':'Number of installments'))}<input required type="number" min="1" max="600" step="1" value={schedule.count} onChange={e => setSchedule({ ...schedule, count: e.target.value })}/></label>{schedule.type!=='association' && <label>{text(c('دورية السداد','Frequency'))}<select value={schedule.frequency} onChange={e => setSchedule({ ...schedule, frequency: e.target.value })}><option value="monthly">{text(c('شهري','Monthly'))}</option><option value="quarterly">{text(c('ربع سنوي','Quarterly'))}</option><option value="yearly">{text(c('سنوي','Yearly'))}</option></select></label>}</div>
         {schedule.type==='property' && <>
           <label>{text(c('ربط بالأصل العقاري','Link to property asset'))}<select value={schedule.assetId} onChange={e=>setSchedule({...schedule,assetId:e.target.value})}><option value="new">{text(c('إضافة أصل جديد تلقائياً','Create a new asset automatically'))}</option>{(all.wealth??[]).map(asset=><option key={asset.id} value={asset.id}>{asset.title}{asset.isDemo?' · DEMO':''}</option>)}</select></label>
