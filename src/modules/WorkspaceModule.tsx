@@ -295,7 +295,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setAll(prev => ({
       ...prev,
       salary: editing ? (prev.salary ?? []).map(item => item.id === editing.id ? record : item) : [record, ...(prev.salary ?? [])],
-      money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : occurrenceMonth !== (editing?.startDate || editing?.date || '').slice(0, 7))), ...(linkedIncome ? [linkedIncome] : [])]
+      money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : (item.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
   };
@@ -319,7 +319,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence },
         ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {})
       } : row),
-      money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id || (row.sourceSalaryMonth ? row.sourceSalaryMonth !== occurrenceMonth : occurrenceMonth !== (item.startDate || item.date || '').slice(0, 7))), ...(linkedIncome ? [linkedIncome] : [])]
+      money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id || (row.sourceSalaryMonth ? row.sourceSalaryMonth !== occurrenceMonth : (row.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
   };
   const openCreate = () => {
@@ -677,15 +677,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
     const monthItems = salaryItems.filter(occursInMonth).map(r => {
       const occurrence = r.occurrences?.[planningMonth];
-      const firstMonth = (r.startDate || r.date).slice(0, 7);
-      const legacyStatus = r.recurrence === 'once' || firstMonth === planningMonth ? r.status : 'expected';
+      const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === r.id && !row.sourceSalaryMonth && (row.date || '').slice(0, 7) === planningMonth);
+      const legacyMonth = (r.paidDate || r.startDate || r.date).slice(0, 7);
+      const legacyStatus = legacyLedger ? (r.plannerType === 'income' ? 'received' : 'paid') : (r.recurrence === 'once' || legacyMonth === planningMonth ? r.status : 'expected');
       const isPosted = legacyStatus === 'received' || legacyStatus === 'paid';
       return {
         ...r,
         status: occurrence?.status ?? legacyStatus,
-        actualAmount: occurrence?.actualAmount ?? (isPosted ? r.actualAmount : undefined),
-        paidDate: occurrence?.paidDate ?? (isPosted ? r.paidDate : undefined),
-        accountId: occurrence?.accountId ?? (isPosted ? r.accountId : undefined)
+        actualAmount: occurrence?.actualAmount ?? legacyLedger?.amount ?? (isPosted ? r.actualAmount : undefined),
+        paidDate: occurrence?.paidDate ?? legacyLedger?.date ?? (isPosted ? r.paidDate : undefined),
+        accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted ? r.accountId : undefined)
       };
     });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
