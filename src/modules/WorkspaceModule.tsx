@@ -209,6 +209,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
   }, [openCreateSignal]);
   const openEdit = (record: RecordItem) => {
+    if (record.sourceSalaryId || record.sourceInstallmentId) {
+      setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary or installment entry. Edit its source item to keep the ledger synchronized.')));
+      return;
+    }
     setEditing(record); setDraft(({ ...record, openingBalance: record.kind === 'bank' || record.kind === 'cash' ? (record.openingBalance ?? record.amount) : record.openingBalance } as Draft)); setModal(true);
   };
   const save = (event: FormEvent) => {
@@ -254,7 +258,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return history;
     })() : draft.valuationHistory;
     const record: RecordItem = { ...draft, valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
-    updateRecords(editing ? records.map(r => r.id === editing.id ? record : r) : [record, ...records]);
+    if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash')) {
+      const oldName = editing.title.trim().toLocaleLowerCase();
+      setAll(prev => ({
+        ...prev,
+        money: (prev.money ?? []).map(row => {
+          if (row.id === editing.id) return record;
+          if (row.sourceSalaryId || row.sourceInstallmentId) return row;
+          const matches = (value?: string) => (value ?? '').trim().toLocaleLowerCase() === oldName;
+          return {
+            ...row,
+            ...(row.kind === 'income' || row.kind === 'expense') && !row.accountId && matches(row.accountName ?? row.related) ? { accountId: editing.id, accountName: record.title } : {},
+            ...row.kind === 'transfer' && !row.fromAccountId && matches(row.fromAccount) ? { fromAccountId: editing.id, fromAccount: record.title } : {},
+            ...row.kind === 'transfer' && !row.toAccountId && matches(row.toAccount) ? { toAccountId: editing.id, toAccount: record.title } : {}
+          };
+        })
+      }));
+    } else {
+      updateRecords(editing ? records.map(r => r.id === editing.id ? record : r) : [record, ...records]);
+    }
     setModal(false); setNotice('');
   };
   const createSchedule = (event: FormEvent) => {
@@ -333,6 +355,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId)) {
+      setNotice(text(c('لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط. ألغِ الاستلام أو السداد من البند الأصلي.','This entry cannot be deleted directly because it is linked to salary or installments. Reverse the receipt or payment from its source item.')));
+      return;
+    }
     if (section === 'money' && (record.kind === 'bank' || record.kind === 'cash')) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== record.id && (
         row.accountId === record.id || row.fromAccountId === record.id || row.toAccountId === record.id ||
