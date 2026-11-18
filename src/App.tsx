@@ -133,6 +133,12 @@ function App() {
     { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
     { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
   ], []);
+  const navGroups = useMemo(() => [
+    { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
+    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['money','people','commitments','installments','salary','wealth','goals'].includes(item.id)) },
+    { id: 'life', ar: 'الحياة والخدمات', en: 'LIFE & SERVICES', items: navItems.filter(item => ['family','life','documents','reports','islamic','assistant'].includes(item.id)) },
+    { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
+  ], [navItems]);
   const dashboardStats = useMemo(() => {
     const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
@@ -316,9 +322,12 @@ Use these figures only for questions about recorded data and clarify they are ba
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
     <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}>
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
-      <div className="drawer-welcome"><span className="drawer-kicker">{t('مساحتك المالية','YOUR FINANCIAL SPACE')}</span><strong>{t('كل حياتك في توازن','Everything in balance')}</strong><small>{t('اختر الخدمة التي تريد الوصول إليها','Choose where you want to go')}</small></div>
-      <div className="workspace-label">{t('استكشف أعمالي','EXPLORE AAMALY')}</div>
-      <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>{navItems.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={20}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>;})}</nav>
+      <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
+        {navGroups.map(group => <section className="side-nav-group" key={group.id}>
+          <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
+          {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
+        </section>)}
+      </nav>
       <div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div className="avatar">م</div><div><strong>{t('حسابي','My account')}</strong><small>{t('إدارة الحساب والأمان','Account & security')}</small></div><ChevronLeft size={16}/></button></div>
     </aside>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
