@@ -216,6 +216,42 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     acc[currency].net = acc[currency].income - acc[currency].expense;
     return acc;
   }, {} as Record<string, { income: number; expense: number; net: number }>), [all.money]);
+  const accountReconciliation = useMemo(() => {
+    const rows = (all.money ?? []).filter(row => !row.isDemo);
+    const accounts = rows.filter(row => row.kind === 'bank' || row.kind === 'cash');
+    const currencies = [...new Set(accounts.map(account => account.currency || 'KWD'))];
+    return currencies.map(currency => {
+      const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
+      const opening = currencyAccounts.reduce((sum, account) => sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0), 0);
+      const ending = currencyAccounts.reduce((sum, account) => {
+        const name = account.title.trim().toLocaleLowerCase();
+        const movements = rows.filter(row => row.currency === currency && (row.kind === 'income' || row.kind === 'expense') &&
+          (row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === name));
+        return sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0) + movements.reduce((value, row) => value + (row.kind === 'income' ? 1 : -1) * parseFlexibleNumber(row.amount || 0), 0);
+      }, 0);
+      const linked = rows.filter(row => row.currency === currency && (row.kind === 'income' || row.kind === 'expense') && currencyAccounts.some(account =>
+        row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
+      const linkedIncome = linked.filter(row => row.kind === 'income').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
+      const linkedExpense = linked.filter(row => row.kind === 'expense').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
+      return { currency, opening, linkedIncome, linkedExpense, expected: opening + linkedIncome - linkedExpense, ending, difference: ending - (opening + linkedIncome - linkedExpense), accountCount: currencyAccounts.length };
+    });
+  }, [all.money]);
+  const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
+    const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
+    if (!acc[key]) acc[key] = { income: 0, expense: 0 };
+    acc[key][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
+    return acc;
+  }, {} as Record<string, { income: number; expense: number }>), [all.money]);
+  const unlinkedMoneyTotals = useMemo(() => {
+    const rows = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense'));
+    const accounts = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
+    return rows.filter(row => !accounts.some(account => row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase())).reduce((acc, row) => {
+      const currency = row.currency || 'KWD';
+      if (!acc[currency]) acc[currency] = { income: 0, expense: 0 };
+      acc[currency][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
+      return acc;
+    }, {} as Record<string, { income: number; expense: number }>);
+  }, [all.money]);
   const openSalaryCreate = (plannerType: 'income' | 'commitment' = 'commitment') => {
     setEditing(null);
     setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
@@ -631,6 +667,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div></header>
     <div className="aw-metrics"><article><span>{text(c('عدد السجلات','Records'))}</span><strong>{count}</strong></article><article><span>{text(c('حالات مكتملة','Completed'))}</span><strong>{paid}</strong></article><article><span>{text(c('سجلات قادمة','Upcoming'))}</span><strong>{records.filter(r => r.date >= today() && !['paid','done','completed'].includes(r.status)).length}</strong></article></div>
      <div className="aw-panel"><h2>{text(c('ملخص الحركة المالية حسب العملة','Financial activity by currency'))}</h2>{Object.keys(moneyReportTotals).length ? <div className="aw-report-list">{Object.entries(moneyReportTotals).map(([currency, values]) => <div key={currency}><span><strong>{currency}</strong><small>{text(c('الدخل','Income'))}: {currencyFormat(String(values.income),currency,language)} · {text(c('المصروفات','Expenses'))}: {currencyFormat(String(values.expense),currency,language)}</small></span><strong>{text(c('الصافي: ','Net: '))}{currencyFormat(String(values.net),currency,language)}</strong></div>)}</div> : <p>{text(c('لا توجد حركات دخل أو مصروف فعلية لعرضها بعد.','No income or expense transactions have been recorded yet.'))}</p>}<p className="aw-footnote">{text(c('يعرض هذا الملخص الحركات المسجلة فقط، ويستبعد الحسابات والتحويلات والبيانات التجريبية. لا يجمع عملات مختلفة ولا يمثل قائمة مالية معتمدة.','This summary includes recorded income and expenses only, excluding accounts, transfers, and demo data. Currencies remain separate; this is not a certified financial statement.'))}</p></div>
+     <div className="aw-panel"><h2>{text(c('مطابقة أرصدة الحسابات','Account balance reconciliation'))}</h2>{accountReconciliation.length ? <div className="aw-report-list">{accountReconciliation.map(item=><div key={item.currency}><span><strong>{item.currency}</strong><small>{text(c('رصيد افتتاحي: ','Opening: '))}{currencyFormat(String(item.opening),item.currency,language)} · {text(c('دخل مرتبط: ','Linked income: '))}{currencyFormat(String(item.linkedIncome),item.currency,language)} · {text(c('مصروف مرتبط: ','Linked expenses: '))}{currencyFormat(String(item.linkedExpense),item.currency,language)}</small></span><strong>{text(c('الرصيد الحالي: ','Current balance: '))}{currencyFormat(String(item.ending),item.currency,language)}<small className="aw-footnote">{text(c('فرق المطابقة: ','Reconciliation difference: '))}{currencyFormat(String(item.difference),item.currency,language)}</small></strong></div>)}</div> : <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.','Add a bank or cash account to view reconciliation.'))}</p>}<p className="aw-footnote">{text(c('تُطابق الأرصدة على مستوى الحسابات والحركات المرتبطة بها. التحويلات بين الحسابات لا تغيّر إجمالي الرصيد، والحركات غير المرتبطة بحساب تظهر منفصلة أدناه.','Balances are reconciled across accounts and their linked transactions. Transfers do not change the combined balance; unlinked transactions are shown separately below.'))}</p></div>
+     <div className="aw-panel"><h2>{text(c('حركات غير مرتبطة بحساب','Transactions not linked to an account'))}</h2>{Object.keys(unlinkedMoneyTotals).length ? <div className="aw-report-list">{Object.entries(unlinkedMoneyTotals).map(([currency,values])=><div key={currency}><span><strong>{currency}</strong><small>{text(c('دخل: ','Income: '))}{currencyFormat(String(values.income),currency,language)} · {text(c('مصروف: ','Expenses: '))}{currencyFormat(String(values.expense),currency,language)}</small></span><strong>{currencyFormat(String(values.income-values.expense),currency,language)}</strong></div>)}</div> : <p>{text(c('كل حركات الدخل والمصروف مرتبطة بحساب أو لا توجد حركات بعد.','All income and expense entries are linked to accounts, or no transactions have been recorded yet.'))}</p>}</div>
+     <div className="aw-panel"><h2>{text(c('الحركة حسب التصنيف والعملة','Activity by category and currency'))}</h2>{Object.keys(moneyCategoryTotals).length ? <div className="aw-report-list">{Object.entries(moneyCategoryTotals).map(([key,values])=>{const [currency,category]=key.split('|||');return <div key={key}><span><strong>{category}</strong><small>{currency} · {text(c('دخل: ','Income: '))}{currencyFormat(String(values.income),currency,language)} · {text(c('مصروف: ','Expenses: '))}{currencyFormat(String(values.expense),currency,language)}</small></span><strong>{currencyFormat(String(values.income-values.expense),currency,language)}</strong></div>;})}</div> : <p>{text(c('ستظهر التصنيفات بعد تسجيل حركات مالية.','Categories will appear after recording financial transactions.'))}</p>}</div>
      <div className="aw-panel"><h2>{text(c('ملخص السجلات حسب الموديول','Records by module'))}</h2><div className="aw-report-list">{(Object.keys(config) as ModuleSection[]).filter(k => !['reports','settings'].includes(k)).map(k => <div key={k}><span>{text(config[k].title)}</span><strong>{(all[k] ?? []).length}</strong></div>)}</div></div>
   </section>;
   return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
