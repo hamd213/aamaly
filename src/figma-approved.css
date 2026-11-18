@@ -1508,3 +1508,62 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .am-module-card,.submodule-card,.aw-panel,.prayer-tool-section{transition:transform .18s ease,box-shadow .18s ease}
   .am-module-card:active,.submodule-card:active{transform:scale(.985)}
 }
+
+
+/* Pearl & Plum refinement — real App.tsx sidebar and home structure */
+.am-home {
+  padding-top: 16px;
+}
+.am-home .am-wealth-card {
+  margin-top: 12px;
+}
+
+/* Navigation scrim and sidebar use the existing .sidebar / .scrim markup */
+.scrim {
+  background: rgba(15, 10, 14, 0.65) !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.sidebar {
+  background: #2D1624 !important;
+  color: #F8F7F4 !important;
+  border-inline-start: 1px solid rgba(201, 162, 107, 0.35);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.35);
+}
+.sidebar .brand {
+  background: rgba(0, 0, 0, 0.2) !important;
+  border-bottom: 1px solid rgba(201, 162, 107, 0.2);
+}
+.sidebar .brand strong,
+.sidebar .brand small,
+.sidebar .workspace-label,
+.sidebar .privacy-note,
+.sidebar .profile-chip,
+.sidebar .profile-chip strong,
+.sidebar .profile-chip small {
+  color: #F8F7F4 !important;
+}
+.sidebar .nav-item {
+  color: #E8DFD1 !important;
+  border-radius: 12px;
+  margin: 4px 12px;
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+}
+.sidebar .nav-item:hover,
+.sidebar .nav-item.active {
+  background: rgba(201, 162, 107, 0.15) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(201, 162, 107, 0.4);
+}
+.sidebar .nav-item > svg {
+  color: #C9A16B !important;
+}
+.sidebar .profile-chip {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(201, 162, 107, 0.25) !important;
+}
+.sidebar .privacy-note svg,
+.sidebar .profile-chip svg,
+.sidebar .mobile-close {
+  color: #C9A16B !important;
+}
