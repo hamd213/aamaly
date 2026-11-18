@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCloudSync } from './lib/cloud-sync';
+import { supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
@@ -9,19 +10,16 @@ import {
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
   HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
-  Users, BriefcaseBusiness, BadgeDollarSign, House, Eye, EyeOff, LogOut
+  Users, BadgeDollarSign, House, Eye, EyeOff, LogOut
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
-type Section = 'home' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
+type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
-  { id: 'money', ar: 'الحسابات والأموال', en: 'Money & accounts', desc: 'الحسابات البنكية والنقدية والحركات والتحويلات', icon: Wallet, tone: 'mint' },
+  { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', desc: 'الحسابات والأرصدة والالتزامات والأقساط والرواتب والتخطيط النقدي', icon: Wallet, tone: 'mint' },
   { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', desc: 'دفاتر الأفراد والشركات وكشوف الحساب والتسويات', icon: Users, tone: 'blue' },
-  { id: 'commitments', ar: 'الالتزامات', en: 'Commitments', desc: 'الديون والمستحقات والدفعات المتكررة', icon: CalendarClock, tone: 'gold' },
-  { id: 'installments', ar: 'جدول الأقساط', en: 'Installment schedule', desc: 'إنشاء الجداول ومتابعة كل قسط على حدة', icon: CalendarDays, tone: 'blue' },
-  { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning', desc: 'الراتب والإجازات والتوفير ونهاية الخدمة', icon: BriefcaseBusiness, tone: 'mint' },
   { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets', desc: 'العقارات والسيارات والاستثمارات وصافي الثروة', icon: Gem, tone: 'gold' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', desc: 'أهداف الادخار ومتابعة الإنجاز', icon: Target, tone: 'blue' },
   { id: 'family', ar: 'العائلة', en: 'Family', desc: 'أفراد الأسرة والمناسبات والمصروفات العائلية', icon: Users, tone: 'rose' },
@@ -34,7 +32,7 @@ const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof
   { id: 'account', ar: 'حسابي', en: 'My account', desc: 'إدارة حسابك وتسجيل الخروج بأمان', icon: User, tone: 'blue' },
 ];
 const labels: Record<Section, [string, string]> = {
-  home: ['الرئيسية', 'Home'], money: ['الحسابات والأموال', 'Money & accounts'], people: ['الأشخاص والجهات', 'People & entities'], commitments: ['الالتزامات', 'Commitments'],
+  home: ['الرئيسية', 'Home'], finance: ['الإدارة المالية', 'Finance management'], money: ['الحسابات والأموال', 'Money & accounts'], people: ['الأشخاص والجهات', 'People & entities'], commitments: ['الالتزامات', 'Commitments'],
   installments: ['جدول الأقساط', 'Installments'], salary: ['الراتب والتخطيط', 'Salary & planning'], wealth: ['الثروة والأصول', 'Wealth & assets'],
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'], account: ['مساحتك', 'Your space'],
@@ -126,13 +124,18 @@ function App() {
     return () => document.body.classList.remove('aamaly-scroll-locked');
   }, [menuOpen, quickAddOpen, assistantOpen]);
   const navItems = useMemo(() => [
-    { id: 'home' as Section, icon: Home }, { id: 'money' as Section, icon: Wallet },
-    { id: 'people' as Section, icon: Users }, { id: 'commitments' as Section, icon: CalendarClock }, { id: 'installments' as Section, icon: CalendarDays },
-    { id: 'salary' as Section, icon: BriefcaseBusiness }, { id: 'wealth' as Section, icon: Gem },
+    { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
+    { id: 'people' as Section, icon: Users }, { id: 'wealth' as Section, icon: Gem },
     { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
     { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
     { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
   ], []);
+  const navGroups = useMemo(() => [
+    { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
+    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth','goals'].includes(item.id)) },
+    { id: 'life', ar: 'الحياة والخدمات', en: 'LIFE & SERVICES', items: navItems.filter(item => ['family','life','documents','reports','islamic','assistant'].includes(item.id)) },
+    { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
+  ], [navItems]);
   const dashboardStats = useMemo(() => {
     const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
@@ -237,7 +240,10 @@ Use these figures only for questions about recorded data and clarify they are ba
       ),
     };
     try {
-      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [liveContext, ...nextMessages] }) });
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
+      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ context: liveContext.content, messages: nextMessages }) });
       const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
@@ -250,10 +256,8 @@ Use these figures only for questions about recorded data and clarify they are ba
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
-      { id: 'money', ar: 'الحسابات والأموال', en: 'Money & banks', metricAr: `${dashboardStats.counts.money} سجل`, metricEn: `${dashboardStats.counts.money} records`, subAr: 'أرصدة البنوك والكاش والحركات', subEn: 'Bank, cash and transactions', icon: Wallet, tone: 'mint' },
-      { id: 'commitments', ar: 'الالتزامات والأقساط', en: 'Obligations & installments', metricAr: `${dashboardStats.totalObligationsCount} مفتوح`, metricEn: `${dashboardStats.totalObligationsCount} open`, subAr: 'الديون والاستحقاقات وجداول السداد', subEn: 'Debts, due dates and schedules', icon: CalendarDays, tone: 'blue' },
+      { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', metricAr: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} records`, subAr: 'الحسابات والالتزامات والأقساط والرواتب', subEn: 'Accounts, obligations, installments and salary', icon: Wallet, tone: 'mint' },
       { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والاستثمارات والممتلكات', subEn: 'Property, investments and assets', icon: Gem, tone: 'gold' },
-      { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning', metricAr: `${dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.salary} records`, subAr: 'الراتب والتدفقات الشهرية', subEn: 'Salary and monthly planning', icon: BriefcaseBusiness, tone: 'mint' },
       { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', metricAr: `${dashboardStats.goalsCount} هدف`, metricEn: `${dashboardStats.goalsCount} goals`, subAr: 'الادخار ومتابعة الإنجاز', subEn: 'Savings and progress', icon: Target, tone: 'blue' },
       { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', metricAr: `${dashboardStats.counts.people} جهة`, metricEn: `${dashboardStats.counts.people} entities`, subAr: 'ما لك وما عليك مع الآخرين', subEn: 'Receivables and payables', icon: Users, tone: 'gold' },
       { id: 'family', ar: 'العائلة والحياة', en: 'Family & life', metricAr: `${dashboardStats.counts.family + dashboardStats.counts.life} بند`, metricEn: `${dashboardStats.counts.family + dashboardStats.counts.life} items`, subAr: 'العائلة والفواتير والتذكيرات', subEn: 'Family, bills and reminders', icon: Heart, tone: 'rose' },
@@ -295,7 +299,7 @@ Use these figures only for questions about recorded data and clarify they are ba
     if (active === 'account') return <section className="account-page screen-enter"><div className="account-hero"><span className="account-avatar"><User size={28}/></span><div><span className="eyebrow">{t('مركزك الشخصي','YOUR PERSONAL SPACE')}</span><h2>{t('مساحتك','Your space')}</h2><p>{t('مكان واحد لإدارة إعداداتك ومستنداتك ومتابعة تقاريرك وأمان حسابك.','One place for your preferences, documents, reports, and account security.')}</p></div></div><div className="account-shortcut-grid"><button className="submodule-card" onClick={() => switchTo('settings')}><Settings2 size={20}/><strong>{t('الإعدادات والخصوصية','Settings & privacy')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('documents')}><FolderOpen size={20}/><strong>{t('مستنداتك','Your documents')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={20}/><strong>{t('تقاريرك','Your reports')}</strong><ChevronLeft size={16}/></button></div><div className="surface-card account-actions"><div><ShieldCheck size={20}/><div><strong>{t('أمان الحساب','Account security')}</strong><p>{t('يمكنك تسجيل الخروج من هذا الجهاز في أي وقت.','You can sign out from this device at any time.')}</p></div></div><button className="account-signout-button" onClick={() => window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')} <ChevronLeft size={16}/></button></div></section>;
     if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return renderAssistant();
-    if (['money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports', 'settings'].includes(active)) {
+    if (['finance', 'money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports', 'settings'].includes(active)) {
       return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
@@ -316,10 +320,17 @@ Use these figures only for questions about recorded data and clarify they are ba
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
     <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}>
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
-      <div className="drawer-welcome"><span className="drawer-kicker">{t('مساحتك المالية','YOUR FINANCIAL SPACE')}</span><strong>{t('كل حياتك في توازن','Everything in balance')}</strong><small>{t('اختر الخدمة التي تريد الوصول إليها','Choose where you want to go')}</small></div>
-      <div className="workspace-label">{t('استكشف أعمالي','EXPLORE AAMALY')}</div>
-      <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>{navItems.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={20}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>;})}</nav>
-      <div className="sidebar-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span>{t('بياناتك خاصة وتحت سيطرتك','Private by design')}</span></div><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div className="avatar">م</div><div><strong>{t('حسابي','My account')}</strong><small>{t('إدارة الحساب والأمان','Account & security')}</small></div><ChevronLeft size={16}/></button></div>
+      <section className="drawer-focus" aria-label={t('مساحتك الشخصية','Your personal space')}>
+        <div className="drawer-focus-copy"><strong>{t('مساحتك الشخصية','Your personal space')}</strong><small>{t('إدارة أموالك وحياتك من مكان واحد','Manage your money and life in one place')}</small></div>
+        <div className="drawer-focus-mark" aria-hidden="true">م</div>
+      </section>
+      <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
+        {navGroups.map(group => <section className="side-nav-group" key={group.id}>
+          <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
+          {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-label={navTitle(item.id)} title={navTitle(item.id)} data-tooltip={navTitle(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
+        </section>)}
+      </nav>
+      <div className="sidebar-bottom"><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div><strong>{t('الإعدادات والحساب','Settings & account')}</strong><small>{t('الخصوصية · الأمان · التفضيلات','Privacy · Security · Preferences')}</small></div><span className="drawer-settings-icon" aria-hidden="true">⚙</span></button></div>
     </aside>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
@@ -410,13 +421,13 @@ Use these figures only for questions about recorded data and clarify they are ba
         <div className="quick-add-heading"><div><span>{t('إضافة سريعة','QUICK CREATE')}</span><h2>{t('ماذا تريد أن تضيف؟','What would you like to add?')}</h2></div><button onClick={()=>setQuickAddOpen(false)} aria-label={t('إغلاق','Close')}><X size={19}/></button></div>
         <div className="quick-add-grid">
           {[
-            {type:'bank',section:'money' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},{type:'cash',section:'money' as Section,ar:'حساب كاش',en:'Cash account',icon:Banknote},
-            {type:'expense',section:'money' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
-            {type:'income',section:'money' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
-            {type:'installment',section:'installments' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
-            {type:'association',section:'installments' as Section,ar:'جمعية',en:'Association',icon:Users},
+            {type:'bank',section:'finance' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},{type:'cash',section:'finance' as Section,ar:'حساب كاش',en:'Cash account',icon:Banknote},
+            {type:'expense',section:'finance' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
+            {type:'income',section:'finance' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
+            {type:'installment',section:'finance' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
+            {type:'association',section:'finance' as Section,ar:'جمعية',en:'Association',icon:Users},
             {type:'asset',section:'wealth' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
-            {type:'commitment',section:'commitments' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
+            {type:'commitment',section:'finance' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
             {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
             {type:'person',section:'people' as Section,ar:'شخص أو جهة',en:'Person or entity',icon:Users},
             {type:'bill',section:'life' as Section,ar:'فاتورة أو مهمة',en:'Bill or task',icon:Receipt},
