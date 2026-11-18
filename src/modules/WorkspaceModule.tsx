@@ -249,7 +249,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }, {} as Record<string, { income: number; expense: number }>);
   }, [all.money]);
   const moneyMonthlyTotals = useMemo(() => {
-    const grouped = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense') && /^\\d{4}-\\d{2}/.test(row.date || '')).reduce((acc, row) => {
+    const grouped = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense') && /^\d{4}-\d{2}/.test(row.date || '')).reduce((acc, row) => {
       const currency = row.currency || 'KWD';
       const month = row.date.slice(0, 7);
       const key = month + '|||' + currency;
