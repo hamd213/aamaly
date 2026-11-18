@@ -541,6 +541,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         return;
       }
     }
+    if (section === 'wealth' && (all.installments ?? []).some(row => !row.isDemo && row.assetId === record.id)) {
+      setNotice(text(c('لا يمكن حذف هذا الأصل لأنه مرتبط بجدول أقساط. غيّر حالته إلى مستبعد أو عالج الجدول المرتبط أولاً.','This asset cannot be deleted while it is linked to an installment schedule. Mark it as disposed or resolve the linked schedule first.')));
+      return;
+    }
     if (!window.confirm(text(c('هل تريد حذف هذا السجل؟','Delete this record?')))) return;
     if (section === 'salary') {
       setAll(prev => ({
@@ -568,9 +572,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!file) return;
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || !('data' in parsed) || !parsed.data || typeof parsed.data !== 'object') throw new Error('invalid');
+      if (!parsed || typeof parsed !== 'object' || !('data' in parsed) || !parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) throw new Error('invalid');
+      const backupData = parsed.data as Record<string, unknown>;
+      const validData = Object.values(backupData).every(rows => Array.isArray(rows) && rows.every(item =>
+        !!item && typeof item === 'object' && !Array.isArray(item) &&
+        typeof (item as RecordItem).id === 'string' &&
+        typeof (item as RecordItem).title === 'string' &&
+        typeof (item as RecordItem).amount === 'string' &&
+        typeof (item as RecordItem).currency === 'string' &&
+        typeof (item as RecordItem).status === 'string'
+      ));
+      if (!validData) throw new Error('invalid');
       if (!window.confirm(text(c('سيتم استبدال البيانات المحلية الحالية بمحتوى النسخة الاحتياطية. هل تريد المتابعة؟','This will replace current local data with the backup. Continue?')))) return;
-      setAll(parsed.data as Record<string, RecordItem[]>); setNotice(text(c('تمت استعادة النسخة الاحتياطية.','Backup restored.')));
+      setAll(backupData as Record<string, RecordItem[]>); setNotice(text(c('تمت استعادة النسخة الاحتياطية.','Backup restored.')));
     } catch { setNotice(text(c('ملف النسخة الاحتياطية غير صالح.','The backup file is invalid.'))); }
   };
   const count = records.length;
