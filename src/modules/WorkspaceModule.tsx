@@ -529,7 +529,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     } : null;
     return {
       ...prev,
-      installments: (prev.installments ?? []).map(row => row.id !== rowId ? row : { ...row, tranches: (row.tranches ?? []).map(item => item.id !== trancheId ? item : { ...item, status: nextStatus, actualDate: nextStatus === 'collected' ? today() : undefined }) }),
+      installments: (prev.installments ?? []).map(row => {
+        if (row.id !== rowId) return row;
+        const tranches = (row.tranches ?? []).map(item => item.id !== trancheId ? item : { ...item, status: nextStatus, actualDate: nextStatus === 'collected' ? today() : undefined });
+        return { ...row, tranches, status: tranches.length && tranches.every(item => item.status === 'collected') ? 'paid' : 'upcoming' };
+      }),
       money: [...(prev.money ?? []).filter(row => row.sourceInstallmentTrancheId !== trancheId), ...(ledgerEntry ? [ledgerEntry] : [])]
     };
   });
