@@ -67,3 +67,13 @@
 .aw-excel-status-btn.is-paid{background:#e4f4eb;border-color:var(--green);color:#16734f}
 .aw-installment-table td small{display:block;margin-top:4px;color:var(--muted)}
 .aw-installment-table td .aw-secondary{margin-top:5px}
+
+
+/* Unified finance navigation */
+.aw-finance-hub{display:grid;gap:14px;min-width:0}
+.aw-finance-tabs{display:flex;align-items:center;gap:7px;padding:7px;border:1px solid var(--line);border-radius:15px;background:var(--surface);overflow-x:auto;scrollbar-width:thin}
+.aw-finance-tabs button{flex:1 0 auto;min-height:40px;padding:9px 15px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}
+.aw-finance-tabs button:hover{background:var(--surface-soft);color:var(--ink)}
+.aw-finance-tabs button.is-active{background:var(--aw-tint);border-color:color-mix(in srgb,var(--aw-accent) 25%,transparent);color:var(--aw-accent)}
+.aw-currency-balances article strong{font-size:clamp(15px,2vw,21px);direction:ltr;text-align:start;font-variant-numeric:tabular-nums}
+@media(max-width:720px){.aw-finance-tabs{gap:5px;padding:5px;border-radius:12px}.aw-finance-tabs button{min-height:38px;padding:8px 12px;font-size:10px}.aw-finance-hub{gap:10px}}
