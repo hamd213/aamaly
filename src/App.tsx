@@ -79,7 +79,7 @@ function App() {
       return [];
     }
   });
-  const [workspaceData, setWorkspaceData] = useState<Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;isDemo?:boolean}>>>(() => {
+  const [workspaceData, setWorkspaceData] = useState<Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}>>>(() => {
     try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
   });
   const [entries, setEntries] = useState<Entry[]>(() => { try { const saved = localStorage.getItem('aamaly-demo-entries'); return saved ? JSON.parse(saved) as Entry[] : []; } catch { return []; } });
@@ -136,12 +136,18 @@ function App() {
   ], []);
   const dashboardStats = useMemo(() => {
     const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
-    const totalIncome = entries.filter(e => e.category === 'دخل').reduce((sum,e) => sum + parseVal(e.amount),0);
-    const totalExpense = entries.filter(e => e.category === 'مصروف').reduce((sum,e) => sum + parseVal(e.amount),0);
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
+    const balanceRows = realRows('money').filter(row => row.kind === 'bank' || row.kind === 'cash');
+    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + parseVal(row.amount), 0);
+    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + parseVal(row.amount), 0);
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
-    return {totalIncome,totalExpense,netBalance:totalIncome-totalExpense,installmentsCount:counts.installments??0,goalsCount:counts.goals??0,totalCount:entries.length,counts};
-  },[entries,workspaceData]);
+    const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
+    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
+    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
+    const today = new Date().toISOString().slice(0,10);
+    const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
+    return { kwdBalance, egpBalance, counts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue };
+  }, [workspaceData]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
@@ -198,59 +204,77 @@ function App() {
     if (!message || chatSending) return;
     const userMessage: ChatMessage = { role: 'user', content: message };
     const nextMessages = [...chatMessages, userMessage];
-    setChatMessages(nextMessages);
-    setChatDraft('');
-    setChatError('');
-    setChatSending(true);
+    setChatMessages(nextMessages); setChatDraft(''); setChatError(''); setChatSending(true);
+    const liveContext = {
+      role: 'system',
+      content: t(
+        `ملخص بيانات أعمالي المسجلة حاليًا (لا تفترض بيانات غير موجودة):
+- أرصدة الحسابات البنكية والكاش المسجلة بالكويت: ${dashboardStats.kwdBalance.toFixed(3)} د.ك
+- أرصدة الحسابات البنكية والكاش المسجلة بمصر: ${dashboardStats.egpBalance.toFixed(2)} ج.م
+- عدد الالتزامات والأقساط المفتوحة: ${dashboardStats.totalObligationsCount}
+- عدد الأهداف المالية: ${dashboardStats.goalsCount}
+- عدد الأصول المسجلة: ${dashboardStats.counts.wealth ?? 0}
+استخدم هذه الأرقام فقط عند السؤال عن البيانات المسجلة، ووضح أنها الأرصدة المدخلة في التطبيق.`,
+        `Current recorded Aamaly summary (do not assume missing data):
+- Kuwait bank and cash balances: ${dashboardStats.kwdBalance.toFixed(3)} KWD
+- Egypt bank and cash balances: ${dashboardStats.egpBalance.toFixed(2)} EGP
+- Open commitments and installments: ${dashboardStats.totalObligationsCount}
+- Financial goals: ${dashboardStats.goalsCount}
+- Recorded assets: ${dashboardStats.counts.wealth ?? 0}
+Use these figures only for questions about recorded data and clarify they are balances entered in the app.`
+      ),
+    };
     try {
-      const response = await fetch('https://aamaly.vercel.app/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: nextMessages }),
-      });
+      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [liveContext, ...nextMessages] }) });
       const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
       setChatMessages(current => [...current, { role: 'assistant', content: (data.reply as string).trim() }]);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
-    } finally {
-      setChatSending(false);
-    }
+    } finally { setChatSending(false); }
   };
   const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); setAssistantMinimized(false); return; } setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
-    const reportModules: {id:Section;ar:string;en:string;metricAr:string;metricEn:string;subAr:string;subEn:string;icon:typeof Home;tone:string}[] = [
-      {id:'money',ar:'الحسابات والأموال',en:'Money & accounts',metricAr:`${dashboardStats.counts.money} سجل`,metricEn:`${dashboardStats.counts.money} records`,subAr:`دخل ${dashboardStats.totalIncome} · مصروف ${dashboardStats.totalExpense}`,subEn:`In ${dashboardStats.totalIncome} · Out ${dashboardStats.totalExpense}`,icon:Wallet,tone:'mint'},
-      {id:'installments',ar:'جدول الأقساط',en:'Installments',metricAr:`${dashboardStats.counts.installments} جدول`,metricEn:`${dashboardStats.counts.installments} schedules`,subAr:'جداول السداد المسجلة',subEn:'Saved payment schedules',icon:CalendarDays,tone:'blue'},
-      {id:'commitments',ar:'الالتزامات والديون',en:'Commitments',metricAr:`${dashboardStats.counts.commitments} سجل`,metricEn:`${dashboardStats.counts.commitments} records`,subAr:'الالتزامات المسجلة',subEn:'Saved commitments',icon:CalendarClock,tone:'gold'},
-      {id:'wealth',ar:'الثروة والأصول',en:'Wealth & assets',metricAr:`${dashboardStats.counts.wealth} أصل`,metricEn:`${dashboardStats.counts.wealth} assets`,subAr:'الأصول المسجلة',subEn:'Recorded assets',icon:Gem,tone:'gold'},
-      {id:'salary',ar:'الراتب والتخطيط',en:'Salary & planning',metricAr:`${dashboardStats.counts.salary} سجل`,metricEn:`${dashboardStats.counts.salary} records`,subAr:'دورات الراتب والتخطيط',subEn:'Salary planning records',icon:BriefcaseBusiness,tone:'mint'},
-      {id:'goals',ar:'الأهداف المالية',en:'Financial goals',metricAr:`${dashboardStats.goalsCount} هدف`,metricEn:`${dashboardStats.goalsCount} goals`,subAr:'الأهداف المسجلة',subEn:'Saved financial goals',icon:Target,tone:'blue'},
-      {id:'people',ar:'الأشخاص والجهات',en:'People & entities',metricAr:`${dashboardStats.counts.people} جهة`,metricEn:`${dashboardStats.counts.people} entities`,subAr:'دفتر الأشخاص والجهات',subEn:'People and entities',icon:Users,tone:'blue'},
-      {id:'family',ar:'العائلة',en:'Family',metricAr:`${dashboardStats.counts.family} سجل`,metricEn:`${dashboardStats.counts.family} records`,subAr:'السجلات العائلية',subEn:'Family records',icon:Heart,tone:'rose'},
-      {id:'life',ar:'الحياة والفواتير',en:'Life & bills',metricAr:`${dashboardStats.counts.life} سجل`,metricEn:`${dashboardStats.counts.life} records`,subAr:'الفواتير والمهام المنزلية',subEn:'Bills and home tasks',icon:Home,tone:'mint'},
-      {id:'documents',ar:'المستندات',en:'Documents',metricAr:`${dashboardStats.counts.documents} مستند`,metricEn:`${dashboardStats.counts.documents} records`,subAr:'فهرس المستندات',subEn:'Document index',icon:FolderOpen,tone:'gold'}
+    const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
+      { id: 'money', ar: 'الحسابات والأموال', en: 'Money & banks', metricAr: `${dashboardStats.counts.money} سجل`, metricEn: `${dashboardStats.counts.money} records`, subAr: 'أرصدة البنوك والكاش والحركات', subEn: 'Bank, cash and transactions', icon: Wallet, tone: 'mint' },
+      { id: 'commitments', ar: 'الالتزامات والأقساط', en: 'Obligations & installments', metricAr: `${dashboardStats.totalObligationsCount} مفتوح`, metricEn: `${dashboardStats.totalObligationsCount} open`, subAr: 'الديون والاستحقاقات وجداول السداد', subEn: 'Debts, due dates and schedules', icon: CalendarDays, tone: 'blue' },
+      { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والاستثمارات والممتلكات', subEn: 'Property, investments and assets', icon: Gem, tone: 'gold' },
+      { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning', metricAr: `${dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.salary} records`, subAr: 'الراتب والتدفقات الشهرية', subEn: 'Salary and monthly planning', icon: BriefcaseBusiness, tone: 'mint' },
+      { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', metricAr: `${dashboardStats.goalsCount} هدف`, metricEn: `${dashboardStats.goalsCount} goals`, subAr: 'الادخار ومتابعة الإنجاز', subEn: 'Savings and progress', icon: Target, tone: 'blue' },
+      { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', metricAr: `${dashboardStats.counts.people} جهة`, metricEn: `${dashboardStats.counts.people} entities`, subAr: 'ما لك وما عليك مع الآخرين', subEn: 'Receivables and payables', icon: Users, tone: 'gold' },
+      { id: 'family', ar: 'العائلة والحياة', en: 'Family & life', metricAr: `${dashboardStats.counts.family + dashboardStats.counts.life} بند`, metricEn: `${dashboardStats.counts.family + dashboardStats.counts.life} items`, subAr: 'العائلة والفواتير والتذكيرات', subEn: 'Family, bills and reminders', icon: Heart, tone: 'rose' },
+      { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'mint' },
     ];
-    return <div className="am-home screen-enter">
-      <section className="am-wealth-card"><div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
-        <div className="am-wealth-top"><span>{t('✦ صافي الحركات المسجلة','✦ RECORDED CASH FLOW')}</span><button className="am-visibility" onClick={()=>setShowBalance(v=>!v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance?<Eye size={16}/>:<EyeOff size={16}/>}</button></div>
-        <div className="am-wealth-value">{showBalance?dashboardStats.netBalance.toLocaleString(rtl?'ar-KW':'en-KW',{minimumFractionDigits:2,maximumFractionDigits:2}):'••••••'} <small>{t('د.ك','KWD')}</small></div><div className="am-wealth-divider"/>
-        <div className="am-wealth-bottom"><span>{t(`الدخل: ${dashboardStats.totalIncome} · المصروف: ${dashboardStats.totalExpense}`,`In: ${dashboardStats.totalIncome} · Out: ${dashboardStats.totalExpense}`)}</span><strong>{t(`${dashboardStats.totalCount} حركة مالية سريعة`,`${dashboardStats.totalCount} quick entries`)}</strong></div><div className="am-mihrab" aria-hidden="true"><span>✦</span></div>
+    const due = dashboardStats.nearestDue;
+    return <div className="am-home am-home-redesign screen-enter">
+      <section className="am-wealth-card am-liquidity-card">
+        <div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
+        <div className="am-wealth-top"><span>{t('الرصيد المتاح المسجل','RECORDED AVAILABLE BALANCE')}</span><button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>
+        <div className="am-dual-balances">
+          <div className="am-currency-box"><small>{t('الكويت','KUWAIT')} · KWD</small><strong>{showBalance ? dashboardStats.kwdBalance.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3}) : '••••••'} <span>د.ك</span></strong></div>
+          <div className="am-currency-divider"/>
+          <div className="am-currency-box"><small>{t('مصر','EGYPT')} · EGP</small><strong>{showBalance ? dashboardStats.egpBalance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '••••••'} <span>ج.م</span></strong></div>
+        </div>
+        <div className="am-liquidity-note">{t('من أرصدة الحسابات البنكية والكاش المسجلة فقط','From recorded bank and cash account balances only')}</div>
       </section>
-      <section className="am-dashboard-strip">
-        <button onClick={()=>switchTo('installments')}><strong>{dashboardStats.installmentsCount}</strong><span>{t('جداول الأقساط','Installment schedules')}</span></button>
-        <button onClick={()=>switchTo('commitments')}><strong>{dashboardStats.counts.commitments}</strong><span>{t('الالتزامات','Commitments')}</span></button>
-        <button onClick={()=>switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف','Goals')}</span></button>
+      <section className="am-dashboard-strip am-dashboard-strip-redesign">
+        <button onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
+        <button onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
+        <button className="am-strip-ai" onClick={() => { setAssistantOpen(true); setAssistantMinimized(false); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
       </section>
-      <div className="am-section-heading"><div><span>{t('لوحة المتابعة الحية','LIVE EXECUTIVE REPORT')}</span><h2>{t('ملخص أعمالي الشامل','Aamaly executive overview')}</h2></div><button className="report-action-chip" onClick={()=>switchTo('reports')}><ChartNoAxesCombined size={14}/>{t('التحليل التفصيلي','Full analytics')}</button></div>
-      <div className="am-module-grid">{reportModules.map((m,i)=>{const Icon=m.icon;return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={()=>switchTo(m.id)}>
-        <span className="am-medallion"><img className="am-medallion-base" src="/assets/figma/ornate-medallion.svg" alt=""/><img className="am-rosette-image" src="/assets/figma/eight-point-rosette.svg" alt=""/><Icon size={19}/></span>
-        <span className="am-module-copy"><span className="am-module-tag">{rtl?m.metricAr:m.metricEn}</span><strong>{rtl?m.ar:m.en}</strong><small>{rtl?m.subAr:m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
-      </button>;})}</div>
-      {entries.length>0&&<section className="am-recent"><div className="am-section-heading"><div><span>{t('آخر التحديثات','RECENT UPDATES')}</span><h2>{t('أحدث الحركات المالية','Recent activity')}</h2></div><button onClick={()=>switchTo('money')}>{t('سجل الحركات','Ledger')}</button></div><div className="entry-list">{entries.slice(0,3).map(entry=><EntryRow key={entry.id} entry={entry} rtl={rtl} onEdit={()=>openEdit(entry)} onDelete={()=>setEntries(old=>old.filter(x=>x.id!==entry.id))}/>)}</div></section>}
-      <div className="am-quick-actions"><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('تسجيل حركة جديدة','Record entry')}</button><button className="secondary-button" onClick={()=>switchTo('assistant')}><Sparkles size={17}/>{t('تحليل بالمساعد الذكي','AI analysis')}</button></div>
+      <section className="am-next-due">
+        <div className="am-next-due-icon"><CalendarClock size={19}/></div>
+        <div className="am-next-due-copy"><span>{t('أقرب استحقاق','NEXT DUE')}</span><strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong><small>{due ? `${due.date} · ${due.amount ? due.amount + ' ' + (due.currency ?? '') : t('المبلغ غير مسجل','Amount not recorded')}` : t('ستظهر الأقساط والالتزامات هنا','Installments and commitments will appear here')}</small></div>
+        <button onClick={() => switchTo('commitments')} aria-label={t('عرض الالتزامات','View obligations')}><ChevronLeft size={17}/></button>
+      </section>
+      <div className="am-section-heading am-home-modules-heading"><div><span>{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span><h2>{t('أقسام أعمالي','Aamaly modules')}</h2></div><button className="report-action-chip" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={14}/> {t('التقارير','Reports')}</button></div>
+      <div className="am-module-grid am-module-grid-redesign">
+        {cleanModules.map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
+          <span className="am-medallion"><Icon size={19}/></span><span className="am-module-copy"><span className="am-module-tag">{rtl ? m.metricAr : m.metricEn}</span><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.subAr : m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
+        </button>; })}
+      </div>
     </div>;
   };
   const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
@@ -284,6 +308,7 @@ function App() {
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
 <div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>{t('أهلاً محمد','Welcome back')}</strong></div></div></div>
 <div className="top-actions">
+<button className="icon-button topbar-add-btn" onClick={() => setQuickAddOpen(true)} aria-label={t('إضافة سريعة','Quick add')} title={t('إضافة سريعة','Quick add')}><Plus size={18}/></button>
 <button
             className="icon-button notification-button"
             onClick={() => setNotificationsOpen(v => !v)}
@@ -352,21 +377,12 @@ function App() {
       <button className={active==='account'?'selected':''} onClick={()=>switchTo('account')}><User size={20}/><span>{t('مساحتك','Your space')}</span></button>
     </nav>
 
-    <button
-      type="button"
-      className="floating-quick-add"
-      onClick={() => setQuickAddOpen(true)}
-      aria-label={t('إضافة سريعة', 'Quick add')}
-    >
-      <Plus size={17} strokeWidth={2.5} />
-      <span>{t('إضافة', 'Add')}</span>
-    </button>
     {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
       <section className="quick-add-sheet" role="dialog" aria-modal="true" aria-label={t('إضافة جديدة','Quick add')}>
         <div className="quick-add-heading"><div><span>{t('إضافة سريعة','QUICK CREATE')}</span><h2>{t('ماذا تريد أن تضيف؟','What would you like to add?')}</h2></div><button onClick={()=>setQuickAddOpen(false)} aria-label={t('إغلاق','Close')}><X size={19}/></button></div>
         <div className="quick-add-grid">
           {[
-            {type:'bank',section:'money' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},
+            {type:'bank',section:'money' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},{type:'cash',section:'money' as Section,ar:'حساب كاش',en:'Cash account',icon:Banknote},
             {type:'expense',section:'money' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
             {type:'income',section:'money' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
             {type:'installment',section:'installments' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
@@ -382,11 +398,9 @@ function App() {
         </div>
       </section>
     </div>}
-    {!assistantMinimized && <button className="assistant-fab" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}} aria-label={t('المساعد الذكي','AI assistant')}><Sparkles size={19}/><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>}
-    {assistantMinimized && <button className="assistant-mini" onClick={()=>{setAssistantOpen(true);setAssistantMinimized(false);}}><Sparkles size={16}/>{t('المساعد الذكي','Aamaly Assistant')}</button>}
-    {assistantOpen && !assistantMinimized && <div className="assistant-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAssistantOpen(false);}}>
+    {assistantOpen && <div className="assistant-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAssistantOpen(false);}}>
       <section className="assistant-floating" role="dialog" aria-modal="true" aria-label={t('المساعد الذكي','AI assistant')}>
-        <header className="assistant-floating-header"><div><Sparkles size={18}/><strong>{t('مساعد أعمالي','Aamaly Assistant')}</strong></div><div><button type="button" onClick={()=>setAssistantMinimized(true)} aria-label={t('تصغير','Minimize')}>−</button><button type="button" onClick={()=>setAssistantOpen(false)} aria-label={t('إغلاق','Close')}>×</button></div></header>
+        <header className="assistant-floating-header"><div><Sparkles size={18}/><strong>{t('مساعد أعمالي','Aamaly Assistant')}</strong></div><div><button type="button" onClick={()=>setAssistantOpen(false)} aria-label={t('إغلاق','Close')}>×</button></div></header>
         {renderAssistant()}
       </section>
     </div>}
