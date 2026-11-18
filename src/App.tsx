@@ -3,6 +3,7 @@ import { useCloudSync } from './lib/cloud-sync';
 import { supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
+import WarbaSyncModule from './modules/WarbaSyncModule';
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
@@ -15,10 +16,11 @@ import {
 
 type Language = 'ar' | 'en';
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
-type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
+type Section = 'home' | 'finance' | 'warba' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', desc: 'الحسابات والأرصدة والالتزامات والأقساط والرواتب والتخطيط النقدي', icon: Wallet, tone: 'mint' },
+  { id: 'warba', ar: 'ربط وربة الذكي', en: 'Warba Smart Sync', desc: 'تحليل إشعارات بنك وربة وتصنيف العمليات', icon: Landmark, tone: 'mint' },
   { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', desc: 'دفاتر الأفراد والشركات وكشوف الحساب والتسويات', icon: Users, tone: 'blue' },
   { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets', desc: 'العقارات والسيارات والاستثمارات وصافي الثروة', icon: Gem, tone: 'gold' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', desc: 'أهداف الادخار ومتابعة الإنجاز', icon: Target, tone: 'blue' },
@@ -32,7 +34,7 @@ const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof
   { id: 'account', ar: 'حسابي', en: 'My account', desc: 'إدارة حسابك وتسجيل الخروج بأمان', icon: User, tone: 'blue' },
 ];
 const labels: Record<Section, [string, string]> = {
-  home: ['الرئيسية', 'Home'], finance: ['الإدارة المالية', 'Finance management'], money: ['الحسابات والأموال', 'Money & accounts'], people: ['الأشخاص والجهات', 'People & entities'], commitments: ['الالتزامات', 'Commitments'],
+  home: ['الرئيسية', 'Home'], finance: ['الإدارة المالية', 'Finance management'], warba: ['ربط وربة الذكي', 'Warba Smart Sync'],  money: ['الحسابات والأموال', 'Money & accounts'], people: ['الأشخاص والجهات', 'People & entities'], commitments: ['الالتزامات', 'Commitments'],
   installments: ['جدول الأقساط', 'Installments'], salary: ['الراتب والتخطيط', 'Salary & planning'], wealth: ['الثروة والأصول', 'Wealth & assets'],
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'], account: ['مساحتك', 'Your space'],
@@ -124,7 +126,7 @@ function App() {
     return () => document.body.classList.remove('aamaly-scroll-locked');
   }, [menuOpen, quickAddOpen, assistantOpen]);
   const navItems = useMemo(() => [
-    { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
+    { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet }, { id: 'warba' as Section, icon: Landmark },
     { id: 'people' as Section, icon: Users }, { id: 'wealth' as Section, icon: Gem },
     { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
     { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
@@ -132,7 +134,7 @@ function App() {
   ], []);
   const navGroups = useMemo(() => [
     { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
-    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth','goals'].includes(item.id)) },
+    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','warba','people','wealth','goals'].includes(item.id)) },
     { id: 'life', ar: 'الحياة والخدمات', en: 'LIFE & SERVICES', items: navItems.filter(item => ['family','life','documents','reports','islamic','assistant'].includes(item.id)) },
     { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
   ], [navItems]);
@@ -298,6 +300,7 @@ Use these figures only for questions about recorded data and clarify they are ba
     const module = modules.find(m => m.id === active);
     if (active === 'account') return <section className="account-page screen-enter"><div className="account-hero"><span className="account-avatar"><User size={28}/></span><div><span className="eyebrow">{t('مركزك الشخصي','YOUR PERSONAL SPACE')}</span><h2>{t('مساحتك','Your space')}</h2><p>{t('مكان واحد لإدارة إعداداتك ومستنداتك ومتابعة تقاريرك وأمان حسابك.','One place for your preferences, documents, reports, and account security.')}</p></div></div><div className="account-shortcut-grid"><button className="submodule-card" onClick={() => switchTo('settings')}><Settings2 size={20}/><strong>{t('الإعدادات والخصوصية','Settings & privacy')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('documents')}><FolderOpen size={20}/><strong>{t('مستنداتك','Your documents')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={20}/><strong>{t('تقاريرك','Your reports')}</strong><ChevronLeft size={16}/></button></div><div className="surface-card account-actions"><div><ShieldCheck size={20}/><div><strong>{t('أمان الحساب','Account security')}</strong><p>{t('يمكنك تسجيل الخروج من هذا الجهاز في أي وقت.','You can sign out from this device at any time.')}</p></div></div><button className="account-signout-button" onClick={() => window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')} <ChevronLeft size={16}/></button></div></section>;
     if (active === 'islamic') return <PrayerModule language={language}/>;
+    if (active === 'warba') return <WarbaSyncModule language={language}/>;
     if (active === 'assistant') return renderAssistant();
     if (['finance', 'money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports', 'settings'].includes(active)) {
       return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
@@ -447,6 +450,6 @@ Use these figures only for questions about recorded data and clarify they are ba
   </div>;
 }
 const moduleDescriptions: Record<string,string> = {
- money:'Accounts, transactions, transfers, and budgets',people:'People, companies, statements, and settlements',life:'Bills, reminders, and home inventory',settings:'Language, theme, currency, privacy, and backups',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
+ warba:'Analyze and organize Warba Bank notifications',money:'Accounts, transactions, transfers, and budgets',people:'People, companies, statements, and settlements',life:'Bills, reminders, and home inventory',settings:'Language, theme, currency, privacy, and backups',commitments:'Debts, receivables, and recurring obligations',installments:'Build schedules and manage each installment',salary:'Salary, leave, forecasts, and end-of-service',wealth:'Properties, vehicles, investments, and net worth',goals:'Savings targets and progress',family:'Family members, events, and shared records',documents:'Contracts, invoices, receipts, and files',reports:'Monthly, yearly, and custom financial reports',islamic:'Prayer times and daily worship tools',assistant:'Ask questions and explore financial scenarios'
 };
 export default App;
