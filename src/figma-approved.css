@@ -1926,3 +1926,119 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .sidebar .profile-chip { min-height: 47px !important; padding: 5px 8px !important; border-radius: 10px !important; }
   .sidebar .profile-chip .avatar { width: 31px !important; height: 31px !important; flex-basis: 31px !important; }
 }
+
+
+/* Aamaly signature drawer — premium identity, hierarchy and tactile navigation */
+@media (max-width: 720px) {
+  .sidebar {
+    width: min(326px, 88vw) !important;
+    padding: 0 0 calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    background:
+      radial-gradient(ellipse at 100% 5%, rgba(191,145,91,.19), transparent 38%),
+      radial-gradient(ellipse at 0% 58%, rgba(111,65,87,.18), transparent 42%),
+      linear-gradient(155deg, #301B29 0%, #21131D 58%, #1B1119 100%) !important;
+    border-inline-end: 1px solid rgba(218,183,137,.38) !important;
+    box-shadow: 18px 0 52px rgba(12,6,10,.42) !important;
+  }
+  .sidebar .brand {
+    min-height: 68px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 13px) 17px 12px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid rgba(225,196,160,.13) !important;
+    background: linear-gradient(90deg, rgba(255,255,255,.045), transparent) !important;
+  }
+  .sidebar .brand-mark {
+    width: 43px !important; height: 43px !important; flex-basis: 43px !important;
+    border-radius: 15px !important;
+    background: linear-gradient(145deg, #E1C49D, #A77B50) !important;
+    border: 1px solid rgba(255,245,226,.55) !important;
+    box-shadow: 0 5px 18px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.42) !important;
+  }
+  .sidebar .brand-mark img { width: 29px !important; height: 29px !important; }
+  .sidebar .brand strong { font-size: 18px !important; letter-spacing: -.35px !important; }
+  .sidebar .brand small { margin-top: 4px !important; font-size: 7px !important; letter-spacing: 1.35px !important; color: #C9AD91 !important; }
+  .sidebar .brand .mobile-close {
+    width: 34px !important; height: 34px !important; flex-basis: 34px !important;
+    border: 1px solid rgba(225,196,160,.2) !important; border-radius: 12px !important;
+    background: rgba(255,255,255,.055) !important; color: #E4C69F !important;
+  }
+  .sidebar .drawer-focus {
+    position: relative !important; display: flex !important; align-items: center !important;
+    gap: 12px !important; min-height: 91px !important; flex: 0 0 auto !important;
+    margin: 15px 13px 14px !important; padding: 14px !important; overflow: hidden !important;
+    border: 1px solid rgba(222,184,135,.34) !important; border-radius: 17px !important;
+    background: linear-gradient(112deg, rgba(196,151,99,.2), rgba(255,255,255,.055) 58%, rgba(255,255,255,.018)) !important;
+    box-shadow: inset 0 1px rgba(255,255,255,.08), 0 9px 22px rgba(0,0,0,.13) !important;
+  }
+  .sidebar .drawer-focus-mark {
+    position: relative; z-index: 1; display: grid; place-items: center; flex: 0 0 43px;
+    width: 43px; height: 43px; border-radius: 14px;
+    color: #2A1922; background: linear-gradient(145deg,#E8D0AE,#B98C5C);
+    box-shadow: 0 5px 15px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.55);
+  }
+  .sidebar .drawer-focus-copy { position: relative; z-index: 1; display: grid; gap: 3px; min-width: 0; }
+  .sidebar .drawer-focus-copy span { color: #D9B991; font-size: 7px; font-weight: 850; letter-spacing: 1.35px; }
+  .sidebar .drawer-focus-copy strong { color: #FFF8EF; font-size: 13px; font-weight: 800; line-height: 1.45; }
+  .sidebar .drawer-focus-copy small { color: #C8B6BC; font-size: 9px; }
+  .sidebar .drawer-focus-orbit {
+    position: absolute; inset-inline-end: -27px; top: -39px; width: 112px; height: 112px;
+    border: 1px solid rgba(229,195,151,.16); border-radius: 50%;
+    box-shadow: 0 0 0 13px rgba(229,195,151,.035), 0 0 0 27px rgba(229,195,151,.025);
+  }
+  .sidebar .side-nav {
+    gap: 15px !important; padding: 0 12px 14px !important;
+  }
+  .sidebar .side-nav-group { gap: 3px !important; }
+  .sidebar .side-nav-group-title {
+    display: flex !important; align-items: center !important; gap: 8px !important;
+    padding: 0 10px 7px !important; color: #BDA084 !important;
+    font-size: 8px !important; font-weight: 850 !important; letter-spacing: 1.35px !important;
+  }
+  .sidebar .side-nav-group-title:after {
+    content: ""; display: block; height: 1px; flex: 1;
+    background: linear-gradient(90deg,rgba(208,171,127,.24),transparent);
+  }
+  .sidebar .nav-item {
+    position: relative !important; min-height: 46px !important; height: 46px !important;
+    padding: 6px 10px !important; gap: 11px !important; border-radius: 12px !important;
+    border: 1px solid transparent !important; background: transparent !important;
+    transition: background .18s ease, border-color .18s ease, transform .18s ease !important;
+  }
+  .sidebar .nav-item .drawer-icon {
+    width: 32px !important; height: 32px !important; flex-basis: 32px !important;
+    border-radius: 10px !important; background: rgba(220,184,139,.09) !important;
+    color: #D4B58D !important;
+  }
+  .sidebar .nav-item .drawer-icon svg { width: 17px !important; height: 17px !important; }
+  .sidebar .nav-item .drawer-label { font-size: 11px !important; font-weight: 650 !important; color: #E8DDE0 !important; }
+  .sidebar .nav-item.active {
+    border-color: rgba(222,184,135,.3) !important;
+    background: linear-gradient(100deg,rgba(206,164,113,.2),rgba(206,164,113,.055)) !important;
+    box-shadow: inset 3px 0 0 #D9B27F, 0 4px 14px rgba(0,0,0,.1) !important;
+  }
+  .sidebar .nav-item.active .drawer-icon {
+    color: #2B1A23 !important; background: linear-gradient(145deg,#E7CDA9,#BD9060) !important;
+  }
+  .sidebar .nav-item.active .drawer-label { color: #FFF9F0 !important; font-weight: 800 !important; }
+  .sidebar .nav-item .nav-indicator { width: 6px !important; height: 6px !important; background: #E4C397 !important; box-shadow: 0 0 9px rgba(228,195,151,.55) !important; }
+  .sidebar .sidebar-bottom {
+    padding: 11px 13px 4px !important; border-top: 1px solid rgba(225,196,160,.15) !important;
+    background: linear-gradient(180deg,rgba(10,5,9,.02),rgba(10,5,9,.22)) !important;
+  }
+  .sidebar .privacy-note { color: #CBB8BF !important; font-size: 9px !important; }
+  .sidebar .privacy-note svg { color: #D6B183 !important; }
+  .sidebar .profile-chip {
+    min-height: 58px !important; padding: 8px 10px !important; border-radius: 14px !important;
+    border: 1px solid rgba(222,184,135,.27) !important;
+    background: linear-gradient(105deg,rgba(255,255,255,.085),rgba(255,255,255,.025)) !important;
+    box-shadow: inset 0 1px rgba(255,255,255,.045) !important;
+  }
+  .sidebar .profile-chip .avatar {
+    width: 37px !important; height: 37px !important; flex-basis: 37px !important;
+    display: grid !important; place-items: center !important; border-radius: 12px !important;
+    background: linear-gradient(145deg,#E4C69F,#A77B50) !important; color: #2B1923 !important;
+    font-weight: 900 !important;
+  }
+  .sidebar .profile-chip strong { font-size: 11px !important; }
+  .sidebar .profile-chip small { font-size: 8px !important; color: #CBB8BF !important; }
+}
