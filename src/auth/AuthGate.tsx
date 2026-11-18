@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import type { Session } from '@supabase/supabase-js';
 import { CloudSyncProvider } from '../lib/cloud-sync';
 import { supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
+import { Fingerprint, ShieldCheck } from 'lucide-react';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
@@ -17,10 +20,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [enableBiometric, setEnableBiometric] = useState(false);
+  const [hasSavedBiometric, setHasSavedBiometric] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
+  const biometricServer = window.location.hostname;
 
   useEffect(() => {
     let active = true;
@@ -31,6 +37,24 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    NativeBiometric.isCredentialsSaved({ server: biometricServer }).then(({ isSaved }) => setHasSavedBiometric(isSaved)).catch(() => setHasSavedBiometric(false));
+  }, [biometricServer]);
+
+  const biometricSignIn = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { isSaved } = await NativeBiometric.isCredentialsSaved({ server: biometricServer });
+      if (!isSaved) throw new Error(t('لم يتم تفعيل الدخول الحيوي على هذا الجهاز بعد. سجّل الدخول بكلمة المرور أولاً.','Biometric sign-in has not been enabled on this device. Sign in with your password first.'));
+      const credentials = await NativeBiometric.getSecureCredentials({ server: biometricServer, reason: t('تأكيد هويتك للدخول إلى أعمالي','Confirm your identity to sign in to Aamaly'), title: t('الدخول إلى أعمالي','Sign in to Aamaly'), subtitle: t('استخدم Face ID أو البصمة','Use Face ID or fingerprint') });
+      const { error: authError } = await supabase.auth.signInWithPassword({ email: credentials.username, password: credentials.password });
+      if (authError) throw authError;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('تعذر تسجيل الدخول بالبصمة. استخدم كلمة المرور.','Biometric sign-in failed. Please use your password.'));
+    } finally { setBusy(false); }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true); setError(''); setNotice('');
@@ -38,6 +62,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       if (mode === 'signin') {
         const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (authError) throw authError;
+        if (enableBiometric && Capacitor.isNativePlatform()) {
+          try {
+            const available = await NativeBiometric.isAvailable();
+            if (!available.isAvailable) setNotice(t('تم تسجيل الدخول، لكن المصادقة الحيوية غير متاحة على هذا الجهاز.','Signed in, but biometrics are not available on this device.'));
+            else { await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY }); setHasSavedBiometric(true); setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.')); }
+          } catch { setNotice(t('تم تسجيل الدخول، لكن تعذر إعداد Face ID. يمكنك المحاولة لاحقاً من هذا الجهاز.','Signed in, but Face ID could not be configured. You can try again later on this device.')); }
+        }
       } else if (mode === 'signup') {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
@@ -80,25 +111,33 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     : t('اختر كلمة مرور جديدة','Choose a new password');
 
   return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
-    <div className="auth-card">
-      <button className="auth-language" type="button" onClick={() => setLanguage(rtl ? 'en' : 'ar')}>{rtl ? 'English' : 'العربية'}</button>
-      <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي" /><div><strong>أعمالي</strong><small>AAMALY · PERSONAL FINANCE</small></div></div>
-      <span className="auth-eyebrow">{t('مساحتك المالية الخاصة','YOUR PRIVATE FINANCIAL SPACE')}</span>
-      <h1>{heading}</h1>
-      <p className="auth-subtitle">{t('بياناتك محفوظة في حسابك الخاص ومتاحة لك على أجهزتك.','Your data is securely stored in your account and available across your devices.')}</p>
-      <form onSubmit={submit}>
-        {mode !== 'update' && <label>{t('البريد الإلكتروني','Email address')}<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com"/></label>}
-        {mode !== 'forgot' && <label>{mode === 'update' ? t('كلمة المرور الجديدة','New password') : t('كلمة المرور','Password')}<input type="password" minLength={8} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••"/></label>}
-        {mode === 'update' && <label>{t('تأكيد كلمة المرور','Confirm password')}<input type="password" minLength={8} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}/></label>}
-        {error && <p className="auth-error" role="alert">{error}</p>}
-        {notice && <p className="auth-notice" role="status">{notice}</p>}
-        <button className="auth-submit" type="submit" disabled={busy}>{busy ? t('جارٍ التنفيذ…','Please wait…') : mode === 'signin' ? t('تسجيل الدخول','Sign in') : mode === 'signup' ? t('إنشاء الحساب','Create account') : mode === 'forgot' ? t('إرسال رابط الاستعادة','Send recovery link') : t('حفظ كلمة المرور','Save password')}</button>
-      </form>
-      <div className="auth-links">
-        {mode !== 'signin' && <button onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>{t('العودة لتسجيل الدخول','Back to sign in')}</button>}
-        {mode === 'signin' && <><button onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>{t('إنشاء حساب جديد','Create a new account')}</button><button onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>{t('نسيت كلمة المرور؟','Forgot password?')}</button></>}
+    <section className="auth-layout">
+      <aside className="auth-story">
+        <div className="auth-story-brand"><img src={aamalyMark} alt="شعار أعمالي"/><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div></div>
+        <div className="auth-story-copy"><span>{t('مساحتك المالية بلمسة واحدة','YOUR FINANCIAL LIFE, IN BALANCE')}</span><h2>{t('قرارات أوضح،\nوحياة أكثر توازناً.','Clearer decisions.\nA more balanced life.')}</h2><p>{t('اجمع أموالك والتزاماتك وأهدافك في مساحة واحدة خاصة وآمنة.','Bring your money, commitments and goals together in one private, secure space.')}</p></div>
+        <div className="auth-story-foot"><ShieldCheck size={17}/>{t('خصوصيتك أولويتنا','Your privacy comes first')}</div>
+        <div className="auth-orbit auth-orbit-one"/><div className="auth-orbit auth-orbit-two"/>
+      </aside>
+      <div className="auth-card">
+        <button className="auth-language" type="button" onClick={() => setLanguage(rtl ? 'en' : 'ar')}>{rtl ? 'English' : 'العربية'}</button>
+        <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي" /><div><strong>أهلاً بعودتك</strong><small>AAMALY · PRIVATE FINANCE</small></div></div>
+        <span className="auth-eyebrow">{t('مساحتك المالية الخاصة','YOUR PRIVATE FINANCIAL SPACE')}</span><h1>{heading}</h1>
+        <p className="auth-subtitle">{t('سجّل الدخول لمتابعة أموالك وخططك من مكان واحد.','Sign in to manage your money and plans in one place.')}</p>
+        <form onSubmit={submit}>
+          {mode !== 'update' && <label>{t('البريد الإلكتروني','Email address')}<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com"/></label>}
+          {mode !== 'forgot' && <label>{mode === 'update' ? t('كلمة المرور الجديدة','New password') : t('كلمة المرور','Password')}<input type="password" minLength={8} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••"/></label>}
+          {mode === 'update' && <label>{t('تأكيد كلمة المرور','Confirm password')}<input type="password" minLength={8} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}/></label>}
+          {mode === 'signin' && Capacitor.isNativePlatform() && <label className="auth-biometric-optin"><input type="checkbox" checked={enableBiometric} onChange={e => setEnableBiometric(e.target.checked)}/><span>{t('تفعيل الدخول الآمن بالبصمة على هذا الجهاز','Enable secure biometric sign-in on this device')}</span></label>}
+          {error && <p className="auth-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}
+          <button className="auth-submit" type="submit" disabled={busy}>{busy ? t('جارٍ التنفيذ…','Please wait…') : mode === 'signin' ? t('تسجيل الدخول','Sign in') : mode === 'signup' ? t('إنشاء الحساب','Create account') : mode === 'forgot' ? t('إرسال رابط الاستعادة','Send recovery link') : t('حفظ كلمة المرور','Save password')}</button>
+        </form>
+        {mode === 'signin' && hasSavedBiometric && Capacitor.isNativePlatform() && <button type="button" className="auth-biometric-button" onClick={biometricSignIn} disabled={busy}><Fingerprint size={19}/>{t('الدخول بالبصمة أو Face ID','Sign in with Face ID / biometrics')}</button>}
+        <div className="auth-links">
+          {mode !== 'signin' && <button onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>{t('العودة لتسجيل الدخول','Back to sign in')}</button>}
+          {mode === 'signin' && <><button onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>{t('إنشاء حساب جديد','Create a new account')}</button><button onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>{t('نسيت كلمة المرور؟','Forgot password?')}</button></>}
+        </div>
+        <p className="auth-privacy">{t('كل حساب يرى بياناته فقط. لا يمكن لأي مستخدم آخر الوصول إلى سجلاتك.','Each account can only access its own records. Other users cannot see your data.')}</p>
       </div>
-      <p className="auth-privacy">{t('كل حساب يرى بياناته فقط. لا يمكن لأي مستخدم آخر الوصول إلى سجلاتك.','Each account can only access its own records. Other users cannot see your data.')}</p>
-    </div>
+    </section>
   </main>;
 }

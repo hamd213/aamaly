@@ -1596,3 +1596,21 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
     padding-top: 12px !important;
   }
 }
+
+/* Pearl & Plum icon-grid drawer */
+.sidebar{width:min(360px,88vw)!important;background:linear-gradient(160deg,#2D1624 0%,#24131D 100%)!important;border-inline-end:1px solid rgba(201,161,107,.34)!important;color:#F8F7F4!important}
+.drawer-welcome{display:grid;gap:6px;padding:18px 18px 16px;margin:2px 14px 12px;border:1px solid rgba(201,161,107,.24);border-radius:16px;background:linear-gradient(130deg,rgba(201,161,107,.13),rgba(255,255,255,.025))}
+.drawer-kicker{font-size:9px;letter-spacing:1.3px;font-weight:800;color:#DCC7AA}
+.drawer-welcome strong{font-size:17px;color:#FFF9F1;font-weight:850}
+.drawer-welcome small{font-size:10px;color:#CBBBC2}
+.sidebar .workspace-label{padding:8px 18px 10px;color:#C9A16B!important;font-size:9px;font-weight:800;letter-spacing:1px}
+.sidebar .side-nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px!important;padding:0 14px 16px;overflow-y:auto;align-content:start}
+.sidebar .nav-item{position:relative;display:flex!important;min-height:86px!important;margin:0!important;padding:12px 7px!important;flex-direction:column;align-items:center;justify-content:center;gap:8px!important;border:1px solid rgba(201,161,107,.15)!important;border-radius:14px!important;background:rgba(255,255,255,.045)!important;color:#E8DFD1!important;text-align:center}
+.sidebar .nav-item .drawer-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:rgba(201,161,107,.12);color:#D8B98F}
+.sidebar .nav-item .drawer-label{font-size:10px;line-height:1.5;font-weight:700;color:inherit}
+.sidebar .nav-item:hover,.sidebar .nav-item.active{background:rgba(201,161,107,.16)!important;border-color:rgba(201,161,107,.62)!important;color:#FFF!important;transform:translateY(-1px)}
+.sidebar .nav-item.active .drawer-icon{background:#C9A16B;color:#2D1624}
+.sidebar .nav-item .nav-indicator{position:absolute;inset-inline-start:6px;top:7px;width:6px;height:6px;border-radius:50%;background:#D9B98F}
+.sidebar .sidebar-bottom{padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,transparent,rgba(0,0,0,.18))}
+.sidebar .privacy-note{color:#DCC7AA!important}
+@media(max-width:720px){.sidebar .side-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}.sidebar .nav-item{min-height:78px!important}}
