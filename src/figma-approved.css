@@ -1343,3 +1343,168 @@
     padding-bottom: calc(80px + env(safe-area-inset-bottom, 24px)) !important;
   }
 }
+
+
+/* Figma 88:55 — Pearl & Plum executive screens */
+:root{
+  --bg:#F8F7F4;
+  --surface:#FFFFFF;
+  --surface-soft:#F1ECE7;
+  --ink:#2A2027;
+  --muted:#7D7279;
+  --line:#E8DFD1;
+  --green:#2D1624;
+  --green-deep:#2D1624;
+  --teal:#8C6A7D;
+  --gold:#C9A16B;
+  --shadow:0 2px 7px rgba(42,32,39,.045),0 10px 24px rgba(42,32,39,.055);
+}
+.theme-dark{
+  --bg:#171319;--surface:#211B22;--surface-soft:#302630;
+  --ink:#F6EFE7;--muted:#B7AAA9;--line:#493B45;
+  --green:#C9A16B;--green-deep:#211720;--teal:#B38B9E;
+  --gold:#D7B27F;--shadow:0 6px 22px rgba(0,0,0,.24);
+}
+body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
+.topbar{background:rgba(248,247,244,.94);border-color:var(--line)}
+.theme-dark .topbar{background:rgba(23,19,25,.94)}
+.page-content{max-width:100%;width:min(1180px,100%);padding:22px 24px 104px}
+.sidebar{background:var(--bg);border-color:var(--line)}
+.brand{background:var(--green-deep)}
+.brand:before{border-color:rgba(201,161,107,.32);box-shadow:inset 0 0 0 8px rgba(201,161,107,.06),0 0 0 15px rgba(201,161,107,.035)}
+.brand-mark{background:linear-gradient(180deg,#49313F,#2D1624);border-color:rgba(201,161,107,.5);color:#F6EFE7}
+.brand-mark:after{color:var(--gold)}
+.nav-item.active{background:linear-gradient(90deg,rgba(201,161,107,.13),rgba(201,161,107,.035));color:var(--ink)}
+.nav-item>svg{color:var(--gold);background:var(--surface);border-color:var(--line)}
+.nav-item.active>svg{background:#F4EDE4;border-color:rgba(201,161,107,.5);color:#8D6942}
+.profile-chip{background:var(--surface);border-color:var(--line)}
+.icon-button,.subtle-button,.secondary-button{background:var(--surface);border-color:var(--line);color:var(--ink)}
+.primary-button,.aw-primary{background:#2D1624;border-color:#2D1624;color:#F8F2EB}
+.theme-dark .primary-button,.theme-dark .aw-primary{background:#C9A16B;border-color:#C9A16B;color:#211720}
+
+/* Executive home: separated KWD / EGP balances and fine architectural texture */
+.am-home-redesign{max-width:760px;gap:12px}
+.am-liquidity-card,.am-wealth-card{
+  background:linear-gradient(112deg,#2D1624 0%,#3A2331 58%,#49313F 100%);
+  border:1px solid rgba(201,161,107,.78);border-radius:18px;
+  box-shadow:0 4px 14px rgba(42,32,39,.13);color:#F6EFE7;
+}
+.am-liquidity-card:before,.am-liquidity-card:after{
+  content:"";position:absolute;pointer-events:none;inset:0;
+  background:repeating-linear-gradient(135deg,transparent 0 18px,rgba(201,161,107,.055) 19px 20px,transparent 21px 38px);
+  mask-image:linear-gradient(90deg,rgba(0,0,0,.9),transparent 78%);
+}
+.am-liquidity-card:after{
+  inset:auto 18px -38px auto;width:128px;height:160px;border:1px solid rgba(201,161,107,.22);
+  border-radius:70px 70px 4px 4px;mask-image:none;background:transparent;
+  box-shadow:inset 0 0 0 8px rgba(201,161,107,.035),0 0 0 13px rgba(201,161,107,.025);
+}
+.am-wealth-top,.am-wealth-top span,.am-liquidity-note{color:#DCC7AA}
+.am-dual-balances{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1px 1fr;align-items:center;gap:14px;margin:18px 0 12px}
+.am-currency-box{min-width:0;display:flex;flex-direction:column;gap:5px}
+.am-currency-box small{font-size:10px;color:#DCC7AA;font-weight:600}
+.am-currency-box strong{font-size:clamp(17px,4.6vw,25px);font-weight:800;line-height:1.5;direction:ltr;text-align:right;white-space:nowrap}
+.am-currency-box strong span{font-size:10px;color:#DCC7AA}
+.am-currency-divider{height:54px;background:rgba(201,161,107,.55)}
+.am-liquidity-note{position:relative;z-index:2;font-size:9px}
+.am-dashboard-strip-redesign{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.am-dashboard-strip-redesign>button{
+  min-width:0;min-height:65px;border:1px solid var(--line);border-radius:12px;
+  background:var(--surface);color:var(--ink);box-shadow:var(--shadow);
+}
+.am-dashboard-strip-redesign>button strong{color:#A77F50;font-size:19px}
+.am-dashboard-strip-redesign>button span{font-size:9px;color:var(--muted)}
+.am-dashboard-strip-redesign>.am-strip-ai{background:#F1ECE7;border-color:#DCCAB4}
+.am-next-due,.am-module-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;
+  box-shadow:var(--shadow);color:var(--ink)
+}
+.am-next-due{padding:13px 14px}
+.am-next-due-icon,.am-medallion{background:#F4EDE4;border:1px solid #E8D8C4;color:#A77F50}
+.am-next-due-copy>span,.am-module-tag{color:#A77F50}
+.am-module-grid-redesign{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.am-module-card{min-height:78px;padding:10px;gap:9px}
+.am-module-card strong{font-size:11px;color:var(--ink)}
+.am-module-card small{font-size:9px;color:var(--muted)}
+.am-module-arrow{color:#A77F50}
+
+/* Shared screen language for installments, money, wealth, salary and goals */
+.submodule-grid{gap:10px}
+.submodule-card,.surface-card,.feature-panel,.module-note{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);color:var(--ink)
+}
+.submodule-card{min-height:76px;padding:13px 14px}
+.submodule-card>svg:first-child{color:#A77F50;background:#F4EDE4;border-radius:10px;padding:7px;width:34px;height:34px}
+.submodule-card strong{font-size:12px;color:var(--ink)}
+.submodule-card>svg:last-child{color:#A77F50}
+.card-heading,.section-title-row{border-color:var(--line)}
+.card-heading h3,.section-title-row h2{color:var(--ink)}
+.eyebrow,.aw-eyebrow{color:#A77F50}
+.feature-panel{padding:18px}
+.feature-pills span{background:#F4EDE4;border:1px solid #E8D8C4;color:#795C43}
+.aw-workspace{color:var(--ink);gap:13px}
+.aw-hero{
+  background:linear-gradient(112deg,#2D1624,#49313F)!important;
+  border:1px solid rgba(201,161,107,.7)!important;border-radius:16px!important;
+  color:#F6EFE7!important;box-shadow:0 4px 14px rgba(42,32,39,.11)!important;
+}
+.aw-hero h1,.aw-hero p{color:#F6EFE7}
+.aw-icon{background:rgba(201,161,107,.14)!important;color:#DCC7AA!important;border:1px solid rgba(201,161,107,.4)}
+.aw-panel,.aw-metrics>article,.aw-planner-toolbar,.aw-notice{
+  background:var(--surface)!important;border:1px solid var(--line)!important;
+  border-radius:13px!important;box-shadow:var(--shadow)!important;color:var(--ink)!important;
+}
+.aw-panel h2,.aw-panel-heading h2,.aw-metrics strong{color:var(--ink)!important}
+.aw-metrics>article>span,.aw-footnote{color:var(--muted)!important}
+.aw-installment-table th,.aw-planner-table th{background:#F1ECE7!important;color:#6E5965!important}
+.aw-installment-table td,.aw-planner-table td{border-color:var(--line)!important}
+.aw-installment-table input,.aw-planner-table input,.aw-form-grid input,.aw-form-grid select{
+  background:var(--surface)!important;border-color:var(--line)!important;color:var(--ink)!important;border-radius:8px!important;
+}
+.aw-secondary{background:var(--surface)!important;border:1px solid var(--line)!important;color:var(--ink)!important;border-radius:9px!important}
+.aw-status,.aw-excel-status-btn{border-radius:9px!important}
+
+/* Worship sanctuary */
+.prayer-module{max-width:760px;margin-inline:auto;gap:13px}
+.prayer-welcome,.prayer-next-card,.prayer-tool-section,.adhkar-card{
+  background:var(--surface)!important;border:1px solid var(--line)!important;
+  border-radius:14px!important;box-shadow:var(--shadow)!important;color:var(--ink)!important;
+}
+.prayer-welcome{background:linear-gradient(112deg,#2D1624,#49313F)!important;color:#F6EFE7!important;border-color:rgba(201,161,107,.7)!important}
+.prayer-welcome h1,.prayer-welcome p,.prayer-welcome-copy,.prayer-location,.prayer-hijri-date{color:#F6EFE7!important}
+.prayer-next-card{background:#F1ECE7!important}
+.prayer-section-heading h2,.prayer-time-copy strong{color:var(--ink)!important}
+.prayer-time-icon,.prayer-info-icon{background:#F4EDE4!important;color:#A77F50!important}
+.prayer-current-mark,.prayer-live-dot{background:#C9A16B!important}
+.tasbih-tap-btn{background:#2D1624!important;border-color:#C9A16B!important;color:#F6EFE7!important}
+.adhkar-tabs button.active{background:#2D1624!important;color:#F6EFE7!important}
+
+/* Private counselor */
+.assistant-page .assistant-intro,.chat-window,.chat-disclosure{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)
+}
+.assistant-orb,.chat-welcome-icon{background:#F4EDE4;color:#A77F50;border:1px solid #E8D8C4}
+.chat-suggestions button{background:#F4EDE4;border:1px solid #E8D8C4;color:#604B57}
+
+/* Small-screen spacing follows the 402px Figma artboards */
+@media(max-width:720px){
+  .page-content{padding:14px 16px calc(104px + env(safe-area-inset-bottom,24px))!important}
+  .am-home-redesign{gap:10px}
+  .am-liquidity-card{min-height:154px;padding:15px 16px 12px;border-radius:16px}
+  .am-dual-balances{gap:9px;margin:14px 0 9px}
+  .am-currency-box strong{font-size:clamp(15px,4.2vw,21px)}
+  .am-dashboard-strip-redesign>button{min-height:59px;padding:7px 3px}
+  .am-next-due{padding:11px}
+  .am-module-grid-redesign{gap:8px}
+  .am-module-card{min-height:74px;padding:8px}
+  .aw-hero{padding:14px!important;gap:10px!important}
+  .aw-metrics{gap:8px!important}
+  .aw-metrics>article{padding:11px 9px!important}
+  .aw-metrics strong{font-size:15px!important;overflow-wrap:anywhere}
+  .prayer-module{padding:0!important}
+}
+@media(prefers-reduced-motion:no-preference){
+  .am-module-card,.submodule-card,.aw-panel,.prayer-tool-section{transition:transform .18s ease,box-shadow .18s ease}
+  .am-module-card:active,.submodule-card:active{transform:scale(.985)}
+}
