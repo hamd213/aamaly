@@ -215,6 +215,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     event.preventDefault();
     if (!draft.title.trim()) return;
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
+    if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash') && draft.currency !== editing.currency) {
+      const hasLinkedMovements = (all.money ?? []).some(row => row.id !== editing.id && (
+        row.accountId === editing.id || row.fromAccountId === editing.id || row.toAccountId === editing.id ||
+        (!row.accountId && (row.accountName ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase()) ||
+        (!row.fromAccountId && (row.fromAccount ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase()) ||
+        (!row.toAccountId && (row.toAccount ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase())
+      ));
+      if (hasLinkedMovements) { setNotice(text(c('لا يمكن تغيير عملة حساب مرتبط بحركات مالية. أنشئ حساباً جديداً بالعملة المطلوبة وانقل الحركات إليه أولاً.','You cannot change the currency of an account with linked transactions. Create a new account in the required currency and move the transactions first.'))); return; }
+    }
     if (section === 'money' && draft.kind === 'transfer') {
       const from = (all.money ?? []).find(row => row.id === draft.fromAccountId && (row.kind === 'bank' || row.kind === 'cash'));
       const to = (all.money ?? []).find(row => row.id === draft.toAccountId && (row.kind === 'bank' || row.kind === 'cash'));
@@ -324,6 +333,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    if (section === 'money' && (record.kind === 'bank' || record.kind === 'cash')) {
+      const hasLinkedMovements = (all.money ?? []).some(row => row.id !== record.id && (
+        row.accountId === record.id || row.fromAccountId === record.id || row.toAccountId === record.id ||
+        (!row.accountId && (row.accountName ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase()) ||
+        (!row.fromAccountId && (row.fromAccount ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase()) ||
+        (!row.toAccountId && (row.toAccount ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase())
+      ));
+      if (hasLinkedMovements) {
+        setNotice(text(c('لا يمكن حذف هذا الحساب لأنه مرتبط بحركات مالية. انقل الحركات إلى حساب آخر أو افصل ارتباطها أولاً للحفاظ على أرصدتك وسجلك المالي.','This account cannot be deleted because it has linked transactions. Move or unlink those transactions first to preserve your balances and financial history.')));
+        return;
+      }
+    }
     if (!window.confirm(text(c('هل تريد حذف هذا السجل؟','Delete this record?')))) return;
     if (section === 'salary') {
       setAll(prev => ({
