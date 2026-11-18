@@ -153,12 +153,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (r.amount.trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = (acc[r.currency] ?? 0) + parseFlexibleNumber(r.amount);
     return acc;
   }, {} as Record<string, number>), [records, section]);
-  const wealthTotals = useMemo(() => records.filter(r => !r.isDemo && r.status !== 'disposed').reduce((acc, r) => {
-    const gross = parseFlexibleNumber(r.amount || 0);
-    const liability = parseFlexibleNumber(r.liabilityAmount || 0);
-    acc[r.currency] = (acc[r.currency] ?? 0) + gross - liability;
-    return acc;
-  }, {} as Record<string, number>), [records]);
+  const wealthTotals = useMemo(() => {
+    const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
+    const schedules = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && row.assetId);
+    return assets.reduce((acc, asset) => {
+      const gross = parseFlexibleNumber(asset.amount || 0);
+      const linkedRows = schedules.filter(row => row.assetId === asset.id);
+      let liability = parseFlexibleNumber(asset.liabilityAmount || 0);
+      if (linkedRows.length) {
+        const head = linkedRows[0];
+        const area = parseFlexibleNumber(head.area || asset.area || 0);
+        const rate = parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0);
+        const propertyValue = area * rate || gross;
+        const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
+        const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment : 0;
+        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.tranches?.length
+          ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
+          : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
+        liability = Math.max(0, propertyValue - downPaymentPaid - paidInstallments);
+      }
+      const currency = asset.currency || 'KWD';
+      acc[currency] = (acc[currency] ?? 0) + gross - liability;
+      return acc;
+    }, {} as Record<string, number>);
+  }, [all.wealth, all.installments]);
   const moneyReportTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
     const amount = parseFlexibleNumber(row.amount || 0);
     if (!Number.isFinite(amount)) return acc;
