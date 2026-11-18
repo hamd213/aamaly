@@ -1145,3 +1145,53 @@
     object-fit: contain !important;
   }
 }
+
+
+/* AAMALY HOME REDESIGN — DUAL CURRENCY, CLEAN MODULES, NO FLOATING CLUTTER */
+.am-home-redesign { gap:14px !important; }
+.am-home-redesign .am-liquidity-card { min-height:0 !important; padding:18px 20px 14px !important; border-radius:24px !important; overflow:hidden; }
+.am-home-redesign .am-wealth-top { position:relative; z-index:2; }
+.am-home-redesign .am-dual-balances { position:relative; z-index:2; display:grid; grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr); align-items:center; gap:14px; margin-top:17px; padding-top:14px; border-top:1px solid rgba(255,255,255,.2); }
+.am-home-redesign .am-currency-box { min-width:0; display:grid; gap:7px; }
+.am-home-redesign .am-currency-box small { color:rgba(236,253,245,.78); font-size:10px; font-weight:800; letter-spacing:.04em; }
+.am-home-redesign .am-currency-box strong { display:block; color:#fff; direction:ltr; text-align:start; font-size:clamp(18px,4.8vw,25px); line-height:1.15; font-weight:900; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.am-home-redesign .am-currency-box strong span { font-size:11px; opacity:.85; font-weight:700; }
+.am-home-redesign .am-currency-divider { width:1px; height:42px; background:rgba(255,255,255,.24); }
+.am-home-redesign .am-liquidity-note { position:relative; z-index:2; margin-top:13px; color:rgba(236,253,245,.72); font-size:9px; font-weight:600; }
+.am-home-redesign .am-dashboard-strip-redesign { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.am-home-redesign .am-dashboard-strip-redesign button { min-width:0; min-height:66px; padding:10px 7px; border-radius:16px; }
+.am-home-redesign .am-dashboard-strip-redesign button strong { font-size:19px; }
+.am-home-redesign .am-dashboard-strip-redesign button span { font-size:9px; line-height:1.35; }
+.am-home-redesign .am-dashboard-strip-redesign .am-strip-ai { background:linear-gradient(135deg,#edf8f1,#fff8e9) !important; border-color:rgba(217,119,6,.25) !important; color:var(--green) !important; }
+.theme-dark .am-home-redesign .am-dashboard-strip-redesign .am-strip-ai { background:linear-gradient(135deg,#173b30,#3b3020) !important; color:#d7f5e5 !important; }
+.am-home-redesign .am-next-due { display:flex; align-items:center; gap:11px; min-width:0; padding:13px 14px; border:1px solid var(--line); border-radius:17px; background:var(--surface); box-shadow:0 5px 16px rgba(19,42,36,.035); }
+.am-home-redesign .am-next-due-icon { width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center; border-radius:13px; color:var(--green); background:var(--surface-soft); }
+.am-home-redesign .am-next-due-copy { display:grid; gap:3px; min-width:0; flex:1; }
+.am-home-redesign .am-next-due-copy span { color:var(--muted); font-size:8px; font-weight:900; letter-spacing:.08em; }
+.am-home-redesign .am-next-due-copy strong { color:var(--ink); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.am-home-redesign .am-next-due-copy small { color:var(--muted); font-size:9px; }
+.am-home-redesign .am-next-due>button { width:30px; height:30px; flex:0 0 30px; border:0; border-radius:10px; display:grid; place-items:center; background:var(--surface-soft); color:var(--green); }
+.am-home-redesign .am-home-modules-heading { margin-top:3px; }
+.am-home-redesign .am-module-grid-redesign { gap:9px; }
+.am-home-redesign .am-module-grid-redesign .am-module-card { min-height:96px; border-radius:17px; padding:11px 10px; gap:9px; }
+.top-actions .topbar-add-btn { background:linear-gradient(135deg,#047857,#0d9488) !important; color:#fff !important; border:0 !important; box-shadow:0 4px 12px rgba(4,120,87,.18) !important; }
+@media (max-width:720px) {
+  .am-home-redesign { gap:11px !important; }
+  .am-home-redesign .am-liquidity-card { padding:14px 15px 12px !important; border-radius:20px !important; }
+  .am-home-redesign .am-dual-balances { gap:9px; margin-top:13px; padding-top:11px; }
+  .am-home-redesign .am-currency-box strong { font-size:clamp(16px,4.6vw,21px); }
+  .am-home-redesign .am-currency-box small { font-size:8px; }
+  .am-home-redesign .am-liquidity-note { font-size:8px; margin-top:10px; }
+  .am-home-redesign .am-dashboard-strip-redesign button { min-height:59px; padding:8px 4px; }
+  .am-home-redesign .am-dashboard-strip-redesign button strong { font-size:17px; }
+  .am-home-redesign .am-dashboard-strip-redesign button span { font-size:8px; }
+  .am-home-redesign .am-next-due { padding:10px 11px; }
+  .am-home-redesign .am-module-grid-redesign .am-module-card { min-height:88px; padding:9px 8px; }
+  .am-home-redesign .am-module-grid-redesign .am-module-copy strong { font-size:10px; }
+  .am-home-redesign .am-module-grid-redesign .am-module-copy small { font-size:8px; }
+  .am-home-redesign .am-module-grid-redesign .am-module-tag { font-size:7px; }
+  .top-actions .topbar-add-btn { width:34px !important; height:34px !important; min-width:34px !important; }
+  .assistant-mini, .assistant-fab, .floating-quick-add { display:none !important; }
+  .page-content { padding-bottom:calc(76px + env(safe-area-inset-bottom,0px)) !important; }
+}
+@media (min-width:721px) { .assistant-mini, .assistant-fab, .floating-quick-add { display:none !important; } }
