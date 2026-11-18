@@ -88,7 +88,7 @@ function readAll(): Record<string, RecordItem[]> {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, RecordItem[]> : {};
   } catch { return {}; }
 }
-const currencyFormat = (amount: string, currency: string, language: Lang) => {
+const currencyFormat = (amount: string, currency: string, _language: Lang) => {
   const n = Number(amount);
   if (!Number.isFinite(n)) return amount;
   try { return new Intl.NumberFormat('en-KW', { maximumFractionDigits: 3 }).format(n) + ' ' + currency; }
@@ -177,7 +177,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!draft.title.trim()) return;
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
     const isAccount = section === 'money' && (draft.kind === 'bank' || draft.kind === 'cash');
-    const record: RecordItem = { ...draft, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    const record: RecordItem = { ...draft, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
     updateRecords(editing ? records.map(r => r.id === editing.id ? record : r) : [record, ...records]);
     setModal(false); setNotice('');
   };
