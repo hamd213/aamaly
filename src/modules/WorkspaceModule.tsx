@@ -168,6 +168,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const amount = Number(salaryDraft.amount);
     if (!salaryDraft.title.trim() || !Number.isFinite(amount) || amount <= 0) { setNotice(text(c('أدخل اسماً ومبلغاً صحيحاً أكبر من صفر.','Enter a name and a valid amount greater than zero.'))); return; }
     if (salaryDraft.endDate && salaryDraft.endDate < salaryDraft.startDate) { setNotice(text(c('تاريخ النهاية يجب أن يكون بعد تاريخ البداية.','End date must be on or after the start date.'))); return; }
+    if (salaryDraft.accountId) {
+      const linked = (all.money ?? []).find(row => row.id === salaryDraft.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+      const posting = (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid');
+      if (posting && (!linked || linked.currency !== salaryDraft.currency)) { setNotice(text(c('الحساب المختار غير صالح أو عملته مختلفة عن عملة البند.','The selected account is invalid or uses a different currency from this item.'))); return; }
+    }
     const actualAmount = salaryDraft.actualAmount.trim() ? parseFlexibleNumber(salaryDraft.actualAmount) : amount;
     if (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received' && (!Number.isFinite(actualAmount) || actualAmount < 0)) { setNotice(text(c('أدخل قيمة فعلية صحيحة للراتب.','Enter a valid actual received amount.'))); return; }
     const record: RecordItem = { id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), title: salaryDraft.title.trim(), amount: amount.toFixed(3), actualAmount: salaryDraft.plannerType === 'income' && salaryDraft.status === 'received' ? actualAmount.toFixed(3) : undefined, currency: salaryDraft.currency, date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate, status: salaryDraft.status, details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType, plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate, endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)), priority: salaryDraft.priority, paidDate: salaryDraft.paidDate, accountId: (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid') ? salaryDraft.accountId : undefined };
@@ -213,6 +218,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const to = (all.money ?? []).find(row => row.id === draft.toAccountId && (row.kind === 'bank' || row.kind === 'cash'));
       if (!from || !to || from.id === to.id) { setNotice(text(c('اختر حسابين مختلفين وصحيحين للتحويل.','Choose two valid, different accounts for the transfer.'))); return; }
       if (from.currency !== to.currency || from.currency !== draft.currency) { setNotice(text(c('التحويل بين الحسابات يجب أن يكون بنفس العملة حالياً.','Transfers must use the same currency for now.'))); return; }
+    }
+    if (section === 'money' && (draft.kind === 'income' || draft.kind === 'expense') && draft.accountId) {
+      const linked = (all.money ?? []).find(row => row.id === draft.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+      if (!linked || linked.currency !== draft.currency) { setNotice(text(c('الحساب المرتبط غير صالح أو عملته مختلفة عن عملة الحركة.','The linked account is invalid or uses a different currency from this transaction.'))); return; }
     }
     const isAccount = section === 'money' && (draft.kind === 'bank' || draft.kind === 'cash');
     const valuationHistory = section === 'wealth' ? [...(editing?.valuationHistory ?? []), ...(editing && editing.amount !== draft.amount ? [{ date: editing.valuationDate || editing.date, value: editing.amount, source: editing.valuationSource || 'Previous valuation' }] : []), ...(!editing ? [{ date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Initial valuation' }] : [])] : draft.valuationHistory;
