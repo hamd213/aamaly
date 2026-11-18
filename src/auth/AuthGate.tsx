@@ -26,6 +26,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [unlocking, setUnlocking] = useState(false);
   const [lockError, setLockError] = useState('');
   const biometricBusy = useRef(false);
+  const skipNextAppLockRef = useRef(false);
   const appLockedRef = useRef(false);
   const setLocked = (locked: boolean) => { appLockedRef.current = locked; setAppLocked(locked); };
   const [notice, setNotice] = useState('');
@@ -80,6 +81,12 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    // Face ID sign-in already verified the user; do not immediately ask again for the new session.
+    if (skipNextAppLockRef.current) {
+      skipNextAppLockRef.current = false;
+      setLocked(false);
+      return;
+    }
     if (!Capacitor.isNativePlatform() || !session || mode === 'update' || !hasSavedBiometric) {
       if (!session) setLocked(false);
       return;
@@ -110,8 +117,15 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       const { isSaved } = await NativeBiometric.isCredentialsSaved({ server: biometricServer });
       if (!isSaved) throw new Error(t('لم يتم تفعيل الدخول الحيوي على هذا الجهاز بعد. سجّل الدخول بكلمة المرور أولاً.','Biometric sign-in has not been enabled on this device. Sign in with your password first.'));
       const credentials = await NativeBiometric.getSecureCredentials({ server: biometricServer, reason: t('تأكيد هويتك للدخول إلى أعمالي','Confirm your identity to sign in to Aamaly'), title: t('الدخول إلى أعمالي','Sign in to Aamaly'), subtitle: t('استخدم Face ID أو البصمة','Use Face ID or fingerprint') });
+      // getSecureCredentials has already completed Face ID verification for this sign-in.
+      skipNextAppLockRef.current = true;
       const { error: authError } = await supabase.auth.signInWithPassword({ email: credentials.username, password: credentials.password });
-      if (authError) throw authError;
+      if (authError) {
+        skipNextAppLockRef.current = false;
+        throw authError;
+      }
+      setLocked(false);
+      setLockError('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('تعذر تسجيل الدخول بالبصمة. استخدم كلمة المرور.','Biometric sign-in failed. Please use your password.'));
     } finally { setBusy(false); }
