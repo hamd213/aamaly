@@ -1615,60 +1615,239 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
 .sidebar .privacy-note{color:#DCC7AA!important}
 @media(max-width:720px){.sidebar .side-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}.sidebar .nav-item{min-height:78px!important}}
 
-
-/* iPhone drawer compact sizing */
+/* Complete iPhone sidebar redesign — compact editorial navigation */
 @media (max-width: 720px) {
   .sidebar {
-    width: min(310px, 84vw) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: min(310px, 86vw) !important;
+    padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+    background: linear-gradient(180deg, #321B29 0%, #24131E 100%) !important;
+    border-inline-end: 1px solid rgba(201, 162, 107, .32) !important;
+    box-shadow: 12px 0 36px rgba(0, 0, 0, .28) !important;
   }
-  .sidebar .drawer-welcome {
-    gap: 3px !important;
-    padding: 11px 13px 10px !important;
-    margin: 0 10px 7px !important;
+
+  .sidebar .brand {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 11px !important;
+    min-height: 0 !important;
+    margin: 0 0 14px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 13px) 16px 13px !important;
+    text-align: start !important;
+    background: rgba(255, 255, 255, .035) !important;
+    border-bottom: 1px solid rgba(201, 162, 107, .18) !important;
+  }
+  .sidebar .brand:before,
+  .sidebar .brand-mark:after {
+    display: none !important;
+  }
+  .sidebar .brand-mark {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    height: 42px !important;
     border-radius: 13px !important;
+    background: rgba(201, 162, 107, .13) !important;
+    border: 1px solid rgba(201, 162, 107, .35) !important;
+    box-shadow: none !important;
+  }
+  .sidebar .brand-mark img {
+    position: static !important;
+    width: 29px !important;
+    height: 29px !important;
+    transform: none !important;
+  }
+  .sidebar .brand > div:nth-child(2) {
+    flex: 1 !important;
+    min-width: 0 !important;
+  }
+  .sidebar .brand strong {
+    display: block !important;
+    font-size: 17px !important;
+    line-height: 1.25 !important;
+    text-align: start !important;
+    color: #FFF9F1 !important;
+  }
+  .sidebar .brand small {
+    display: block !important;
+    margin-top: 3px !important;
+    font-size: 7px !important;
+    letter-spacing: 1px !important;
+    text-align: start !important;
+    color: #D8C4AD !important;
+  }
+  .sidebar .brand .mobile-close {
+    position: static !important;
+    display: grid !important;
+    flex: 0 0 32px !important;
+    width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+    border: 1px solid rgba(201, 162, 107, .22) !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, .06) !important;
+    color: #E2C59E !important;
+  }
+
+  .sidebar .drawer-welcome {
+    display: grid !important;
+    gap: 2px !important;
+    flex: 0 0 auto !important;
+    margin: 0 14px 13px !important;
+    padding: 11px 13px !important;
+    border: 1px solid rgba(201, 162, 107, .2) !important;
+    border-radius: 12px !important;
+    background: linear-gradient(110deg, rgba(201, 162, 107, .12), rgba(255, 255, 255, .025)) !important;
+  }
+  .sidebar .drawer-kicker {
+    font-size: 8px !important;
+    letter-spacing: 1.1px !important;
+    color: #D9B98F !important;
   }
   .sidebar .drawer-welcome strong {
-    font-size: 14px !important;
+    font-size: 13px !important;
     line-height: 1.35 !important;
+    color: #FFF9F1 !important;
   }
   .sidebar .drawer-welcome small {
     font-size: 9px !important;
+    color: #CBBBC2 !important;
   }
+
   .sidebar .workspace-label {
-    padding: 5px 14px 7px !important;
+    flex: 0 0 auto !important;
+    padding: 0 17px 8px !important;
+    font-size: 8px !important;
+    font-weight: 800 !important;
+    letter-spacing: 1.2px !important;
+    color: #C9A16B !important;
   }
   .sidebar .side-nav {
-    gap: 6px !important;
-    padding: 0 10px 10px !important;
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    grid-template-columns: none !important;
+    gap: 4px !important;
+    min-height: 0 !important;
+    padding: 0 10px 12px !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    align-content: stretch !important;
   }
   .sidebar .nav-item {
-    min-height: 66px !important;
-    padding: 7px 5px !important;
-    gap: 5px !important;
-    border-radius: 12px !important;
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 11px !important;
+    width: 100% !important;
+    min-height: 45px !important;
+    margin: 0 !important;
+    padding: 6px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 11px !important;
+    background: transparent !important;
+    color: #E8DFD1 !important;
+    text-align: start !important;
+    transform: none !important;
+    box-shadow: none !important;
   }
   .sidebar .nav-item .drawer-icon {
-    width: 30px !important;
-    height: 30px !important;
+    display: grid !important;
+    flex: 0 0 31px !important;
+    place-items: center !important;
+    width: 31px !important;
+    height: 31px !important;
     border-radius: 9px !important;
+    background: rgba(201, 162, 107, .10) !important;
+    color: #D8B98F !important;
   }
   .sidebar .nav-item .drawer-icon svg {
     width: 17px !important;
     height: 17px !important;
   }
   .sidebar .nav-item .drawer-label {
-    font-size: 9px !important;
-    line-height: 1.3 !important;
+    flex: 1 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    font-weight: 650 !important;
+    color: inherit !important;
+    text-align: start !important;
   }
+  .sidebar .nav-item:hover,
+  .sidebar .nav-item.active {
+    border-color: rgba(201, 162, 107, .32) !important;
+    background: rgba(201, 162, 107, .12) !important;
+    color: #FFF9F1 !important;
+  }
+  .sidebar .nav-item.active .drawer-icon {
+    background: #C9A16B !important;
+    color: #2D1624 !important;
+  }
+  .sidebar .nav-item .nav-indicator {
+    position: static !important;
+    flex: 0 0 5px !important;
+    width: 5px !important;
+    height: 5px !important;
+    margin-inline-start: auto !important;
+    border-radius: 50% !important;
+    background: #D9B98F !important;
+    box-shadow: none !important;
+  }
+
   .sidebar .sidebar-bottom {
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    flex: 0 0 auto !important;
+    margin-top: auto !important;
+    padding: 10px 12px 4px !important;
+    border-top: 1px solid rgba(201, 162, 107, .18) !important;
+    background: rgba(0, 0, 0, .12) !important;
   }
   .sidebar .privacy-note {
-    padding-bottom: 6px !important;
-    margin-bottom: 5px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    padding: 0 4px 9px !important;
+    margin: 0 0 8px !important;
+    border: 0 !important;
+    color: #D8C4AD !important;
     font-size: 9px !important;
   }
+  .sidebar .privacy-note svg {
+    width: 14px !important;
+    height: 14px !important;
+    color: #C9A16B !important;
+  }
   .sidebar .profile-chip {
+    display: flex !important;
+    align-items: center !important;
+    width: 100% !important;
+    min-height: 54px !important;
     padding: 7px 9px !important;
+    border: 1px solid rgba(201, 162, 107, .24) !important;
+    border-radius: 12px !important;
+    background: rgba(255, 255, 255, .055) !important;
+    color: #FFF9F1 !important;
+  }
+  .sidebar .profile-chip .avatar {
+    width: 35px !important;
+    height: 35px !important;
+    flex: 0 0 35px !important;
+    border-radius: 11px !important;
+  }
+  .sidebar .profile-chip strong {
+    font-size: 10px !important;
+    color: #FFF9F1 !important;
+  }
+  .sidebar .profile-chip small {
+    font-size: 8px !important;
+    color: #CBBBC2 !important;
+  }
+  .sidebar .profile-chip > svg {
+    color: #C9A16B !important;
   }
 }
