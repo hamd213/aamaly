@@ -279,7 +279,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash') && draft.currency !== editing.currency) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== editing.id && (
         row.accountId === editing.id || row.fromAccountId === editing.id || row.toAccountId === editing.id ||
-        (!row.accountId && (row.accountName ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase()) ||
+        (!row.accountId && (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase()) ||
         (!row.fromAccountId && (row.fromAccount ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase()) ||
         (!row.toAccountId && (row.toAccount ?? '').trim().toLocaleLowerCase() === editing.title.trim().toLocaleLowerCase())
       ));
@@ -332,8 +332,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ...prev,
         money: (prev.money ?? []).map(row => {
           if (row.id === editing.id) return record;
-          if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId) return row;
           const matches = (value?: string) => (value ?? '').trim().toLocaleLowerCase() === oldName;
+          if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId) return {
+            ...row,
+            ...(row.accountId === editing.id ? { accountName: record.title } : {}),
+            ...(row.fromAccountId === editing.id ? { fromAccount: record.title } : {}),
+            ...(row.toAccountId === editing.id ? { toAccount: record.title } : {})
+          };
           return {
             ...row,
             ...((row.kind === 'income' || row.kind === 'expense') && (row.accountId === editing.id || (!row.accountId && matches(row.accountName ?? row.related))) ? { accountId: editing.id, accountName: record.title } : {}),
@@ -445,7 +450,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (section === 'money' && (record.kind === 'bank' || record.kind === 'cash')) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== record.id && (
         row.accountId === record.id || row.fromAccountId === record.id || row.toAccountId === record.id ||
-        (!row.accountId && (row.accountName ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase()) ||
+        (!row.accountId && (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase()) ||
         (!row.fromAccountId && (row.fromAccount ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase()) ||
         (!row.toAccountId && (row.toAccount ?? '').trim().toLocaleLowerCase() === record.title.trim().toLocaleLowerCase())
       ));
