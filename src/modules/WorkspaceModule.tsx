@@ -35,6 +35,7 @@ type RecordItem = {
   valuationHistory?: { date: string; value: string; source: string }[];
   sourceSalaryId?: string;
   sourceInstallmentId?: string;
+  sourceInstallmentTrancheId?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -361,7 +362,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const ledgerEntry: RecordItem | null = nextStatus === 'paid' && linkedAccount && !current.tranches?.length ? { id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment payment', related: current.title, kind: current.scheduleType === 'association' ? 'income' : 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title } : null;
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...(ledgerEntry ? [ledgerEntry] : [])] };
   });
-  const toggleTranche = (rowId: string, trancheId: string) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id !== rowId ? row : { ...row, tranches: (row.tranches ?? []).map(tranche => tranche.id !== trancheId ? tranche : { ...tranche, status: tranche.status === 'collected' ? 'expected' : 'collected', actualDate: tranche.status === 'collected' ? undefined : today() }) }) }));
+  const toggleTranche = (rowId: string, trancheId: string) => setAll(prev => {
+    const current = (prev.installments ?? []).find(row => row.id === rowId);
+    const tranche = current?.tranches?.find(item => item.id === trancheId);
+    if (!current || !tranche) return prev;
+    const nextStatus = tranche.status === 'collected' ? 'expected' : 'collected';
+    const linkedAccount = (prev.money ?? []).find(account => account.id === current.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === current.currency);
+    const ledgerEntry: RecordItem | null = nextStatus === 'collected' && linkedAccount ? {
+      id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id,
+      title: current.title + ' · ' + tranche.amount, amount: tranche.amount, currency: current.currency,
+      date: tranche.actualDate || today(), status: 'completed', details: 'Automatically posted from installment collection tranche',
+      related: current.title, kind: current.scheduleType === 'association' ? 'income' : 'expense',
+      category: current.scheduleType === 'association' ? 'جمعية' : 'قسط',
+      accountId: linkedAccount.id, accountName: linkedAccount.title
+    } : null;
+    return {
+      ...prev,
+      installments: (prev.installments ?? []).map(row => row.id !== rowId ? row : { ...row, tranches: (row.tranches ?? []).map(item => item.id !== trancheId ? item : { ...item, status: nextStatus, actualDate: nextStatus === 'collected' ? today() : undefined }) }),
+      money: [...(prev.money ?? []).filter(row => row.sourceInstallmentTrancheId !== trancheId), ...(ledgerEntry ? [ledgerEntry] : [])]
+    };
+  });
   const updatePayment = (rowId: string, patch: Partial<RecordItem>) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? { ...row, ...patch } : row) }));
   const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => ({
     ...prev,
