@@ -692,7 +692,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const monthItems = salaryItems.filter(occursInMonth).map(r => {
       const occurrence = r.occurrences?.[planningMonth];
       const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === r.id && !row.sourceSalaryMonth && (row.date || '').slice(0, 7) === planningMonth);
-      const legacyMonth = (r.paidDate || r.startDate || r.date).slice(0, 7);
+      const legacyMonth = (r.recurrence === 'once' ? (r.date || r.startDate) : (r.paidDate || r.startDate || r.date)).slice(0, 7);
       const legacyStatus = legacyLedger ? (r.plannerType === 'income' ? 'received' : 'paid') : (r.recurrence === 'once' || legacyMonth === planningMonth ? r.status : 'expected');
       const isPosted = legacyStatus === 'received' || legacyStatus === 'paid';
       return {
