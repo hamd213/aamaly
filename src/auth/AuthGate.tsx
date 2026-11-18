@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import type { Session } from '@supabase/supabase-js';
@@ -22,6 +22,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [enableBiometric, setEnableBiometric] = useState(false);
   const [hasSavedBiometric, setHasSavedBiometric] = useState(false);
+  const [appLocked, setAppLocked] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [lockError, setLockError] = useState('');
+  const biometricBusy = useRef(false);
+  const appLockedRef = useRef(false);
+  const biometricEnabledRef = useRef(false);
+  const setLocked = (locked: boolean) => { appLockedRef.current = locked; setAppLocked(locked); };
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const rtl = language === 'ar';
@@ -41,6 +48,65 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     if (!Capacitor.isNativePlatform()) return;
     NativeBiometric.isCredentialsSaved({ server: biometricServer }).then(({ isSaved }) => setHasSavedBiometric(isSaved)).catch(() => setHasSavedBiometric(false));
   }, [biometricServer]);
+
+
+  const unlockApp = async () => {
+    if (biometricBusy.current) return;
+    biometricBusy.current = true;
+    setUnlocking(true);
+    setLockError('');
+    try {
+      const { isSaved } = await NativeBiometric.isCredentialsSaved({ server: biometricServer });
+      if (!isSaved) {
+        biometricEnabledRef.current = false;
+        setHasSavedBiometric(false);
+        setLocked(false);
+        return;
+      }
+      biometricEnabledRef.current = true;
+      const availability = await NativeBiometric.isAvailable();
+      if (!availability.isAvailable) throw new Error(t('المصادقة الحيوية غير متاحة. فعّل Face ID من إعدادات الجهاز.','Biometrics are unavailable. Enable Face ID in device settings.'));
+      await NativeBiometric.verifyIdentity({
+        reason: t('افتح أعمالي للوصول إلى بياناتك المالية','Unlock Aamaly to access your financial data'),
+        title: t('تأمين أعمالي','Secure Aamaly'),
+        subtitle: t('تحقق من هويتك باستخدام Face ID','Verify your identity with Face ID'),
+      });
+      setLocked(false);
+      setLockError('');
+    } catch {
+      setLocked(true);
+      setLockError(t('لم يتم التحقق من هويتك. حاول مرة أخرى لفتح أعمالي.','Identity verification was not completed. Try again to unlock Aamaly.'));
+    } finally {
+      biometricBusy.current = false;
+      setUnlocking(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !session || mode === 'update' || !hasSavedBiometric) {
+      if (!session) { biometricEnabledRef.current = false; setLocked(false); }
+      return;
+    }
+    biometricEnabledRef.current = true;
+    setLocked(true);
+    void unlockApp();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setLocked(true);
+      } else if (appLockedRef.current) {
+        void unlockApp();
+      }
+    };
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible' && appLockedRef.current) void unlockApp();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [session?.user.id, hasSavedBiometric, mode]);
 
   const biometricSignIn = async () => {
     setBusy(true); setError(''); setNotice('');
@@ -103,7 +169,23 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
-  if (session && mode !== 'update') return <CloudSyncProvider user={session.user}>{children}</CloudSyncProvider>;
+
+  if (session && mode !== 'update') {
+    if (Capacitor.isNativePlatform() && hasSavedBiometric && appLocked) return <main className='auth-lock-page' dir={rtl ? 'rtl' : 'ltr'}>
+      <section className='auth-lock-card'>
+        <img src={aamalyMark} alt='شعار أعمالي' />
+        <span className='auth-lock-kicker'>AAMALY · PRIVATE FINANCE</span>
+        <h1>{t('أعمالي مقفول لحماية بياناتك','Aamaly is locked to protect your data')}</h1>
+        <p>{t('استخدم Face ID للمتابعة إلى مساحتك المالية.','Use Face ID to continue to your financial space.')}</p>
+        {lockError && <p className='auth-error' role='alert'>{lockError}</p>}
+        <button type='button' className='auth-lock-button' onClick={() => void unlockApp()} disabled={unlocking}>
+          <Fingerprint size={20}/>{unlocking ? t('جارٍ التحقق…','Verifying…') : t('فتح باستخدام Face ID','Unlock with Face ID')}
+        </button>
+        <span className='auth-lock-note'><ShieldCheck size={15}/>{t('بياناتك تظل محمية على هذا الجهاز','Your data stays protected on this device')}</span>
+      </section>
+    </main>;
+    return <CloudSyncProvider user={session.user}>{children}</CloudSyncProvider>;
+  }
 
   const heading = mode === 'signin' ? t('مرحباً بعودتك','Welcome back')
     : mode === 'signup' ? t('أنشئ حساب أعمالي','Create your Aamaly account')
