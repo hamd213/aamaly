@@ -159,6 +159,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     acc[r.currency] = (acc[r.currency] ?? 0) + gross - liability;
     return acc;
   }, {} as Record<string, number>), [records]);
+  const moneyReportTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
+    const amount = parseFlexibleNumber(row.amount || 0);
+    if (!Number.isFinite(amount)) return acc;
+    const currency = row.currency || 'KWD';
+    if (!acc[currency]) acc[currency] = { income: 0, expense: 0, net: 0 };
+    if (row.kind === 'income') acc[currency].income += amount;
+    else acc[currency].expense += amount;
+    acc[currency].net = acc[currency].income - acc[currency].expense;
+    return acc;
+  }, {} as Record<string, { income: number; expense: number; net: number }>), [all.money]);
   const openSalaryCreate = (plannerType: 'income' | 'commitment' = 'commitment') => {
     setEditing(null);
     setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
@@ -517,7 +527,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   if (section === 'reports') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div></header>
     <div className="aw-metrics"><article><span>{text(c('عدد السجلات','Records'))}</span><strong>{count}</strong></article><article><span>{text(c('حالات مكتملة','Completed'))}</span><strong>{paid}</strong></article><article><span>{text(c('سجلات قادمة','Upcoming'))}</span><strong>{records.filter(r => r.date >= today() && !['paid','done','completed'].includes(r.status)).length}</strong></article></div>
-    <div className="aw-panel"><h2>{text(c('ملخص السجلات حسب الموديول','Records by module'))}</h2><div className="aw-report-list">{(Object.keys(config) as ModuleSection[]).filter(k => !['reports','settings'].includes(k)).map(k => <div key={k}><span>{text(config[k].title)}</span><strong>{(all[k] ?? []).length}</strong></div>)}</div><p className="aw-footnote">{text(c('لا يتم جمع مبالغ بعملات مختلفة في إجمالي واحد. هذه نسخة أولية من التقارير وليست قوائم مالية معتمدة.','Amounts in different currencies are never combined. This is an initial activity summary, not certified financial statements.'))}</p></div>
+     <div className="aw-panel"><h2>{text(c('ملخص الحركة المالية حسب العملة','Financial activity by currency'))}</h2>{Object.keys(moneyReportTotals).length ? <div className="aw-report-list">{Object.entries(moneyReportTotals).map(([currency, values]) => <div key={currency}><span><strong>{currency}</strong><small>{text(c('الدخل','Income'))}: {currencyFormat(String(values.income),currency,language)} · {text(c('المصروفات','Expenses'))}: {currencyFormat(String(values.expense),currency,language)}</small></span><strong>{text(c('الصافي: ','Net: '))}{currencyFormat(String(values.net),currency,language)}</strong></div>)}</div> : <p>{text(c('لا توجد حركات دخل أو مصروف فعلية لعرضها بعد.','No income or expense transactions have been recorded yet.'))}</p>}<p className="aw-footnote">{text(c('يعرض هذا الملخص الحركات المسجلة فقط، ويستبعد الحسابات والتحويلات والبيانات التجريبية. لا يجمع عملات مختلفة ولا يمثل قائمة مالية معتمدة.','This summary includes recorded income and expenses only, excluding accounts, transfers, and demo data. Currencies remain separate; this is not a certified financial statement.'))}</p></div>
+     <div className="aw-panel"><h2>{text(c('ملخص السجلات حسب الموديول','Records by module'))}</h2><div className="aw-report-list">{(Object.keys(config) as ModuleSection[]).filter(k => !['reports','settings'].includes(k)).map(k => <div key={k}><span>{text(config[k].title)}</span><strong>{(all[k] ?? []).length}</strong></div>)}</div></div>
   </section>;
   return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
