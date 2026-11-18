@@ -274,7 +274,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       <section className="am-dashboard-strip am-dashboard-strip-redesign">
         <button onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
         <button onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
-        <button className="am-strip-ai" onClick={() => { setAssistantOpen(true); setAssistantMinimized(false); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
+        <button className="am-strip-ai" onClick={() => { setAssistantOpen(true); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
       </section>
       <section className="am-next-due">
         <div className="am-next-due-icon"><CalendarClock size={19}/></div>
