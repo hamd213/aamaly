@@ -2962,3 +2962,96 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .sidebar .nav-item { direction: ltr !important; }
   .sidebar .nav-item .drawer-label { text-align: right !important; }
 }
+
+
+/* Financy-inspired Aamaly visual refresh — neutral fintech surfaces with Aamaly identity */
+:root {
+  --bg: #F3F4F2;
+  --surface: #FFFFFF;
+  --surface-soft: #EBEEEB;
+  --ink: #242A27;
+  --muted: #707873;
+  --line: #E4E8E4;
+  --green: #087D65;
+  --green-deep: #173B32;
+  --teal: #159982;
+  --gold: #C99A42;
+  --shadow: 0 2px 5px rgba(24, 38, 32, .035), 0 8px 22px rgba(24, 38, 32, .055);
+}
+.theme-dark {
+  --bg: #141B18;
+  --surface: #202925;
+  --surface-soft: #29342F;
+  --ink: #F1F4F1;
+  --muted: #A5B0A9;
+  --line: #34413A;
+  --green: #42B99A;
+  --green-deep: #102D25;
+  --teal: #38B69B;
+  --gold: #E0B765;
+  --shadow: 0 5px 18px rgba(0, 0, 0, .22);
+}
+.app-shell, .main-area { background: var(--bg); color: var(--ink); }
+.sidebar { background: var(--surface); border-inline-end-color: var(--line); }
+.brand { background: var(--green-deep); }
+.topbar { background: var(--surface); border-bottom-color: var(--line); }
+.page-content { color: var(--ink); }
+.nav-item { border-radius: 12px; }
+.nav-item > svg, .nav-item .drawer-icon {
+  background: var(--surface-soft);
+  border-color: var(--line);
+  color: var(--green);
+  filter: none;
+}
+.nav-item.active {
+  background: rgba(8, 125, 101, .085);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(8, 125, 101, .12);
+}
+.nav-item.active > svg, .nav-item.active .drawer-icon {
+  background: rgba(8, 125, 101, .12);
+  border-color: rgba(8, 125, 101, .18);
+  color: var(--green);
+}
+.nav-indicator { background: var(--green); box-shadow: none; }
+.profile-chip, .am-profile-button { background: var(--surface); border-color: var(--line); }
+.am-greeting-copy span, .am-section-heading > div > span,
+.am-cashflow > div:first-child > span { color: var(--muted); }
+.am-wealth-card {
+  border: 1px solid rgba(201, 154, 66, .48);
+  border-radius: 20px;
+  box-shadow: 0 5px 16px rgba(18, 55, 43, .12);
+}
+.am-module-card, .am-cashflow, .aw-hero, .aw-metrics article, .aw-record, .aw-panel {
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.am-module-card { border-radius: 16px; }
+.am-medallion { background: var(--surface-soft); border-color: rgba(201, 154, 66, .25); box-shadow: none; }
+.am-medallion:before { border-color: rgba(8, 125, 101, .12); }
+.am-module-tag { background: rgba(8, 125, 101, .09); color: var(--green); }
+.am-cashflow { border-radius: 16px; }
+.aw-hero { border-radius: 16px; }
+.aw-metrics article, .aw-record, .aw-panel { border-radius: 14px; }
+.aw-primary { background: var(--green); box-shadow: 0 4px 12px rgba(8, 125, 101, .16); }
+.assistant-fab { border-color: rgba(201, 154, 66, .35); }
+.quick-add-sheet { border-color: var(--line); }
+.quick-add-grid > button { background: var(--bg); border-color: var(--line); }
+.quick-add-grid > button > span { background: rgba(8, 125, 101, .09); color: var(--green); }
+.mobile-tabbar {
+  background: rgba(255, 255, 255, .96);
+  border-top-color: var(--line);
+  box-shadow: 0 -5px 18px rgba(24, 38, 32, .055);
+}
+.mobile-tabbar button.selected { color: var(--green); background: rgba(8, 125, 101, .07); }
+.mobile-tabbar button.selected:before { background: rgba(8, 125, 101, .10); }
+.theme-dark .mobile-tabbar { background: rgba(32, 41, 37, .97); }
+.theme-dark .mobile-tabbar button.selected:before { background: rgba(66, 185, 154, .15); }
+.theme-dark .am-module-tag { background: rgba(66, 185, 154, .13); color: #9DE2CC; }
+.theme-dark .am-cashflow-mark, .theme-dark .am-avatar,
+.theme-dark .am-medallion { background: var(--surface-soft); }
+.theme-dark .brand { background: #102D25; }
+@media (max-width: 720px) {
+  .mobile-tabbar { background: rgba(255, 255, 255, .97); }
+  .theme-dark .mobile-tabbar { background: rgba(32, 41, 37, .97); }
+}
