@@ -2042,3 +2042,26 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .sidebar .profile-chip strong { font-size: 11px !important; }
   .sidebar .profile-chip small { font-size: 8px !important; color: #CBB8BF !important; }
 }
+
+
+/* Compact the premium drawer on iPhone without shrinking its contents excessively */
+@media (max-width: 720px) {
+  .sidebar {
+    width: min(280px, 80vw) !important;
+  }
+  .sidebar .brand {
+    padding-inline: 13px !important;
+  }
+  .sidebar .drawer-focus {
+    margin-inline: 10px !important;
+    padding: 11px !important;
+    gap: 9px !important;
+  }
+  .sidebar .side-nav {
+    padding-inline: 9px !important;
+  }
+  .sidebar .nav-item {
+    padding-inline: 8px !important;
+    gap: 9px !important;
+  }
+}
