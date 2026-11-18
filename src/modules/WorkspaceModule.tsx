@@ -226,7 +226,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!linked || linked.currency !== draft.currency) { setNotice(text(c('الحساب المرتبط غير صالح أو عملته مختلفة عن عملة الحركة.','The linked account is invalid or uses a different currency from this transaction.'))); return; }
     }
     const isAccount = section === 'money' && (draft.kind === 'bank' || draft.kind === 'cash');
-    const valuationHistory = section === 'wealth' ? [...(editing?.valuationHistory ?? []), ...(editing && editing.amount !== draft.amount ? [{ date: editing.valuationDate || editing.date, value: editing.amount, source: editing.valuationSource || 'Previous valuation' }] : []), ...(!editing ? [{ date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Initial valuation' }] : [])] : draft.valuationHistory;
+    const valuationChanged = !!editing && section === 'wealth' && (
+      editing.amount !== draft.amount ||
+      (editing.valuationDate || editing.date) !== (draft.valuationDate || draft.date) ||
+      (editing.valuationSource || '') !== (draft.valuationSource || '')
+    );
+    const valuationHistory = section === 'wealth' ? (() => {
+      const history = [...(editing?.valuationHistory ?? [])];
+      if (!editing) return [{ date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Initial valuation' }];
+      if (valuationChanged) {
+        const previous = { date: editing.valuationDate || editing.date, value: editing.amount, source: editing.valuationSource || 'Previous valuation' };
+        const last = history[history.length - 1];
+        if (!last || last.date !== previous.date || last.value !== previous.value || last.source !== previous.source) history.push(previous);
+        const current = { date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Updated valuation' };
+        const latest = history[history.length - 1];
+        if (!latest || latest.date !== current.date || latest.value !== current.value || latest.source !== current.source) history.push(current);
+      }
+      return history;
+    })() : draft.valuationHistory;
     const record: RecordItem = { ...draft, valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
     updateRecords(editing ? records.map(r => r.id === editing.id ? record : r) : [record, ...records]);
     setModal(false); setNotice('');
