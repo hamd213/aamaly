@@ -405,7 +405,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
-    if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId)) {
+    if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId)) {
       setNotice(text(c('لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط. ألغِ الاستلام أو السداد من البند الأصلي.','This entry cannot be deleted directly because it is linked to salary or installments. Reverse the receipt or payment from its source item.')));
       return;
     }
@@ -504,13 +504,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => {
     const head = (prev.installments ?? []).find(row => row.scheduleId === selectedScheduleId);
     if (!head) return prev;
-    const nextStatus = patch.downPaymentStatus ?? head.downPaymentStatus ?? 'upcoming';
+    const asset = (prev.wealth ?? []).find(item => item.id === head.assetId);
+    const nextStatus = patch.downPaymentStatus ?? head.downPaymentStatus ?? asset?.downPaymentStatus ?? 'upcoming';
     const linkedAccount = (prev.money ?? []).find(account => account.id === head.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === head.currency);
-    const amount = parseFlexibleNumber(patch.downPayment ?? head.downPayment ?? 0);
+    const amount = parseFlexibleNumber(patch.downPayment ?? head.downPayment ?? asset?.downPayment ?? 0);
+    const paymentDate = patch.downPaymentDate || head.downPaymentDate || asset?.downPaymentDate || today();
     const ledgerId = 'down-payment-ledger-' + head.id;
     const ledgerEntry: RecordItem | null = nextStatus === 'paid' && linkedAccount && amount > 0 ? {
       id: ledgerId, sourceDownPaymentId: head.id, title: text(c('مقدم العقار · ','Property down payment · ')) + head.title,
-      amount: amount.toFixed(3), currency: head.currency, date: patch.downPaymentDate || head.downPaymentDate || today(),
+      amount: amount.toFixed(3), currency: head.currency, date: paymentDate,
       status: 'completed', details: text(c('قيد تلقائي من تسجيل دفع مقدم العقار','Automatically posted when property down payment is marked paid')),
       related: head.title, kind: 'expense', category: 'مقدم عقار', accountId: linkedAccount.id, accountName: linkedAccount.title
     } : null;
