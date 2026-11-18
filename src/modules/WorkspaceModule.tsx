@@ -99,7 +99,7 @@ function readAll(): Record<string, RecordItem[]> {
   } catch { return {}; }
 }
 const currencyFormat = (amount: string, currency: string, _language: Lang) => {
-  const n = Number(amount);
+  const n = parseFlexibleNumber(amount);
   if (!Number.isFinite(n)) return amount;
   try { return new Intl.NumberFormat('en-KW', { maximumFractionDigits: 3 }).format(n) + ' ' + currency; }
   catch { return amount + ' ' + currency; }
@@ -336,9 +336,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const matches = (value?: string) => (value ?? '').trim().toLocaleLowerCase() === oldName;
           return {
             ...row,
-            ...(row.kind === 'income' || row.kind === 'expense') && !row.accountId && matches(row.accountName ?? row.related) ? { accountId: editing.id, accountName: record.title } : {},
-            ...row.kind === 'transfer' && !row.fromAccountId && matches(row.fromAccount) ? { fromAccountId: editing.id, fromAccount: record.title } : {},
-            ...row.kind === 'transfer' && !row.toAccountId && matches(row.toAccount) ? { toAccountId: editing.id, toAccount: record.title } : {}
+            ...((row.kind === 'income' || row.kind === 'expense') && (row.accountId === editing.id || (!row.accountId && matches(row.accountName ?? row.related))) ? { accountId: editing.id, accountName: record.title } : {}),
+            ...(row.kind === 'transfer' && (row.fromAccountId === editing.id || (!row.fromAccountId && matches(row.fromAccount))) ? { fromAccountId: editing.id, fromAccount: record.title } : {}),
+            ...(row.kind === 'transfer' && (row.toAccountId === editing.id || (!row.toAccountId && matches(row.toAccount))) ? { toAccountId: editing.id, toAccount: record.title } : {})
           };
         })
       }));
@@ -363,12 +363,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (schedule.accountId && (!scheduleAccount || scheduleAccount.currency !== (schedule.type === 'association' ? 'EGP' : draft.currency))) { setNotice(text(c('الحساب المختار غير صالح أو عملته مختلفة عن عملة الجدول.','The selected account is invalid or uses a different currency from the schedule.'))); return; }
     if (schedule.type === 'property' && (schedule.assetId === 'new' || !(all.wealth ?? []).some(asset => asset.id === schedule.assetId)) && (!schedule.area || parseFlexibleNumber(schedule.area) <= 0 || !schedule.pricePerMeter || parseFlexibleNumber(schedule.pricePerMeter) <= 0)) { setNotice(text(c('أدخل مساحة العقار وسعر المتر بشكل صحيح.','Enter a valid property area and price per square metre.'))); return; }
     const scheduleId = 'schedule-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now());
+    const selectedAsset = (all.wealth ?? []).find(asset => asset.id === schedule.assetId);
+    const downPaymentAmount = schedule.type === 'property' ? parseFlexibleNumber(schedule.downPayment || selectedAsset?.downPayment || 0) : 0;
+    if (!Number.isFinite(downPaymentAmount) || downPaymentAmount < 0 || (schedule.type === 'property' && downPaymentAmount >= total)) {
+      setNotice(text(c('يجب أن يكون المقدم صفرًا أو أقل من إجمالي قيمة العقار.','The down payment must be zero or less than the total property value.')));
+      return;
+    }
+    const installmentTotal = schedule.type === 'property' ? total - downPaymentAmount : total;
     const annualAmount = Number(schedule.annualAmount || 0);
     const base = new Date(draft.date + 'T12:00:00');
     const annualDate = schedule.annualDate ? new Date(schedule.annualDate + 'T12:00:00') : null;
     const annualRowsCount = annualAmount > 0 && annualDate && schedule.frequency !== 'yearly' ? Math.max(0, Math.floor((count - 1) / (schedule.frequency === 'quarterly' ? 4 : 12)) + 1) : 0;
-    if (annualAmount < 0 || !Number.isFinite(annualAmount) || annualAmount * annualRowsCount >= total) { setNotice(text(c('راجع قيمة الدفعة السنوية؛ يجب أن تكون أقل من إجمالي الأقساط الدورية.','Check the annual payment amount; it must be less than the recurring installment total.'))); return; }
-    const recurringTotal = total - annualAmount * annualRowsCount;
+    if (annualAmount < 0 || !Number.isFinite(annualAmount) || annualAmount * annualRowsCount >= installmentTotal) { setNotice(text(c('راجع قيمة الدفعة السنوية؛ يجب أن تكون أقل من إجمالي الأقساط بعد خصم المقدم.','Check the annual payment amount; it must be less than the installment balance after the down payment.'))); return; }
+    const recurringTotal = installmentTotal - annualAmount * annualRowsCount;
     const regular = Math.floor((recurringTotal / count) * 1000) / 1000;
     const last = Math.round((recurringTotal - regular * (count - 1)) * 1000) / 1000;
     const dueDates: string[] = [];
