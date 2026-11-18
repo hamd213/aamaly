@@ -413,7 +413,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const annualAmount = Number(schedule.annualAmount || 0);
     const base = new Date(draft.date + 'T12:00:00');
     const annualDate = schedule.annualDate ? new Date(schedule.annualDate + 'T12:00:00') : null;
-    const annualRowsCount = annualAmount > 0 && annualDate && schedule.frequency !== 'yearly' ? Math.max(0, Math.floor((count - 1) / (schedule.frequency === 'quarterly' ? 4 : 12)) + 1) : 0;
+    if (annualAmount > 0 && (!annualDate || schedule.frequency === 'yearly' || schedule.annualDate < draft.date)) {
+      setNotice(text(c('أدخل تاريخًا صحيحًا للدفعة السنوية بعد بداية الجدول، ولا تستخدم دفعة سنوية إضافية مع جدول سنوي.','Enter an annual payment date on or after the schedule start; separate annual payments are not available for yearly schedules.')));
+      return;
+    }
+    const annualRowsCount = annualAmount > 0 && annualDate ? Math.max(0, Math.floor((count - 1) / (schedule.frequency === 'quarterly' ? 4 : 12)) + 1) : 0;
     if (annualAmount < 0 || !Number.isFinite(annualAmount) || annualAmount * annualRowsCount >= installmentTotal) { setNotice(text(c('راجع قيمة الدفعة السنوية؛ يجب أن تكون أقل من إجمالي الأقساط بعد خصم المقدم.','Check the annual payment amount; it must be less than the installment balance after the down payment.'))); return; }
     const recurringTotal = installmentTotal - annualAmount * annualRowsCount;
     const regular = Math.floor((recurringTotal / count) * 1000) / 1000;
