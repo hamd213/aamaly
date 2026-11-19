@@ -288,8 +288,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
-  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(() => {
+    if (section !== 'installments') return null;
+    try { return localStorage.getItem('aamaly-last-open-schedule') || null; } catch { return null; }
+  });
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
+    if (section !== 'wealth') return null;
+    try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
+  });
+  useEffect(() => {
+    try {
+      if (section === 'installments') {
+        if (selectedScheduleId) localStorage.setItem('aamaly-last-open-schedule', selectedScheduleId);
+        else localStorage.removeItem('aamaly-last-open-schedule');
+      }
+      if (section === 'wealth') {
+        if (selectedAssetId) localStorage.setItem('aamaly-last-open-asset', selectedAssetId);
+        else localStorage.removeItem('aamaly-last-open-asset');
+      }
+    } catch { /* navigation restore is optional if storage is unavailable */ }
+  }, [section, selectedScheduleId, selectedAssetId]);
   const [installmentDeleteTarget, setInstallmentDeleteTarget] = useState<{ kind: 'row'; record: RecordItem } | { kind: 'schedule'; group: { id: string; rows: RecordItem[]; head: RecordItem } } | null>(null);
   const [deletingInstallment, setDeletingInstallment] = useState(false);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
@@ -989,7 +1007,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       money: [...(prev.money ?? []).filter(row => row.sourceDownPaymentId !== head.id), ...(ledgerEntry ? [ledgerEntry] : [])]
     };
   });
-  useEffect(() => { if (section !== 'installments') setSelectedScheduleId(null); }, [section]);
+  useEffect(() => { if (section === 'installments' && selectedScheduleId && !scheduleGroups.some(group => group.id === selectedScheduleId)) setSelectedScheduleId(null); }, [section, selectedScheduleId, scheduleGroups]);
+  useEffect(() => { if (section === 'wealth' && selectedAssetId && !(all.wealth ?? []).some(asset => asset.id === selectedAssetId)) setSelectedAssetId(null); }, [section, selectedAssetId, all.wealth]);
   if (section === 'settings') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div></header>
     {demoCount > 0 && <div className="aw-notice" role="note"><strong>{text(c('🧪 بيانات تجريبية','🧪 DEMO DATA'))}</strong><span> — {text(c('السجلات التجريبية مميزة ويمكن حذفها دون التأثير على بياناتك الحقيقية.','Demo records are marked and can be removed without affecting your real data.'))}</span><button type="button" className="aw-secondary" onClick={clearDemo}>{text(c('حذف بيانات هذا الموديول التجريبية','Remove this module’s demo data'))}</button></div>}
@@ -1355,7 +1374,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
 function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { language: Lang; openCreateSignal?: number; quickAddType?: string }) {
   const rtl = language === 'ar';
-  const [tab, setTab] = useState<ModuleSection>('money');
+  const [tab, setTab] = useState<ModuleSection>(() => {
+    try {
+      const saved = localStorage.getItem('aamaly-finance-last-tab');
+      const valid: ModuleSection[] = ['money','commitments','installments','salary'];
+      return saved && valid.includes(saved as ModuleSection) ? saved as ModuleSection : 'money';
+    } catch { return 'money'; }
+  });
+  useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
   useEffect(() => {
     if (!openCreateSignal) return;
     const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
