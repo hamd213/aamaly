@@ -107,7 +107,7 @@ const shareExcelWorkbook = async (workbook: XLSX.WorkBook, filename: string, tit
   await shareOrDownloadFile(blob, filename, title);
 };
 const createAndShareTablePdf = async (title: string, subtitle: string, headers: string[], rows: (string | number)[][], filename: string, shareTitle: string) => {
-  const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
+  const previewWindow = window.open('about:blank', '_blank');
   const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
   const element = document.createElement('div');
   element.dir = document.documentElement.dir || 'rtl';
