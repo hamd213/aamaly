@@ -984,28 +984,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
   });
   const updatePayment = (rowId: string, patch: Partial<RecordItem>) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? { ...row, ...patch } : row) }));
-  const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => {
-    const head = (prev.installments ?? []).find(row => row.scheduleId === selectedScheduleId);
-    if (!head) return prev;
-    const asset = (prev.wealth ?? []).find(item => item.id === head.assetId);
-    const nextStatus = patch.downPaymentStatus ?? head.downPaymentStatus ?? asset?.downPaymentStatus ?? 'upcoming';
-    const linkedAccount = (prev.money ?? []).find(account => account.id === head.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === head.currency);
-    const amount = parseFlexibleNumber(patch.downPayment ?? head.downPayment ?? asset?.downPayment ?? 0);
-    const paymentDate = patch.downPaymentDate || head.downPaymentDate || asset?.downPaymentDate || today();
-    const ledgerId = 'down-payment-ledger-' + head.id;
-    const ledgerEntry: RecordItem | null = nextStatus === 'paid' && linkedAccount && amount > 0 ? {
-      id: ledgerId, sourceDownPaymentId: head.id, title: text(c('مقدم العقار · ','Property down payment · ')) + head.title,
-      amount: amount.toFixed(3), currency: head.currency, date: paymentDate,
-      status: 'completed', details: text(c('قيد تلقائي من تسجيل دفع مقدم العقار','Automatically posted when property down payment is marked paid')),
-      related: head.title, kind: 'expense', category: 'مقدم عقار', accountId: linkedAccount.id, accountName: linkedAccount.title
-    } : null;
-    return {
-      ...prev,
-      installments: (prev.installments ?? []).map(row => row.scheduleId === selectedScheduleId ? { ...row, ...patch } : row),
-      wealth: (prev.wealth ?? []).map(asset => asset.id === selectedGroup?.head.assetId ? { ...asset, ...patch } : asset),
-      money: [...(prev.money ?? []).filter(row => row.sourceDownPaymentId !== head.id), ...(ledgerEntry ? [ledgerEntry] : [])]
-    };
-  });
   useEffect(() => { if (section === 'installments' && selectedScheduleId && !scheduleGroups.some(group => group.id === selectedScheduleId)) setSelectedScheduleId(null); }, [section, selectedScheduleId, scheduleGroups]);
   useEffect(() => { if (section === 'wealth' && selectedAssetId && !(all.wealth ?? []).some(asset => asset.id === selectedAssetId)) setSelectedAssetId(null); }, [section, selectedAssetId, all.wealth]);
   if (section === 'settings') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
