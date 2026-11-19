@@ -48,6 +48,38 @@ function restoreLocalData(data: Record<string, unknown>) {
   }
 }
 
+function mergeWorkspaceData(localValue: unknown, cloudValue: unknown): unknown {
+  const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
+    ? localValue as Record<string, unknown> : {};
+  const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
+    ? cloudValue as Record<string, unknown> : {};
+  const merged: Record<string, unknown> = { ...cloud, ...local };
+  for (const section of new Set([...Object.keys(cloud), ...Object.keys(local)])) {
+    const cloudRows = Array.isArray(cloud[section]) ? cloud[section] as unknown[] : [];
+    const localRows = Array.isArray(local[section]) ? local[section] as unknown[] : [];
+    if (!cloudRows.length && !localRows.length) continue;
+    const byId = new Map<string, unknown>();
+    for (const row of cloudRows) {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      if (id) byId.set(id, row);
+    }
+    for (const row of localRows) {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      if (id) byId.set(id, row);
+    }
+    merged[section] = [...byId.values()];
+  }
+  return merged;
+}
+
+function mergeLocalAndCloudData(local: Record<string, unknown>, cloud: Record<string, unknown>): Record<string, unknown> {
+  const merged = { ...cloud, ...local };
+  if ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud) {
+    merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1']);
+  }
+  return merged;
+}
+
 export function CloudSyncProvider({ user, children }: { user: User; children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -62,16 +94,17 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         .maybeSingle();
       if (error) throw error;
 
-      if (row?.data && Object.keys(row.data as Record<string, unknown>).length > 0) {
-        restoreLocalData(row.data as Record<string, unknown>);
-      } else {
-        const { error: saveError } = await supabase.from('user_data').upsert({
-          user_id: user.id,
-          data: readLocalData(),
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' });
-        if (saveError) throw saveError;
-      }
+      const localData = readLocalData();
+      const cloudData = row?.data && typeof row.data === 'object'
+        ? row.data as Record<string, unknown> : {};
+      const mergedData = mergeLocalAndCloudData(localData, cloudData);
+      restoreLocalData(mergedData);
+      const { error: saveError } = await supabase.from('user_data').upsert({
+        user_id: user.id,
+        data: mergedData,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_id' });
+      if (saveError) throw saveError;
       if (active) setReady(true);
     };
     initialise().catch(error => {
@@ -99,6 +132,13 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       },
     );
   }, [ready, user.id]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const handleWorkspaceUpdate = () => syncNow();
+    window.addEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
+    return () => window.removeEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
+  }, [ready, syncNow]);
 
   useEffect(() => {
     if (!ready) return;
