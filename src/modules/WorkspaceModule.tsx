@@ -782,7 +782,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
       return true;
     };
-    const monthItems = [...salaryItems.filter(occursInMonth).map(r => {
+    const monthItems = [...salaryItems.filter(r => occursInMonth(r)).map(r => {
       const occurrence = r.occurrences?.[planningMonth];
       const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === r.id && !row.sourceSalaryMonth && (row.date || '').slice(0, 7) === planningMonth);
       const legacyMonth = (r.recurrence === 'once' ? (r.date || r.startDate || '') : (r.paidDate || r.startDate || r.date || '')).slice(0, 7);
