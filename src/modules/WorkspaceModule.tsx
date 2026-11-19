@@ -848,13 +848,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         item.title, item.date || '—', currencyFormat(item.amount, item.currency, language),
         [item.accountName || item.paymentMethod || '—', text(c('دفعة فعلية','Actual payment'))].join(' · ')
       ]);
-      const fallbackPaidRows = sortedRows.filter(row =>
-        row.status === 'paid' && !row.tranches?.length &&
-        !actualPayments.some(item => item.sourceInstallmentId === row.id)
-      ).map(row => [
-        row.title, row.paidDate || row.date, currencyFormat(row.amount, row.currency, language),
-        row.paymentMethod || text(c('مسجل كمدفوع','Marked as paid'))
-      ]);
+      const fallbackPaidRows = sortedRows.flatMap(row => {
+        if (row.tranches?.length) return row.tranches.filter(tranche =>
+          tranche.status === 'collected' && !actualPayments.some(item => item.sourceInstallmentTrancheId === tranche.id)
+        ).map(tranche => [
+          row.title + ' · ' + text(c('دفعة تحصيل','Collection tranche')), tranche.actualDate || tranche.date,
+          currencyFormat(tranche.amount, row.currency, language), row.paymentMethod || text(c('تم التحصيل','Collected'))
+        ]);
+        if (row.status === 'paid' && !actualPayments.some(item => item.sourceInstallmentId === row.id))
+          return [[row.title, row.paidDate || row.date, currencyFormat(row.amount, row.currency, language), row.paymentMethod || text(c('مسجل كمدفوع','Marked as paid'))]];
+        return [];
+      });
       const downPaymentIsPaid = (head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid') && downPaymentAmount > 0;
       const rows: (string | number)[][] = [
         [text(c('ملخص العقار','Property summary')), '', '', ''],
