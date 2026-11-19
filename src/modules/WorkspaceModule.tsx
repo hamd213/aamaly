@@ -839,14 +839,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         [text(c('وديعة الصيانة','Maintenance deposit')), currencyFormat(String(maintenanceDepositAmount), head.currency, language)],
         [text(c('الإجمالي شامل الوديعة','Total including deposit')), currencyFormat(String(totalPropertyCost), head.currency, language)],
         [text(c('المقدم','Down payment')), currencyFormat(String(downPaymentAmount), head.currency, language)],
-        [text(c('إجمالي المدفوع','Paid total')), currencyFormat(String(selectedGroup.paidAmount), head.currency, language)]
+        [text(c('إجمالي المدفوع','Paid total')), currencyFormat(String(selectedGroup.paidAmount), head.currency, language)],
+        ...selectedGroup.rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((row,index)=>[
+          text(c('القسط رقم ','Installment #')) + (index + 1) + ' · ' + row.title,
+          [row.date, currencyFormat(row.amount, row.currency, language), text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')), row.paidDate || '—', row.paymentMethod || '—'].join(' · ')
+        ])
       ];
-      const paymentRows = selectedGroup.rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((row,index)=>[
-        index + 1, row.title, row.date, currencyFormat(row.amount, row.currency, language),
-        text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')),
-        row.paidDate || '—', row.paymentMethod || '—'
-      ]);
-      await createAndShareTablePdf(selectedScheduleTitle, text(c('تفاصيل جدول الأقساط والتحصيل','Installment schedule details')) + ' · ' + today(), [...rows.map(row=>String(row[0])), text(c('م','No.')), text(c('البند','Item')), text(c('تاريخ الاستحقاق','Due date')), text(c('المبلغ','Amount')), text(c('الحالة','Status')), text(c('تاريخ الدفع','Payment date')), text(c('طريقة الدفع','Payment method'))], [...rows.map(row=>[row[1]]), ...paymentRows], 'aamaly-schedule-' + today() + '.pdf', 'Aamaly installment schedule PDF');
+      await createAndShareTablePdf(selectedScheduleTitle, text(c('تفاصيل جدول الأقساط والتحصيل','Installment schedule details')) + ' · ' + today(), [text(c('البيان','Item')), text(c('القيمة والتفاصيل','Value & details'))], rows, 'aamaly-schedule-' + today() + '.pdf', 'Aamaly installment schedule PDF');
     } catch {
       setNotice(text(c('تعذر إنشاء ملف PDF للجدول. حاول مرة أخرى.','Could not create the schedule PDF. Please try again.')));
     }
