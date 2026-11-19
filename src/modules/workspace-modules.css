@@ -109,3 +109,15 @@
 /* Wealth records open their full asset details when tapped. */
 .aw-record[role="button"]{cursor:pointer}
 .aw-record[role="button"]:focus-visible{outline:2px solid var(--aw-accent);outline-offset:3px}
+
+/* Compact installment ledger date and payment fields */
+.aw-installment-table .aw-due-date-input{width:116px;min-width:116px;padding:6px 5px;font-size:9px;box-sizing:border-box}
+.aw-installment-table .aw-payment-meta{grid-template-columns:minmax(104px,.9fr) minmax(104px,1fr);gap:6px;min-width:0}
+.aw-installment-table .aw-payment-meta label{min-width:0;font-size:8px}
+.aw-installment-table .aw-payment-meta input{width:100%;min-width:0;padding:6px 5px;font-size:9px;box-sizing:border-box}
+.aw-installment-table .aw-payment-meta .aw-actual-date-input{min-width:0}
+.aw-installment-table .aw-payment-meta .aw-payment-method-input{min-width:0}
+@media(max-width:680px){
+  .aw-installment-table .aw-payment-meta{grid-template-columns:1fr 1fr}
+  .aw-installment-table .aw-due-date-input{width:112px;min-width:112px}
+}
