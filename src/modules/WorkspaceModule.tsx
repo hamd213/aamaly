@@ -700,14 +700,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }));
       return;
     }
-    if (section === 'installments') {
-      setAll(prev => ({
-        ...prev,
-        installments: (prev.installments ?? []).filter(row => row.id !== record.id),
-        money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== record.id && row.sourceDownPaymentId !== record.id)
-      }));
-      return;
-    }
     updateRecords((section === 'money' ? records : (all[section] ?? [])).filter(r => r.id !== record.id));
   };
   const removeSchedule = (group: { id: string; rows: RecordItem[]; head: RecordItem }) => { setInstallmentDeleteTarget({ kind: 'schedule', group }); };
