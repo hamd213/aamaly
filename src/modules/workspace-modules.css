@@ -77,3 +77,6 @@
 .aw-finance-tabs button.is-active{background:var(--aw-tint);border-color:color-mix(in srgb,var(--aw-accent) 25%,transparent);color:var(--aw-accent)}
 .aw-currency-balances article strong{font-size:clamp(15px,2vw,21px);direction:ltr;text-align:start;font-variant-numeric:tabular-nums}
 @media(max-width:720px){.aw-finance-tabs{gap:5px;padding:5px;border-radius:12px}.aw-finance-tabs button{min-height:38px;padding:8px 12px;font-size:10px}.aw-finance-hub{gap:10px}}
+
+
+.aw-payment-meta{display:grid;gap:7px;min-width:150px;margin-top:8px;white-space:normal}.aw-payment-meta label{display:grid;gap:4px;color:var(--muted);font-size:9px;font-weight:750}.aw-installment-table .aw-payment-meta input{min-width:145px;padding:6px 7px;font-size:9px}
