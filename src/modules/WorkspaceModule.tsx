@@ -868,6 +868,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         [text(c('وديعة الصيانة','Maintenance deposit')), currencyFormat(String(maintenanceDepositAmount), head.currency, language), '', ''],
         [text(c('الإجمالي شامل الوديعة','Total including deposit')), currencyFormat(String(totalPropertyCost), head.currency, language), '', ''],
         [text(c('المقدم','Down payment')), currencyFormat(String(downPaymentAmount), head.currency, language), '', ''],
+        ...(downPaymentIsPaid ? [[text(c('سداد المقدم','Down payment payment')), head.downPaymentDate || linkedProperty?.downPaymentDate || '—', currencyFormat(String(downPaymentAmount), head.currency, language), head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || text(c('مدفوع','Paid'))] as (string | number)[]] : []),
         [text(c('إجمالي المدفوع من الأقساط','Installments paid')), currencyFormat(String(selectedGroup.paidAmount), head.currency, language), '', ''],
         [text(c('جدول الاستحقاقات','Installment schedule')), '', '', ''],
         ...sortedRows.map((row,index)=>[
@@ -876,7 +877,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming'))
         ]),
         [text(c('سجل الدفعات الفعلية','Actual payment ledger')), '', '', ''],
-        ...(downPaymentIsPaid ? [[text(c('مقدم العقار','Property down payment')), head.downPaymentDate || linkedProperty?.downPaymentDate || '—', currencyFormat(String(downPaymentAmount), head.currency, language), head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || text(c('مدفوع','Paid'))] as (string | number)[]] : []),
         ...paymentRows,
         ...fallbackPaidRows
       ];
