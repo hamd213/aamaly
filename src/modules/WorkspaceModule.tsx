@@ -918,9 +918,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         !item.isDemo && ((item.sourceInstallmentId && scheduleRowIds.has(item.sourceInstallmentId)) ||
         (item.sourceDownPaymentId && scheduleRowIds.has(item.sourceDownPaymentId)))
       );
+      const ledgerFallbackRows = selectedGroup.rows.flatMap(row => {
+        if (row.tranches?.length) return row.tranches.filter(tranche =>
+          tranche.status === 'collected' && !actualLedgerRows.some(item => item.sourceInstallmentTrancheId === tranche.id)
+        ).map(tranche => [tranche.actualDate || row.paidDate || tranche.date,row.title + ' · ' + tranche.id.slice(-1),parseFlexibleNumber(tranche.amount),row.currency,text(c('تحصيل فعلي','Actual collection')),row.paymentMethod || '',row.title] as (string | number)[]);
+        if (row.status === 'paid' && !actualLedgerRows.some(item => item.sourceInstallmentId === row.id))
+          return [[row.paidDate || row.date,row.title,parseFlexibleNumber(row.amount),row.currency,text(c('سداد فعلي','Actual payment')),row.paymentMethod || '',row.title] as (string | number)[]];
+        return [];
+      });
+      const downPaymentFallbackRows = (head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid') &&
+        downPaymentAmount > 0 && !actualLedgerRows.some(item => item.sourceDownPaymentId)
+        ? [[head.downPaymentDate || linkedProperty?.downPaymentDate || '',text(c('مقدم العقار','Property down payment')),downPaymentAmount,head.currency,text(c('سداد فعلي','Actual payment')),head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || '',selectedScheduleTitle] as (string | number)[]]
+        : [];
       const ledgerSheet = XLSX.utils.aoa_to_sheet([
         [text(c('التاريخ الفعلي','Actual date')),text(c('البيان','Description')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('نوع الحركة','Transaction type')),text(c('طريقة الدفع / الحساب','Payment method / account')),text(c('مرجع القسط','Installment reference'))],
-        ...actualLedgerRows.map(item => [item.date || '',item.title,parseFlexibleNumber(item.amount),item.currency,text(c(item.kind === 'income' ? 'تحصيل' : 'سداد',item.kind === 'income' ? 'Collection' : 'Payment')),item.paymentMethod || item.accountName || '',item.related || ''])
+        ...actualLedgerRows.map(item => [item.date || '',item.title,parseFlexibleNumber(item.amount),item.currency,text(c(item.kind === 'income' ? 'تحصيل' : 'سداد',item.kind === 'income' ? 'Collection' : 'Payment')),item.paymentMethod || item.accountName || '',item.related || '']),
+        ...downPaymentFallbackRows,
+        ...ledgerFallbackRows
       ]);
       ledgerSheet['!cols'] = [{wch:16},{wch:38},{wch:18},{wch:10},{wch:18},{wch:28},{wch:34}];
       XLSX.utils.book_append_sheet(workbook, ledgerSheet, 'Actual Payments');
