@@ -75,14 +75,17 @@ const downloadBlob = (blob: Blob, filename: string) => {
   document.body.appendChild(anchor); anchor.click(); anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 };
-const shareOrDownloadFile = async (blob: Blob, filename: string, title: string) => {
+const shareOrDownloadFile = async (blob: Blob, filename: string, title: string, previewWindow?: Window | null) => {
   const file = new File([blob], filename, { type: blob.type });
   const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean; share?: (data?: ShareData) => Promise<void> };
   if (Capacitor.isNativePlatform() && nav.share && nav.canShare?.({ files: [file] })) { await nav.share({ files: [file], title }); return; }
   if (blob.type === 'application/pdf') {
     const url = URL.createObjectURL(blob);
-    const opened = window.open(url, '_blank');
-    if (!opened) downloadBlob(blob, filename);
+    if (previewWindow && !previewWindow.closed) previewWindow.location.href = url;
+    else {
+      const opened = window.open(url, '_blank');
+      if (!opened) downloadBlob(blob, filename);
+    }
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     return;
   }
@@ -102,6 +105,7 @@ const shareExcelWorkbook = async (workbook: XLSX.WorkBook, filename: string, tit
   await shareOrDownloadFile(blob, filename, title);
 };
 const createAndShareTablePdf = async (title: string, subtitle: string, headers: string[], rows: (string | number)[][], filename: string, shareTitle: string) => {
+  const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
   const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
   const element = document.createElement('div');
   element.dir = document.documentElement.dir || 'rtl';
@@ -125,7 +129,7 @@ const createAndShareTablePdf = async (title: string, subtitle: string, headers: 
       context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
       pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', 8, 8, pageWidth, slice.height * pageWidth / slice.width, undefined, 'FAST');
     }
-    await shareOrDownloadFile(pdf.output('blob'), filename, shareTitle);
+    await shareOrDownloadFile(pdf.output('blob'), filename, shareTitle, previewWindow);
   } finally {
     element.remove();
   }
@@ -1110,6 +1114,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
     };
     const exportPlannerPdf = async () => {
+      const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
       const labels = [text(c('الرصيد الافتتاحي','Opening balance')),text(c('الدخل','Income')),text(c('المصروفات والالتزامات','Expenses & obligations')),text(c('صافي المتبقي','Net remaining'))];
       const rows = projectionRows.flatMap(row=>labels.map((label,index)=>({label,values:row.months.map(item=>[item.opening,item.income,item.expenses,item.closing][index])})));
       const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
@@ -1140,7 +1145,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           pdf.addImage(image, 'JPEG', 8, 8, pageWidth, imageHeight, undefined, 'FAST');
         }
         const blob = pdf.output('blob');
-        await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.pdf', 'Aamaly monthly salary plan');
+        await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.pdf', 'Aamaly monthly salary plan', previewWindow);
       } catch {
         setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
       } finally {
