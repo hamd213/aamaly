@@ -701,9 +701,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const target = new Date(year, month - 1 - (day <= 25 ? 1 : 0), 1);
       return target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0');
     };
-    const installmentSalaryItems: RecordItem[] = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
-      const targetMonth = salaryMonthForDueDate(row.date);
-      if (targetMonth !== planningMonth) return [];
+    const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
+      if (salaryMonthForDueDate(row.date) !== targetMonth) return [];
       const outstanding = row.tranches?.length
         ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
         : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
@@ -720,19 +719,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
       }];
     });
+    const installmentSalaryItems = getInstallmentSalaryItems(planningMonth);
     const nextMonth = (month: string) => {
       const [year, monthNumber] = month.split('-').map(Number);
       const next = new Date(year, monthNumber, 1);
       return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
     };
-    const occursInMonth = (r: RecordItem) => {
+    const occursInMonth = (r: RecordItem, targetMonth = planningMonth) => {
       const start = r.startDate || r.date;
       const end = r.endDate || '9999-12-31';
       const isCommitment = r.plannerType === 'commitment';
-      const dueMonth = isCommitment && Number(r.dueDay || 1) <= 25 ? nextMonth(planningMonth) : planningMonth;
+      const dueMonth = isCommitment && Number(r.dueDay || 1) <= 25 ? nextMonth(targetMonth) : targetMonth;
       const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
       const dueDate = dueMonth + '-' + String(Math.min(Number(r.dueDay || 1), dueMonthEnd)).padStart(2, '0');
-      if (r.recurrence === 'once') return isCommitment ? salaryMonthForDueDate(r.date || start) === planningMonth : (r.date || start).slice(0, 7) === planningMonth;
+      if (r.recurrence === 'once') return isCommitment ? salaryMonthForDueDate(r.date || start) === targetMonth : (r.date || start).slice(0, 7) === targetMonth;
       if (dueDate < start || dueDate > end) return false;
       if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
       return true;
@@ -751,6 +751,35 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted ? r.accountId : undefined)
       };
     }), ...installmentSalaryItems];
+    const projectionMonths = Array.from({ length: 12 }, (_, index) => {
+      const [year, month] = planningMonth.split('-').map(Number);
+      const date = new Date(year, month - 1 + index, 1);
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+    });
+    const projectionCurrencies = [...new Set([
+      ...salaryItems.filter(row => !row.isDemo).map(row => row.currency),
+      ...(all.installments ?? []).filter(row => !row.isDemo).map(row => row.currency)
+    ])];
+    const projectionRows = projectionCurrencies.map(currency => {
+      let opening = (all.money ?? []).filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency).reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
+      const months = projectionMonths.map(month => {
+        const manualItems = salaryItems.filter(row => !row.isDemo && row.currency === currency && occursInMonth(row, month)).map(row => {
+          const occurrence = row.occurrences?.[month];
+          const status = occurrence?.status ?? (row.recurrence === 'once' ? row.status : 'expected');
+          const accountId = occurrence?.accountId ?? row.accountId;
+          return { ...row, status, accountId, actualAmount: occurrence?.actualAmount ?? row.actualAmount };
+        });
+        const scheduledItems = getInstallmentSalaryItems(month).filter(row => row.currency === currency);
+        const items = [...manualItems, ...scheduledItems];
+        const income = items.filter(row => row.plannerType === 'income' && !(row.status === 'received' && row.accountId)).reduce((sum, row) => sum + parseFlexibleNumber((row.status === 'received' ? row.actualAmount : row.amount) || 0), 0);
+        const expenses = items.filter(row => row.plannerType === 'commitment' && !(row.status === 'paid' && row.accountId)).reduce((sum, row) => sum + parseFlexibleNumber((row.status === 'paid' ? row.actualAmount : row.amount) || 0), 0);
+        const closing = opening + income - expenses;
+        const result = { month, opening, income, expenses, closing };
+        opening = closing;
+        return result;
+      });
+      return { currency, months };
+    });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
@@ -765,6 +794,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-planner-toolbar"><label>{text(c('شهر التخطيط','Planning month'))}<input type="month" value={planningMonth} onChange={e=>setPlanningMonth(e.target.value)}/></label><button className="aw-secondary" onClick={()=>openSalaryCreate('income')}><Plus size={16}/>{text(c('إضافة دخل','Add income'))}</button></div>
       <div className="aw-metrics"><article><span>{text(c('الدخل المتوقع','Expected income'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الدخل المستلم فعلياً','Income actually received'))}</span><strong>{currencies.length ? currencies.map(cur=>money(receivedIncome(cur),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الالتزامات المتوقعة','Expected commitments'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('المدفوع من الالتزامات','Commitments paid'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0),cur)).join(' · ') : '—'}</strong></article></div>
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('ملخص التدفق النقدي','Cash-flow overview'))}</h2><span className="aw-footnote">{text(c('كل عملة مستقلة ولا يتم جمع عملات مختلفة.','Currencies are kept separate.'))}</span></div><div className="aw-report-list">{currencies.map(cur=>{const expectedIncome=monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const expectedCommitments=monthItems.filter(r=>r.plannerType==='commitment'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const actualPaid=monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);return <div key={cur}><span>{text(c('المتبقي المتوقع · ','Expected remaining · '))}{cur}</span><strong>{money(expectedIncome-expectedCommitments,cur)}</strong><small>{text(c('المتاح الفعلي بعد المستلم والمدفوع','Actual cash after received income and paid commitments'))}: {money(receivedIncome(cur)-actualPaid,cur)}</small></div>;})}</div></div>
+      <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('خطة الراتب الشهرية','Monthly salary plan'))}</h2><span className="aw-footnote">{text(c('توقع متحرك لـ 12 شهرًا · الرصيد الافتتاحي يبدأ من أرصدة الحسابات الحالية','Rolling 12-month forecast · opening starts from current account balances'))}</span></div><div className="aw-planner-table-wrap"><table className="aw-planner-table"><thead><tr><th>{text(c('البند / العملة','Item / currency'))}</th>{projectionMonths.map(month=><th key={month}>{month}</th>)}</tr></thead><tbody>{projectionRows.flatMap(row=>[
+        { label: text(c('الرصيد الافتتاحي · ','Opening balance · '))+row.currency, key:'opening', values:row.months.map(item=>item.opening) },
+        { label: text(c('الدخل · ','Income · '))+row.currency, key:'income', values:row.months.map(item=>item.income) },
+        { label: text(c('المصروفات والالتزامات · ','Expenses & obligations · '))+row.currency, key:'expenses', values:row.months.map(item=>item.expenses) },
+        { label: text(c('صافي المتبقي · ','Net remaining · '))+row.currency, key:'closing', values:row.months.map(item=>item.closing) }
+      ].map(line=><tr key={row.currency+'-'+line.key}><th>{line.label}</th>{line.values.map((value,index)=><td key={projectionMonths[index]}>{money(value,row.currency)}</td>)}</tr>))}</tbody></table></div><p className="aw-footnote">{text(c('الأقساط تُسحب تلقائيًا من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، والاستحقاق بعد يوم 25 يُحمّل على راتب نفس الشهر. المدفوع أو المستلم المرتبط بحساب لا يُحتسب مرة ثانية في التوقع.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month; dates after the 25th stay in the same month. Posted items linked to an account are not counted twice.'))}</p></div>
       {notice && <p className="aw-notice" role="status">{notice}</p>}
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('الالتزامات والدخل في الشهر المحدد','Income & commitments for selected month'))}</h2><span>{monthItems.length} {text(c('بند','items'))}</span></div>
       {monthItems.length ? <div className="aw-planner-table-wrap"><table className="aw-planner-table"><thead><tr><th>{text(c('البند','Item'))}</th><th>{text(c('التصنيف','Category'))}</th><th>{text(c('تاريخ الاستحقاق','Due date'))}</th><th>{text(c('القيمة','Amount'))}</th><th>{text(c('الأولوية','Priority'))}</th><th>{text(c('الحالة','Status'))}</th><th>{text(c('تفاصيل','Details'))}</th><th></th></tr></thead><tbody>{monthItems.slice().sort((a,b)=>dueDateFor(a).localeCompare(dueDateFor(b))).map(r=><tr key={r.id}><td><strong>{r.title} {r.isDemo && <em className="aw-demo-tag">DEMO</em>}</strong><small>{r.plannerType==='income'?text(c('دخل','Income')):text(c('التزام','Commitment'))} · {r.recurrence==='monthly'?text(c('شهري','Monthly')):r.recurrence==='yearly'?text(c('سنوي','Yearly')):text(c('مرة واحدة','One-time'))}</small></td><td>{r.plannerCategory||'—'}</td><td>{dueDateFor(r)}</td><td>{money((r.status==='received'||r.status==='paid')?parseFlexibleNumber(r.actualAmount??r.amount):parseFlexibleNumber(r.amount||0),r.currency)}{(r.status==='received'||r.status==='paid')&&r.actualAmount&&r.actualAmount!==r.amount?<small className="aw-footnote">{text(c('فعلي','Actual'))}</small>:null}</td><td>{text(c(r.priority==='essential'?'أساسي':r.priority==='important'?'مهم':'مرن',r.priority==='essential'?'Essential':r.priority==='important'?'Important':'Flexible'))}</td><td>{r.sourceInstallmentId ? <span className="aw-footnote">{text(c('مرتبط بجدول الأقساط · سجّل السداد من الجدول','Linked to installment schedule · update payment in the schedule'))}</span> : <button type="button" className={'aw-status '+r.status} onClick={()=>toggleSalaryStatus(r)}>{r.plannerType==='income'?(r.status==='received'?text(c('تم الاستلام ✓','Received ✓')):text(c('تسجيل استلام الدخل','Mark received'))):(r.status==='paid'?text(c('مدفوع ✓','Paid ✓')):text(c('تسجيل السداد','Mark paid')))}</button>}</td><td><span>{[r.related,r.details].filter(Boolean).join(' · ')||'—'}</span></td><td>{!r.sourceInstallmentId && <div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={()=>{setSalaryDraft({title:r.title,amount:r.amount,actualAmount:r.actualAmount||r.amount,currency:r.currency,date:r.date,plannerType:r.plannerType||'commitment',category:r.plannerCategory||'',recurrence:r.recurrence||'monthly',startDate:r.startDate||r.date,endDate:r.endDate||'',dueDay:String(r.dueDay||1),priority:r.priority||'essential',status:r.status,paidDate:r.paidDate||'',related:r.related,accountId:r.accountId||'',details:r.details});setEditing(r);setModal(true);}}><Pencil size={15}/></button><button type="button" aria-label={text(c('حذف','Delete'))} onClick={()=>setSalaryDeleteTarget(r)}><Trash2 size={15}/></button></div>}</td></tr>)}</tbody></table></div> : <div className="aw-empty"><h2>{text(c('لا توجد بنود مخططة لهذا الشهر','No planned items for this month'))}</h2><p>{text(c('أضف الراتب المتوقع ثم سجّل التزاماتك الشهرية مثل السكن والسيارة والجمعية والتحويلات والفواتير.','Add expected income, then add monthly commitments such as housing, car, association, transfers, and bills.'))}</p><button className="aw-primary" onClick={()=>openSalaryCreate('commitment')}><Plus size={16}/>{text(c('إضافة أول التزام','Add your first commitment'))}</button></div>}</div>
