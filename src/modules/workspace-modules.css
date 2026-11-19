@@ -293,3 +293,274 @@
   .aw-downpayment-panel input,.aw-downpayment-panel select{height:36px;min-height:36px;padding:6px 8px;font-size:10px}
 }
 
+/* Property detail page — pearl, royal burgundy and champagne gold */
+.aw-property-details-panel,
+.aw-property-ledger-panel{
+  width:100%;
+  min-width:0;
+  justify-items:stretch;
+  overflow:visible;
+}
+.aw-property-details-panel>h2,
+.aw-property-ledger-panel>h2{
+  width:100%;
+  margin:0;
+}
+.aw-property-details-panel .aw-report-list{
+  width:100%;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  column-gap:22px;
+}
+.aw-property-details-panel .aw-report-list>div{
+  min-width:0;
+  gap:12px;
+  align-items:center;
+  padding:10px 2px;
+  border-bottom:1px solid color-mix(in srgb,var(--line) 78%,#c9a26b);
+  line-height:1.55;
+}
+.aw-property-details-panel .aw-report-list>div span{
+  color:var(--muted);
+}
+.aw-property-details-panel .aw-report-list>div strong{
+  text-align:end;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.aw-property-details-panel>p:last-child{
+  padding-top:4px;
+  font-size:10px;
+}
+
+/* Down-payment card: compact 2×2 form with a royal-burgundy header */
+.aw-downpayment-panel{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  justify-items:stretch;
+  align-content:start;
+  gap:12px;
+  padding:15px;
+  overflow:visible;
+  background:var(--surface);
+  border:1px solid color-mix(in srgb,var(--line) 75%,#c9a26b);
+  border-radius:17px;
+  box-shadow:0 5px 18px rgba(45,22,36,.055);
+}
+.aw-downpayment-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 14px;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  padding:12px 14px;
+  margin:0 0 1px;
+  color:#F8F7F4;
+  background:#2D1624;
+  border-radius:12px;
+  border-bottom:2px solid #C9A26B;
+}
+.aw-downpayment-header h2{
+  margin:0;
+  color:inherit;
+  font-size:13px;
+  font-weight:800;
+}
+.aw-downpayment-header strong{
+  max-width:100%;
+  min-width:0;
+  color:#F3D9AD;
+  font-size:clamp(11px,1.4vw,14px);
+  line-height:1.55;
+  text-align:end;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.aw-downpayment-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px 12px;
+  width:100%;
+  min-width:0;
+}
+.aw-downpayment-field{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:5px;
+  min-width:0;
+  width:100%;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:750;
+  line-height:1.5;
+}
+.aw-downpayment-field input,
+.aw-downpayment-field select,
+.aw-downpayment-field textarea{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:37px;
+  height:37px;
+  box-sizing:border-box;
+  padding:7px 9px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--surface-soft);
+  color:var(--ink);
+  font:inherit;
+  font-size:10px;
+  font-weight:500;
+}
+.aw-downpayment-field textarea{
+  height:54px;
+  min-height:54px;
+  resize:vertical;
+  line-height:1.5;
+}
+.aw-downpayment-field input:focus,
+.aw-downpayment-field select:focus,
+.aw-downpayment-field textarea:focus{
+  outline:2px solid color-mix(in srgb,#C9A26B 42%,transparent);
+  outline-offset:1px;
+}
+
+/* Property ledger: horizontal touch scroll, stable columns and sticky number */
+.aw-property-ledger-panel .aw-installment-table-wrap{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow-x:auto;
+  overflow-y:visible;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;
+  border:1px solid color-mix(in srgb,var(--line) 80%,#C9A26B);
+  border-radius:14px;
+  background:var(--surface);
+}
+.aw-property-ledger-panel .aw-property-ledger-table{
+  direction:rtl!important;
+  width:max-content;
+  min-width:820px;
+  table-layout:auto;
+  border-collapse:separate;
+  border-spacing:0;
+  font-variant-numeric:tabular-nums;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th,
+.aw-property-ledger-panel .aw-property-ledger-table td{
+  padding:12px 13px;
+  text-align:center;
+  vertical-align:middle;
+  white-space:nowrap;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th{
+  color:#F8F7F4;
+  background:#2D1624;
+  border-bottom:2px solid #C9A26B;
+  font-size:10px;
+  font-weight:800;
+}
+.aw-property-ledger-panel .aw-property-ledger-table tbody td{
+  border-bottom:1px solid var(--line);
+  font-size:11px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table tbody tr:nth-child(even) td{
+  background:color-mix(in srgb,var(--surface-soft) 65%,transparent);
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:first-child,
+.aw-property-ledger-panel .aw-property-ledger-table td:first-child{
+  position:sticky;
+  right:0;
+  z-index:2;
+  min-width:62px;
+  background:var(--surface);
+  border-left:1px solid var(--line);
+}
+.aw-property-ledger-panel .aw-property-ledger-table thead th:first-child{
+  z-index:4;
+  background:#2D1624;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(2),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(2){min-width:132px}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(3),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(3),
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(4),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(4){
+  min-width:125px;
+  font-variant-numeric:tabular-nums;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(5),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(5){
+  min-width:225px;
+  white-space:normal;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(6),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(6){
+  min-width:150px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-ledger-status{
+  white-space:normal;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:7px;
+  width:100%;
+  min-width:185px;
+  margin-top:9px;
+  white-space:normal;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta label{
+  display:grid;
+  gap:4px;
+  min-width:0;
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.45;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta input{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  height:34px;
+  box-sizing:border-box;
+  padding:6px 8px;
+  font-size:10px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-excel-status-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  white-space:nowrap;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-excel-remaining{
+  direction:ltr;
+  text-align:center;
+  white-space:nowrap;
+  overflow-wrap:normal;
+  font-size:11px;
+  font-weight:850;
+  font-variant-numeric:tabular-nums;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-ledger-amount{
+  direction:ltr;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:680px){
+  .aw-property-details-panel .aw-report-list{grid-template-columns:1fr}
+  .aw-downpayment-panel{padding:12px;gap:10px}
+  .aw-downpayment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .aw-downpayment-header{padding:10px 11px}
+  .aw-property-ledger-panel .aw-property-ledger-table{min-width:820px}
+}
+
