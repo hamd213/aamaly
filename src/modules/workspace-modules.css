@@ -157,3 +157,45 @@
   .aw-installment-table .aw-payment-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .aw-record-actions .aw-head-action{flex:1}
 }
+
+
+/* Compact property down-payment editor */
+.aw-downpayment-panel{
+  padding:12px 14px;
+  gap:9px;
+  border-radius:14px;
+}
+.aw-downpayment-panel .aw-panel-heading{
+  margin:0 0 2px;
+  gap:8px;
+}
+.aw-downpayment-panel .aw-panel-heading h2{font-size:12px}
+.aw-downpayment-panel .aw-panel-heading>strong{
+  font-size:clamp(12px,1.5vw,15px);
+  line-height:1.4;
+  text-align:end;
+}
+.aw-downpayment-panel .aw-form-grid{gap:8px}
+.aw-downpayment-panel>label{
+  gap:4px;
+  font-size:9px;
+}
+.aw-downpayment-panel input,
+.aw-downpayment-panel select{
+  min-height:33px;
+  padding:7px 9px;
+  border-radius:8px;
+  font-size:10px;
+}
+.aw-downpayment-panel textarea{
+  min-height:42px;
+  max-height:72px;
+  padding:7px 9px;
+  border-radius:8px;
+  font-size:10px;
+}
+@media(max-width:680px){
+  .aw-downpayment-panel{padding:10px;gap:8px}
+  .aw-downpayment-panel .aw-panel-heading>strong{font-size:12px}
+  .aw-downpayment-panel .aw-form-grid{grid-template-columns:1fr 1fr}
+}
