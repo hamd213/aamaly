@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
   Activity, Banknote, CalendarClock, CalendarDays, Check, CirclePlus, Eye, FileText,
   Gem, Heart, Home, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
@@ -82,7 +84,8 @@ function readAll(): Record<string, RecordItem[]> {
 }
 const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<string, RecordItem[]> => {
   const scheduleId = 'badr-115m-2026';
-  const hasBadr = (existing.installments ?? []).some(row => row.scheduleId === scheduleId || row.title === 'شقة بدر – 115 م²') || (existing.wealth ?? []).some(row => row.id === 'asset-badr-115m-2026');
+  const hasBadrSchedule = (existing.installments ?? []).some(row => row.scheduleId === scheduleId || row.title === 'شقة بدر – 115 م²');
+  const hasBadrAsset = (existing.wealth ?? []).some(row => row.id === 'asset-badr-115m-2026');
   const assetId = 'asset-badr-115m-2026';
   const base = {
     currency: 'EGP', details: 'بيانات مدخلة من كشف حساب شقة بدر', related: 'شقة بدر – 115 م²',
@@ -114,7 +117,8 @@ const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<strin
     maintenanceDate: '2028-12-14', liabilityAmount: '1654500'
   };
   const andalusScheduleId = 'andalus-tajamoa-160m-2023';
-  const hasAndalus = (existing.installments ?? []).some(row => row.scheduleId === andalusScheduleId) || (existing.wealth ?? []).some(row => row.id === 'asset-andalus-tajamoa-160m');
+  const hasAndalusSchedule = (existing.installments ?? []).some(row => row.scheduleId === andalusScheduleId);
+  const hasAndalusAsset = (existing.wealth ?? []).some(row => row.id === 'asset-andalus-tajamoa-160m');
   const andalusBase = {
     currency: 'EGP', details: 'دفعة مسددة بالكامل حسب كشف المدفوعات المقدم', related: 'شقة الأندلس – التجمع · 160 م²',
     scheduleId: andalusScheduleId, scheduleType: 'property' as const, scheduleTotal: '2150000', scheduleCount: 5,
@@ -136,8 +140,8 @@ const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<strin
   };
   return {
     ...existing,
-    installments: [...(hasBadr ? [] : entries), ...(existing.installments ?? []), ...(hasAndalus ? [] : andalusPayments)],
-    wealth: [...(hasBadr ? [] : [asset]), ...(existing.wealth ?? []), ...(hasAndalus ? [] : [andalusAsset])]
+    installments: [...(hasBadrSchedule ? [] : entries), ...(existing.installments ?? []), ...(hasAndalusSchedule ? [] : andalusPayments)],
+    wealth: [...(hasBadrAsset ? [] : [asset]), ...(existing.wealth ?? []), ...(hasAndalusAsset ? [] : [andalusAsset])]
   };
 };
 const currencyFormat = (amount: string, currency: string, _language: Lang) => {
@@ -207,6 +211,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [installmentDeleteTarget, setInstallmentDeleteTarget] = useState<{ kind: 'row'; record: RecordItem } | { kind: 'schedule'; group: { id: string; rows: RecordItem[]; head: RecordItem } } | null>(null);
+  const [deletingInstallment, setDeletingInstallment] = useState(false);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const [salaryDraft, setSalaryDraft] = useState({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
   const [salaryDeleteTarget, setSalaryDeleteTarget] = useState<RecordItem | null>(null);
@@ -218,12 +225,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ? [
           ...(all.commitments ?? []),
           ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
-          ...(all.installments ?? []).filter(row => !row.isDemo).map(row => ({
+          ...(all.installments ?? []).filter(row => !row.isDemo && row.status !== 'paid' && (!row.tranches?.length || row.tranches.some(tranche => tranche.status !== 'collected'))).map(row => ({
             ...row,
+            amount: row.tranches?.length ? String(row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)) : row.amount,
             id: 'commitment-installment-' + row.id,
             sourceInstallmentId: row.id,
             plannerCategory: row.rowType === 'maintenance' ? 'وديعة صيانة' : 'قسط عقاري',
-            status: row.status === 'paid' ? 'paid' : row.status === 'overdue' ? 'due' : 'due',
+            status: 'due',
             details: [row.related || row.title, row.details, 'من جدول الأقساط'].filter(Boolean).join(' · ')
           }))
         ]
@@ -290,7 +298,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         liability = Math.max(0, propertyValue - downPaymentPaid - paidInstallments);
       }
       const currency = asset.currency || 'KWD';
-      acc[currency] = (acc[currency] ?? 0) + gross - liability;
+      acc[currency] = (acc[currency] ?? 0) + gross;
       return acc;
     }, {} as Record<string, number>);
   }, [all.wealth, all.installments]);
@@ -658,8 +666,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
-    if (section === 'commitments' && record.sourceInstallmentId) {
-      setNotice(text(c('لا يمكن حذف قسط العقار من هنا حتى لا ينفصل عن جدول الشقة. استخدم موديول جدول الأقساط.','Property installments cannot be deleted here because they are linked to the apartment schedule. Use Installment Schedules instead.')));
+    if ((section === 'commitments' || section === 'installments') && record.sourceInstallmentId) {
+      setInstallmentDeleteTarget({ kind: 'row', record });
+      return;
+    }
+    if (section === 'installments') {
+      setInstallmentDeleteTarget({ kind: 'row', record });
       return;
     }
     if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId)) {
@@ -705,19 +717,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     updateRecords((section === 'money' ? records : (all[section] ?? [])).filter(r => r.id !== record.id));
   };
-  const removeSchedule = (group: { id: string; rows: RecordItem[]; head: RecordItem }) => {
-    if (!window.confirm(text(c('سيتم حذف جدول «' + group.head.title + '» وكل أقساطه وحركاته المالية المرتبطة. هل تريد المتابعة؟','Delete schedule “' + group.head.title + '”, all its installments, and linked ledger entries? Continue?')))) return;
-    const rowIds = new Set(group.rows.map(row => row.id));
-    const assetId = group.head.assetId;
-    setAll(prev => ({
-      ...prev,
-      installments: (prev.installments ?? []).filter(row => row.scheduleId !== group.id && row.id !== group.id),
-      money: (prev.money ?? []).filter(row => !row.sourceInstallmentId || !rowIds.has(row.sourceInstallmentId))
-        .filter(row => !row.sourceDownPaymentId || !rowIds.has(row.sourceDownPaymentId)),
-      wealth: (prev.wealth ?? []).filter(asset => !assetId || asset.id !== assetId || (prev.installments ?? []).some(row => row.scheduleId !== group.id && row.assetId === assetId))
-    }));
-    if (selectedScheduleId === group.id) setSelectedScheduleId(null);
-    setNotice(text(c('تم حذف الجدول وجميع الأقساط والحركات المرتبطة به.','The schedule, installments, and linked transactions were deleted.')));
+  const removeSchedule = (group: { id: string; rows: RecordItem[]; head: RecordItem }) => { setInstallmentDeleteTarget({ kind: 'schedule', group }); };
+  const confirmInstallmentDelete = async () => {
+    const target = installmentDeleteTarget;
+    if (!target || deletingInstallment) return;
+    setDeletingInstallment(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const availability = await NativeBiometric.isAvailable();
+        if (!availability.isAvailable) throw new Error(text(c('المصادقة الحيوية غير متاحة. لم يتم حذف أي بيانات.','Biometrics are unavailable. Nothing was deleted.')));
+        await NativeBiometric.verifyIdentity({ reason: text(c('أكد هويتك لحذف بيانات من جدول الأقساط','Confirm your identity to delete installment schedule data')), title: text(c('تأكيد حذف القسط','Confirm installment deletion')), subtitle: text(c('استخدم Face ID أو البصمة','Use Face ID or fingerprint')) });
+      }
+      if (target.kind === 'row') {
+        const sourceId = target.record.sourceInstallmentId || target.record.id;
+        setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.id !== sourceId), money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== sourceId && row.sourceDownPaymentId !== sourceId) }));
+        setNotice(text(c('تم حذف القسط من جدول الشقة وحذف حركاته المرتبطة.','The installment was deleted from the apartment schedule along with its linked ledger entries.')));
+      } else {
+        const { group } = target; const rowIds = new Set(group.rows.map(row => row.id));
+        setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.scheduleId !== group.id && row.id !== group.id), money: (prev.money ?? []).filter(row => !row.sourceInstallmentId || !rowIds.has(row.sourceInstallmentId)).filter(row => !row.sourceDownPaymentId || !rowIds.has(row.sourceDownPaymentId)) }));
+        if (selectedScheduleId === group.id) setSelectedScheduleId(null);
+        setNotice(text(c('تم حذف الجدول وأقساطه وحركاته المرتبطة. تم الاحتفاظ بالأصل العقاري في موديول الثروة.','The schedule, its installments, and linked entries were deleted. The property asset remains in Wealth.')));
+      }
+      setInstallmentDeleteTarget(null);
+    } catch (error) { setNotice(error instanceof Error ? error.message : text(c('تعذر التحقق من الهوية؛ لم يتم الحذف.','Identity verification failed; nothing was deleted.'))); }
+    finally { setDeletingInstallment(false); }
   };
   const clearAllWorkspaceData = () => {
     if (!window.confirm(text(c('تحذير: سيتم حذف كل بيانات أعمالي من هذا الجهاز، بما فيها الحسابات والحركات والراتب والالتزامات والأقساط والثروة والأهداف وباقي السجلات. لا يمكن التراجع. هل تريد حذف كل شيء؟','Warning: all Aamaly data on this device will be deleted, including accounts, transactions, salary, obligations, installments, wealth, goals, and all other records. This cannot be undone. Delete everything?')))) return;
@@ -959,8 +982,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
-    const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
-    const plannerAmount = (amount:number,cur:string) => amount < 0 ? '(' + currencyFormat(String(Math.abs(amount)),cur,language) + ')' : currencyFormat(String(amount),cur,language);
+    const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
+    const plannerAmount = (amount:number,cur:string) => { const formatted = cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(Math.abs(amount)) : currencyFormat(String(Math.abs(amount)),cur,language); return amount < 0 ? '(' + formatted + ')' : formatted; };
     const exportPlannerExcel = () => {
       const headers = [text(c('البند','Item')), ...projectionMonths];
       const lines = projectionRows.flatMap(row => [
@@ -1040,10 +1063,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   </section>;
   return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-    {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('القيمة الصافية حسب العملة','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
+    {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
     <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span>{section === 'installments' && <button type="button" className="aw-secondary" onClick={clearAllWorkspaceData}><Trash2 size={15}/>{text(c('مسح كل بيانات أعمالي','Clear all Aamaly data'))}</button>}</div>
     {notice && <p className="aw-notice" role="status">{notice}</p>}
-    {section === 'installments' ? <div className="aw-records">{scheduleGroups.map(group=><article className="aw-record aw-schedule-card" key={group.id}><div className="aw-record-icon"><CalendarDays size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.head.title}</h3><span className="aw-status">{group.head.scheduleType==='property'?text(c('عقار','Property')):group.head.scheduleType==='association'?text(c('جمعية','Association')):text(c('أقساط','Installments'))}</span>{group.head.isDemo&&<span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{group.rows.length} {text(c('قسط/شهر','payments/months'))} · {group.head.related||text(c('بدون أصل مرتبط','No linked asset'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.head.date}</span><strong>{dualCurrencyFormat(group.totalAmount,group.head.currency)}</strong><span>{text(c('مدفوع: ','Paid: '))}{dualCurrencyFormat(group.paidAmount,group.head.currency)}</span></div></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={()=>setSelectedScheduleId(group.id)}><Eye size={15}/>{text(c('فتح','Open'))}</button><button type="button" className="aw-secondary" onClick={()=>removeSchedule(group)}><Trash2 size={15}/>{text(c('إزالة','Remove'))}</button></div></article>)}</div> : visible.length ? <div className="aw-records">{visible.map(record => <article className="aw-record" key={record.id}><div className="aw-record-icon"><Receipt size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{section==='commitments' && record.sourceInstallmentId && record.currency==='EGP' ? <>{currencyFormat(record.amount, record.currency, language)}{record.historicalKwdAmount ? <small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small> : egpToKwd ? <small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small> : null}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={() => remove(record)}><Trash2 size={16}/></button></div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
+    {section === 'wealth' && selectedAssetId && (() => {
+      const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
+      if (!asset) return null;
+      const linkedRows = (all.installments ?? []).filter(row => !row.isDemo && row.assetId === asset.id);
+      const remaining = linkedRows.reduce((sum, row) => sum + (row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
+      return <div className="aw-panel"><div className="aw-panel-heading"><div><span className="aw-eyebrow">{text(c('تفاصيل الأصل','ASSET DETAILS'))}</span><h2>{asset.title}</h2></div><button type="button" className="aw-secondary" onClick={() => setSelectedAssetId(null)}>{text(c('إغلاق التفاصيل','Close details'))}</button></div>
+        <div className="aw-report-list"><div><span>{text(c('القيمة المسجلة','Recorded value'))}</span><strong>{currencyFormat(asset.amount, asset.currency, language)}</strong></div>{asset.area && <div><span>{text(c('المساحة','Area'))}</span><strong>{asset.area} م²</strong></div>}{asset.pricePerMeter && <div><span>{text(c('سعر المتر','Price per m²'))}</span><strong>{currencyFormat(asset.pricePerMeter, asset.currency, language)}</strong></div>}<div><span>{text(c('الالتزامات المتبقية','Outstanding installments'))}</span><strong>{currencyFormat(String(remaining), asset.currency, language)}</strong></div><div><span>{text(c('عدد الأقساط المرتبطة','Linked installments'))}</span><strong>{linkedRows.length}</strong></div></div>
+        {linkedRows.length > 0 && <div className="aw-report-list">{linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div key={row.id}><span><strong>{row.title}</strong><small>{row.date} · {text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))}</small></span><strong>{currencyFormat(row.amount, row.currency, language)}</strong></div>)}</div>}
+      </div>;
+    })()}
+    {installmentDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !deletingInstallment) setInstallmentDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+      <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف من جدول الأقساط؟','Delete installment schedule data?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} disabled={deletingInstallment} onClick={() => setInstallmentDeleteTarget(null)}><X size={20}/></button></header>
+      <p>{installmentDeleteTarget.kind === 'row' ? text(c('سيتم حذف هذا القسط من جدول الشقة نفسه، وحذف أي حركة مالية مرتبطة به. لن يتم حذف الشقة من موديول الثروة.','This installment will be removed from the apartment schedule itself, along with linked ledger entries. The property will remain in Wealth.')) : text(c('سيتم حذف الجدول وكل أقساطه وحركاته المالية المرتبطة. سيظل الأصل العقاري محفوظاً في موديول الثروة.','This will delete the schedule, all its installments, and linked ledger entries. The property asset will remain in Wealth.'))}</p>
+      <strong>{installmentDeleteTarget.kind === 'row' ? installmentDeleteTarget.record.title : installmentDeleteTarget.group.head.title}</strong>
+      <footer><button type="button" className="aw-secondary" disabled={deletingInstallment} onClick={() => setInstallmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" disabled={deletingInstallment} onClick={() => void confirmInstallmentDelete()}><Trash2 size={16}/>{text(c(deletingInstallment?'جارٍ التحقق…':'تأكيد الحذف بالبصمة',deletingInstallment?'Verifying…':'Confirm with biometrics'))}</button></footer>
+    </section></div>}
+    {section === 'installments' ? <div className="aw-records">{scheduleGroups.map(group=><article className="aw-record aw-schedule-card" key={group.id}><div className="aw-record-icon"><CalendarDays size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.head.title}</h3><span className="aw-status">{group.head.scheduleType==='property'?text(c('عقار','Property')):group.head.scheduleType==='association'?text(c('جمعية','Association')):text(c('أقساط','Installments'))}</span>{group.head.isDemo&&<span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{group.rows.length} {text(c('قسط/شهر','payments/months'))} · {group.head.related||text(c('بدون أصل مرتبط','No linked asset'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.head.date}</span><strong>{dualCurrencyFormat(group.totalAmount,group.head.currency)}</strong><span>{text(c('مدفوع: ','Paid: '))}{dualCurrencyFormat(group.paidAmount,group.head.currency)}</span></div></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={()=>setSelectedScheduleId(group.id)}><Eye size={15}/>{text(c('فتح','Open'))}</button><button type="button" className="aw-secondary" onClick={()=>removeSchedule(group)}><Trash2 size={15}/>{text(c('إزالة','Remove'))}</button></div></article>)}</div> : visible.length ? <div className="aw-records">{visible.map(record => <article className="aw-record" key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon"><Receipt size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{section==='commitments' && record.sourceInstallmentId && record.currency==='EGP' ? <>{currencyFormat(record.amount, record.currency, language)}{record.historicalKwdAmount ? <small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small> : egpToKwd ? <small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small> : null}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
     {section === 'installments' && count > 0 && <p className="aw-footnote">{text(c('كل قسط محفوظ كسجل مستقل. يمكنك تعديل قيمة أو تاريخ أو حالة أي قسط، بما في ذلك القسط الأخير.','Each installment is stored independently. You can edit the amount, date, or status of any payment, including the final one.'))}</p>}
     {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if(e.target === e.currentTarget) setModal(false); }}><form className="aw-modal" onSubmit={section === 'installments' && !editing ? createSchedule : save} dir={rtl ? 'rtl' : 'ltr'}><header><div><span className="aw-eyebrow">{text(cfg.item)}</span><h2>{text(editing ? c('تعديل السجل','Edit record') : cfg.action)}</h2></div><button type="button" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
       {section==='money' && <label>{text(c('نوع الحساب','Account type'))}<select value={draft.kind ?? 'bank'} onChange={e=>setDraft({...draft,kind:e.target.value, openingBalance: draft.openingBalance || draft.amount || '0'})}><option value="bank">{text(c('حساب بنكي','Bank account'))}</option><option value="cash">{text(c('محفظة نقدية','Cash wallet'))}</option></select></label>}
