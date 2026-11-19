@@ -79,6 +79,13 @@ const shareOrDownloadFile = async (blob: Blob, filename: string, title: string) 
   const file = new File([blob], filename, { type: blob.type });
   const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean; share?: (data?: ShareData) => Promise<void> };
   if (Capacitor.isNativePlatform() && nav.share && nav.canShare?.({ files: [file] })) { await nav.share({ files: [file], title }); return; }
+  if (blob.type === 'application/pdf') {
+    const url = URL.createObjectURL(blob);
+    const opened = window.open(url, '_blank');
+    if (!opened) downloadBlob(blob, filename);
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return;
+  }
   downloadBlob(blob, filename);
 };
 const shareExcelWorkbook = async (workbook: XLSX.WorkBook, filename: string, title: string) => {
@@ -93,6 +100,35 @@ const shareExcelWorkbook = async (workbook: XLSX.WorkBook, filename: string, tit
   const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   await shareOrDownloadFile(blob, filename, title);
+};
+const createAndShareTablePdf = async (title: string, subtitle: string, headers: string[], rows: (string | number)[][], filename: string, shareTitle: string) => {
+  const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
+  const element = document.createElement('div');
+  element.dir = document.documentElement.dir || 'rtl';
+  element.lang = document.documentElement.lang || 'ar';
+  element.style.cssText = 'position:fixed;left:-20000px;top:0;width:1200px;padding:32px;background:#fff;color:#172b24;font-family:Arial,sans-serif;box-sizing:border-box;';
+  element.innerHTML = '<h1 style="font-size:28px;margin:0 0 8px">'+escapeHtml(title)+'</h1><p style="font-size:15px;color:#66736c;margin:0 0 22px">'+escapeHtml(subtitle)+'</p><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(header=>'<th style="background:#edf1ed;padding:10px;border:1px solid #ccd4ce;text-align:start">'+escapeHtml(header)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td style="padding:9px;border:1px solid #d8ded9;text-align:start;vertical-align:top">'+escapeHtml(String(value))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  document.body.appendChild(element);
+  try {
+    const canvas = await html2canvas(element, { scale: 2, backgroundColor: '#ffffff', logging: false, width: element.scrollWidth, windowWidth: element.scrollWidth });
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    const pageWidth = pdf.internal.pageSize.getWidth() - 16;
+    const pageHeight = pdf.internal.pageSize.getHeight() - 16;
+    const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
+    for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
+      if (page > 0) pdf.addPage();
+      const slice = document.createElement('canvas');
+      slice.width = canvas.width;
+      slice.height = Math.min(sliceHeight, canvas.height - offset);
+      const context = slice.getContext('2d');
+      if (!context) throw new Error('PDF canvas unavailable');
+      context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+      pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', 8, 8, pageWidth, slice.height * pageWidth / slice.width, undefined, 'FAST');
+    }
+    await shareOrDownloadFile(pdf.output('blob'), filename, shareTitle);
+  } finally {
+    element.remove();
+  }
 };
 const statusValues: Record<ModuleSection, string[]> = { money: ['active','completed','pending'], people: ['active','inactive','pending'], commitments: ['due','paid','received'], installments: ['upcoming','paid','overdue'], salary: ['expected','received','closed'], wealth: ['owned','for-sale','disposed'], goals: ['active','completed','paused'], family: ['active','upcoming','completed'], life: ['upcoming','done','overdue'], documents: ['current','expired','archived'], reports: ['available'], settings: ['saved'] };
 const blankDraft = (): Draft => ({ title: '', amount: '', openingBalance: '', currency: 'KWD', date: today(), status: 'active', details: '', related: '' });
@@ -794,6 +830,27 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const selectedScheduleTitle = selectedGroup?.head.scheduleType === 'property'
     ? linkedProperty?.title || selectedGroup.head.related || selectedGroup.head.title
     : selectedGroup?.head.title ?? '';
+  const exportSchedulePdf = async () => {
+    if (!selectedGroup) return;
+    try {
+      const head = selectedGroup.head;
+      const rows: (string | number)[][] = [
+        [text(c('قيمة العقار دون الوديعة','Property value excluding deposit')), currencyFormat(String(propertyValue), head.currency, language)],
+        [text(c('وديعة الصيانة','Maintenance deposit')), currencyFormat(String(maintenanceDepositAmount), head.currency, language)],
+        [text(c('الإجمالي شامل الوديعة','Total including deposit')), currencyFormat(String(totalPropertyCost), head.currency, language)],
+        [text(c('المقدم','Down payment')), currencyFormat(String(downPaymentAmount), head.currency, language)],
+        [text(c('إجمالي المدفوع','Paid total')), currencyFormat(String(selectedGroup.paidAmount), head.currency, language)]
+      ];
+      const paymentRows = selectedGroup.rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((row,index)=>[
+        index + 1, row.title, row.date, currencyFormat(row.amount, row.currency, language),
+        text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')),
+        row.paidDate || '—', row.paymentMethod || '—'
+      ]);
+      await createAndShareTablePdf(selectedScheduleTitle, text(c('تفاصيل جدول الأقساط والتحصيل','Installment schedule details')) + ' · ' + today(), [...rows.map(row=>String(row[0])), text(c('م','No.')), text(c('البند','Item')), text(c('تاريخ الاستحقاق','Due date')), text(c('المبلغ','Amount')), text(c('الحالة','Status')), text(c('تاريخ الدفع','Payment date')), text(c('طريقة الدفع','Payment method'))], [...rows.map(row=>[row[1]]), ...paymentRows], 'aamaly-schedule-' + today() + '.pdf', 'Aamaly installment schedule PDF');
+    } catch {
+      setNotice(text(c('تعذر إنشاء ملف PDF للجدول. حاول مرة أخرى.','Could not create the schedule PDF. Please try again.')));
+    }
+  };
   const exportScheduleExcel = async () => {
     if (!selectedGroup) return;
     try {
@@ -901,7 +958,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     <p className="aw-privacy"><ShieldCheck size={17}/>{text(c('البيانات حالياً محلية على هذا المتصفح/الجهاز، ولا تتم مزامنتها تلقائياً بين الأجهزة. احفظ نسخة احتياطية بانتظام.','Data is currently stored locally in this browser/device and is not automatically synced across devices. Back up regularly.'))}</p>
   </section>;
   if (section === 'installments' && selectedGroup) return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
-    <header className="aw-hero"><button className="aw-secondary" type="button" onClick={()=>setSelectedScheduleId(null)}>{text(c('رجوع للجداول','Back to schedules'))}</button><div className="aw-heading"><span className="aw-eyebrow">{text(c('تفاصيل الجدول','SCHEDULE DETAILS'))}</span><h1>{selectedScheduleTitle}</h1><p>{text(c(selectedGroup.head.scheduleType==='property'?'جدول أقساط العقار':selectedGroup.head.scheduleType==='association'?'جدول جمعية وتحصيل شهري':'جدول أقساط','Installment schedule'))}</p></div><button type="button" className="aw-secondary aw-head-action" onClick={()=>void exportScheduleExcel()}><Download size={16}/>{text(c('تصدير Excel','Export Excel'))}</button></header>
+    <header className="aw-hero"><button className="aw-secondary" type="button" onClick={()=>setSelectedScheduleId(null)}>{text(c('رجوع للجداول','Back to schedules'))}</button><div className="aw-heading"><span className="aw-eyebrow">{text(c('تفاصيل الجدول','SCHEDULE DETAILS'))}</span><h1>{selectedScheduleTitle}</h1><p>{text(c(selectedGroup.head.scheduleType==='property'?'جدول أقساط العقار':selectedGroup.head.scheduleType==='association'?'جدول جمعية وتحصيل شهري':'جدول أقساط','Installment schedule'))}</p></div><div className="aw-record-actions"><button type="button" className="aw-secondary aw-head-action" onClick={()=>void exportSchedulePdf()}><Download size={16}/>{text(c('تصدير PDF','Export PDF'))}</button><button type="button" className="aw-secondary aw-head-action" onClick={()=>void exportScheduleExcel()}><Download size={16}/>{text(c('تصدير Excel','Export Excel'))}</button></div></header>
     <div className="aw-metrics"><article><span>{text(c(selectedGroup.head.scheduleType==='property'?'قيمة الشقة دون الوديعة':'إجمالي الجدول',selectedGroup.head.scheduleType==='property'?'Total property value':'Schedule total'))}</span><strong>{dualCurrencyFormat(propertyValue,selectedGroup.head.currency)}</strong></article><article><span>{text(c('المدفوع','Paid'))}</span><strong>{dualCurrencyFormat(selectedGroup.head.scheduleType==='property'?propertyPaidAmount:selectedGroup.paidAmount,selectedGroup.head.currency)}</strong></article><article><span>{text(c('المتبقي','Remaining'))}</span><strong>{dualCurrencyFormat(Math.max(0,(selectedGroup.head.scheduleType==='property'?totalPropertyCost:selectedGroup.totalAmount)-propertyPaidAmount),selectedGroup.head.currency)}</strong></article></div>
     {selectedGroup.head.scheduleType==='property' && <><div className="aw-panel"><h2>{text(c('بيانات العقار المرتبط','Linked property details'))}</h2><p className="aw-footnote">{egpToKwd ? text(c('سعر التحويل المستخدم: 1 جنيه = ','Conversion rate used: 1 EGP = '))+egpToKwd.toFixed(6)+' KWD · '+(fxUpdatedAt||'')+' · ExchangeRate-API' : text(c('جارٍ تحميل سعر الصرف؛ ستظهر المعادلات بالدينار بعد وصول السعر.','Loading exchange rate; KWD equivalents will appear when the rate loads.'))}</p><div className="aw-report-list"><div><span>{text(c('المساحة','Area'))}</span><strong>{selectedGroup.head.area||'—'} m²</strong></div><div><span>{text(c('قيمة الشقة بدون الوديعة','Property price excluding deposit'))}</span><strong>{currencyFormat(String(propertyValue),selectedGroup.head.currency,language)}</strong></div><div><span>{text(c('سعر المتر بدون الوديعة','Price per m² excluding deposit'))}</span><strong>{dualCurrencyFormat(selectedGroup.head.pricePerMeter||'0',selectedGroup.head.currency)}</strong></div><div><span>{text(c('وديعة الصيانة','Maintenance deposit'))}</span><strong>{dualCurrencyFormat(maintenanceDepositAmount,selectedGroup.head.currency)}</strong></div><div><span>{text(c('الإجمالي شامل الوديعة','Total including deposit'))}</span><strong>{dualCurrencyFormat(totalPropertyCost,selectedGroup.head.currency)}</strong></div><div><span>{text(c('المقدم','Down payment'))}</span><strong>{dualCurrencyFormat(selectedGroup.head.downPayment||'0',selectedGroup.head.currency)}</strong></div><div><span>{text(c('حالة المقدم','Down payment status'))}</span><strong>{(selectedGroup.head.downPaymentStatus||linkedProperty?.downPaymentStatus)==='paid'?text(c('مدفوع','Paid')):text(c('متوقع','Expected'))}</strong></div><div><span>{text(c('تاريخ دفع المقدم','Down payment date'))}</span><strong>{selectedGroup.head.downPaymentDate||'—'}</strong></div><div><span>{text(c('تاريخ وديعة الصيانة','Maintenance date'))}</span><strong>{selectedGroup.head.maintenanceDate||'—'}</strong></div></div><p>{text(c('الأصل: ','Asset: '))}{linkedProperty?.title || selectedGroup.head.title}</p></div>
       <div className="aw-panel aw-downpayment-panel"><div className="aw-panel-heading"><h2>{text(c('المقدم','Down payment'))}</h2><strong>{dualCurrencyFormat(selectedGroup.head.downPayment || linkedProperty?.downPayment || '0',selectedGroup.head.currency)}</strong></div><div className="aw-form-grid"><label>{text(c('تاريخ دفع المقدم','Down payment date'))}<input type="date" value={selectedGroup.head.downPaymentDate || linkedProperty?.downPaymentDate || ''} onChange={e=>updateDownPayment({downPaymentDate:e.target.value})}/></label><label>{text(c('حالة المقدم','Down payment status'))}<select value={selectedGroup.head.downPaymentStatus || linkedProperty?.downPaymentStatus || 'upcoming'} onChange={e=>updateDownPayment({downPaymentStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('لم يُدفع','Unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label></div><label>{text(c('طريقة دفع المقدم','Down payment method'))}<input value={selectedGroup.head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || ''} onChange={e=>updateDownPayment({downPaymentPaymentMethod:e.target.value})} placeholder={text(c('مثال: تحويل بنكي / نقداً / شيك','e.g. Bank transfer / Cash / Cheque'))}/></label><label>{text(c('ملاحظات المقدم','Down payment notes'))}<textarea rows={2} value={selectedGroup.head.downPaymentNotes || linkedProperty?.downPaymentNotes || ''} onChange={e=>updateDownPayment({downPaymentNotes:e.target.value})} placeholder={text(c('اكتب أي تفاصيل عن المقدم...','Add down payment notes...'))}/></label></div></>}
@@ -1158,7 +1215,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!asset) return null;
       const linkedRows = (all.installments ?? []).filter(row => !row.isDemo && row.assetId === asset.id);
       const remaining = linkedRows.reduce((sum, row) => sum + (row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
-      return <div className="aw-panel"><div className="aw-panel-heading"><div><span className="aw-eyebrow">{text(c('تفاصيل الأصل','ASSET DETAILS'))}</span><h2>{asset.title}</h2></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={() => {
+      return <div className="aw-panel"><div className="aw-panel-heading"><div><span className="aw-eyebrow">{text(c('تفاصيل الأصل','ASSET DETAILS'))}</span><h2>{asset.title}</h2></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={() => void createAndShareTablePdf(asset.title, text(c('تقرير تفاصيل الأصل','Asset details report')) + ' · ' + today(), [text(c('البيان','Item')), text(c('القيمة','Value'))], [
+          [text(c('القيمة المسجلة','Recorded value')), currencyFormat(asset.amount, asset.currency, language)],
+          [text(c('العملة','Currency')), asset.currency],
+          [text(c('المساحة م²','Area m²')), asset.area || '—'],
+          [text(c('سعر المتر','Price per m²')), asset.pricePerMeter ? currencyFormat(asset.pricePerMeter, asset.currency, language) : '—'],
+          [text(c('الالتزامات المتبقية','Outstanding installments')), currencyFormat(String(remaining), asset.currency, language)],
+          [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
+        ].concat(linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title + ' · ' + row.date, currencyFormat(row.amount, row.currency, language) + ' · ' + text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))])), 'aamaly-asset-' + today() + '.pdf', 'Aamaly asset details PDF').catch(() => setNotice(text(c('تعذر إنشاء ملف PDF للأصل.','Could not create the asset PDF.'))))}><Download size={15}/>{text(c('تصدير PDF','Export PDF'))}</button>
+        <button type="button" className="aw-secondary" onClick={() => {
           try {
             const workbook = XLSX.utils.book_new();
             const summary = XLSX.utils.aoa_to_sheet([
