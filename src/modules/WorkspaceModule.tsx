@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
 
 type ModuleSection = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'settings';
 type Section = ModuleSection | 'finance';
@@ -970,25 +973,68 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
     const plannerAmount = (amount:number,cur:string) => { const formatted = cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(Math.abs(amount)) : currencyFormat(String(Math.abs(amount)),cur,language); return amount < 0 ? '(' + formatted + ')' : formatted; };
-    const exportPlannerExcel = () => {
-      const headers = [text(c('البند','Item')), ...projectionMonths];
-      const lines = projectionRows.flatMap(row => [
-        { label: text(c('الرصيد الافتتاحي','Opening balance')), values: row.months.map(item=>item.opening) },
-        { label: text(c('الدخل','Income')), values: row.months.map(item=>item.income) },
-        { label: text(c('المصروفات والالتزامات','Expenses & obligations')), values: row.months.map(item=>item.expenses) },
-        { label: text(c('صافي المتبقي','Net remaining')), values: row.months.map(item=>item.closing) }
-      ]);
-      const csv = [headers, ...lines.map(line=>[line.label, ...line.values.map(value=>value < 0 ? '('+Math.abs(value).toFixed(3)+')' : value.toFixed(3))])].map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\r\n');
-      const blob = new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'});
-      void shareOrDownloadFile(blob,'aamaly-salary-plan-'+planningMonth+'.csv','Aamaly monthly salary plan').catch(() => setNotice(text(c('تعذر تصدير ملف Excel. حاول مرة أخرى.','Could not export the Excel-compatible file. Please try again.'))));
+    const exportPlannerExcel = async () => {
+      try {
+        const headers = [text(c('البند','Item')), ...projectionMonths];
+        const lines = projectionRows.flatMap(row => [
+          { label: text(c('الرصيد الافتتاحي','Opening balance')), values: row.months.map(item=>item.opening) },
+          { label: text(c('الدخل','Income')), values: row.months.map(item=>item.income) },
+          { label: text(c('المصروفات والالتزامات','Expenses & obligations')), values: row.months.map(item=>item.expenses) },
+          { label: text(c('صافي المتبقي','Net remaining')), values: row.months.map(item=>item.closing) }
+        ]);
+        const sheet = XLSX.utils.aoa_to_sheet([headers, ...lines.map(line=>[line.label, ...line.values])]);
+        sheet['!cols'] = [{ wch: 30 }, ...projectionMonths.map(() => ({ wch: 15 }))];
+        for (const address of Object.keys(sheet)) {
+          if (address[0] === '!') continue;
+          const cell = sheet[address] as XLSX.CellObject;
+          if (cell.t === 'n') cell.z = '#,##0.000;(#,##0.000)';
+        }
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, sheet, 'Salary plan');
+        const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.xlsx', 'Aamaly monthly salary plan');
+      } catch {
+        setNotice(text(c('تعذر إنشاء ملف Excel. حاول مرة أخرى.','Could not create the Excel workbook. Please try again.')));
+      }
     };
-    const exportPlannerPdf = () => {
+    const exportPlannerPdf = async () => {
       const labels = [text(c('الرصيد الافتتاحي','Opening balance')),text(c('الدخل','Income')),text(c('المصروفات والالتزامات','Expenses & obligations')),text(c('صافي المتبقي','Net remaining'))];
       const rows = projectionRows.flatMap(row=>labels.map((label,index)=>({label,values:row.months.map(item=>[item.opening,item.income,item.expenses,item.closing][index])})));
+      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
       const title = text(c('خطة الراتب الشهرية','Monthly salary plan'));
       const unit = text(c('جميع القيم بالدينار الكويتي','All amounts in Kuwaiti dinars'));
-      const html = `<!doctype html><html lang="${language==='ar'?'ar':'en'}" dir="${language==='ar'?'rtl':'ltr'}"><meta charset="utf-8"><title>${title}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#172b24}h1{font-size:20px}p{color:#66736c}table{width:100%;border-collapse:collapse;font-size:10px}th,td{padding:9px 6px;border:1px solid #ddd;text-align:start;white-space:nowrap}th{background:#f1f3ef}td.neg{color:#c62828;font-weight:bold}@media print{button{display:none}}</style><h1>${title}</h1><p>${planningMonth} · ${unit}</p><button onclick="window.print()">${text(c('طباعة / حفظ PDF','Print / Save PDF'))}</button><table><thead><tr><th>${text(c('البند','Item'))}</th>${projectionMonths.map(month=>'<th>'+month+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr><th>'+row.label+'</th>'+row.values.map(value=>'<td class="'+(value<0?'neg':'')+'">'+(value<0?'('+Math.abs(value).toFixed(3)+')':value.toFixed(3))+'</td>').join('')+'</tr>').join('')}</tbody></table></html>`;
-      const popup=window.open('','_blank');if(!popup){setNotice(text(c('تعذر فتح تقرير PDF. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.','The PDF report window was blocked. Allow pop-ups and try again.')));return;}popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>popup.print(),500);
+      const element = document.createElement('div');
+      element.dir = language === 'ar' ? 'rtl' : 'ltr';
+      element.lang = language === 'ar' ? 'ar' : 'en';
+      element.style.cssText = 'position:fixed;left:-20000px;top:0;width:1400px;padding:36px;background:#fff;color:#172b24;font-family:Arial,sans-serif;box-sizing:border-box;';
+      element.innerHTML = '<h1 style="font-size:28px;margin:0 0 10px">'+escapeHtml(title)+'</h1><p style="font-size:16px;color:#66736c;margin:0 0 24px">'+escapeHtml(planningMonth+' · '+unit)+'</p><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="background:#edf1ed;padding:12px;border:1px solid #ccd4ce;text-align:start">'+escapeHtml(text(c('البند','Item')))+'</th>'+projectionMonths.map(month=>'<th style="background:#edf1ed;padding:12px;border:1px solid #ccd4ce;text-align:center">'+escapeHtml(month)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><th style="padding:10px;border:1px solid #d8ded9;text-align:start">'+escapeHtml(row.label)+'</th>'+row.values.map(value=>'<td style="padding:10px;border:1px solid #d8ded9;text-align:center;'+(value<0?'color:#c62828;font-weight:bold;':'')+'">'+(value<0?'('+Math.abs(value).toFixed(3)+')':value.toFixed(3))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+      document.body.appendChild(element);
+      try {
+        const canvas = await html2canvas(element, { scale: 2, backgroundColor: '#ffffff', logging: false, width: element.scrollWidth, windowWidth: element.scrollWidth });
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+        const pageWidth = pdf.internal.pageSize.getWidth() - 16;
+        const pageHeight = pdf.internal.pageSize.getHeight() - 16;
+        const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
+        for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
+          if (page > 0) pdf.addPage();
+          const slice = document.createElement('canvas');
+          slice.width = canvas.width;
+          slice.height = Math.min(sliceHeight, canvas.height - offset);
+          const context = slice.getContext('2d');
+          if (!context) throw new Error('PDF canvas unavailable');
+          context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+          const image = slice.toDataURL('image/jpeg', 0.94);
+          const imageHeight = slice.height * pageWidth / slice.width;
+          pdf.addImage(image, 'JPEG', 8, 8, pageWidth, imageHeight, undefined, 'FAST');
+        }
+        const blob = pdf.output('blob');
+        await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.pdf', 'Aamaly monthly salary plan');
+      } catch {
+        setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
+      } finally {
+        element.remove();
+      }
     };
     const dueDateFor = (r:RecordItem) => {
       if (r.recurrence === 'once') return r.date;
