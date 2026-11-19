@@ -21,7 +21,7 @@ type RecordItem = {
   kind?: string; scheduleType?: 'property' | 'association' | 'other'; scheduleTotal?: string;
   scheduleCount?: number; scheduleFrequency?: string; assetId?: string; rowType?: 'regular' | 'annual' | 'maintenance';
   area?: string; pricePerMeter?: string; downPayment?: string; adminFees?: string;
-  maintenanceDeposit?: string; maintenanceDate?: string; downPaymentDate?: string; downPaymentStatus?: 'paid' | 'upcoming'; downPaymentNotes?: string; downPaymentPaymentMethod?: string; associationMonths?: number; originalAmount?: string; originalCurrency?: string; originalActualAmount?: string; historicalKwdAmount?: string;
+  maintenanceDeposit?: string; maintenanceDepositStatus?: 'paid' | 'upcoming'; maintenanceDate?: string; downPaymentDate?: string; downPaymentStatus?: 'paid' | 'upcoming'; downPaymentNotes?: string; downPaymentPaymentMethod?: string; associationMonths?: number; originalAmount?: string; originalCurrency?: string; originalActualAmount?: string; historicalKwdAmount?: string;
   associationStart?: string; associationEnd?: string;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
   plannerType?: 'income' | 'commitment';
@@ -959,30 +959,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         : [{ id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment payment', related: current.title, kind: current.scheduleType === 'association' ? 'income' : 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title }]
       : [];
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
-  });
-  const toggleTranche = (rowId: string, trancheId: string) => setAll(prev => {
-    const current = (prev.installments ?? []).find(row => row.id === rowId);
-    const tranche = current?.tranches?.find(item => item.id === trancheId);
-    if (!current || !tranche) return prev;
-    const nextStatus: 'expected' | 'collected' = tranche.status === 'collected' ? 'expected' : 'collected';
-    const linkedAccount = (prev.money ?? []).find(account => account.id === current.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === current.currency);
-    const ledgerEntry: RecordItem | null = nextStatus === 'collected' && linkedAccount ? {
-      id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id,
-      title: current.title + ' · ' + tranche.amount, amount: tranche.amount, currency: current.currency,
-      date: tranche.actualDate || today(), status: 'completed', details: 'Automatically posted from installment collection tranche',
-      related: current.title, kind: current.scheduleType === 'association' ? 'income' : 'expense',
-      category: current.scheduleType === 'association' ? 'جمعية' : 'قسط',
-      accountId: linkedAccount.id, accountName: linkedAccount.title
-    } : null;
-    return {
-      ...prev,
-      installments: (prev.installments ?? []).map(row => {
-        if (row.id !== rowId) return row;
-        const tranches = (row.tranches ?? []).map(item => item.id !== trancheId ? item : { ...item, status: nextStatus, actualDate: nextStatus === 'collected' ? today() : undefined });
-        return { ...row, tranches, status: tranches.length && tranches.every(item => item.status === 'collected') ? 'paid' : 'upcoming' };
-      }),
-      money: [...(prev.money ?? []).filter(row => row.sourceInstallmentTrancheId !== trancheId), ...(ledgerEntry ? [ledgerEntry] : [])]
-    };
   });
   const updatePayment = (rowId: string, patch: Partial<RecordItem>) => setAll(prev => ({ ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? { ...row, ...patch } : row) }));
   const updateDownPayment = (patch: Partial<RecordItem>) => setAll(prev => {
