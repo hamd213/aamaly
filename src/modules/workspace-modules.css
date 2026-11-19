@@ -154,7 +154,7 @@
 @media(max-width:680px){
   .aw-installment-table{min-width:900px}
   .aw-installment-table th,.aw-installment-table td{padding:11px 10px}
-  .aw-installment-table .aw-payment-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .aw-installment-table .aw-payment-meta{grid-template-columns:minmax(0,1fr)}
   .aw-record-actions .aw-head-action{flex:1}
 }
 
