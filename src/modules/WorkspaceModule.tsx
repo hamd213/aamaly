@@ -284,19 +284,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const [query, setQuery] = useState('');
   const INSTALLMENT_CREATE_DRAFT_KEY = 'aamaly-installment-create-draft-v1';
+  type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastInstallmentAmount: string; trancheCount: string };
+  const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' };
   const readInstallmentCreateDraft = () => {
     if (section !== 'installments') return null;
     try {
       const raw = localStorage.getItem(INSTALLMENT_CREATE_DRAFT_KEY);
       if (!raw) return null;
-      const saved = JSON.parse(raw) as { isOpen?: boolean; draft?: Draft; schedule?: { total?: string; count?: string; frequency?: string; type?: 'property' | 'association' | 'other'; assetId?: string; accountId?: string; area?: string; pricePerMeter?: string; downPayment?: string; adminFees?: string; maintenanceDeposit?: string; maintenanceDate?: string; downPaymentDate?: string; annualAmount?: string; annualDate?: string; lastDate?: string; lastInstallmentAmount?: string; trancheCount?: string } };
+      const saved = JSON.parse(raw) as { isOpen?: boolean; draft?: Draft; schedule?: ScheduleDraft };
       return saved && saved.isOpen && saved.draft && saved.schedule ? saved : null;
     } catch { return null; }
   };
   const [modal, setModal] = useState(() => !!readInstallmentCreateDraft());
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [draft, setDraft] = useState<Draft>(() => readInstallmentCreateDraft()?.draft ?? blankDraft());
-  const [schedule, setSchedule] = useState(() => readInstallmentCreateDraft()?.schedule ?? ({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' }));
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => readInstallmentCreateDraft()?.schedule ?? defaultSchedule);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(() => {
     if (section !== 'installments') return null;
     try { return localStorage.getItem('aamaly-last-open-schedule') || null; } catch { return null; }
