@@ -406,7 +406,7 @@ Use these figures only for questions about recorded data and clarify they are ba
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
         </button>
         <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
-          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الأداة المالية','Finance')}</span>
+          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الإدارة المالية','Financial Management')}</span>
         </button>
         <button type="button" className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Add new')} title={t('إضافة جديدة','Add new')}>
           <Plus size={24} strokeWidth={2.2}/>
