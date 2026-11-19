@@ -773,7 +773,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       };
     }), ...installmentSalaryItems];
     const projectionMonths = Array.from({ length: 12 }, (_, index) => {
-      const [year, month] = planningMonth.split('-').map(Number);
+      const [year, month] = today().slice(0, 7).split('-').map(Number);
       const date = new Date(year, month - 1 + index, 1);
       return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
     });
