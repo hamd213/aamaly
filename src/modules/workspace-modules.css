@@ -199,3 +199,17 @@
   .aw-downpayment-panel .aw-panel-heading>strong{font-size:12px}
   .aw-downpayment-panel .aw-form-grid{grid-template-columns:1fr 1fr}
 }
+
+
+/* Property ledger: remaining, status, EGP, KWD, date, sequence */
+.aw-property-ledger-table{min-width:980px;table-layout:fixed}
+.aw-property-ledger-table th,.aw-property-ledger-table td{vertical-align:middle;text-align:center}
+.aw-property-ledger-table th:nth-child(1),.aw-property-ledger-table td:nth-child(1){width:19%;font-weight:700}
+.aw-property-ledger-table th:nth-child(2),.aw-property-ledger-table td:nth-child(2){width:15%}
+.aw-property-ledger-table th:nth-child(3),.aw-property-ledger-table td:nth-child(3),
+.aw-property-ledger-table th:nth-child(4),.aw-property-ledger-table td:nth-child(4){width:17%;font-variant-numeric:tabular-nums}
+.aw-property-ledger-table th:nth-child(5),.aw-property-ledger-table td:nth-child(5){width:20%;white-space:nowrap}
+.aw-property-ledger-table th:nth-child(6),.aw-property-ledger-table td:nth-child(6){width:12%}
+.aw-property-ledger-table td small{display:block;font-size:9px;color:var(--muted,#78857e);margin-top:3px}
+.aw-property-ledger-table td .aw-secondary{display:block;margin:5px auto 0;font-size:10px;padding:4px 8px}
+.aw-property-ledger-table .aw-excel-status-btn{white-space:nowrap}
