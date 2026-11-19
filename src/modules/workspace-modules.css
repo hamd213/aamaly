@@ -96,3 +96,12 @@
 .aw-installment-table input{min-width:125px;padding:8px 9px;border-radius:9px}
 .aw-installment-table .aw-excel-remaining{font-weight:850;font-size:11px;white-space:nowrap}
 @media(max-width:680px){.aw-installment-table{min-width:700px}.aw-installment-table th,.aw-installment-table td{padding:11px 9px}}
+
+/* Salary planner export controls and financial negatives */
+.aw-planner-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.aw-planner-actions .aw-footnote{margin-inline-end:auto}
+.aw-currency-note{font-size:9px;font-weight:800;color:var(--aw-accent);background:var(--aw-tint);border-radius:9px;padding:7px 10px;white-space:nowrap}
+.aw-planner-actions .aw-secondary{padding:8px 11px;font-size:9px}
+.aw-planner-table td.aw-negative-amount{color:#c62828;font-weight:850}
+.aw-planner-table td.aw-negative-amount strong{color:#c62828}
+@media(max-width:680px){.aw-planner-actions{width:100%;justify-content:flex-start}.aw-planner-actions .aw-footnote{width:100%}.aw-planner-actions .aw-secondary{flex:1}}
