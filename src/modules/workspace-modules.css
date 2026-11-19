@@ -214,3 +214,82 @@
   .aw-property-ledger-table{min-width:980px}
   .aw-property-ledger-table th,.aw-property-ledger-table td{padding:12px 13px}
 }
+
+/* Property down-payment editor: compact, aligned fields without clipping */
+.aw-downpayment-panel{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  padding:14px 16px;
+  gap:11px;
+  overflow:hidden;
+}
+.aw-downpayment-panel .aw-panel-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 14px;
+  margin:0;
+}
+.aw-downpayment-panel .aw-panel-heading h2{margin:0}
+.aw-downpayment-panel .aw-panel-heading>strong{
+  min-width:0;
+  max-width:100%;
+  font-size:clamp(12px,1.5vw,15px);
+  line-height:1.45;
+  text-align:end;
+  overflow-wrap:anywhere;
+}
+.aw-downpayment-panel .aw-form-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  width:100%;
+  min-width:0;
+}
+.aw-downpayment-panel>label,
+.aw-downpayment-panel .aw-form-grid>label{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:5px;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  font-size:10px;
+  line-height:1.45;
+}
+.aw-downpayment-panel input,
+.aw-downpayment-panel select{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  height:38px;
+  min-height:38px;
+  padding:7px 10px;
+  box-sizing:border-box;
+  border-radius:9px;
+  font-size:11px;
+}
+.aw-downpayment-panel textarea{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:54px;
+  max-height:90px;
+  padding:8px 10px;
+  box-sizing:border-box;
+  border-radius:9px;
+  font-size:11px;
+}
+@media(max-width:520px){
+  .aw-downpayment-panel{padding:12px;gap:9px}
+  .aw-downpayment-panel .aw-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .aw-downpayment-panel .aw-panel-heading>strong{font-size:12px}
+  .aw-downpayment-panel input,.aw-downpayment-panel select{height:36px;min-height:36px;padding:6px 8px;font-size:10px}
+}
+
