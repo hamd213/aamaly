@@ -722,12 +722,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
       }];
     });
+    const nextMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const next = new Date(year, monthNumber, 1);
+      return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
+    };
     const occursInMonth = (r: RecordItem) => {
       const start = r.startDate || r.date;
       const end = r.endDate || '9999-12-31';
-      if (r.recurrence === 'once') return (r.date || start).slice(0,7) === planningMonth;
-      if (start > planningMonth + '-' + String(monthEnd).padStart(2,'0') || end < monthStart) return false;
-      if (r.recurrence === 'yearly') return start.slice(5,7) === planningMonth.slice(5,7);
+      const isCommitment = r.plannerType === 'commitment';
+      const dueMonth = isCommitment && Number(r.dueDay || 1) <= 25 ? nextMonth(planningMonth) : planningMonth;
+      const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
+      const dueDate = dueMonth + '-' + String(Math.min(Number(r.dueDay || 1), dueMonthEnd)).padStart(2, '0');
+      if (r.recurrence === 'once') return isCommitment ? salaryMonthForDueDate(r.date || start) === planningMonth : (r.date || start).slice(0, 7) === planningMonth;
+      if (dueDate < start || dueDate > end) return false;
+      if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
       return true;
     };
     const monthItems = [...salaryItems.filter(occursInMonth).map(r => {
@@ -747,7 +756,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
-    const dueDateFor = (r:RecordItem) => r.recurrence==='once' ? r.date : [planningMonth, String(Math.min(r.dueDay||1,monthEnd)).padStart(2,'0')].join('-');
+    const dueDateFor = (r:RecordItem) => {
+      if (r.recurrence === 'once') return r.date;
+      const dueMonth = r.plannerType === 'commitment' && Number(r.dueDay || 1) <= 25 ? nextMonth(planningMonth) : planningMonth;
+      const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
+      return [dueMonth, String(Math.min(r.dueDay || 1, dueMonthEnd)).padStart(2, '0')].join('-');
+    };
     return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(c('إدارة الدخل والتدفقات','INCOME & CASH FLOW'))}</span><h1>{text(cfg.title)}</h1><p>{text(c('خطط للدخل والالتزامات الشهرية والمتكررة، واعرف المتبقي قبل بداية الشهر.','Plan income and recurring commitments, and see what remains before the month begins.'))}</p></div><button className="aw-primary aw-head-action" onClick={()=>openSalaryCreate('commitment')}><Plus size={17}/>{text(c('إضافة التزام','Add commitment'))}</button></header>
       <div className="aw-planner-toolbar"><label>{text(c('شهر التخطيط','Planning month'))}<input type="month" value={planningMonth} onChange={e=>setPlanningMonth(e.target.value)}/></label><button className="aw-secondary" onClick={()=>openSalaryCreate('income')}><Plus size={16}/>{text(c('إضافة دخل','Add income'))}</button></div>
