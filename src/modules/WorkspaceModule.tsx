@@ -969,8 +969,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { label: text(c('المصروفات والالتزامات','Expenses & obligations')), values: row.months.map(item=>item.expenses) },
         { label: text(c('صافي المتبقي','Net remaining')), values: row.months.map(item=>item.closing) }
       ]);
-      const csv = [headers, ...lines.map(line=>[line.label, ...line.values.map(value=>value < 0 ? '('+Math.abs(value).toFixed(3)+')' : value.toFixed(3))])].map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\\r\\n');
-      const blob = new Blob(['\\uFEFF',csv],{type:'text/csv;charset=utf-8;'});
+      const csv = [headers, ...lines.map(line=>[line.label, ...line.values.map(value=>value < 0 ? '('+Math.abs(value).toFixed(3)+')' : value.toFixed(3))])].map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+      const blob = new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'});
       const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='aamaly-salary-plan-'+planningMonth+'.csv';a.click();URL.revokeObjectURL(url);
     };
     const exportPlannerPdf = () => {
