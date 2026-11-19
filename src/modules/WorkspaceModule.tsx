@@ -127,7 +127,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const records = section === 'money'
     ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash')
     : section === 'commitments'
-      ? [...(all.commitments ?? []), ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId)]
+      ? [...(all.commitments ?? []), ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status }))]
       : all[section] ?? [];
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
@@ -164,7 +164,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     return result;
   }, [all]);
   const demoCount = records.filter(r => r.isDemo).length;
-  const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords((all[section] ?? []).filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
+  const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const totals = useMemo(() => records.reduce((acc, r) => {
     if (section === 'installments' && r.status === 'paid') return acc;
