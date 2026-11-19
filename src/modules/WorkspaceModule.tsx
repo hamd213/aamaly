@@ -286,7 +286,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [draft, setDraft] = useState<Draft>(blankDraft);
-  const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
+  const [schedule, setSchedule] = useState({ total: '', count: '12', frequency: 'monthly', type: 'other' as 'property' | 'association' | 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' });
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(() => {
     if (section !== 'installments') return null;
     try { return localStorage.getItem('aamaly-last-open-schedule') || null; } catch { return null; }
@@ -529,7 +529,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const openCreate = () => {
     setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : blankDraft());
-    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', trancheCount: '1' });
+    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' });
     setNotice(''); setModal(true);
   };
   useEffect(() => {
@@ -680,8 +680,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const annualRowsCount = annualAmount > 0 && annualDate ? Math.max(0, Math.floor((count - 1) / (schedule.frequency === 'quarterly' ? 4 : 12)) + 1) : 0;
     if (annualAmount < 0 || !Number.isFinite(annualAmount) || annualAmount * annualRowsCount >= installmentTotal) { setNotice(text(c('راجع قيمة الدفعة السنوية؛ يجب أن تكون أقل من إجمالي الأقساط بعد خصم المقدم.','Check the annual payment amount; it must be less than the installment balance after the down payment.'))); return; }
     const recurringTotal = installmentTotal - annualAmount * annualRowsCount;
-    const regular = Math.floor((recurringTotal / count) * 1000) / 1000;
-    const last = Math.round((recurringTotal - regular * (count - 1)) * 1000) / 1000;
+    const manualLast = schedule.lastInstallmentAmount.trim() ? parseFlexibleNumber(schedule.lastInstallmentAmount) : null;
+    if (manualLast !== null && (!Number.isFinite(manualLast) || manualLast < 0 || manualLast > recurringTotal || (count === 1 && Math.abs(manualLast - recurringTotal) > 0.001))) {
+      setNotice(text(c('قيمة آخر قسط غير صحيحة؛ يجب ألا تتجاوز المتبقي من الجدول، وإذا كان قسطًا واحدًا فيجب أن تساوي الإجمالي المتبقي.','The final installment must not exceed the remaining schedule balance; for a one-installment schedule it must equal the remaining total.')));
+      return;
+    }
+    const regular = Math.floor(((recurringTotal - (manualLast ?? 0)) / (manualLast === null ? count : Math.max(1, count - 1))) * 1000) / 1000;
+    const last = manualLast === null
+      ? Math.round((recurringTotal - regular * (count - 1)) * 1000) / 1000
+      : Math.round(manualLast * 1000) / 1000;
+    const penultimate = manualLast !== null && count > 1
+      ? Math.round((recurringTotal - last - regular * (count - 2)) * 1000) / 1000
+      : regular;
     const dueDates: string[] = [];
     let assetId = schedule.assetId;
     let nextWealth = all.wealth ?? [];
@@ -702,7 +712,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       let dueDate = [due.getFullYear(), String(due.getMonth()+1).padStart(2,'0'), String(due.getDate()).padStart(2,'0')].join('-');
       if (i === count - 1 && (schedule.lastDate || calculatedLastDate)) dueDate = schedule.lastDate || calculatedLastDate;
       dueDates.push(dueDate);
-      const monthlyAmount = i === count - 1 ? last : regular;
+      const monthlyAmount = i === count - 1 ? last : i === count - 2 ? penultimate : regular;
       const trancheRegular = Math.floor((monthlyAmount / trancheCount) * 1000) / 1000;
       const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:'expected' as const})) : undefined;
       return {
@@ -1329,7 +1339,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <label>{text(c('نوع الجدول','Schedule type'))}<select value={schedule.type} onChange={e=>{const type=e.target.value as 'property'|'association'|'other';setSchedule({...schedule,type,assetId:'new'});if(type==='association')setDraft(prev=>({...prev,currency:'EGP'}));}}><option value="property">{text(c('شقة / عقار','Apartment / property'))}</option><option value="association">{text(c('جمعية','Association'))}</option><option value="other">{text(c('أقساط أخرى','Other installments'))}</option></select></label>
         <label>{text(c('إجمالي قيمة الجدول','Schedule total'))}<input required type="text" inputMode="decimal" value={schedule.total} onChange={e => { const totalStr=e.target.value; const totalNum=parseFlexibleNumber(totalStr); const areaNum=parseFlexibleNumber(schedule.area); setSchedule({ ...schedule, total: totalStr, pricePerMeter: areaNum>0&&totalNum>0?(Math.round(totalNum/areaNum*100)/100).toString():schedule.pricePerMeter }); }}/></label>
         <label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: schedule.type==='association'?'EGP':e.target.value, accountId: '' })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label><label>{text(c('حساب السداد / التحصيل (اختياري)','Payment / collection account (optional)'))}<select value={schedule.accountId} onChange={e=>setSchedule({...schedule,accountId:e.target.value})}><option value="">{text(c('بدون ربط بحساب','No linked account'))}</option>{(all.money??[]).filter(row=>(row.kind==='bank'||row.kind==='cash')&&row.currency===(schedule.type==='association'?'EGP':draft.currency)).map(row=><option key={row.id} value={row.id}>{row.title} · {row.currency}</option>)}</select></label>
-        <div className="aw-form-grid"><label>{text(c(schedule.type==='association'?'عدد الشهور':'عدد الأقساط',schedule.type==='association'?'Number of months':'Number of installments'))}<input required type="number" min="1" max="600" step="1" value={schedule.count} onChange={e => setSchedule({ ...schedule, count: e.target.value })}/></label>{schedule.type!=='association' && <label>{text(c('دورية السداد','Frequency'))}<select value={schedule.frequency} onChange={e => setSchedule({ ...schedule, frequency: e.target.value })}><option value="monthly">{text(c('شهري','Monthly'))}</option><option value="quarterly">{text(c('ربع سنوي','Quarterly'))}</option><option value="yearly">{text(c('سنوي','Yearly'))}</option></select></label>}</div>
+        <div className="aw-form-grid"><label>{text(c(schedule.type==='association'?'عدد الشهور':'عدد الأقساط',schedule.type==='association'?'Number of months':'Number of installments'))}<input required type="number" min="1" max="600" step="1" value={schedule.count} onChange={e => setSchedule({ ...schedule, count: e.target.value })}/></label>{schedule.type!=='association' && <label>{text(c('دورية السداد','Frequency'))}<select value={schedule.frequency} onChange={e => setSchedule({ ...schedule, frequency: e.target.value })}><option value="monthly">{text(c('شهري','Monthly'))}</option><option value="quarterly">{text(c('ربع سنوي','Quarterly'))}</option><option value="yearly">{text(c('سنوي','Yearly'))}</option></select></label>}</div><div className="aw-form-grid"><label>{text(c('قيمة آخر قسط (اختياري)','Final installment amount (optional)'))}<input type="text" inputMode="decimal" min="0" value={schedule.lastInstallmentAmount} onChange={e=>setSchedule({...schedule,lastInstallmentAmount:e.target.value})} placeholder={text(c('اتركه فارغًا للحساب التلقائي','Leave blank for automatic calculation'))}/></label></div><p className="aw-footnote">{text(c('سيتم حساب الأقساط السابقة تلقائيًا على أساس قيمة آخر قسط التي أدخلتها.','Earlier installments will be calculated automatically based on your final installment amount.'))}</p>
         {schedule.type==='property' && <>
           <label>{text(c('ربط بالأصل العقاري','Link to property asset'))}<select value={schedule.assetId} onChange={e=>setSchedule({...schedule,assetId:e.target.value})}><option value="new">{text(c('إضافة أصل جديد تلقائياً','Create a new asset automatically'))}</option>{(all.wealth??[]).map(asset=><option key={asset.id} value={asset.id}>{asset.title}{asset.isDemo?' · DEMO':''}</option>)}</select></label>
           <div className="aw-form-grid"><label>{text(c('المساحة (م²)','Area (m²)'))}<input type="text" inputMode="decimal" value={schedule.area} onChange={e=>{const areaStr=e.target.value;const areaNum=parseFlexibleNumber(areaStr);const totalNum=parseFlexibleNumber(schedule.total);setSchedule({...schedule,area:areaStr,pricePerMeter:areaNum>0&&totalNum>0?(Math.round(totalNum/areaNum*100)/100).toString():schedule.pricePerMeter});}}/></label><label>{text(c('سعر المتر','Price per m²'))}<input type="text" inputMode="decimal" value={schedule.pricePerMeter} onChange={e=>setSchedule({...schedule,pricePerMeter:e.target.value})}/></label></div>
