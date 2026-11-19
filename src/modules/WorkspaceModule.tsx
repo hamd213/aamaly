@@ -1034,7 +1034,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
          remaining = Math.max(0,remaining-amount);
          const rowKind = row.kind;
          const rowCurrency = row.currency || selectedGroup.head.currency;
-         const egpAmount = rowCurrency === 'EGP' ? amount : rowCurrency === 'KWD' && egpToKwd ? amount/egpToKwd : null;
          const isPaid = row.status === 'paid' || (rowKind === 'maintenance' && row.status === 'paid');
          return <tr key={row.id}>
            <td className="aw-ledger-number"><strong>{index+1} · {rowKind==='down'?text(c('مقدم','Down payment')):rowKind==='maintenance'?text(c('وديعة','Deposit')):row.rowType==='annual'?text(c('سنوي','Annual')):text(c('قسط','Installment'))}</strong></td>
