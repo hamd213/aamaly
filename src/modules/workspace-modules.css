@@ -213,3 +213,65 @@
 .aw-property-ledger-table td small{display:block;font-size:9px;color:var(--muted,#78857e);margin-top:3px}
 .aw-property-ledger-table td .aw-secondary{display:block;margin:5px auto 0;font-size:10px;padding:4px 8px}
 .aw-property-ledger-table .aw-excel-status-btn{white-space:nowrap}
+
+
+/* Property ledger: true RTL order, content-based column sizing and compact rows */
+.aw-installment-table-wrap:has(.aw-property-ledger-table){
+  overflow-x:auto;
+}
+.aw-property-ledger-table{
+  direction:rtl;
+  width:100%;
+  min-width:0;
+  table-layout:auto;
+  border-collapse:collapse;
+  border-spacing:0;
+  font-size:9px;
+}
+.aw-property-ledger-table th,
+.aw-property-ledger-table td{
+  padding:5px 7px;
+  line-height:1.25;
+  vertical-align:middle;
+  white-space:normal;
+  overflow-wrap:normal;
+}
+.aw-property-ledger-table th{
+  font-size:8px;
+  padding-top:7px;
+  padding-bottom:7px;
+}
+.aw-property-ledger-table th:nth-child(1),
+.aw-property-ledger-table td:nth-child(1){width:auto;min-width:0}
+.aw-property-ledger-table th:nth-child(2),
+.aw-property-ledger-table td:nth-child(2){width:auto;min-width:0}
+.aw-property-ledger-table th:nth-child(3),
+.aw-property-ledger-table td:nth-child(3),
+.aw-property-ledger-table th:nth-child(4),
+.aw-property-ledger-table td:nth-child(4){width:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.aw-property-ledger-table th:nth-child(5),
+.aw-property-ledger-table td:nth-child(5){width:auto;white-space:nowrap}
+.aw-property-ledger-table th:nth-child(6),
+.aw-property-ledger-table td:nth-child(6){width:1%;white-space:nowrap}
+.aw-property-ledger-table td .aw-excel-status-btn{
+  min-width:0;
+  padding:3px 7px;
+  font-size:8px;
+}
+.aw-property-ledger-table td .aw-secondary{
+  margin:3px auto 0;
+  padding:3px 6px;
+  font-size:8px;
+}
+.aw-property-ledger-table td small{
+  margin-top:2px;
+  font-size:8px;
+  line-height:1.2;
+}
+@media(max-width:680px){
+  .aw-property-ledger-table{font-size:8px}
+  .aw-property-ledger-table th,
+  .aw-property-ledger-table td{padding:4px 5px}
+  .aw-property-ledger-table th{font-size:7px}
+  .aw-property-ledger-table td .aw-excel-status-btn{padding:3px 5px;font-size:7px}
+}
