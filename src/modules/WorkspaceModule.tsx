@@ -82,7 +82,7 @@ function readAll(): Record<string, RecordItem[]> {
 }
 const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<string, RecordItem[]> => {
   const scheduleId = 'badr-115m-2026';
-  if ((existing.installments ?? []).some(row => row.scheduleId === scheduleId || row.title === 'شقة بدر – 115 م²')) return existing;
+  const hasBadr = (existing.installments ?? []).some(row => row.scheduleId === scheduleId || row.title === 'شقة بدر – 115 م²') || (existing.wealth ?? []).some(row => row.id === 'asset-badr-115m-2026');
   const assetId = 'asset-badr-115m-2026';
   const base = {
     currency: 'EGP', details: 'بيانات مدخلة من كشف حساب شقة بدر', related: 'شقة بدر – 115 م²',
@@ -136,8 +136,8 @@ const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<strin
   };
   return {
     ...existing,
-    installments: [...entries, ...(existing.installments ?? []), ...(hasAndalus ? [] : andalusPayments)],
-    wealth: [asset, ...(existing.wealth ?? []), ...(hasAndalus ? [] : [andalusAsset])]
+    installments: [...(hasBadr ? [] : entries), ...(existing.installments ?? []), ...(hasAndalus ? [] : andalusPayments)],
+    wealth: [...(hasBadr ? [] : [asset]), ...(existing.wealth ?? []), ...(hasAndalus ? [] : [andalusAsset])]
   };
 };
 const currencyFormat = (amount: string, currency: string, _language: Lang) => {
