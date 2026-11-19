@@ -6,6 +6,10 @@ const STORAGE_KEYS = [
   'aamaly-language',
   'aamaly-dark-theme',
   'aamaly-dashboard-hidden-cards',
+  'aamaly-show-balances',
+  'aamaly-fx-egp-kwd-v1',
+  'aamaly-read-alerts',
+  'aamaly-chat-messages',
   'aamaly-demo-entries',
   'aamaly-workspace-v1',
 ] as const;
