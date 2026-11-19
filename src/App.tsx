@@ -339,7 +339,7 @@ Use these figures only for questions about recorded data and clarify they are ba
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
 <div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>{t('أهلاً محمد','Welcome back')}</strong></div></div></div>
 <div className="top-actions">
-<button className="icon-button topbar-add-btn" onClick={() => setQuickAddOpen(true)} aria-label={t('إضافة سريعة','Quick add')} title={t('إضافة سريعة','Quick add')}><Plus size={18}/></button>
+
 <button
             className="icon-button notification-button"
             onClick={() => setNotificationsOpen(v => !v)}
@@ -402,17 +402,20 @@ Use these figures only for questions about recorded data and clarify they are ba
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
       <div className="mobile-tabbar-items" dir="ltr">
-        <button type="button" className={active==='islamic'?'selected':''} aria-current={active==='islamic'?'page':undefined} onClick={()=>switchTo('islamic')}>
-          <Moon size={20} strokeWidth={1.7}/><span dir="auto">{t('الصلاة والعبادات','Prayer & worship')}</span>
-        </button>
-        <button type="button" className={active==='money'?'selected':''} aria-current={active==='money'?'page':undefined} onClick={()=>switchTo('money')}>
-          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الأموال','Money')}</span>
-        </button>
-        <button type="button" className={active==='installments'?'selected':''} aria-current={active==='installments'?'page':undefined} onClick={()=>switchTo('installments')}>
-          <CalendarDays size={20} strokeWidth={1.7}/><span dir="auto">{t('الأقساط','Installments')}</span>
-        </button>
         <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
+        </button>
+        <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
+          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الأداة المالية','Finance')}</span>
+        </button>
+        <button type="button" className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Add new')} title={t('إضافة جديدة','Add new')}>
+          <Plus size={24} strokeWidth={2.2}/>
+        </button>
+        <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
+          <Heart size={20} strokeWidth={1.7}/><span dir="auto">{t('الحياة','Life')}</span>
+        </button>
+        <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
+          <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>
         </button>
       </div>
       <div className="mobile-home-indicator" aria-hidden="true"><span/></div>
