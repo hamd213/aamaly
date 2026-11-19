@@ -124,11 +124,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [salaryDeleteTarget, setSalaryDeleteTarget] = useState<RecordItem | null>(null);
   const calculatedLastDate = (() => { const start = new Date(draft.date + 'T12:00:00'); const count = Math.max(1, Number(schedule.count) || 1); const months = schedule.frequency === 'quarterly' ? (count - 1) * 3 : schedule.frequency === 'yearly' ? 0 : count - 1; if (schedule.frequency === 'yearly') start.setFullYear(start.getFullYear() + count - 1); else { const day = start.getDate(); start.setDate(1); start.setMonth(start.getMonth() + months); start.setDate(Math.min(day, new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate())); } return [start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'); })();
   const [notice, setNotice] = useState('');
-  const records = section === 'commitments'
-    ? [...(all.commitments ?? []), ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId)]
-    : all[section] ?? [];
+  const records = section === 'money'
+    ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash')
+    : section === 'commitments'
+      ? [...(all.commitments ?? []), ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId)]
+      : all[section] ?? [];
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
-  const updateRecords = (next: RecordItem[]) => setAll(prev => ({ ...prev, [section]: next }));
+  const updateRecords = (next: RecordItem[]) => setAll(prev => ({
+    ...prev,
+    [section]: next,
+    ...(section === 'money' ? { money: [...next, ...(prev.money ?? []).filter(row => row.kind !== 'bank' && row.kind !== 'cash')] } : {})
+  }));
   const availableBalances = useMemo(() => {
     const rows = all.money ?? [];
     const accounts = rows.filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
@@ -158,7 +164,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     return result;
   }, [all]);
   const demoCount = records.filter(r => r.isDemo).length;
-  const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords(records.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
+  const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; updateRecords((all[section] ?? []).filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const totals = useMemo(() => records.reduce((acc, r) => {
     if (section === 'installments' && r.status === 'paid') return acc;
@@ -443,6 +449,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           };
         })
       }));
+    } else if (section === 'money') {
+      setAll(prev => ({ ...prev, money: editing ? (prev.money ?? []).map(row => row.id === editing.id ? record : row) : [record, ...(prev.money ?? [])] }));
     } else if (section === 'installments' && editing) {
       setAll(prev => ({
         ...prev,
@@ -586,7 +594,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }));
       return;
     }
-    updateRecords(records.filter(r => r.id !== record.id));
+    updateRecords((all[section] ?? []).filter(r => r.id !== record.id));
   };
   const exportBackup = () => {
     const blob = new Blob([JSON.stringify({ app: 'Aamaly', version: 1, exportedAt: new Date().toISOString(), data: all }, null, 2)], { type: 'application/json' });
