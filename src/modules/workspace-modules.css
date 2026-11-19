@@ -1028,3 +1028,195 @@
   font-size:10.5px!important;
   box-sizing:border-box;
 }
+
+
+/* Property installment detail — mobile-first single-column redesign */
+.aw-schedule-detail,
+.aw-schedule-detail .aw-property-summary-stack,
+.aw-schedule-detail .aw-property-details-panel,
+.aw-schedule-detail .aw-downpayment-panel,
+.aw-schedule-detail .aw-property-ledger-panel{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+.aw-schedule-detail .aw-property-summary-stack{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:12px;
+  direction:rtl;
+}
+.aw-schedule-detail .aw-property-summary-stack > .aw-property-details-panel,
+.aw-schedule-detail .aw-property-summary-stack > .aw-downpayment-panel{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:0;
+  align-self:stretch;
+}
+.aw-schedule-detail .aw-property-details-panel .aw-report-list > div strong,
+.aw-schedule-detail .aw-property-details-panel .aw-report-list > div span,
+.aw-schedule-detail .aw-metrics article strong,
+.aw-schedule-detail .aw-downpayment-header strong,
+.aw-schedule-detail .aw-ledger-amount,
+.aw-schedule-detail .aw-excel-remaining{
+  white-space:nowrap!important;
+  overflow-wrap:normal!important;
+  word-break:keep-all;
+  font-variant-numeric:tabular-nums;
+}
+.aw-schedule-detail .aw-property-details-panel .aw-report-list > div strong{
+  flex-shrink:0;
+  text-align:start;
+}
+.aw-schedule-detail .aw-downpayment-panel{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:13px;
+  overflow:visible;
+}
+.aw-schedule-detail .aw-downpayment-header{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:nowrap;
+  gap:10px;
+  width:100%;
+  min-width:0;
+  padding:12px 14px;
+  border-radius:11px;
+  background:#2D1624;
+  border-bottom:2px solid #C9A26B;
+}
+.aw-schedule-detail .aw-downpayment-header h2{
+  flex:1 1 auto;
+  min-width:0;
+  margin:0;
+  color:#C9A26B!important;
+  font-size:14px;
+  font-weight:850;
+  white-space:nowrap;
+}
+.aw-schedule-detail .aw-downpayment-header strong{
+  flex:0 0 auto;
+  max-width:65%;
+  color:#FFFFFF!important;
+  font-size:clamp(12px,2.8vw,16px);
+  font-weight:850;
+  text-align:end;
+}
+.aw-schedule-detail .aw-downpayment-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  width:100%;
+  min-width:0;
+  border:0;
+  overflow:visible;
+}
+.aw-schedule-detail .aw-downpayment-field{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:6px;
+  min-width:0;
+  width:100%;
+  padding:10px;
+  border:1px solid color-mix(in srgb,#C9A26B 42%,var(--line));
+  border-radius:10px;
+  box-sizing:border-box;
+  font-size:11px;
+}
+.aw-schedule-detail .aw-downpayment-field:nth-child(odd),
+.aw-schedule-detail .aw-downpayment-field:nth-last-child(-n+2){
+  border-inline-end:1px solid color-mix(in srgb,#C9A26B 42%,var(--line));
+  border-bottom:1px solid color-mix(in srgb,#C9A26B 42%,var(--line));
+}
+.aw-schedule-detail .aw-downpayment-field input,
+.aw-schedule-detail .aw-downpayment-field select,
+.aw-schedule-detail .aw-downpayment-field textarea{
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:38px;
+  height:38px;
+  padding:7px 9px;
+  box-sizing:border-box;
+  font-size:11px;
+}
+.aw-schedule-detail .aw-downpayment-field textarea{
+  min-height:56px;
+  height:56px;
+  resize:vertical;
+}
+.aw-schedule-detail .aw-property-ledger-panel{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow:visible;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-installment-table-wrap{
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:0;
+  overflow-x:auto!important;
+  overflow-y:visible;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;
+  isolation:isolate;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table{
+  width:max-content!important;
+  min-width:640px!important;
+  max-width:none;
+  table-layout:auto;
+  border-collapse:separate!important;
+  border-spacing:0!important;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table th,
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table td{
+  padding:9px 10px!important;
+  white-space:nowrap!important;
+  vertical-align:middle;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table th:first-child,
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table td:first-child{
+  position:sticky;
+  right:0;
+  z-index:5;
+  min-width:58px;
+  background:#FFFFFF!important;
+  color:#2D1624;
+  box-shadow:-3px 0 8px rgba(45,22,36,.12);
+  isolation:isolate;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table thead th:first-child{
+  z-index:6;
+  background:#2D1624!important;
+  color:#FFFFFF!important;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table tbody tr:nth-child(even) td:first-child{
+  background:#F3F0EA!important;
+}
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table .aw-ledger-amount,
+.aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table .aw-excel-remaining{
+  white-space:nowrap!important;
+  word-break:keep-all;
+}
+@media(max-width:720px){
+  .aw-schedule-detail .aw-property-summary-stack{gap:10px}
+  .aw-schedule-detail .aw-property-details-panel,
+  .aw-schedule-detail .aw-downpayment-panel,
+  .aw-schedule-detail .aw-property-ledger-panel{padding:11px}
+  .aw-schedule-detail .aw-downpayment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .aw-schedule-detail .aw-downpayment-field{padding:8px;min-height:88px}
+  .aw-schedule-detail .aw-downpayment-header{padding:10px 11px}
+  .aw-schedule-detail .aw-property-ledger-panel .aw-property-ledger-table{min-width:640px!important}
+}
