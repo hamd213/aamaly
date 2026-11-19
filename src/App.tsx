@@ -68,7 +68,7 @@ function App() {
   const [quickAddSignal, setQuickAddSignal] = useState(0);
   const [quickAddType, setQuickAddType] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [showBalance, setShowBalance] = useState(true);
+  const [showBalance, setShowBalance] = useState(() => readPreference<boolean>('aamaly-show-balances', true));
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readAlertIds, setReadAlertIds] = useState<string[]>(() => {
     try {
@@ -89,6 +89,12 @@ function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [settingsPanel, setSettingsPanel] = useState<string | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
+  const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+  const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
   useEffect(() => {
@@ -216,13 +222,25 @@ function App() {
     else setEntries(old => [{ id: Date.now(), ...form }, ...old]);
     setModal(null); setEditing(null);
   };
+  const collectBackupData = () => {
+    const data: Record<string, string> = {};
+    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).sort().forEach(key => {
+      const value = localStorage.getItem(key);
+      if (value !== null) data[key] = value;
+    });
+    return data;
+  };
+  const restoreBackupData = (data: unknown) => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(t('محتوى النسخة الاحتياطية غير صالح.','Backup contents are invalid.'));
+    const entries = Object.entries(data as Record<string, unknown>);
+    if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
+    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).forEach(key => localStorage.removeItem(key));
+    entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
+    window.location.reload();
+  };
   const exportBackup = async () => {
     try {
-      const data: Record<string, string> = {};
-      Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).sort().forEach(key => {
-        const value = localStorage.getItem(key);
-        if (value !== null) data[key] = value;
-      });
+      const data = collectBackupData();
       const backup = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data };
       const file = new File([JSON.stringify(backup, null, 2)], `aamaly-backup-${localDate()}.json`, { type: 'application/json' });
       if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
@@ -242,6 +260,65 @@ function App() {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       window.alert(t('تعذر إنشاء النسخة الاحتياطية. حاول مرة أخرى.','Could not create the backup. Please try again.'));
     }
+  };
+  const loadCloudBackups = async () => {
+    setBackupBusy(true);
+    try {
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(20);
+      if (error) throw error;
+      setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
+    } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
+    finally { setBackupBusy(false); }
+  };
+  const createCloudBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true); setSettingsNotice('');
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error(t('سجّل الدخول أولاً لإنشاء نسخة سحابية.','Sign in first to create a cloud backup.'));
+      const data = collectBackupData();
+      const backup = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data };
+      const serialized = JSON.stringify(backup);
+      const { error } = await supabase.from('user_backups').insert({ user_id: userData.user.id, label: t('نسخة احتياطية يدوية','Manual backup'), data: backup, byte_size: new Blob([serialized]).size });
+      if (error) throw error;
+      setSettingsNotice(t('تم حفظ نسخة احتياطية مشفرة أثناء النقل في حسابك السحابي.','Your backup was saved to your private cloud account over an encrypted connection.'));
+      await loadCloudBackups();
+    } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('فشل إنشاء النسخة السحابية.','Cloud backup failed.')); }
+    finally { setBackupBusy(false); }
+  };
+  const restoreCloudBackup = async (id: string) => {
+    if (!window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بالنسخة السحابية المختارة. تأكد من أنك تريد المتابعة.','Current Aamaly data will be replaced by the selected cloud backup. Continue?'))) return;
+    setBackupBusy(true); setSettingsNotice('');
+    try {
+      const { data, error } = await supabase.from('user_backups').select('data').eq('id', id).single();
+      if (error) throw error;
+      const backup = data?.data as {format?:string;data?:unknown} | undefined;
+      if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
+      restoreBackupData(backup.data);
+    } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذرت استعادة النسخة السحابية.','Could not restore cloud backup.')); setBackupBusy(false); }
+  };
+  const restoreLocalBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text()) as {format?:string;data?:unknown};
+      if (backup.format !== 'aamaly-backup' || !window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بمحتوى الملف. هل تريد المتابعة؟','Current Aamaly data will be replaced by this file. Continue?'))) return;
+      restoreBackupData(backup.data);
+    } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('ملف النسخة الاحتياطية غير صالح.','Backup file is invalid.')); }
+  };
+  const refreshExchangeRate = async () => {
+    setBackupBusy(true); setSettingsNotice('');
+    try {
+      const response = await fetch('https://open.er-api.com/v6/latest/USD');
+      if (!response.ok) throw new Error('Exchange rate request failed');
+      const result = await response.json() as { rates?: Record<string, number>; time_last_update_utc?: string; time_next_update_unix?: number };
+      const rate = (result.rates?.KWD ?? 0) / (result.rates?.EGP ?? 0);
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error('Invalid exchange rate');
+      const updatedAt = result.time_last_update_utc || new Date().toISOString();
+      const info = { rate, updatedAt, nextUpdateUnix: result.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' };
+      localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify(info)); setFxInfo(info);
+      setSettingsNotice(t('تم تحديث سعر الصرف بنجاح.','Exchange rate updated successfully.'));
+    } catch { setSettingsNotice(t('تعذر تحديث سعر الصرف. سيظل آخر سعر محفوظ مستخدماً.','Could not refresh the exchange rate. The last saved rate remains in use.')); }
+    finally { setBackupBusy(false); }
   };
   const sendChat = async () => {
     const message = chatDraft.trim();
