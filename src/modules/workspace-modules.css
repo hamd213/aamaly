@@ -161,9 +161,22 @@
 
 /* Compact property down-payment editor */
 .aw-downpayment-panel{
+  width:min(100%,520px);
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
   padding:12px 14px;
   gap:9px;
   border-radius:14px;
+}
+.aw-downpayment-panel .aw-panel-heading,
+.aw-downpayment-panel>label:last-child{
+  grid-column:1/-1;
+}
+.aw-downpayment-panel .aw-form-grid{display:contents}
+@media(max-width:520px){
+  .aw-downpayment-panel{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .aw-downpayment-panel .aw-panel-heading{
   margin:0 0 2px;
