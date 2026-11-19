@@ -232,10 +232,16 @@ function App() {
     });
     return data;
   };
-  const restoreBackupData = (data: unknown) => {
+  const restoreBackupData = async (data: unknown) => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(t('محتوى النسخة الاحتياطية غير صالح.','Backup contents are invalid.'));
     const entries = Object.entries(data as Record<string, unknown>);
     if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) throw new Error(t('سجّل الدخول قبل استعادة النسخة حتى تتزامن بياناتك بأمان.','Sign in before restoring so your data can be synced safely.'));
+    const cloudData: Record<string, unknown> = {};
+    entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
+    const { error: cloudError } = await supabase.from('user_data').upsert({ user_id: authData.user.id, data: cloudData, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (cloudError) throw cloudError;
     Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).forEach(key => localStorage.removeItem(key));
     entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
     window.location.reload();
@@ -296,7 +302,7 @@ function App() {
       if (error) throw error;
       const backup = data?.data as {format?:string;data?:unknown} | undefined;
       if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
-      restoreBackupData(backup.data);
+      await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذرت استعادة النسخة السحابية.','Could not restore cloud backup.')); setBackupBusy(false); }
   };
   const restoreLocalBackup = async (file?: File) => {
@@ -304,7 +310,7 @@ function App() {
     try {
       const backup = JSON.parse(await file.text()) as {format?:string;data?:unknown};
       if (backup.format !== 'aamaly-backup' || !window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بمحتوى الملف. هل تريد المتابعة؟','Current Aamaly data will be replaced by this file. Continue?'))) return;
-      restoreBackupData(backup.data);
+      await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('ملف النسخة الاحتياطية غير صالح.','Backup file is invalid.')); }
   };
   const refreshExchangeRate = async () => {
