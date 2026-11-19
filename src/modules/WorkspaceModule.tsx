@@ -349,8 +349,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setDraft(prev => ({ ...prev, currency: 'EGP', title: 'جمعية جديدة' }));
     } else if (quickAddType === 'installment') {
       setSchedule(prev => ({ ...prev, type: 'property' }));
-    } else if (quickAddType === 'income' || quickAddType === 'bank' || quickAddType === 'cash') {
-      setDraft(prev => ({ ...prev, kind: quickAddType, openingBalance: quickAddType === 'bank' || quickAddType === 'cash' ? (prev.openingBalance || prev.amount || '0') : prev.openingBalance, title: quickAddType === 'income' ? 'إيراد جديد' : quickAddType === 'cash' ? 'حساب كاش جديد' : 'حساب بنكي جديد' }));
+    } else if (quickAddType === 'bank' || quickAddType === 'cash') {
+      setDraft(prev => ({ ...prev, kind: quickAddType, openingBalance: prev.openingBalance || prev.amount || '0', title: quickAddType === 'cash' ? 'حساب كاش جديد' : 'حساب بنكي جديد' }));
     }
   }, [openCreateSignal]);
   const openEdit = (record: RecordItem) => {
@@ -897,7 +897,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   const [tab, setTab] = useState<ModuleSection>('money');
   useEffect(() => {
     if (!openCreateSignal) return;
-    const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' ? 'salary' : 'money';
+    const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
     setTab(target);
   }, [openCreateSignal, quickAddType]);
   const tabs: { id: ModuleSection; ar: string; en: string }[] = [
