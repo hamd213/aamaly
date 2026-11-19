@@ -803,3 +803,140 @@
   .aw-property-ledger-panel .aw-property-ledger-table{min-width:820px}
 }
 
+
+
+/* Property installments refinement: EGP-only five-column ledger */
+.aw-schedule-detail,
+.aw-property-summary-grid,
+.aw-property-details-panel,
+.aw-downpayment-panel,
+.aw-property-ledger-panel{
+  min-width:0;
+  overflow:visible;
+}
+.aw-property-summary-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+}
+.aw-property-details-panel .aw-report-list>div{
+  min-width:0;
+  gap:10px;
+}
+.aw-property-details-panel .aw-report-list>div span{
+  white-space:nowrap;
+  flex-shrink:0;
+}
+.aw-property-details-panel .aw-report-list>div strong{
+  min-width:0;
+  white-space:nowrap;
+  text-align:start;
+  font-variant-numeric:tabular-nums;
+}
+.aw-downpayment-panel .aw-downpayment-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0;
+}
+.aw-downpayment-panel .aw-downpayment-field{
+  min-width:0;
+  box-sizing:border-box;
+}
+.aw-downpayment-panel .aw-downpayment-field input,
+.aw-downpayment-panel .aw-downpayment-field select,
+.aw-downpayment-panel .aw-downpayment-field textarea{
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+.aw-property-ledger-panel .aw-installment-table-wrap{
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow-x:auto!important;
+  overflow-y:visible;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;
+}
+.aw-property-ledger-panel .aw-property-ledger-table{
+  width:max-content!important;
+  min-width:820px!important;
+  table-layout:auto;
+  border-collapse:separate!important;
+  border-spacing:0!important;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th,
+.aw-property-ledger-panel .aw-property-ledger-table td{
+  white-space:nowrap!important;
+  vertical-align:middle;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(3),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(3){
+  display:table-cell!important;
+  min-width:155px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(4),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(4){
+  min-width:235px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:nth-child(5),
+.aw-property-ledger-panel .aw-property-ledger-table td:nth-child(5){
+  min-width:155px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table th:first-child,
+.aw-property-ledger-panel .aw-property-ledger-table td:first-child{
+  position:sticky;
+  right:0;
+  z-index:5;
+  min-width:62px;
+  background:#fff!important;
+  box-shadow:-3px 0 7px rgba(45,22,36,.07);
+}
+.aw-property-ledger-panel .aw-property-ledger-table thead th:first-child{
+  z-index:6;
+  background:#F0ECE5!important;
+}
+.aw-property-ledger-panel .aw-property-ledger-table tbody tr:nth-child(even) td:first-child{
+  background:#F8F6F2!important;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:8px;
+  width:100%;
+  min-width:190px;
+  margin-top:9px;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta label{
+  display:grid;
+  gap:4px;
+  min-width:0;
+  white-space:normal;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-payment-meta input{
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+.aw-property-ledger-panel .aw-property-ledger-table .aw-excel-remaining,
+.aw-property-ledger-panel .aw-property-ledger-table .aw-ledger-amount{
+  direction:ltr;
+  text-align:center;
+  white-space:nowrap!important;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:720px){
+  .aw-property-summary-grid{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .aw-property-details-panel{grid-area:auto}
+  .aw-downpayment-panel{grid-area:auto}
+  .aw-property-ledger-panel .aw-installment-table-wrap{
+    width:100%;
+    max-width:100%;
+    margin:0;
+  }
+  .aw-property-ledger-panel .aw-property-ledger-table{min-width:820px!important}
+}
