@@ -269,12 +269,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const kwdAmount = historicalKwdAmount || (egpToKwd ? String(parseFlexibleNumber(amount) * egpToKwd) : '');
     return kwdAmount ? '≈ ' + currencyFormat(kwdAmount, 'KWD', language) + ' · ' + primary : primary;
   };
-  const propertyCurrencyFormat = (amount: string | number, currency: string) => {
-    const egp = currency === 'EGP' ? currencyFormat(String(amount), 'EGP', language) : '';
-    const kwd = currency === 'KWD' ? currencyFormat(String(amount), 'KWD', language) : (currency === 'EGP' && egpToKwd ? currencyFormat(String(parseFlexibleNumber(amount) * egpToKwd), 'KWD', language) : '');
-    if (currency === 'EGP' && kwd) return egp + ' جنيه مصري · ' + kwd + ' دينار كويتي';
-    return currencyFormat(String(amount), currency, language);
-  };
   const propertyEgpFormat = (amount: string | number, currency: string) => {
     const value = parseFlexibleNumber(amount);
     const egpValue = currency === 'EGP' ? value : currency === 'KWD' && egpToKwd ? value / egpToKwd : null;
