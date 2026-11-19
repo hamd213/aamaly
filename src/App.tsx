@@ -401,7 +401,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
-      <div className="mobile-tabbar-items" dir="ltr">
+      <div className="mobile-tabbar-items" dir="rtl">
         <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
         </button>
