@@ -697,6 +697,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const monthStart = planningMonth + '-01';
     const monthEnd = new Date(Number(planningMonth.slice(0,4)), Number(planningMonth.slice(5,7)), 0).getDate();
     const salaryItems = records.filter(r => r.plannerType === 'income' || r.plannerType === 'commitment' || r.isDemo).map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 }));
+    const salaryMonthForDueDate = (date: string) => {
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return '';
+      const [year, month, day] = date.split('-').map(Number);
+      const target = new Date(year, month - 1 - (day <= 25 ? 1 : 0), 1);
+      return target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0');
+    };
+    const installmentSalaryItems: RecordItem[] = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
+      const targetMonth = salaryMonthForDueDate(row.date);
+      if (targetMonth !== planningMonth) return [];
+      const outstanding = row.tranches?.length
+        ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
+        : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
+      if (outstanding <= 0) return [];
+      return [{
+        ...row,
+        amount: outstanding.toFixed(3),
+        plannerType: row.scheduleType === 'association' ? 'income' as const : 'commitment' as const,
+        plannerCategory: row.scheduleType === 'association' ? 'جمعية' : 'قسط',
+        recurrence: 'once' as const,
+        startDate: row.date,
+        dueDay: Number(row.date.slice(-2)) || 1,
+        status: 'expected',
+        details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
+      }];
+    });
     const occursInMonth = (r: RecordItem) => {
       const start = r.startDate || r.date;
       const end = r.endDate || '9999-12-31';
@@ -705,7 +730,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (r.recurrence === 'yearly') return start.slice(5,7) === planningMonth.slice(5,7);
       return true;
     };
-    const monthItems = salaryItems.filter(occursInMonth).map(r => {
+    const monthItems = [...salaryItems.filter(occursInMonth).map(r => {
       const occurrence = r.occurrences?.[planningMonth];
       const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === r.id && !row.sourceSalaryMonth && (row.date || '').slice(0, 7) === planningMonth);
       const legacyMonth = (r.recurrence === 'once' ? (r.date || r.startDate || '') : (r.paidDate || r.startDate || r.date || '')).slice(0, 7);
@@ -718,7 +743,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         paidDate: occurrence?.paidDate ?? legacyLedger?.date ?? (isPosted ? r.paidDate : undefined),
         accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted ? r.accountId : undefined)
       };
-    });
+    }), ...installmentSalaryItems];
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => currencyFormat(String(amount),cur,language);
@@ -730,7 +755,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('ملخص التدفق النقدي','Cash-flow overview'))}</h2><span className="aw-footnote">{text(c('كل عملة مستقلة ولا يتم جمع عملات مختلفة.','Currencies are kept separate.'))}</span></div><div className="aw-report-list">{currencies.map(cur=>{const expectedIncome=monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const expectedCommitments=monthItems.filter(r=>r.plannerType==='commitment'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const actualPaid=monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);return <div key={cur}><span>{text(c('المتبقي المتوقع · ','Expected remaining · '))}{cur}</span><strong>{money(expectedIncome-expectedCommitments,cur)}</strong><small>{text(c('المتاح الفعلي بعد المستلم والمدفوع','Actual cash after received income and paid commitments'))}: {money(receivedIncome(cur)-actualPaid,cur)}</small></div>;})}</div></div>
       {notice && <p className="aw-notice" role="status">{notice}</p>}
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('الالتزامات والدخل في الشهر المحدد','Income & commitments for selected month'))}</h2><span>{monthItems.length} {text(c('بند','items'))}</span></div>
-      {monthItems.length ? <div className="aw-planner-table-wrap"><table className="aw-planner-table"><thead><tr><th>{text(c('البند','Item'))}</th><th>{text(c('التصنيف','Category'))}</th><th>{text(c('تاريخ الاستحقاق','Due date'))}</th><th>{text(c('القيمة','Amount'))}</th><th>{text(c('الأولوية','Priority'))}</th><th>{text(c('الحالة','Status'))}</th><th>{text(c('تفاصيل','Details'))}</th><th></th></tr></thead><tbody>{monthItems.slice().sort((a,b)=>dueDateFor(a).localeCompare(dueDateFor(b))).map(r=><tr key={r.id}><td><strong>{r.title} {r.isDemo && <em className="aw-demo-tag">DEMO</em>}</strong><small>{r.plannerType==='income'?text(c('دخل','Income')):text(c('التزام','Commitment'))} · {r.recurrence==='monthly'?text(c('شهري','Monthly')):r.recurrence==='yearly'?text(c('سنوي','Yearly')):text(c('مرة واحدة','One-time'))}</small></td><td>{r.plannerCategory||'—'}</td><td>{dueDateFor(r)}</td><td>{money((r.status==='received'||r.status==='paid')?parseFlexibleNumber(r.actualAmount??r.amount):parseFlexibleNumber(r.amount||0),r.currency)}{(r.status==='received'||r.status==='paid')&&r.actualAmount&&r.actualAmount!==r.amount?<small className="aw-footnote">{text(c('فعلي','Actual'))}</small>:null}</td><td>{text(c(r.priority==='essential'?'أساسي':r.priority==='important'?'مهم':'مرن',r.priority==='essential'?'Essential':r.priority==='important'?'Important':'Flexible'))}</td><td><button type="button" className={'aw-status '+r.status} onClick={()=>toggleSalaryStatus(r)}>{r.plannerType==='income'?(r.status==='received'?text(c('تم الاستلام ✓','Received ✓')):text(c('تسجيل استلام الدخل','Mark received'))):(r.status==='paid'?text(c('مدفوع ✓','Paid ✓')):text(c('تسجيل السداد','Mark paid')))}</button></td><td><span>{[r.related,r.details].filter(Boolean).join(' · ')||'—'}</span></td><td><div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={()=>{setSalaryDraft({title:r.title,amount:r.amount,actualAmount:r.actualAmount||r.amount,currency:r.currency,date:r.date,plannerType:r.plannerType||'commitment',category:r.plannerCategory||'',recurrence:r.recurrence||'monthly',startDate:r.startDate||r.date,endDate:r.endDate||'',dueDay:String(r.dueDay||1),priority:r.priority||'essential',status:r.status,paidDate:r.paidDate||'',related:r.related,accountId:r.accountId||'',details:r.details});setEditing(r);setModal(true);}}><Pencil size={15}/></button><button type="button" aria-label={text(c('حذف','Delete'))} onClick={()=>setSalaryDeleteTarget(r)}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table></div> : <div className="aw-empty"><h2>{text(c('لا توجد بنود مخططة لهذا الشهر','No planned items for this month'))}</h2><p>{text(c('أضف الراتب المتوقع ثم سجّل التزاماتك الشهرية مثل السكن والسيارة والجمعية والتحويلات والفواتير.','Add expected income, then add monthly commitments such as housing, car, association, transfers, and bills.'))}</p><button className="aw-primary" onClick={()=>openSalaryCreate('commitment')}><Plus size={16}/>{text(c('إضافة أول التزام','Add your first commitment'))}</button></div>}</div>
+      {monthItems.length ? <div className="aw-planner-table-wrap"><table className="aw-planner-table"><thead><tr><th>{text(c('البند','Item'))}</th><th>{text(c('التصنيف','Category'))}</th><th>{text(c('تاريخ الاستحقاق','Due date'))}</th><th>{text(c('القيمة','Amount'))}</th><th>{text(c('الأولوية','Priority'))}</th><th>{text(c('الحالة','Status'))}</th><th>{text(c('تفاصيل','Details'))}</th><th></th></tr></thead><tbody>{monthItems.slice().sort((a,b)=>dueDateFor(a).localeCompare(dueDateFor(b))).map(r=><tr key={r.id}><td><strong>{r.title} {r.isDemo && <em className="aw-demo-tag">DEMO</em>}</strong><small>{r.plannerType==='income'?text(c('دخل','Income')):text(c('التزام','Commitment'))} · {r.recurrence==='monthly'?text(c('شهري','Monthly')):r.recurrence==='yearly'?text(c('سنوي','Yearly')):text(c('مرة واحدة','One-time'))}</small></td><td>{r.plannerCategory||'—'}</td><td>{dueDateFor(r)}</td><td>{money((r.status==='received'||r.status==='paid')?parseFlexibleNumber(r.actualAmount??r.amount):parseFlexibleNumber(r.amount||0),r.currency)}{(r.status==='received'||r.status==='paid')&&r.actualAmount&&r.actualAmount!==r.amount?<small className="aw-footnote">{text(c('فعلي','Actual'))}</small>:null}</td><td>{text(c(r.priority==='essential'?'أساسي':r.priority==='important'?'مهم':'مرن',r.priority==='essential'?'Essential':r.priority==='important'?'Important':'Flexible'))}</td><td>{r.sourceInstallmentId ? <span className="aw-footnote">{text(c('مرتبط بجدول الأقساط · سجّل السداد من الجدول','Linked to installment schedule · update payment in the schedule'))}</span> : <button type="button" className={'aw-status '+r.status} onClick={()=>toggleSalaryStatus(r)}>{r.plannerType==='income'?(r.status==='received'?text(c('تم الاستلام ✓','Received ✓')):text(c('تسجيل استلام الدخل','Mark received'))):(r.status==='paid'?text(c('مدفوع ✓','Paid ✓')):text(c('تسجيل السداد','Mark paid')))}</button>}</td><td><span>{[r.related,r.details].filter(Boolean).join(' · ')||'—'}</span></td><td>{!r.sourceInstallmentId && <div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={()=>{setSalaryDraft({title:r.title,amount:r.amount,actualAmount:r.actualAmount||r.amount,currency:r.currency,date:r.date,plannerType:r.plannerType||'commitment',category:r.plannerCategory||'',recurrence:r.recurrence||'monthly',startDate:r.startDate||r.date,endDate:r.endDate||'',dueDay:String(r.dueDay||1),priority:r.priority||'essential',status:r.status,paidDate:r.paidDate||'',related:r.related,accountId:r.accountId||'',details:r.details});setEditing(r);setModal(true);}}><Pencil size={15}/></button><button type="button" aria-label={text(c('حذف','Delete'))} onClick={()=>setSalaryDeleteTarget(r)}><Trash2 size={15}/></button></div>}</td></tr>)}</tbody></table></div> : <div className="aw-empty"><h2>{text(c('لا توجد بنود مخططة لهذا الشهر','No planned items for this month'))}</h2><p>{text(c('أضف الراتب المتوقع ثم سجّل التزاماتك الشهرية مثل السكن والسيارة والجمعية والتحويلات والفواتير.','Add expected income, then add monthly commitments such as housing, car, association, transfers, and bills.'))}</p><button className="aw-primary" onClick={()=>openSalaryCreate('commitment')}><Plus size={16}/>{text(c('إضافة أول التزام','Add your first commitment'))}</button></div>}</div>
       {salaryDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSalaryDeleteTarget(null);}}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف بند من خطة الراتب؟','Delete salary plan item?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={()=>setSalaryDeleteTarget(null)}><X size={20}/></button></header><p>{text(c('سيتم حذف هذا البند وأي حركة مالية تلقائية مرتبطة به. لا يمكن التراجع عن الحذف.','This item and any automatically linked financial transaction will be deleted. This cannot be undone.'))}</p><strong>{salaryDeleteTarget.title}</strong><footer><button type="button" className="aw-secondary" onClick={()=>setSalaryDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={()=>{const targetId=salaryDeleteTarget.id;setAll(prev=>({...prev,salary:(prev.salary??[]).filter(x=>x.id!==targetId),money:(prev.money??[]).filter(x=>x.sourceSalaryId!==targetId)}));setSalaryDeleteTarget(null);setNotice(text(c('تم حذف البند والحركات المرتبطة به.','The item and its linked transactions were deleted.')));}}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete item'))}</button></footer></section></div>}
        <p className="aw-footnote">{text(c('عند تسجيل الاستلام أو السداد مع اختيار حساب، تُنشأ حركة مالية تلقائياً بالقيمة الفعلية. إذا لم تختر حساباً فسيظل التحديث داخل خطة الراتب فقط.','When an item is received or paid with an account selected, a ledger transaction is created automatically using the actual amount. Without an account, the update remains in the salary plan only.'))}</p>
       {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setModal(false);setEditing(null);}}}><form className="aw-modal" onSubmit={saveSalary} dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تفاصيل التخطيط المالي','FINANCIAL PLAN ITEM'))}</span><h2>{text(c(editing?'تعديل بند':'إضافة بند جديد',editing?'Edit item':'Add new item'))}</h2></div><button type="button" onClick={()=>{setModal(false);setEditing(null);}}><X size={20}/></button></header>
@@ -805,13 +830,17 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     setTab(target);
   }, [openCreateSignal, quickAddType]);
   const tabs: { id: ModuleSection; ar: string; en: string }[] = [
-    { id: 'money', ar: 'الحسابات والحركات', en: 'Accounts & transactions' },
-    { id: 'commitments', ar: 'الالتزامات', en: 'Commitments' },
-    { id: 'installments', ar: 'الأقساط والجداول', en: 'Installments' },
-    { id: 'salary', ar: 'الرواتب والتخطيط', en: 'Salary & planning' },
+    { id: 'money', ar: 'الحسابات', en: 'Accounts' },
+    { id: 'commitments', ar: 'الالتزامات', en: 'Obligations' },
+    { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning' },
   ];
+  const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
-    <nav className="aw-finance-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
+    <nav className="aw-finance-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
+    {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
+      <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
+      <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
+    </nav>}
     <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>
   </div>;
 }
