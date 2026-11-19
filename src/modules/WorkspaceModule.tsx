@@ -66,6 +66,18 @@ const config: Record<ModuleSection, {
 };
 
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.style.display = 'none';
+  document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+};
+const shareOrDownloadFile = async (blob: Blob, filename: string, title: string) => {
+  const file = new File([blob], filename, { type: blob.type });
+  const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean; share?: (data?: ShareData) => Promise<void> };
+  if (Capacitor.isNativePlatform() && nav.share && nav.canShare?.({ files: [file] })) { await nav.share({ files: [file], title }); return; }
+  downloadBlob(blob, filename);
+};
 const statusValues: Record<ModuleSection, string[]> = { money: ['active','completed','pending'], people: ['active','inactive','pending'], commitments: ['due','paid','received'], installments: ['upcoming','paid','overdue'], salary: ['expected','received','closed'], wealth: ['owned','for-sale','disposed'], goals: ['active','completed','paused'], family: ['active','upcoming','completed'], life: ['upcoming','done','overdue'], documents: ['current','expired','archived'], reports: ['available'], settings: ['saved'] };
 const blankDraft = (): Draft => ({ title: '', amount: '', openingBalance: '', currency: 'KWD', date: today(), status: 'active', details: '', related: '' });
 function readAll(): Record<string, RecordItem[]> {
@@ -278,30 +290,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (r.amount.trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = (acc[r.currency] ?? 0) + parseFlexibleNumber(r.amount);
     return acc;
   }, {} as Record<string, number>), [records, section]);
-  const wealthTotals = useMemo(() => {
-    const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
-    const schedules = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && row.assetId);
-    return assets.reduce((acc, asset) => {
-      const gross = parseFlexibleNumber(asset.amount || 0);
-      const linkedRows = schedules.filter(row => row.assetId === asset.id);
-      let liability = parseFlexibleNumber(asset.liabilityAmount || 0);
-      if (linkedRows.length) {
-        const head = linkedRows[0];
-        const area = parseFlexibleNumber(head.area || asset.area || 0);
-        const rate = parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0);
-        const propertyValue = area * rate || gross;
-        const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
-        const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment : 0;
-        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.tranches?.length
-          ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
-          : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
-        liability = Math.max(0, propertyValue - downPaymentPaid - paidInstallments);
-      }
-      const currency = asset.currency || 'KWD';
-      acc[currency] = (acc[currency] ?? 0) + gross;
-      return acc;
-    }, {} as Record<string, number>);
-  }, [all.wealth, all.installments]);
+  const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
+    const currency = asset.currency || 'KWD';
+    acc[currency] = (acc[currency] ?? 0) + parseFlexibleNumber(asset.amount || 0);
+    return acc;
+  }, {} as Record<string, number>), [all.wealth]);
   const wealthLiabilities = useMemo(() => {
     const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
     const schedules = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && row.assetId);
@@ -751,8 +744,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم مسح جميع بيانات أعمالي. يمكنك البدء بإدخال بيانات جديدة.','All Aamaly data has been cleared. You can start entering fresh data.')));
   };
   const exportBackup = () => {
+    const filename = 'aamaly-backup-' + today() + '.json';
     const blob = new Blob([JSON.stringify({ app: 'Aamaly', version: 1, exportedAt: new Date().toISOString(), data: all }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'aamaly-backup-' + today() + '.json'; a.click(); URL.revokeObjectURL(url);
+    void shareOrDownloadFile(blob, filename, 'Aamaly backup').catch(() => setNotice(text(c('تعذر فتح نافذة مشاركة النسخة الاحتياطية. حاول مرة أخرى.','Could not open the backup share sheet. Please try again.'))));
   };
   const importBackup = async (file?: File) => {
     if (!file) return;
@@ -994,7 +988,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ]);
       const csv = [headers, ...lines.map(line=>[line.label, ...line.values.map(value=>value < 0 ? '('+Math.abs(value).toFixed(3)+')' : value.toFixed(3))])].map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\r\n');
       const blob = new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'});
-      const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='aamaly-salary-plan-'+planningMonth+'.csv';a.click();URL.revokeObjectURL(url);
+      void shareOrDownloadFile(blob,'aamaly-salary-plan-'+planningMonth+'.csv','Aamaly monthly salary plan').catch(() => setNotice(text(c('تعذر تصدير ملف Excel. حاول مرة أخرى.','Could not export the Excel-compatible file. Please try again.'))));
     };
     const exportPlannerPdf = () => {
       const labels = [text(c('الرصيد الافتتاحي','Opening balance')),text(c('الدخل','Income')),text(c('المصروفات والالتزامات','Expenses & obligations')),text(c('صافي المتبقي','Net remaining'))];
@@ -1002,7 +996,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const title = text(c('خطة الراتب الشهرية','Monthly salary plan'));
       const unit = text(c('جميع القيم بالدينار الكويتي','All amounts in Kuwaiti dinars'));
       const html = `<!doctype html><html lang="${language==='ar'?'ar':'en'}" dir="${language==='ar'?'rtl':'ltr'}"><meta charset="utf-8"><title>${title}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#172b24}h1{font-size:20px}p{color:#66736c}table{width:100%;border-collapse:collapse;font-size:10px}th,td{padding:9px 6px;border:1px solid #ddd;text-align:start;white-space:nowrap}th{background:#f1f3ef}td.neg{color:#c62828;font-weight:bold}@media print{button{display:none}}</style><h1>${title}</h1><p>${planningMonth} · ${unit}</p><button onclick="window.print()">${text(c('طباعة / حفظ PDF','Print / Save PDF'))}</button><table><thead><tr><th>${text(c('البند','Item'))}</th>${projectionMonths.map(month=>'<th>'+month+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr><th>'+row.label+'</th>'+row.values.map(value=>'<td class="'+(value<0?'neg':'')+'">'+(value<0?'('+Math.abs(value).toFixed(3)+')':value.toFixed(3))+'</td>').join('')+'</tr>').join('')}</tbody></table></html>`;
-      const popup=window.open('','_blank');if(!popup){setNotice(text(c('اسمح بفتح نافذة التقرير لإصدار PDF.','Allow the report window to open to create the PDF.')));return;}popup.document.open();popup.document.write(html);popup.document.close();popup.focus();
+      const popup=window.open('','_blank');if(!popup){setNotice(text(c('تعذر فتح تقرير PDF. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.','The PDF report window was blocked. Allow pop-ups and try again.')));return;}popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>popup.print(),500);
     };
     const dueDateFor = (r:RecordItem) => {
       if (r.recurrence === 'once') return r.date;
