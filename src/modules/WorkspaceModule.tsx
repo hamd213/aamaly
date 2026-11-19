@@ -594,7 +594,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }));
       return;
     }
-    updateRecords((all[section] ?? []).filter(r => r.id !== record.id));
+    updateRecords((section === 'money' ? records : (all[section] ?? [])).filter(r => r.id !== record.id));
   };
   const exportBackup = () => {
     const blob = new Blob([JSON.stringify({ app: 'Aamaly', version: 1, exportedAt: new Date().toISOString(), data: all }, null, 2)], { type: 'application/json' });
