@@ -160,7 +160,8 @@
 
 
 /* Property ledger: remaining, status, EGP, KWD, date, sequence */
-.aw-property-ledger-table{min-width:980px;table-layout:fixed}
+.aw-installment-table-wrap:has(.aw-property-ledger-table){direction:rtl}
+.aw-property-ledger-table{direction:rtl!important;min-width:980px;table-layout:fixed}
 .aw-property-ledger-table th,.aw-property-ledger-table td{vertical-align:middle;text-align:center}
 .aw-property-ledger-table th:nth-child(1),.aw-property-ledger-table td:nth-child(1){width:19%;font-weight:700}
 .aw-property-ledger-table th:nth-child(2),.aw-property-ledger-table td:nth-child(2){width:15%}
