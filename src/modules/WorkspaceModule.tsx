@@ -235,6 +235,23 @@ const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<strin
     wealth: [...(hasBadrAsset ? [] : [asset]), ...(existing.wealth ?? []), ...(hasAndalusAsset ? [] : [andalusAsset])]
   };
 };
+const seedKhaymaInvestment = (existing: Record<string, RecordItem[]>): Record<string, RecordItem[]> => {
+  const investmentId = 'investment-khayma-800k-egp';
+  if ((existing.wealth ?? []).some(row => row.id === investmentId)) return existing;
+  const investment: RecordItem = {
+    id: investmentId,
+    title: 'استثمار أرض الخيمة – شراكة حصة عبد الله',
+    amount: '800000',
+    currency: 'EGP',
+    date: today(),
+    status: 'owned',
+    details: 'مساهمة استثمارية مدفوعة بالكامل بقيمة 800,000 جنيه مصري. الشراكة في حصة الطرف الثاني (عبد الله) وليست مباشرة مع شركة نيوالين. نسبة المشاركة التعاقدية غير محددة حتى الآن. مدة الانتفاع حسب إفادة المستخدم 22 سنة، بينما مسودة 31 ديسمبر 2025 تذكر 14 سنة. ميزانية إنشاء حصة الطرف الثاني المقدرة حسب إفادة المستخدم 95,000,000 جنيه، بينما المسودة تذكر 75,000,000 جنيه. المسودة تنص على 600 م² إضافية لأول 3 سنوات من التشغيل. تاريخ السداد الفعلي غير محدد.',
+    related: 'مشروع أرض الخيمة – القاهرة الجديدة',
+    assetType: 'investment',
+    valuationSource: 'مساهمة مدفوعة؛ النسبة والحقوق التعاقدية قيد التوثيق'
+  };
+  return { ...existing, wealth: [investment, ...(existing.wealth ?? [])] };
+};
 const currencyFormat = (amount: string, currency: string, _language: Lang) => {
   const n = parseFlexibleNumber(amount);
   if (!Number.isFinite(n)) return amount;
@@ -252,6 +269,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     current = Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
     // After a local clear, restore only the two explicitly requested property records and their installment schedules.
     current = seedBadrApartment(current);
+    current = seedKhaymaInvestment(current);
     try { localStorage.setItem('aamaly-badr-apartment-seeded-v1', 'yes'); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); } catch { /* state remains usable for this session */ }
     return current;
   });
