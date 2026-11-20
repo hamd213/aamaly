@@ -87,6 +87,10 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   useEffect(() => {
     let active = true;
     const initialise = async () => {
+      if (localStorage.getItem('aamaly-local-clear-mode') === '1') {
+        if (active) setReady(true);
+        return;
+      }
       const { data: row, error } = await supabase
         .from('user_data')
         .select('data')
@@ -115,7 +119,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   }, [user.id]);
 
   const syncNow = useCallback(() => {
-    if (!ready) return;
+    if (!ready || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
     setSyncing(true);
     void supabase.from('user_data').upsert({
       user_id: user.id,
@@ -150,6 +154,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         filter: 'user_id=eq.' + user.id,
       }, payload => {
         const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
+        if (localStorage.getItem('aamaly-local-clear-mode') === '1') return;
         if (!incoming || typeof incoming !== 'object') return;
         if (stableStringify(incoming) === stableStringify(readLocalData())) return;
         restoreLocalData(incoming);
