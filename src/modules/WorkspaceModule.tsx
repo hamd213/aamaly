@@ -1775,46 +1775,100 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   </section>;
   return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
     <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-    {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
+    {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
     <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     {notice && <p className="aw-notice" role="status">{notice}</p>}
     {section === 'wealth' && selectedAssetId && (() => {
       const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
       if (!asset) return null;
-      const linkedRows = (all.installments ?? []).filter(row => !row.isDemo && row.assetId === asset.id);
-      const remaining = linkedRows.reduce((sum, row) => sum + (row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
-      return <div className="aw-panel"><div className="aw-panel-heading"><div><span className="aw-eyebrow">{text(c('تفاصيل الأصل','ASSET DETAILS'))}</span><h2>{asset.title}</h2></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={() => void createAndShareTablePdf(asset.title, text(c('تقرير تفاصيل الأصل','Asset details report')) + ' · ' + today(), [text(c('البيان','Item')), text(c('القيمة','Value'))], [
-          [text(c('القيمة المسجلة','Recorded value')), currencyFormat(asset.amount, asset.currency, language)],
-          [text(c('العملة','Currency')), asset.currency],
-          [text(c('المساحة م²','Area m²')), asset.area || '—'],
-          [text(c('سعر المتر','Price per m²')), asset.pricePerMeter ? currencyFormat(asset.pricePerMeter, asset.currency, language) : '—'],
-          [text(c('الالتزامات المتبقية','Outstanding installments')), currencyFormat(String(remaining), asset.currency, language)],
-          [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
-        ].concat(linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title + ' · ' + row.date, currencyFormat(row.amount, row.currency, language) + ' · ' + text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))])), 'aamaly-asset-' + today() + '.pdf', 'Aamaly asset details PDF').catch(() => setNotice(text(c('تعذر إنشاء ملف PDF للأصل.','Could not create the asset PDF.'))))}><Download size={15}/>{text(c('تصدير PDF','Export PDF'))}</button>
-        <button type="button" className="aw-secondary" onClick={() => {
-          try {
-            const workbook = XLSX.utils.book_new();
-            const summary = XLSX.utils.aoa_to_sheet([
-              [text(c('اسم الأصل','Asset name')), asset.title],
-              [text(c('القيمة المسجلة','Recorded value')), parseFlexibleNumber(asset.amount)],
+      const normalizedTitle = asset.title.trim().toLowerCase();
+      const byAssetId = (all.installments ?? []).filter(row => !row.isDemo && row.assetId === asset.id);
+      const linkedRows = byAssetId.length
+        ? byAssetId
+        : (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && ((row.related || '').trim().toLowerCase() === normalizedTitle || (row.title || '').trim().toLowerCase() === normalizedTitle));
+      let remaining = parseFlexibleNumber(asset.liabilityAmount || 0);
+      if (linkedRows.length) {
+        const head = linkedRows[0];
+        const propertyValue = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
+        const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
+        const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment : 0;
+        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.tranches?.length
+          ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
+          : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
+        remaining = propertyValue > 0
+          ? Math.max(0, propertyValue - downPaymentPaid - paidInstallments)
+          : linkedRows.reduce((sum, row) => sum + (row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
+      }
+      const displayArea = asset.area || linkedRows[0]?.area || '';
+      const displayPricePerMeter = asset.pricePerMeter || linkedRows[0]?.pricePerMeter || '';
+      return <div className="aw-panel aw-asset-detail-panel">
+        <div className="aw-asset-detail-head">
+          <div className="aw-asset-detail-top">
+            <div className="aw-asset-detail-title">
+              <span className="aw-eyebrow">{text(c('تفاصيل الأصل','ASSET DETAILS'))}</span>
+              <h2>{asset.title}</h2>
+            </div>
+            <button type="button" className="aw-asset-close-btn" onClick={() => setSelectedAssetId(null)}>
+              <X size={14} />
+              <span>{text(c('إغلاق التفاصيل','Close details'))}</span>
+            </button>
+          </div>
+          <div className="aw-asset-detail-actions">
+            <button type="button" className="aw-asset-action-btn" onClick={() => void createAndShareTablePdf(asset.title, text(c('تقرير تفاصيل الأصل','Asset details report')) + ' · ' + today(), [text(c('البيان','Item')), text(c('القيمة','Value'))], [
+              [text(c('القيمة المسجلة','Recorded value')), currencyFormat(asset.amount, asset.currency, language)],
               [text(c('العملة','Currency')), asset.currency],
-              [text(c('المساحة م²','Area m²')), parseFlexibleNumber(asset.area || 0)],
-              [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(asset.pricePerMeter || 0)],
-              [text(c('الالتزامات المتبقية','Outstanding installments')), remaining],
+              [text(c('المساحة م²','Area m²')), displayArea || '—'],
+              [text(c('سعر المتر','Price per m²')), displayPricePerMeter ? currencyFormat(displayPricePerMeter, asset.currency, language) : '—'],
+              [text(c('الالتزامات المتبقية','Outstanding installments')), currencyFormat(String(remaining), asset.currency, language)],
               [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
-            ]);
-            XLSX.utils.book_append_sheet(workbook, summary, 'Asset');
-            const linkedSheet = XLSX.utils.aoa_to_sheet([
-              [text(c('اسم القسط','Installment')),text(c('تاريخ الاستحقاق','Due date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ الدفع','Payment date'))],
-              ...linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title,row.date,parseFlexibleNumber(row.amount),row.currency,text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due')),row.paidDate||''])
-            ]);
-            linkedSheet['!cols'] = [{wch:36},{wch:16},{wch:18},{wch:10},{wch:14},{wch:16}];
-            XLSX.utils.book_append_sheet(workbook, linkedSheet, 'Linked installments');
-            void shareExcelWorkbook(workbook, 'aamaly-asset-' + today() + '.xlsx', 'Aamaly asset details').catch(() => setNotice(text(c('تعذر مشاركة ملف Excel. حاول مرة أخرى.','Could not share the Excel file. Please try again.'))));
-          } catch { setNotice(text(c('تعذر إنشاء ملف Excel للأصل.','Could not create the asset Excel file.'))); }
-        }}><Download size={15}/>{text(c('تصدير Excel','Export Excel'))}</button><button type="button" className="aw-secondary" onClick={() => setSelectedAssetId(null)}>{text(c('إغلاق التفاصيل','Close details'))}</button></div></div>
-        <div className="aw-report-list"><div><span>{text(c('القيمة المسجلة','Recorded value'))}</span><strong>{currencyFormat(asset.amount, asset.currency, language)}</strong></div>{asset.area && <div><span>{text(c('المساحة','Area'))}</span><strong>{asset.area} م²</strong></div>}{asset.pricePerMeter && <div><span>{text(c('سعر المتر','Price per m²'))}</span><strong>{currencyFormat(asset.pricePerMeter, asset.currency, language)}</strong></div>}<div><span>{text(c('الالتزامات المتبقية','Outstanding installments'))}</span><strong>{currencyFormat(String(remaining), asset.currency, language)}</strong></div><div><span>{text(c('عدد الأقساط المرتبطة','Linked installments'))}</span><strong>{linkedRows.length}</strong></div></div>
-        {linkedRows.length > 0 && <div className="aw-report-list">{linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div key={row.id}><span><strong>{row.title}</strong><small>{row.date} · {text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))}</small></span><strong>{currencyFormat(row.amount, row.currency, language)}</strong></div>)}</div>}
+            ].concat(linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title + ' · ' + row.date, currencyFormat(row.amount, row.currency, language) + ' · ' + text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))])), 'aamaly-asset-' + today() + '.pdf', 'Aamaly asset details PDF').catch(() => setNotice(text(c('تعذر إنشاء ملف PDF للأصل.','Could not create the asset PDF.'))))}>
+              <FileText size={14} />
+              <span>{text(c('تصدير PDF','Export PDF'))}</span>
+            </button>
+            <button type="button" className="aw-asset-action-btn" onClick={() => {
+              try {
+                const workbook = XLSX.utils.book_new();
+                const summary = XLSX.utils.aoa_to_sheet([
+                  [text(c('اسم الأصل','Asset name')), asset.title],
+                  [text(c('القيمة المسجلة','Recorded value')), parseFlexibleNumber(asset.amount)],
+                  [text(c('العملة','Currency')), asset.currency],
+                  [text(c('المساحة م²','Area m²')), parseFlexibleNumber(displayArea || 0)],
+                  [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(displayPricePerMeter || 0)],
+                  [text(c('الالتزامات المتبقية','Outstanding installments')), remaining],
+                  [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
+                ]);
+                XLSX.utils.book_append_sheet(workbook, summary, 'Asset');
+                const linkedSheet = XLSX.utils.aoa_to_sheet([
+                  [text(c('اسم القسط','Installment')),text(c('تاريخ الاستحقاق','Due date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ الدفع','Payment date'))],
+                  ...linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title,row.date,parseFlexibleNumber(row.amount),row.currency,text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due')),row.paidDate||''])
+                ]);
+                linkedSheet['!cols'] = [{wch:36},{wch:16},{wch:18},{wch:10},{wch:14},{wch:16}];
+                XLSX.utils.book_append_sheet(workbook, linkedSheet, 'Linked installments');
+                void shareExcelWorkbook(workbook, 'aamaly-asset-' + today() + '.xlsx', 'Aamaly asset details').catch(() => setNotice(text(c('تعذر مشاركة ملف Excel. حاول مرة أخرى.','Could not share the Excel file. Please try again.'))));
+              } catch { setNotice(text(c('تعذر إنشاء ملف Excel للأصل.','Could not create the asset Excel file.'))); }
+            }}>
+              <Download size={14} />
+              <span>{text(c('تصدير Excel','Export Excel'))}</span>
+            </button>
+            <button type="button" className="aw-asset-action-btn" onClick={() => openEdit(asset)}>
+              <Pencil size={14} />
+              <span>{text(c('تعديل الأصل','Edit asset'))}</span>
+            </button>
+          </div>
+        </div>
+        <div className="aw-report-list aw-asset-detail-list">
+          <div><span>{text(c('القيمة المسجلة','Recorded value'))}</span><strong>{currencyFormat(asset.amount, asset.currency, language)}</strong></div>
+          {displayArea && <div><span>{text(c('المساحة','Area'))}</span><strong>{displayArea} {text(c('م²','m²'))}</strong></div>}
+          {displayPricePerMeter && <div><span>{text(c('سعر المتر','Price per m²'))}</span><strong>{currencyFormat(displayPricePerMeter, asset.currency, language)}</strong></div>}
+          <div><span>{text(c('الالتزامات المتبقية','Outstanding installments'))}</span><strong>{currencyFormat(String(remaining), asset.currency, language)}</strong></div>
+          <div><span>{text(c('عدد الأقساط المرتبطة','Linked installments'))}</span><strong>{linkedRows.length}</strong></div>
+          {asset.valuationDate && <div><span>{text(c('تاريخ آخر تقييم','Last valuation date'))}</span><strong>{asset.valuationDate}</strong></div>}
+          {asset.valuationSource && <div><span>{text(c('مصدر التقييم','Valuation source'))}</span><strong>{asset.valuationSource}</strong></div>}
+        </div>
+        {linkedRows.length > 0 && <div className="aw-asset-linked-section">
+          <h3>{text(c('الأقساط المرتبطة','Linked installments'))}</h3>
+          <div className="aw-report-list aw-asset-detail-list">{linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div key={row.id}><span><strong>{row.title}</strong><small>{row.date} · {text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))}</small></span><strong>{currencyFormat(row.amount, row.currency, language)}</strong></div>)}</div>
+        </div>}
       </div>;
     })()}
     {installmentDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !deletingInstallment) setInstallmentDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
