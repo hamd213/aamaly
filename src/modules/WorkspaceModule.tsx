@@ -229,7 +229,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
     let current = readAll();
     current = Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
-    current = seedBadrApartment(current);
+    // Do not recreate seeded property schedules after the user has cleared local data.
+    if (localStorage.getItem('aamaly-local-clear-mode') !== '1') current = seedBadrApartment(current);
     try { localStorage.setItem('aamaly-badr-apartment-seeded-v1', 'yes'); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); } catch { /* state remains usable for this session */ }
     return current;
   });
