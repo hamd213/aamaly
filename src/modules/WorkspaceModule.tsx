@@ -85,6 +85,21 @@ const calculateFirstInstallmentDate = (lastDate: string, count: number, frequenc
   }
   return [first.getFullYear(), String(first.getMonth()+1).padStart(2,'0'), String(first.getDate()).padStart(2,'0')].join('-');
 };
+const calculateScheduleLastDate = (firstDate: string, count: number, frequency: string) => {
+  const first = new Date(firstDate + 'T12:00:00');
+  const last = new Date(first.getTime());
+  if (frequency === 'yearly') {
+    const year = first.getFullYear() + Math.max(0, count - 1);
+    last.setFullYear(year);
+    last.setDate(Math.min(first.getDate(), new Date(year, first.getMonth() + 1, 0).getDate()));
+  } else {
+    const months = Math.max(0, count - 1) * (frequency === 'quarterly' ? 3 : 1);
+    last.setDate(1);
+    last.setMonth(first.getMonth() + months);
+    last.setDate(Math.min(first.getDate(), new Date(last.getFullYear(), last.getMonth() + 1, 0).getDate()));
+  }
+  return [last.getFullYear(), String(last.getMonth()+1).padStart(2,'0'), String(last.getDate()).padStart(2,'0')].join('-');
+};
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
   anchor.href = url; anchor.download = filename; anchor.style.display = 'none';
@@ -736,6 +751,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const installmentTotal = schedule.type === 'property' ? total - downPaymentAmount : total;
+    const expectedFinalDate = calculateScheduleLastDate(draft.date, count, schedule.frequency);
+    const enteredFinalDate = schedule.lastDate || calculatedLastDate;
+    if (enteredFinalDate !== expectedFinalDate) {
+      setNotice(text(c('عدد الأقساط لا يتوافق مع تاريخ أول وآخر قسط. راجع عدد الأقساط أو التواريخ أو دورية السداد.','The installment count does not match the first and final installment dates. Please review the count, dates, or payment frequency.')));
+      return;
+    }
     if (schedule.lastPaidDate && (schedule.lastPaidDate < draft.date || schedule.lastPaidDate > (schedule.lastDate || calculatedLastDate))) {
       setNotice(text(c('تاريخ آخر قسط مسدد يجب أن يقع بين تاريخ أول وآخر قسط.','The last-paid installment date must fall between the first and final installment dates.')));
       return;
