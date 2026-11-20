@@ -782,7 +782,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     let nextWealth = all.wealth ?? [];
     const linkedAsset = nextWealth.find(asset => asset.id === assetId);
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
-      const dueDate = calculateInstallmentDate(draft.date, i, schedule.frequency);
+      let dueDate = calculateInstallmentDate(draft.date, i, schedule.frequency);
       if (i === count - 1 && (schedule.lastDate || calculatedLastDate)) dueDate = schedule.lastDate || calculatedLastDate;
       dueDates.push(dueDate);
       const monthlyAmount = i === count - 1 ? last : i === count - 2 ? penultimate : regular;
