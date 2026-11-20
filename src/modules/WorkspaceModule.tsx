@@ -610,7 +610,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const openCreate = () => {
     setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : blankDraft());
-    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' });
+    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' });
     setNotice(''); setModal(true);
   };
   useEffect(() => {
@@ -840,7 +840,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const finalDate = dueDates[dueDates.length-1];
       rows.forEach(row => { row.associationEnd = finalDate; });
     }
-    const initialLedgerEntries: RecordItem[] = rows.filter(row => row.status === 'paid' && scheduleAccount).flatMap(row => {
+    const initialLedgerEntries: RecordItem[] = !scheduleAccount ? [] : rows.filter(row => row.status === 'paid').flatMap(row => {
       const paymentDate = row.paidDate || row.date;
       if (row.tranches?.length) return row.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + tranche.amount, amount: tranche.amount, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: row.scheduleType === 'association' ? 'income' : 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }));
       return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: row.scheduleType === 'association' ? 'income' : 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
