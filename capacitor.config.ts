@@ -6,6 +6,11 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: { androidScheme: 'https' },
   ios: { contentInset: 'never' },
+  plugins: {
+    OtaKit: {
+      appId: '90e0dfbc-1124-463c-b767-44a03e20a4cf',
+    },
+  },
 };
 
 export default config;
