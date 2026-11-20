@@ -23,8 +23,7 @@
     "@capgo/capacitor-native-biometric": "^8.9.3",
     "html2canvas": "^1.4.1",
     "jspdf": "^3.0.1",
-    "xlsx": "^0.18.5",
-    "@otakit/capacitor-updater": "3.4.0"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
