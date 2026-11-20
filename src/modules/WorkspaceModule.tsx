@@ -757,7 +757,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const annualAmount = Number(schedule.annualAmount || 0);
-    const base = new Date(draft.date + 'T12:00:00');
     const annualDate = schedule.annualDate ? new Date(schedule.annualDate + 'T12:00:00') : null;
     if (annualAmount > 0 && (!annualDate || schedule.frequency === 'yearly' || schedule.annualDate < draft.date || schedule.annualDate > (schedule.lastDate || calculatedLastDate))) {
       setNotice(text(c('أدخل تاريخًا للدفعة السنوية داخل مدة الجدول، ولا تستخدم دفعة سنوية إضافية مع جدول سنوي.','Choose an annual payment date within the schedule period; separate annual payments are not available for yearly schedules.')));
@@ -784,7 +783,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const linkedAsset = nextWealth.find(asset => asset.id === assetId);
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
       const dueDate = calculateInstallmentDate(draft.date, i, schedule.frequency);
-      const due = new Date(dueDate + 'T12:00:00');
       if (i === count - 1 && (schedule.lastDate || calculatedLastDate)) dueDate = schedule.lastDate || calculatedLastDate;
       dueDates.push(dueDate);
       const monthlyAmount = i === count - 1 ? last : i === count - 2 ? penultimate : regular;
