@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import AuthGate from './auth/AuthGate';
 import './styles.css';
-import './redesign.css';
+import './figma-approved.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
