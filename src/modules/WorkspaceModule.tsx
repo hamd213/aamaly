@@ -72,7 +72,11 @@ const today = () => { const d = new Date(); return [d.getFullYear(), String(d.ge
 const calculateFirstInstallmentDate = (lastDate: string, count: number, frequency: string) => {
   const last = new Date(lastDate + 'T12:00:00');
   const first = new Date(last.getTime());
-  if (frequency === 'yearly') first.setFullYear(last.getFullYear() - Math.max(0, count - 1));
+  if (frequency === 'yearly') {
+    const year = last.getFullYear() - Math.max(0, count - 1);
+    first.setFullYear(year);
+    first.setDate(Math.min(last.getDate(), new Date(year, last.getMonth() + 1, 0).getDate()));
+  }
   else {
     const months = Math.max(0, count - 1) * (frequency === 'quarterly' ? 3 : 1);
     first.setDate(1);
