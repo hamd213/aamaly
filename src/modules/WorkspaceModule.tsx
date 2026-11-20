@@ -69,6 +69,18 @@ const config: Record<ModuleSection, {
 };
 
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
+const calculateFirstInstallmentDate = (lastDate: string, count: number, frequency: string) => {
+  const last = new Date(lastDate + 'T12:00:00');
+  const first = new Date(last.getTime());
+  if (frequency === 'yearly') first.setFullYear(last.getFullYear() - Math.max(0, count - 1));
+  else {
+    const months = Math.max(0, count - 1) * (frequency === 'quarterly' ? 3 : 1);
+    first.setDate(1);
+    first.setMonth(last.getMonth() - months);
+    first.setDate(Math.min(last.getDate(), new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()));
+  }
+  return [first.getFullYear(), String(first.getMonth()+1).padStart(2,'0'), String(first.getDate()).padStart(2,'0')].join('-');
+};
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
   anchor.href = url; anchor.download = filename; anchor.style.display = 'none';
@@ -280,8 +292,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const [query, setQuery] = useState('');
   const INSTALLMENT_CREATE_DRAFT_KEY = 'aamaly-installment-create-draft-v1';
-  type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastInstallmentAmount: string; trancheCount: string };
-  const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastInstallmentAmount: '', trancheCount: '1' };
+  type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastPaidDate: string; lastInstallmentAmount: string; trancheCount: string };
+  const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' };
   const readInstallmentCreateDraft = () => {
     if (section !== 'installments') return null;
     try {
@@ -720,6 +732,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const installmentTotal = schedule.type === 'property' ? total - downPaymentAmount : total;
+    if (schedule.lastPaidDate && (schedule.lastPaidDate < draft.date || schedule.lastPaidDate > (schedule.lastDate || calculatedLastDate))) {
+      setNotice(text(c('تاريخ آخر قسط مسدد يجب أن يقع بين تاريخ أول وآخر قسط.','The last-paid installment date must fall between the first and final installment dates.')));
+      return;
+    }
     const annualAmount = Number(schedule.annualAmount || 0);
     const base = new Date(draft.date + 'T12:00:00');
     const annualDate = schedule.annualDate ? new Date(schedule.annualDate + 'T12:00:00') : null;
@@ -764,11 +780,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       dueDates.push(dueDate);
       const monthlyAmount = i === count - 1 ? last : i === count - 2 ? penultimate : regular;
       const trancheRegular = Math.floor((monthlyAmount / trancheCount) * 1000) / 1000;
-      const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:'expected' as const})) : undefined;
+      const initiallyPaid = !!schedule.lastPaidDate && dueDate <= schedule.lastPaidDate;
+      const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:initiallyPaid ? 'collected' as const : 'expected' as const,actualDate:initiallyPaid ? (dueDate === schedule.lastPaidDate ? schedule.lastPaidDate : dueDate) : undefined})) : undefined;
       return {
         id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now() + i)),
         title: draft.title.trim(), amount: String(monthlyAmount.toFixed(3)), currency: schedule.type === 'association' ? 'EGP' : draft.currency,
-        date: dueDate, status: 'upcoming', details: '',
+        date: dueDate, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (dueDate === schedule.lastPaidDate ? schedule.lastPaidDate : dueDate) : undefined, details: '',
         related: draft.related, scheduleId, scheduleType: schedule.type, scheduleTotal: String(installmentTotal), scheduleCount: count, scheduleFrequency: schedule.frequency, rowType: 'regular', accountId: schedule.accountId || undefined, accountName: scheduleAccount?.title,
         area: schedule.type === 'property' ? (schedule.area || linkedAsset?.area) : undefined, pricePerMeter: schedule.type === 'property' ? (schedule.pricePerMeter || linkedAsset?.pricePerMeter) : undefined,
         downPayment: schedule.type === 'property' ? (schedule.downPayment || linkedAsset?.downPayment) : undefined, adminFees: schedule.type === 'property' ? (schedule.adminFees || linkedAsset?.adminFees) : undefined,
@@ -781,7 +798,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const annualRows: RecordItem[] = Array.from({length: annualRowsCount}, (_, i) => {
         const due = new Date(annualDate.getTime()); due.setFullYear(due.getFullYear() + i);
         const date = [due.getFullYear(),String(due.getMonth()+1).padStart(2,'0'),String(due.getDate()).padStart(2,'0')].join('-');
-        return {...rows[0], id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()+count+i)), title: text(c('الدفعة السنوية · ','Annual payment · ')) + (i+1), amount: annualAmount.toFixed(3), date, status:'upcoming', details:'', rowType:'annual', tranches:undefined};
+        const initiallyPaid = !!schedule.lastPaidDate && date <= schedule.lastPaidDate;
+        return {...rows[0], id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()+count+i)), title: text(c('الدفعة السنوية · ','Annual payment · ')) + (i+1), amount: annualAmount.toFixed(3), date, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (date === schedule.lastPaidDate ? schedule.lastPaidDate : date) : undefined, details:'', rowType:'annual', tranches:undefined};
       });
       rows.push(...annualRows);
     }
@@ -797,7 +815,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const finalDate = dueDates[dueDates.length-1];
       rows.forEach(row => { row.associationEnd = finalDate; });
     }
-    setAll(prev => ({ ...prev, installments: [...rows, ...(prev.installments ?? [])], ...(schedule.type === 'property' ? { wealth: nextWealth } : {}) }));
+    const initialLedgerEntries: RecordItem[] = rows.filter(row => row.status === 'paid' && scheduleAccount).flatMap(row => {
+      const paymentDate = row.paidDate || row.date;
+      if (row.tranches?.length) return row.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + tranche.amount, amount: tranche.amount, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: row.scheduleType === 'association' ? 'income' : 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }));
+      return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: row.scheduleType === 'association' ? 'income' : 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
+    });
+    setAll(prev => ({ ...prev, installments: [...rows, ...(prev.installments ?? [])], money: [...(prev.money ?? []), ...initialLedgerEntries], ...(schedule.type === 'property' ? { wealth: nextWealth } : {}) }));
     setModal(false); setSelectedScheduleId(scheduleId);
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
@@ -1847,8 +1870,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           {!(all.wealth??[]).length && <p className="aw-notice">{text(c('لا يوجد أصل عقاري مسجل؛ سيتم إنشاء الأصل وربطه تلقائياً بعد الحفظ.','No property is registered; a new asset will be created and linked automatically on save.'))}</p>}
         </>}
         {schedule.type==='association' && <><label>{text(c('عدد دفعات التحصيل لكل شهر','Collection tranches per month'))}<input type="number" min="1" max="6" value={schedule.trancheCount} onChange={e=>setSchedule({...schedule,trancheCount:e.target.value})}/></label><p className="aw-footnote">{text(c('سيتم إنشاء دفعات تحصيل مستقلة لكل شهر، مع إمكانية تسجيل تاريخ التحصيل الفعلي.','Separate collection tranches will be created for each month, with actual collection dates tracked.'))}</p></>}
-        <div className="aw-form-grid"><label>{text(c('الدفعة السنوية (اختياري)','Annual payment (optional)'))}<input type="number" min="0" step="0.001" value={schedule.annualAmount} onChange={e=>setSchedule({...schedule,annualAmount:e.target.value})} placeholder="0"/></label><label>{text(c('تاريخ أول دفعة سنوية','First annual payment date'))}<input type="date" value={schedule.annualDate} onChange={e=>setSchedule({...schedule,annualDate:e.target.value})}/></label></div><label>{text(c('تاريخ آخر قسط (قابل للتعديل)','Final installment date (editable)'))}<input type="date" value={schedule.lastDate || calculatedLastDate} onChange={e=>setSchedule({...schedule,lastDate:e.target.value})}/></label><p className="aw-footnote">{text(c('الدفعة السنوية اختيارية وتُضاف بشكل مستقل مرة كل سنة. تاريخ آخر قسط يُطبّق على القسط الدوري الأخير فقط.','Annual payments are optional and added separately once per year. The final date applies only to the last recurring installment.'))}</p></> : section !== 'money' ? <><div className="aw-form-grid"><label>{text(section === 'wealth' ? c('القيمة الحالية للأصل','Current asset value') : c('المبلغ','Amount'))}<input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label></div></> : null}
-      <div className="aw-form-grid"><label>{text(c('التاريخ / الاستحقاق','Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
+        <div className="aw-form-grid"><label>{text(c('الدفعة السنوية (اختياري)','Annual payment (optional)'))}<input type="number" min="0" step="0.001" value={schedule.annualAmount} onChange={e=>setSchedule({...schedule,annualAmount:e.target.value})} placeholder="0"/></label><label>{text(c('تاريخ أول دفعة سنوية','First annual payment date'))}<input type="date" value={schedule.annualDate} onChange={e=>setSchedule({...schedule,annualDate:e.target.value})}/></label></div><label>{text(c('تاريخ آخر قسط','Final installment date'))}<input type="date" value={schedule.lastDate || calculatedLastDate} onChange={e=>{const lastDate=e.target.value;setSchedule({...schedule,lastDate});if(lastDate)setDraft(prev=>({...prev,date:calculateFirstInstallmentDate(lastDate,Math.max(1,Number(schedule.count)||1),schedule.frequency)}));}}/></label><label>{text(c('تاريخ آخر قسط تم سداده (اختياري)','Date of last installment already paid (optional)'))}<input type="date" value={schedule.lastPaidDate} min={draft.date} max={schedule.lastDate || calculatedLastDate} onChange={e=>setSchedule({...schedule,lastPaidDate:e.target.value})}/></label><p className="aw-footnote">{text(c('الدفعة السنوية اختيارية وتُضاف بشكل مستقل مرة كل سنة. تاريخ آخر قسط يُطبّق على القسط الدوري الأخير فقط.','Annual payments are optional and added separately once per year. The final date applies only to the last recurring installment.'))}</p></> : section !== 'money' ? <><div className="aw-form-grid"><label>{text(section === 'wealth' ? c('القيمة الحالية للأصل','Current asset value') : c('المبلغ','Amount'))}<input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label></div></> : null}
+      <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
       <label>{text(section === 'money' && draft.kind === 'expense' ? c('المستفيد / المورد','Payee / vendor') : section === 'money' && draft.kind === 'income' ? c('مصدر الإيراد','Income source') : section === 'money' && draft.kind === 'transfer' ? c('مرجع التحويل (اختياري)','Transfer reference (optional)') : c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={draft.related} onChange={e => setDraft({ ...draft, related: e.target.value })} placeholder={text(c('اكتب التفاصيل هنا','Enter details here'))}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details} onChange={e => setDraft({ ...draft, details: e.target.value })}/></label>
       {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={() => setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
     </form></div>}
