@@ -467,7 +467,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
-      return [{ id: record.id + '-' + (record.date || 'once'), date: record.date || '', amount: record.amount, status: record.status, record }];
+      const month = (record.date || '').slice(0, 7);
+      const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === record.id && (row.sourceSalaryMonth ? row.sourceSalaryMonth === month : (row.date || '').slice(0, 7) === month));
+      return [{ id: record.id + '-' + (record.date || 'once'), date: record.date || '', amount: legacyLedger?.amount ?? record.amount, status: record.status === 'paid' || legacyLedger ? 'paid' : record.status, record }];
     }
     const startValue = record.startDate || record.date;
     if (!startValue) return [{ id: record.id + '-undated', date: '', amount: record.amount, status: record.status, record }];
@@ -482,8 +484,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const date = cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(dueDay, lastDay)).padStart(2, '0');
       const month = date.slice(0, 7);
       const occurrence = record.occurrences?.[month];
-      const status = occurrence?.status ?? (date < today() ? 'overdue' : 'due');
-      rows.push({ id: record.id + '-' + month, date, amount: occurrence?.actualAmount ?? record.amount, status, record });
+      const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === record.id && (row.sourceSalaryMonth ? row.sourceSalaryMonth === month : (row.date || '').slice(0, 7) === month));
+      const status = occurrence?.status ?? (legacyLedger ? 'paid' : date < today() ? 'overdue' : 'due');
+      rows.push({ id: record.id + '-' + month, date, amount: occurrence?.actualAmount ?? legacyLedger?.amount ?? record.amount, status, record });
     }
     return rows;
   };
@@ -492,7 +495,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const groups = new Map<string, { key: string; title: string; currency: string; category: string; records: RecordItem[]; occurrences: ReturnType<typeof commitmentOccurrences> }>();
     for (const record of records) {
       const category = record.category || record.plannerCategory || 'أخرى';
-      const key = [record.title.trim().replace(/\\s+/g, ' ').toLocaleLowerCase(), record.currency, category.toLocaleLowerCase()].join('|||');
+      const key = [record.title.trim().replace(/\s+/g, ' ').toLocaleLowerCase(), record.currency, category.toLocaleLowerCase()].join('|||');
       const group = groups.get(key) ?? { key, title: record.title, currency: record.currency, category, records: [], occurrences: [] };
       group.records.push(record);
       group.occurrences.push(...commitmentOccurrences(record));
