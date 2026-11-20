@@ -1457,9 +1457,9 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
 }
 .aw-panel h2,.aw-panel-heading h2,.aw-metrics strong{color:var(--ink)!important}
 .aw-metrics>article>span,.aw-footnote{color:var(--muted)!important}
-.aw-installment-table th,.aw-planner-table th{background:#F1ECE7!important;color:#6E5965!important}
-.aw-installment-table td,.aw-planner-table td{border-color:var(--line)!important}
-.aw-installment-table input,.aw-planner-table input,.aw-form-grid input,.aw-form-grid select{
+.aw-installment-table:not(.aw-ledger-table) th,.aw-planner-table th{background:#F1ECE7!important;color:#6E5965!important}
+.aw-installment-table:not(.aw-ledger-table) td,.aw-planner-table td{border-color:var(--line)!important}
+.aw-installment-table:not(.aw-ledger-table) input,.aw-planner-table input,.aw-form-grid input,.aw-form-grid select{
   background:var(--surface)!important;border-color:var(--line)!important;color:var(--ink)!important;border-radius:8px!important;
 }
 .aw-secondary{background:var(--surface)!important;border:1px solid var(--line)!important;color:var(--ink)!important;border-radius:9px!important}
