@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCloudSync } from './lib/cloud-sync';
-import { supabase } from './lib/supabase';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
@@ -359,6 +359,9 @@ Use these figures only for questions about recorded data and clarify they are ba
       ),
     };
     try {
+      if (!isSupabaseConfigured) {
+        throw new Error(t('المساعد السحابي غير مفعّل في الوضع المحلي. أضف إعدادات Supabase وخدمة المحادثة لتفعيله.', 'The cloud assistant is unavailable in local mode. Configure Supabase and the chat API to enable it.'));
+      }
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
