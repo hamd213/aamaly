@@ -551,7 +551,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const amount = Number(salaryDraft.amount);
     if (editing?.plannerType && editing.plannerType !== salaryDraft.plannerType) { setNotice(text(c('لا يمكن تغيير نوع البند بعد تسجيله؛ احذف البند وأنشئ النوع الصحيح للحفاظ على سجل الفترات السابقة.','The item type cannot be changed after recording; create a new item of the correct type to preserve period history.'))); return; }
     if (!salaryDraft.title.trim() || !Number.isFinite(amount) || amount <= 0) { setNotice(text(c('أدخل اسماً ومبلغاً صحيحاً أكبر من صفر.','Enter a name and a valid amount greater than zero.'))); return; }
-    const duplicate = !editing && [...(all.salary ?? []), ...(all.installments ?? [])].some(row => !row.isDemo && row.currency === salaryDraft.currency && row.title.trim().toLocaleLowerCase() === salaryDraft.title.trim().toLocaleLowerCase() && (row.plannerType ? row.plannerType === salaryDraft.plannerType : (row.scheduleType === 'association' ? 'income' : 'commitment') === salaryDraft.plannerType));
+    const duplicate = !editing && [...(all.salary ?? []), ...(all.installments ?? [])].some(row => !row.isDemo && row.currency === salaryDraft.currency && row.title.trim().toLocaleLowerCase() === salaryDraft.title.trim().toLocaleLowerCase() && (row.plannerType ? row.plannerType === salaryDraft.plannerType : (row.scheduleType === 'association' ? 'commitment' : 'commitment') === salaryDraft.plannerType));
     if (duplicate && !window.confirm(text(c('يوجد بند بنفس الاسم والنوع والعملة بالفعل. هل تريد إضافته مرة أخرى؟','A plan item with the same name, type, and currency already exists. Add it anyway?')))) return;
     if (salaryDraft.endDate && salaryDraft.endDate < salaryDraft.startDate) { setNotice(text(c('تاريخ النهاية يجب أن يكون بعد تاريخ البداية.','End date must be on or after the start date.'))); return; }
     if (salaryDraft.accountId) {
@@ -1573,7 +1573,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         return [{
           ...row,
           amount: outstanding.toFixed(3),
-          plannerType: row.scheduleType === 'association' ? 'income' as const : 'commitment' as const,
+          plannerType: 'commitment' as const,
           plannerCategory: row.scheduleType === 'association' ? 'جمعية' : 'قسط',
           recurrence: 'once' as const,
           startDate: row.date,
