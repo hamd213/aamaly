@@ -1585,7 +1585,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       status: 'paid', actualAmount: row.amount
     }));
     const manualCommitmentItems = (all.commitments ?? []).filter(row => !row.isDemo).map(row => ({ ...row, plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
-    const salaryItems = [...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 })).map(convertSalaryItemToKwd);
+    const salaryItems = [...new Map([...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()].map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 })).map(convertSalaryItemToKwd);
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
