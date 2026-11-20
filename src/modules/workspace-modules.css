@@ -1706,3 +1706,1027 @@
     flex-direction:column;
   }
 }
+
+/* ============================================================================
+   INSTALLMENT SCHEDULE DETAIL — PEARL-PLUM & GOLD REFERENCE LAYOUT (.sch-*)
+   ============================================================================ */
+.sch-page {
+  display: grid;
+  gap: 13px;
+  max-width: 1020px;
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* Top Deep Plum Hero with Architectural Double-Arch Motif */
+.sch-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 13px 18px 17px;
+  background: linear-gradient(135deg, #2D1624 0%, #3A1D2E 60%, #26121F 100%);
+  border: 1px solid rgba(201, 162, 107, 0.42);
+  color: #FFFFFF;
+  box-shadow: 0 10px 26px rgba(45, 22, 36, 0.18);
+  display: grid;
+  gap: 11px;
+}
+
+.sch-hero-arch {
+  position: absolute;
+  inset-inline-end: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 106px;
+  height: 94px;
+  border-radius: 53px 53px 6px 6px;
+  border: 6px double rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.sch-hero-arch::after {
+  content: '';
+  position: absolute;
+  inset: 14px 16px 0;
+  border-radius: 38px 38px 4px 4px;
+  border: 3px solid rgba(201, 162, 107, 0.11);
+  border-bottom: 0;
+}
+
+.sch-hero-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sch-back-btn,
+.sch-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sch-back-btn:hover,
+.sch-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(232, 201, 145, 0.6);
+  color: #FFFFFF;
+}
+
+.sch-hero-edit-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sch-hero-title {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: clamp(17px, 4vw, 22px);
+  font-weight: 800;
+  line-height: 1.3;
+  color: #FFFFFF;
+  letter-spacing: -0.01em;
+}
+
+.sch-hero-exports {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sch-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 18px;
+  border-radius: 9px;
+  border: 1.5px solid #C9A26B;
+  background: rgba(255, 255, 255, 0.04);
+  color: #F5E6CC;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sch-export-btn:hover {
+  background: rgba(201, 162, 107, 0.22);
+  border-color: #E8C991;
+  color: #FFFFFF;
+}
+
+/* 3-Column KPI Strip — Always Side-by-Side */
+.sch-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sch-kpi-card {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 12px 8px;
+  border-radius: 13px;
+  border: 1px solid #E8DFD2;
+  background: var(--surface, #FFFFFF);
+  box-shadow: 0 3px 12px rgba(45, 22, 36, 0.06);
+  min-width: 0;
+}
+
+.sch-kpi-card span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3D2B36;
+  line-height: 1.3;
+}
+
+.sch-kpi-card strong {
+  font-size: clamp(13px, 3.6vw, 18px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: #2D1624;
+  word-break: break-word;
+}
+
+.sch-kpi-card.is-remaining strong {
+  color: #B9873E;
+}
+
+.sch-kpi-card.is-paid strong {
+  color: #538A42;
+}
+
+.sch-kpi-card.is-total strong {
+  color: #2D1624;
+}
+
+/* Gold-Bordered Section Containers */
+.sch-section-card {
+  border-radius: 16px;
+  border: 1px solid #C9A26B;
+  background: var(--surface, #FFFFFF);
+  box-shadow: 0 2px 10px rgba(45, 22, 36, 0.045);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.sch-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 15px;
+  background: #FAF7F2;
+  border-bottom: 1px solid #DFCCA9;
+  flex-wrap: wrap;
+}
+
+.sch-section-head h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #2D1624;
+}
+
+.sch-head-edit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid #C9A26B;
+  background: #FFFFFF;
+  color: #4A3240;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sch-head-edit-link:hover {
+  background: #FAF3E6;
+  color: #2D1624;
+}
+
+/* Property Details 2-Column Split */
+.sch-property-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.94fr);
+  gap: 10px;
+  padding: 12px;
+  align-items: stretch;
+}
+
+.sch-specs-card {
+  border-radius: 12px;
+  border: 1px solid #C9A26B;
+  background: var(--surface, #FFFFFF);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.sch-specs-group {
+  display: grid;
+  gap: 7px;
+}
+
+.sch-spec-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sch-spec-row span {
+  color: #3D2B36;
+  font-weight: 600;
+}
+
+.sch-spec-row strong {
+  color: #20121B;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sch-spec-row.is-bold span,
+.sch-spec-row.is-bold strong {
+  font-weight: 800;
+  color: #20121B;
+}
+
+.sch-specs-divider {
+  height: 1px;
+  background: #EFE5D6;
+  margin: 12px 0;
+}
+
+.sch-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Progress Card inside Property Details */
+.sch-progress-card {
+  border-radius: 12px;
+  border: 1px solid #C9A26B;
+  background: #FCFBF8;
+  padding: 11px 12px;
+  display: grid;
+  gap: 9px;
+}
+
+.sch-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sch-progress-head span {
+  color: #3D2B36;
+  font-weight: 700;
+}
+
+.sch-progress-head strong {
+  color: #388E4A;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #EAE2D4;
+  overflow: hidden;
+}
+
+.sch-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #388E4A 0%, #5DA654 100%);
+  transition: width 0.25s ease;
+}
+
+.sch-progress-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #EFE5D6;
+}
+
+.sch-progress-meta > div {
+  display: grid;
+  gap: 1px;
+  text-align: center;
+  min-width: 0;
+}
+
+.sch-progress-meta small {
+  font-size: 10px;
+  color: #7A6771;
+  font-weight: 600;
+}
+
+.sch-progress-meta strong {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2D1624;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Down Payment Card with Deep Plum Gold-Text Banner + 2x2 Divided Grid */
+.sch-downpayment-card {
+  border-radius: 12px;
+  border: 1px solid #C9A26B;
+  background: var(--surface, #FFFFFF);
+  overflow: hidden;
+  display: grid;
+  margin-top: auto;
+}
+
+.sch-dp-banner {
+  margin: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #2D1624 0%, #3E2031 100%);
+  color: #E5C58E;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-dp-banner span {
+  color: #E5C58E;
+}
+
+.sch-dp-banner strong {
+  color: #F2D6A2;
+}
+
+.sch-dp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid #C9A26B;
+}
+
+.sch-dp-cell {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 9px 6px;
+  min-width: 0;
+}
+
+.sch-dp-cell:nth-child(odd) {
+  border-inline-end: 1px solid #C9A26B;
+}
+
+.sch-dp-cell:nth-child(1),
+.sch-dp-cell:nth-child(2) {
+  border-bottom: 1px solid #C9A26B;
+}
+
+.sch-dp-cell span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #3D2B36;
+  line-height: 1.3;
+}
+
+.sch-dp-cell strong {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #20121B;
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-dp-cell strong.is-muted {
+  color: #9A8A93;
+  font-weight: 600;
+}
+
+/* Association Info */
+.sch-assoc-meta {
+  margin: 0;
+  padding: 12px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #3D2B36;
+}
+
+/* Installments Ledger Table Card */
+.sch-ledger-head {
+  padding-block: 10px;
+}
+
+.sch-ledger-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid #DFCCA9;
+  background: #FFFFFF;
+}
+
+.sch-ledger-filters button {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: transparent;
+  color: #6E5B65;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sch-ledger-filters button.is-active {
+  background: #2D1624;
+  color: #FFFFFF;
+}
+
+.sch-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sch-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-col-num { width: 17%; }
+.sch-col-date { width: 19%; }
+.sch-col-amt { width: 19%; }
+.sch-col-stat { width: 25%; }
+.sch-col-rem { width: 20%; }
+
+.sch-table thead th {
+  background: #EFE7DB;
+  color: #2D1624;
+  border-top: 1px solid #C9A26B;
+  border-bottom: 1.5px solid #C9A26B;
+  padding: 9px 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sch-table thead th:first-child {
+  text-align: start;
+  padding-inline-start: 12px;
+}
+
+.sch-table thead th:last-child {
+  text-align: end;
+  padding-inline-end: 12px;
+}
+
+.sch-table tbody tr {
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAE0D2;
+  transition: background 0.12s ease;
+}
+
+.sch-table tbody tr:nth-child(even) {
+  background: #FAF7F2;
+}
+
+.sch-table tbody tr:hover {
+  background: #F4EFE6;
+}
+
+.sch-table tbody td {
+  padding: 9px 6px;
+  font-size: 12px;
+  color: #20121B;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.sch-table tbody td.sch-td-num {
+  text-align: start;
+  padding-inline-start: 12px;
+}
+
+.sch-table tbody td.sch-td-rem {
+  text-align: end;
+  padding-inline-end: 12px;
+  cursor: pointer;
+}
+
+.sch-table tbody td.sch-td-date,
+.sch-table tbody td.sch-td-amt {
+  cursor: pointer;
+}
+
+.sch-row-num-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: #20121B;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: start;
+}
+
+.sch-inline-pencil {
+  color: #8A7681;
+  opacity: 0.45;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+
+.sch-row-num-btn:hover .sch-inline-pencil {
+  opacity: 1;
+  color: #2D1624;
+}
+
+.sch-td-date span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3D2B36;
+  white-space: nowrap;
+}
+
+.sch-td-amt strong,
+.sch-td-rem strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #20121B;
+  white-space: nowrap;
+}
+
+.sch-stat-stack {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.sch-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 7px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.sch-status-pill:hover {
+  filter: brightness(0.95);
+}
+
+.sch-status-pill:active {
+  transform: scale(0.97);
+}
+
+.sch-status-pill.is-paid {
+  background: #388E4A;
+  color: #FFFFFF;
+}
+
+.sch-status-pill.is-unpaid {
+  background: #E7E3DC;
+  color: #5C5852;
+}
+
+.sch-status-pill.is-overdue {
+  background: #FCE6E4;
+  color: #B23930;
+}
+
+.sch-paid-note {
+  display: block;
+  max-width: 100%;
+  font-size: 9.5px;
+  color: #6B5D64;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sch-settled {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  color: #388E4A;
+}
+
+.sch-empty-td {
+  padding: 24px 14px !important;
+  text-align: center !important;
+}
+
+.sch-empty-td p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: #6E5B65;
+}
+
+.sch-table tfoot td {
+  background: #F4EDE2;
+  border-top: 1.5px solid #C9A26B;
+  padding: 9px 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2D1624;
+  text-align: center;
+}
+
+.sch-table tfoot td.sch-foot-label {
+  text-align: start;
+  padding-inline-start: 12px;
+}
+
+.sch-table tfoot td.sch-foot-meta {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6E5B65;
+}
+
+.sch-table tfoot td.sch-td-rem {
+  text-align: end;
+  padding-inline-end: 12px;
+}
+
+/* Dark Theme Overrides for Schedule Detail */
+.theme-dark .sch-hero {
+  background: linear-gradient(135deg, #25131E 0%, #311928 55%, #1E0F18 100%);
+  border-color: rgba(201, 162, 107, 0.36);
+}
+
+.theme-dark .sch-kpi-card {
+  background: var(--surface);
+  border-color: #46353F;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+}
+
+.theme-dark .sch-kpi-card span {
+  color: #C7B9C0;
+}
+
+.theme-dark .sch-kpi-card strong,
+.theme-dark .sch-kpi-card.is-total strong {
+  color: #F6F1EC;
+}
+
+.theme-dark .sch-kpi-card.is-remaining strong {
+  color: #E2B76A;
+}
+
+.theme-dark .sch-kpi-card.is-paid strong {
+  color: #6AD2A8;
+}
+
+.theme-dark .sch-section-card,
+.theme-dark .sch-specs-card,
+.theme-dark .sch-progress-card,
+.theme-dark .sch-downpayment-card {
+  border-color: #5C4934;
+  background: var(--surface);
+}
+
+.theme-dark .sch-section-head {
+  background: #22171E;
+  border-bottom-color: #4E3E2D;
+}
+
+.theme-dark .sch-section-head h2,
+.theme-dark .sch-spec-row strong,
+.theme-dark .sch-spec-row.is-bold span,
+.theme-dark .sch-spec-row.is-bold strong,
+.theme-dark .sch-progress-meta strong,
+.theme-dark .sch-dp-cell strong,
+.theme-dark .sch-row-num-btn,
+.theme-dark .sch-td-amt strong,
+.theme-dark .sch-td-rem strong {
+  color: #F6F1EC;
+}
+
+.theme-dark .sch-spec-row span,
+.theme-dark .sch-progress-head span,
+.theme-dark .sch-dp-cell span,
+.theme-dark .sch-td-date span,
+.theme-dark .sch-assoc-meta {
+  color: #C8BCC3;
+}
+
+.theme-dark .sch-head-edit-link {
+  border-color: #5C4934;
+  background: #1B1218;
+  color: #E5D4BA;
+}
+
+.theme-dark .sch-specs-divider {
+  background: #3B2D35;
+}
+
+.theme-dark .sch-progress-card {
+  background: #1E151B;
+}
+
+.theme-dark .sch-progress-meta {
+  border-top-color: #3B2D35;
+}
+
+.theme-dark .sch-progress-head strong,
+.theme-dark .sch-settled {
+  color: #6AD2A8;
+}
+
+.theme-dark .sch-progress-track {
+  background: #34262E;
+}
+
+.theme-dark .sch-dp-grid,
+.theme-dark .sch-dp-cell:nth-child(odd),
+.theme-dark .sch-dp-cell:nth-child(1),
+.theme-dark .sch-dp-cell:nth-child(2) {
+  border-color: #5C4934;
+}
+
+.theme-dark .sch-ledger-filters {
+  border-color: #5C4934;
+  background: #1B1218;
+}
+
+.theme-dark .sch-ledger-filters button {
+  color: #BEB1B8;
+}
+
+.theme-dark .sch-ledger-filters button.is-active {
+  background: #4F263D;
+  color: #FFFFFF;
+}
+
+.theme-dark .sch-table thead th {
+  background: #281C23;
+  color: #F2E6D5;
+  border-top-color: #5C4934;
+  border-bottom-color: #5C4934;
+}
+
+.theme-dark .sch-table tbody tr {
+  background: #1B1318;
+  border-bottom-color: #32242C;
+}
+
+.theme-dark .sch-table tbody tr:nth-child(even) {
+  background: #21171D;
+}
+
+.theme-dark .sch-table tbody tr:hover {
+  background: #2A1D25;
+}
+
+.theme-dark .sch-status-pill.is-unpaid {
+  background: #33272F;
+  color: #D2C7CE;
+}
+
+.theme-dark .sch-status-pill.is-overdue {
+  background: rgba(235, 111, 102, 0.2);
+  color: #F4968F;
+}
+
+.theme-dark .sch-paid-note {
+  color: #B6A8B0;
+}
+
+.theme-dark .sch-table tfoot td {
+  background: #241920;
+  border-top-color: #5C4934;
+  color: #F6F1EC;
+}
+
+/* Mobile Compact Precision — Matches Attached Phone Screenshot */
+@media (max-width: 640px) {
+  .sch-page {
+    gap: 10px;
+  }
+
+  .sch-hero {
+    padding: 12px 13px 14px;
+    border-radius: 14px;
+    gap: 9px;
+  }
+
+  .sch-hero-arch {
+    width: 82px;
+    height: 74px;
+    inset-inline-end: 10px;
+  }
+
+  .sch-hero-title {
+    font-size: 16.5px;
+  }
+
+  .sch-export-btn {
+    min-height: 32px;
+    padding: 5px 13px;
+    font-size: 11.5px;
+  }
+
+  .sch-kpi-row {
+    gap: 7px;
+  }
+
+  .sch-kpi-card {
+    padding: 9px 5px;
+    border-radius: 11px;
+  }
+
+  .sch-kpi-card span {
+    font-size: 10px;
+  }
+
+  .sch-kpi-card strong {
+    font-size: 12.5px;
+  }
+
+  .sch-section-head {
+    padding: 9px 11px;
+  }
+
+  .sch-section-head h2 {
+    font-size: 14px;
+  }
+
+  .sch-property-grid {
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.92fr);
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .sch-specs-card {
+    padding: 8px;
+  }
+
+  .sch-specs-group {
+    gap: 5px;
+  }
+
+  .sch-spec-row {
+    font-size: 10.2px;
+    gap: 4px;
+  }
+
+  .sch-specs-divider {
+    margin: 8px 0;
+  }
+
+  .sch-progress-card {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .sch-progress-head {
+    font-size: 10.5px;
+  }
+
+  .sch-progress-head strong {
+    font-size: 12px;
+  }
+
+  .sch-progress-meta small {
+    font-size: 9px;
+  }
+
+  .sch-progress-meta strong {
+    font-size: 10px;
+  }
+
+  .sch-dp-banner {
+    margin: 6px;
+    padding: 6px 7px;
+    font-size: 10.8px;
+    gap: 5px;
+  }
+
+  .sch-dp-cell {
+    padding: 6px 4px;
+    gap: 3px;
+  }
+
+  .sch-dp-cell span {
+    font-size: 9.2px;
+  }
+
+  .sch-dp-cell strong {
+    font-size: 10.2px;
+  }
+
+  .sch-ledger-filters button {
+    padding: 3px 7px;
+    font-size: 10px;
+  }
+
+  .sch-table thead th {
+    padding: 7px 3px;
+    font-size: 9.8px;
+  }
+
+  .sch-table thead th:first-child,
+  .sch-table tbody td.sch-td-num,
+  .sch-table tfoot td.sch-foot-label {
+    padding-inline-start: 7px;
+  }
+
+  .sch-table thead th:last-child,
+  .sch-table tbody td.sch-td-rem,
+  .sch-table tfoot td.sch-td-rem {
+    padding-inline-end: 7px;
+  }
+
+  .sch-table tbody td,
+  .sch-table tfoot td {
+    padding: 7px 3px;
+    font-size: 10px;
+  }
+
+  .sch-row-num-btn,
+  .sch-td-date span,
+  .sch-td-amt strong,
+  .sch-td-rem strong {
+    font-size: 10px;
+  }
+
+  .sch-status-pill {
+    padding: 2.5px 7px;
+    font-size: 9.5px;
+  }
+
+  .sch-paid-note {
+    font-size: 8.2px;
+  }
+}
+
+@media (max-width: 359px) {
+  .sch-property-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
