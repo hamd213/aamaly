@@ -589,6 +589,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setAll(prev => ({
       ...prev,
       salary: editing ? (prev.salary ?? []).map(item => item.id === editing.id ? record : item) : [record, ...(prev.salary ?? [])],
+      commitments: editing && (prev.commitments ?? []).some(item => item.id === editing.id) ? (prev.commitments ?? []).map(item => item.id === editing.id ? { ...item, ...record } : item) : (prev.commitments ?? []),
       money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : (item.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
@@ -613,11 +614,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence },
         ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {})
       } : row),
+      commitments: (prev.commitments ?? []).map(row => row.id === item.id ? { ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence }, ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {}) } : row),
       money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id || (row.sourceSalaryMonth ? row.sourceSalaryMonth !== occurrenceMonth : (row.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
   };
   const openCreate = () => {
-    setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : blankDraft());
+    setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), recurrence: 'once', startDate: today(), dueDay: Number(today().slice(-2)) } : blankDraft());
     setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' });
     setNotice(''); setModal(true);
   };
@@ -648,6 +650,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     event.preventDefault();
     if (!draft.title.trim()) return;
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
+    if (section === 'commitments' && draft.recurrence === 'monthly' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
     if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash') && draft.currency !== editing.currency) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== editing.id && (
         row.accountId === editing.id || row.fromAccountId === editing.id || row.toAccountId === editing.id ||
@@ -690,7 +693,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       return history;
     })() : draft.valuationHistory;
-    const record: RecordItem = { ...draft, valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    const record: RecordItem = { ...draft, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', startDate: draft.date, dueDay: Number((draft.date || '').slice(-2)) || 1, endDate: draft.recurrence === 'monthly' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
     if (section === 'installments' && editing && draft.status !== editing.status) {
       setNotice(text(c('غيّر حالة القسط من زر السداد في الجدول حتى يتم تحديث الدفتر المالي تلقائياً.','Change installment status using the payment button in the schedule so the ledger stays synchronized.')));
       return;
@@ -887,6 +890,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(prev => ({
         ...prev,
         salary: (prev.salary ?? []).filter(row => row.id !== record.id),
+        commitments: (prev.commitments ?? []).filter(row => row.id !== record.id),
         money: (prev.money ?? []).filter(row => row.sourceSalaryId !== record.id)
       }));
       return;
@@ -1556,7 +1560,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       startDate: row.date, dueDay: Number((row.date || '').slice(-2)) || 1, priority: 'essential' as const,
       status: 'paid', actualAmount: row.amount
     }));
-    const salaryItems = [...records.filter(r => !r.isDemo), ...ledgerExpenseItems].map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 })).map(convertSalaryItemToKwd);
+    const manualCommitmentItems = (all.commitments ?? []).filter(row => !row.isDemo).map(row => ({ ...row, plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
+    const salaryItems = [...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 })).map(convertSalaryItemToKwd);
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
@@ -1950,7 +1955,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </>}
         {schedule.type==='association' && <><label>{text(c('عدد دفعات التحصيل لكل شهر','Collection tranches per month'))}<input type="number" min="1" max="6" value={schedule.trancheCount} onChange={e=>setSchedule({...schedule,trancheCount:e.target.value})}/></label><p className="aw-footnote">{text(c('سيتم إنشاء دفعات تحصيل مستقلة لكل شهر، مع إمكانية تسجيل تاريخ التحصيل الفعلي.','Separate collection tranches will be created for each month, with actual collection dates tracked.'))}</p></>}
         <div className="aw-form-grid"><label>{text(c('الدفعة السنوية (اختياري)','Annual payment (optional)'))}<input type="number" min="0" step="0.001" value={schedule.annualAmount} onChange={e=>setSchedule({...schedule,annualAmount:e.target.value})} placeholder="0"/></label><label>{text(c('تاريخ أول دفعة سنوية','First annual payment date'))}<input type="date" value={schedule.annualDate} onChange={e=>setSchedule({...schedule,annualDate:e.target.value})}/></label></div><label>{text(c('تاريخ آخر قسط','Final installment date'))}<input type="date" value={schedule.lastDate || calculatedLastDate} onChange={e=>{const lastDate=e.target.value;setSchedule({...schedule,lastDate});if(lastDate)setDraft(prev=>({...prev,date:calculateFirstInstallmentDate(lastDate,Math.max(1,Number(schedule.count)||1),schedule.frequency)}));}}/></label><label>{text(c('تاريخ آخر قسط تم سداده (اختياري)','Date of last installment already paid (optional)'))}<input type="date" value={schedule.lastPaidDate} min={draft.date} max={schedule.lastDate || calculatedLastDate} onChange={e=>setSchedule({...schedule,lastPaidDate:e.target.value})}/></label><p className="aw-footnote">{text(c('الدفعة السنوية اختيارية وتُضاف بشكل مستقل مرة كل سنة. تاريخ آخر قسط يُطبّق على القسط الدوري الأخير فقط.','Annual payments are optional and added separately once per year. The final date applies only to the last recurring installment.'))}</p></> : section !== 'money' ? <><div className="aw-form-grid"><label>{text(section === 'wealth' ? c('القيمة الحالية للأصل','Current asset value') : c('المبلغ','Amount'))}<input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label></div></> : null}
-      <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
+      <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value, ...(section === 'commitments' ? { startDate: e.target.value, dueDay: Number(e.target.value.slice(-2)) || 1 } : {}) })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
+      {section === 'commitments' && <><label>{text(c('تكرار الالتزام','Commitment recurrence'))}<select value={draft.recurrence || 'once'} onChange={e => setDraft({ ...draft, recurrence: e.target.value as 'once'|'monthly', endDate: e.target.value === 'once' ? '' : (draft.endDate || '') })}><option value="once">{text(c('مرة واحدة','One time'))}</option><option value="monthly">{text(c('شهرياً','Monthly'))}</option></select></label>{draft.recurrence === 'monthly' && <label>{text(c('ينتهي التكرار في (اتركه فارغاً للاستمرار)','Repeat until (leave blank to continue)'))}<input type="date" min={draft.date} value={draft.endDate || ''} onChange={e => setDraft({ ...draft, endDate: e.target.value })}/></label>}<p className="aw-footnote">{text(c('سيظهر الالتزام في جدول الراتب حسب تاريخ استحقاقه، دون إنشاء حركة خصم تلقائية في الحساب.','The commitment will appear in the salary plan on its due dates without automatically posting a payment to an account.'))}</p></>}
       <label>{text(section === 'money' && draft.kind === 'expense' ? c('المستفيد / المورد','Payee / vendor') : section === 'money' && draft.kind === 'income' ? c('مصدر الإيراد','Income source') : section === 'money' && draft.kind === 'transfer' ? c('مرجع التحويل (اختياري)','Transfer reference (optional)') : c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={draft.related} onChange={e => setDraft({ ...draft, related: e.target.value })} placeholder={text(c('اكتب التفاصيل هنا','Enter details here'))}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details} onChange={e => setDraft({ ...draft, details: e.target.value })}/></label>
       {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={() => setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
     </form></div>}
