@@ -260,8 +260,8 @@ function App() {
     }
     const confirmed = window.confirm(t('سيتم مسح كل بيانات أعمالي من هذا الجهاز فقط. ستظل بيانات السحابة والنسخة الاحتياطية محفوظة. هل تريد المتابعة؟','This will erase all Aamaly data from this device only. Cloud data and the backup will remain intact. Continue?'));
     if (!confirmed) return;
-    localStorage.setItem('aamaly-local-clear-mode', '1');
     Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).forEach(key => localStorage.removeItem(key));
+    localStorage.setItem('aamaly-local-clear-mode', '1');
     window.location.reload();
   };
   const exportBackup = async () => {
