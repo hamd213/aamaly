@@ -651,6 +651,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!draft.title.trim()) return;
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
     if (section === 'commitments' && draft.recurrence === 'monthly' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
+    if (section === 'commitments') {
+      const normalizedTitle = draft.title.trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+      const amount = parseFlexibleNumber(draft.amount).toFixed(3);
+      const recurrence = draft.recurrence || 'once';
+      const dueDay = Number((draft.date || '').slice(-2)) || 1;
+      const duplicate = (all.commitments ?? []).find(row => {
+        if (row.id === editing?.id) return false;
+        if (row.title.trim().replace(/\\s+/g, ' ').toLocaleLowerCase() !== normalizedTitle ||
+            parseFlexibleNumber(row.amount).toFixed(3) !== amount || row.currency !== draft.currency) return false;
+        const existingRecurrence = row.recurrence || 'once';
+        if (recurrence !== existingRecurrence) return false;
+        if (recurrence === 'once') return (row.date || '') === draft.date;
+        const existingStart = row.startDate || row.date || '';
+        const newStart = draft.date || '';
+        const existingEnd = row.endDate || '9999-12-31';
+        const newEnd = draft.endDate || '9999-12-31';
+        const existingDay = row.dueDay || Number(existingStart.slice(-2)) || 1;
+        return existingDay === dueDay && existingStart <= newEnd && newStart <= existingEnd;
+      });
+      if (duplicate) {
+        setNotice(text(c('تنبيه: يوجد التزام مسجل بنفس الاسم والمبلغ والعملة وله نفس موعد الاستحقاق أو فترة تكرار متداخلة. لم يتم حفظ التكرار.','Warning: an obligation with the same name, amount and currency already exists for this due date or an overlapping monthly period. The duplicate was not saved.')));
+        return;
+      }
+    }
     if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash') && draft.currency !== editing.currency) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== editing.id && (
         row.accountId === editing.id || row.fromAccountId === editing.id || row.toAccountId === editing.id ||
