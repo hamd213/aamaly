@@ -1734,7 +1734,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       });
       return [...manualItems, ...getInstallmentSalaryItems(month).filter(row => row.currency === 'KWD')];
     });
-    const projectionDetailItems = [...new Map(projectionItemsByMonth.flat().map(row => [row.id, row] as const)).values()];
+    const salaryDetailKey = (item: RecordItem) => {
+      const normalize = (value: unknown) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+      return [normalize(item.title), normalize(item.plannerCategory || (item.plannerType === 'income' ? 'دخل' : 'التزام')), item.currency, item.plannerType || '', item.recurrence || 'once', item.dueDay || ''].join('|');
+    };
+    const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
+      const key = salaryDetailKey(item);
+      return [key, { key, title: item.title, category: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
+    })).values()];
     const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
     const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
     const projectionRows = projectionCurrencies.map(currency => {
@@ -1758,14 +1765,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return { currency, months };
     });
     const projectionTableLines = projectionRows.flatMap(row => {
-      const detailLines = projectionDetailItems.filter(item => item.currency === row.currency).map(item => ({
-        key: 'detail-' + item.id,
-        label: item.title,
-        detail: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))),
+      const detailLines = projectionDetailGroups.filter(group => group.currency === row.currency).map(group => ({
+        key: 'detail-' + group.key,
+        label: group.title,
+        detail: group.category,
         values: row.months.map((_, index) => {
-          const itemForMonth = projectionItemsByMonth[index].find(candidate => candidate.id === item.id);
-          if (!itemForMonth || ((itemForMonth.status === 'received' || itemForMonth.status === 'paid') && itemForMonth.accountId)) return null;
-          return parseFlexibleNumber((itemForMonth.status === 'received' || itemForMonth.status === 'paid' ? itemForMonth.actualAmount : itemForMonth.amount) || 0);
+          const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key)
+            .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+          if (!matching.length) return null;
+          return matching.reduce((sum, candidate) => sum + parseFlexibleNumber((candidate.status === 'received' || candidate.status === 'paid' ? candidate.actualAmount : candidate.amount) || 0), 0);
         })
       }));
       return [
