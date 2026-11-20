@@ -69,37 +69,27 @@ const config: Record<ModuleSection, {
 };
 
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
-const calculateFirstInstallmentDate = (lastDate: string, count: number, frequency: string) => {
-  const last = new Date(lastDate + 'T12:00:00');
-  const first = new Date(last.getTime());
+const calculateInstallmentDate = (date: string, periods: number, frequency: string, direction: 1 | -1 = 1) => {
+  const base = new Date(date + 'T12:00:00');
+  const isEndOfMonth = base.getDate() === new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  const target = new Date(base.getTime());
   if (frequency === 'yearly') {
-    const year = last.getFullYear() - Math.max(0, count - 1);
-    first.setFullYear(year);
-    first.setDate(Math.min(last.getDate(), new Date(year, last.getMonth() + 1, 0).getDate()));
-  }
-  else {
-    const months = Math.max(0, count - 1) * (frequency === 'quarterly' ? 3 : 1);
-    first.setDate(1);
-    first.setMonth(last.getMonth() - months);
-    first.setDate(Math.min(last.getDate(), new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()));
-  }
-  return [first.getFullYear(), String(first.getMonth()+1).padStart(2,'0'), String(first.getDate()).padStart(2,'0')].join('-');
-};
-const calculateScheduleLastDate = (firstDate: string, count: number, frequency: string) => {
-  const first = new Date(firstDate + 'T12:00:00');
-  const last = new Date(first.getTime());
-  if (frequency === 'yearly') {
-    const year = first.getFullYear() + Math.max(0, count - 1);
-    last.setFullYear(year);
-    last.setDate(Math.min(first.getDate(), new Date(year, first.getMonth() + 1, 0).getDate()));
+    target.setDate(1);
+    target.setFullYear(base.getFullYear() + direction * periods);
+    target.setMonth(base.getMonth());
   } else {
-    const months = Math.max(0, count - 1) * (frequency === 'quarterly' ? 3 : 1);
-    last.setDate(1);
-    last.setMonth(first.getMonth() + months);
-    last.setDate(Math.min(first.getDate(), new Date(last.getFullYear(), last.getMonth() + 1, 0).getDate()));
+    const months = periods * (frequency === 'quarterly' ? 3 : 1);
+    target.setDate(1);
+    target.setMonth(base.getMonth() + direction * months);
   }
-  return [last.getFullYear(), String(last.getMonth()+1).padStart(2,'0'), String(last.getDate()).padStart(2,'0')].join('-');
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(isEndOfMonth ? lastDay : Math.min(base.getDate(), lastDay));
+  return [target.getFullYear(), String(target.getMonth()+1).padStart(2,'0'), String(target.getDate()).padStart(2,'0')].join('-');
 };
+const calculateFirstInstallmentDate = (lastDate: string, count: number, frequency: string) =>
+  calculateInstallmentDate(lastDate, Math.max(0, count - 1), frequency, -1);
+const calculateScheduleLastDate = (firstDate: string, count: number, frequency: string) =>
+  calculateInstallmentDate(firstDate, Math.max(0, count - 1), frequency);
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
   anchor.href = url; anchor.download = filename; anchor.style.display = 'none';
@@ -393,7 +383,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   useEffect(() => {
     try { localStorage.setItem('aamaly-manual-commitment-categories-v1', JSON.stringify(commitmentCategories)); } catch { /* categories remain available for this session */ }
   }, [commitmentCategories]);
-  const calculatedLastDate = (() => { const start = new Date(draft.date + 'T12:00:00'); const count = Math.max(1, Number(schedule.count) || 1); const months = schedule.frequency === 'quarterly' ? (count - 1) * 3 : schedule.frequency === 'yearly' ? 0 : count - 1; if (schedule.frequency === 'yearly') start.setFullYear(start.getFullYear() + count - 1); else { const day = start.getDate(); start.setDate(1); start.setMonth(start.getMonth() + months); start.setDate(Math.min(day, new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate())); } return [start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'); })();
+  const calculatedLastDate = calculateScheduleLastDate(draft.date, Math.max(1, Number(schedule.count) || 1), schedule.frequency);
   const [notice, setNotice] = useState('');
   const records = section === 'money'
     ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash')
@@ -738,6 +728,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const createSchedule = (event: FormEvent) => {
     event.preventDefault();
+    const hasPastInstallments = draft.date < today();
+    const confirmedPastPayments = hasPastInstallments
+      ? window.confirm(text(c('هل تم سداد الأقساط السابقة حتى اليوم؟\nاضغط موافق لتسجيل الأقساط المستحقة قبل اليوم كمدفوعة، أو إلغاء لتركها غير مسددة.','Have the previous installments been paid up to today?\nChoose OK to mark installments due before today as paid, or Cancel to leave them unpaid.')))
+      : false;
+    const lastPaidDate = confirmedPastPayments ? (schedule.lastPaidDate || today()) : '';
     const total = parseFlexibleNumber(schedule.total), count = Number(schedule.count), trancheCount = Number(schedule.trancheCount);
     if (!draft.title.trim() || !Number.isFinite(total) || total <= 0 || !Number.isInteger(count) || count < 1 || count > 600 || !Number.isInteger(trancheCount) || trancheCount < 1 || trancheCount > 6) { setNotice(text(c('راجع الاسم والإجمالي وعدد الأشهر/الأقساط وعدد دفعات التحصيل.','Check the name, total, number of periods, and collection tranches.'))); return; }
     const scheduleAccount = (all.money ?? []).find(row => row.id === schedule.accountId && (row.kind === 'bank' || row.kind === 'cash'));
@@ -757,7 +752,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('عدد الأقساط لا يتوافق مع تاريخ أول وآخر قسط. راجع عدد الأقساط أو التواريخ أو دورية السداد.','The installment count does not match the first and final installment dates. Please review the count, dates, or payment frequency.')));
       return;
     }
-    if (schedule.lastPaidDate && (schedule.lastPaidDate < draft.date || schedule.lastPaidDate > (schedule.lastDate || calculatedLastDate))) {
+    if (lastPaidDate && (lastPaidDate < draft.date || lastPaidDate > (schedule.lastDate || calculatedLastDate))) {
       setNotice(text(c('تاريخ آخر قسط مسدد يجب أن يقع بين تاريخ أول وآخر قسط.','The last-paid installment date must fall between the first and final installment dates.')));
       return;
     }
@@ -788,29 +783,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     let nextWealth = all.wealth ?? [];
     const linkedAsset = nextWealth.find(asset => asset.id === assetId);
     const rows: RecordItem[] = Array.from({ length: count }, (_, i) => {
-      const due = new Date(base.getTime());
-      if (schedule.frequency === 'monthly' || schedule.frequency === 'quarterly') {
-        const day = base.getDate(), months = schedule.frequency === 'monthly' ? i : i * 3;
-        due.setDate(1); due.setMonth(base.getMonth() + months);
-        const lastDay = new Date(due.getFullYear(), due.getMonth() + 1, 0).getDate();
-        due.setDate(Math.min(day, lastDay));
-      } else {
-        const month = base.getMonth(), day = base.getDate();
-        due.setDate(1); due.setFullYear(base.getFullYear() + i); due.setMonth(month);
-        const lastDay = new Date(due.getFullYear(), month + 1, 0).getDate();
-        due.setDate(Math.min(day, lastDay));
-      }
-      let dueDate = [due.getFullYear(), String(due.getMonth()+1).padStart(2,'0'), String(due.getDate()).padStart(2,'0')].join('-');
+      const dueDate = calculateInstallmentDate(draft.date, i, schedule.frequency);
+      const due = new Date(dueDate + 'T12:00:00');
       if (i === count - 1 && (schedule.lastDate || calculatedLastDate)) dueDate = schedule.lastDate || calculatedLastDate;
       dueDates.push(dueDate);
       const monthlyAmount = i === count - 1 ? last : i === count - 2 ? penultimate : regular;
       const trancheRegular = Math.floor((monthlyAmount / trancheCount) * 1000) / 1000;
-      const initiallyPaid = !!schedule.lastPaidDate && dueDate <= schedule.lastPaidDate;
-      const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:initiallyPaid ? 'collected' as const : 'expected' as const,actualDate:initiallyPaid ? (dueDate === schedule.lastPaidDate ? schedule.lastPaidDate : dueDate) : undefined})) : undefined;
+      const initiallyPaid = !!lastPaidDate && dueDate <= lastPaidDate;
+      const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:initiallyPaid ? 'collected' as const : 'expected' as const,actualDate:initiallyPaid ? (dueDate === lastPaidDate ? lastPaidDate : dueDate) : undefined})) : undefined;
       return {
         id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now() + i)),
         title: draft.title.trim(), amount: String(monthlyAmount.toFixed(3)), currency: schedule.type === 'association' ? 'EGP' : draft.currency,
-        date: dueDate, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (dueDate === schedule.lastPaidDate ? schedule.lastPaidDate : dueDate) : undefined, details: '',
+        date: dueDate, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (dueDate === lastPaidDate ? lastPaidDate : dueDate) : undefined, details: '',
         related: draft.related, scheduleId, scheduleType: schedule.type, scheduleTotal: String(installmentTotal), scheduleCount: count, scheduleFrequency: schedule.frequency, rowType: 'regular', accountId: schedule.accountId || undefined, accountName: scheduleAccount?.title,
         area: schedule.type === 'property' ? (schedule.area || linkedAsset?.area) : undefined, pricePerMeter: schedule.type === 'property' ? (schedule.pricePerMeter || linkedAsset?.pricePerMeter) : undefined,
         downPayment: schedule.type === 'property' ? (schedule.downPayment || linkedAsset?.downPayment) : undefined, adminFees: schedule.type === 'property' ? (schedule.adminFees || linkedAsset?.adminFees) : undefined,
@@ -823,8 +807,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const annualRows: RecordItem[] = Array.from({length: annualRowsCount}, (_, i) => {
         const due = new Date(annualDate.getTime()); due.setFullYear(due.getFullYear() + i);
         const date = [due.getFullYear(),String(due.getMonth()+1).padStart(2,'0'),String(due.getDate()).padStart(2,'0')].join('-');
-        const initiallyPaid = !!schedule.lastPaidDate && date <= schedule.lastPaidDate;
-        return {...rows[0], id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()+count+i)), title: text(c('الدفعة السنوية · ','Annual payment · ')) + (i+1), amount: annualAmount.toFixed(3), date, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (date === schedule.lastPaidDate ? schedule.lastPaidDate : date) : undefined, details:'', rowType:'annual', tranches:undefined};
+        const initiallyPaid = !!lastPaidDate && date <= lastPaidDate;
+        return {...rows[0], id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()+count+i)), title: text(c('الدفعة السنوية · ','Annual payment · ')) + (i+1), amount: annualAmount.toFixed(3), date, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (date === lastPaidDate ? lastPaidDate : date) : undefined, details:'', rowType:'annual', tranches:undefined};
       });
       rows.push(...annualRows);
     }
