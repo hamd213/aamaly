@@ -1732,25 +1732,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return [...manualItems, ...getInstallmentSalaryItems(month).filter(row => row.currency === 'KWD')];
     });
     const projectionDetailItems = [...new Map(projectionItemsByMonth.flat().map(row => [row.id, row] as const)).values()];
-    const projectionTableLines = projectionRows.flatMap(row => {
-      const detailLines = projectionDetailItems.filter(item => item.currency === row.currency).map(item => ({
-        key: 'detail-' + item.id,
-        label: item.title,
-        detail: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))),
-        values: row.months.map((month, index) => {
-          const itemForMonth = projectionItemsByMonth[index].find(candidate => candidate.id === item.id);
-          if (!itemForMonth || ((itemForMonth.status === 'received' || itemForMonth.status === 'paid') && itemForMonth.accountId)) return null;
-          return parseFlexibleNumber((itemForMonth.status === 'received' || itemForMonth.status === 'paid' ? itemForMonth.actualAmount : itemForMonth.amount) || 0);
-        })
-      }));
-      return [
-        { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', values: row.months.map(item => item.opening) },
-        ...detailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', values: row.months.map(item => item.income) },
-        { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', values: row.months.map(item => item.expenses) },
-        { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', values: row.months.map(item => item.closing) }
-      ].map(line => ({ ...line, currency: row.currency }));
-    });
     const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
     const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
     const projectionRows = projectionCurrencies.map(currency => {
@@ -1772,6 +1753,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         return result;
       });
       return { currency, months };
+    });
+    const projectionTableLines = projectionRows.flatMap(row => {
+      const detailLines = projectionDetailItems.filter(item => item.currency === row.currency).map(item => ({
+        key: 'detail-' + item.id,
+        label: item.title,
+        detail: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))),
+        values: row.months.map((month, index) => {
+          const itemForMonth = projectionItemsByMonth[index].find(candidate => candidate.id === item.id);
+          if (!itemForMonth || ((itemForMonth.status === 'received' || itemForMonth.status === 'paid') && itemForMonth.accountId)) return null;
+          return parseFlexibleNumber((itemForMonth.status === 'received' || itemForMonth.status === 'paid' ? itemForMonth.actualAmount : itemForMonth.amount) || 0);
+        })
+      }));
+      return [
+        { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', values: row.months.map(item => item.opening) },
+        ...detailLines,
+        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', values: row.months.map(item => item.income) },
+        { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', values: row.months.map(item => item.expenses) },
+        { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', values: row.months.map(item => item.closing) }
+      ].map(line => ({ ...line, currency: row.currency }));
     });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
