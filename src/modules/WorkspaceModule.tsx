@@ -1710,7 +1710,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       status: 'paid', actualAmount: row.amount
     }));
     const manualCommitmentItems = (all.commitments ?? []).filter(row => !row.isDemo).map(row => ({ ...row, plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
-    const salaryItems = [...new Map([...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()].map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 })).map(convertSalaryItemToKwd);
+    const salaryItemsRaw = [...new Map([...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()]
+      .map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 }))
+      .map(convertSalaryItemToKwd);
+    const seenSalarySignatures = new Set<string>();
+    const salaryItems = salaryItemsRaw.filter(item => {
+      const sig = [
+        item.title.trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
+        item.plannerType || 'commitment',
+        item.currency,
+        item.recurrence || 'once',
+        item.recurrence === 'once' ? (item.date || '') : String(item.dueDay || 1),
+        parseFlexibleNumber(item.amount || 0).toFixed(3)
+      ].join('|');
+      if (seenSalarySignatures.has(sig)) return false;
+      seenSalarySignatures.add(sig);
+      return true;
+    });
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
@@ -1726,6 +1742,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (outstanding <= 0) return [];
         return [{
           ...row,
+          sourceInstallmentId: row.id,
           amount: outstanding.toFixed(3),
           plannerType: 'commitment' as const,
           plannerCategory: row.scheduleType === 'association' ? 'جمعية' : 'قسط',
@@ -1808,16 +1825,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-      if (item.sourceInstallmentId && item.scheduleId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
-      return [normalize(item.title), normalize(item.plannerCategory || (item.plannerType === 'income' ? 'دخل' : 'التزام')), item.currency, item.plannerType || ''].join('|');
+      if (item.scheduleId && !item.sourceDownPaymentId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
+      return [normalize(item.title), item.currency, item.plannerType || 'commitment'].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
       const key = salaryDetailKey(item);
-      const isInstallmentSchedule = !!item.sourceInstallmentId && !!item.scheduleId;
+      const isInstallmentSchedule = Boolean(item.scheduleId && !item.sourceDownPaymentId);
       const scheduleHead = isInstallmentSchedule ? (all.installments ?? []).find(row => row.scheduleId === item.scheduleId) : undefined;
-      const scheduleTitle = scheduleHead?.related || scheduleHead?.title?.replace(/^القسط\s+[^–-]+[–-]\s*/i, '') || item.related || item.title.replace(/^القسط\s+[^–-]+[–-]\s*/i, '');
-      const title = isInstallmentSchedule ? text(c('أقساط ','Installments: ')) + scheduleTitle : item.title;
-      return [key, { key, title, category: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
+      const linkedAsset = scheduleHead?.assetId ? (all.wealth ?? []).find(asset => asset.id === scheduleHead.assetId) : undefined;
+      const rawScheduleTitle = (
+        (scheduleHead?.scheduleType === 'property' ? linkedAsset?.title : '') ||
+        scheduleHead?.related ||
+        scheduleHead?.title ||
+        item.related ||
+        item.title
+      ).replace(/^(?:القسط|قسط)\s+\d+\s*[–\-·:]\s*/i, '').replace(/^القسط\s+[^–-]+[–-]\s*/i, '').trim();
+      const title = isInstallmentSchedule
+        ? (/^(قسط|أقساط|جمعية|مقدم|وديعة|installment|association)/i.test(rawScheduleTitle)
+          ? rawScheduleTitle
+          : scheduleHead?.scheduleType === 'association'
+            ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
+            : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
+        : item.title.trim();
+      const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
+      return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
     const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
     const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
@@ -1842,23 +1873,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return { currency, months };
     });
     const projectionTableLines = projectionRows.flatMap(row => {
-      const detailLines = projectionDetailGroups.filter(group => group.currency === row.currency).map(group => ({
-        key: 'detail-' + group.key,
-        label: group.title,
-        detail: group.category,
-        values: row.months.map((_, index) => {
-          const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key)
-            .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
-          if (!matching.length) return null;
-          return matching.reduce((sum, candidate) => sum + parseFlexibleNumber((candidate.status === 'received' || candidate.status === 'paid' ? candidate.actualAmount : candidate.amount) || 0), 0);
-        })
-      }));
+      const buildDetailLines = (targetType: 'income' | 'commitment') => projectionDetailGroups
+        .filter(group => group.currency === row.currency && group.plannerType === targetType)
+        .map(group => ({
+          key: 'detail-' + group.key,
+          label: group.title,
+          detail: group.category,
+          kind: targetType === 'income' ? 'income-item' as const : 'expense-item' as const,
+          values: row.months.map((_, index) => {
+            const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key)
+              .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+            if (!matching.length) return null;
+            const total = matching.reduce((sum, candidate) => sum + parseFlexibleNumber((candidate.status === 'received' || candidate.status === 'paid' ? candidate.actualAmount : candidate.amount) || 0), 0);
+            return Math.abs(total) < 0.0005 ? null : total;
+          })
+        }))
+        .filter(line => line.values.some(val => val !== null && Math.abs(val) >= 0.0005));
+      const incomeDetailLines = buildDetailLines('income');
+      const commitmentDetailLines = buildDetailLines('commitment');
       return [
-        { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', values: row.months.map(item => item.opening) },
-        ...detailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', values: row.months.map(item => item.income) },
-        { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', values: row.months.map(item => item.expenses) },
-        { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', values: row.months.map(item => item.closing) }
+        { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
+        ...incomeDetailLines,
+        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.income) },
+        ...commitmentDetailLines,
+        { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
+        { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
       ].map(line => ({ ...line, currency: row.currency }));
     });
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
@@ -1940,7 +1979,53 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-planner-toolbar"><span className="aw-footnote">{egpToKwd ? text(c('سعر الصرف: 1 جنيه = ','Exchange rate: 1 EGP = '))+egpToKwd.toFixed(6)+' KWD · '+(fxUpdatedAt||'')+' · ExchangeRate-API' : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.','Loading exchange rate; installments will appear after the rate loads.'))}</span><label>{text(c('شهر التخطيط','Planning month'))}<input type="month" value={planningMonth} onChange={e=>setPlanningMonth(e.target.value)}/></label></div>
       <div className="aw-metrics"><article><span>{text(c('الدخل المتوقع','Expected income'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الدخل المستلم فعلياً','Income actually received'))}</span><strong>{currencies.length ? currencies.map(cur=>money(receivedIncome(cur),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الالتزامات المتوقعة','Expected commitments'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('المدفوع من الالتزامات','Commitments paid'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0),cur)).join(' · ') : '—'}</strong></article></div>
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('ملخص التدفق النقدي','Cash-flow overview'))}</h2><span className="aw-footnote">{text(c('كل عملة مستقلة ولا يتم جمع عملات مختلفة.','Currencies are kept separate.'))}</span></div><div className="aw-report-list">{currencies.map(cur=>{const expectedIncome=monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const expectedCommitments=monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const actualPaid=monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);return <div key={cur}><span>{text(c('المتبقي المتوقع · ','Expected remaining · '))}{cur}</span><strong>{money(expectedIncome-expectedCommitments,cur)}</strong><small>{text(c('المتاح الفعلي بعد المستلم والمدفوع','Actual cash after received income and paid commitments'))}: {money(receivedIncome(cur)-actualPaid,cur)}</small></div>;})}</div></div>
-      <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('خطة الراتب الشهرية','Monthly salary plan'))}</h2><div className="aw-planner-actions"><span className="aw-footnote">{text(c('توقع متحرك لـ 12 شهرًا · الرصيد الافتتاحي يبدأ من أرصدة الحسابات الحالية','Rolling 12-month forecast · opening starts from current account balances'))}</span><span className="aw-currency-note">{text(c('جميع القيم بالدينار الكويتي','All amounts in Kuwaiti dinars'))}</span><button type="button" className="aw-secondary" onClick={exportPlannerPdf}><FileText size={15}/>{text(c('تصدير PDF','Export PDF'))}</button><button type="button" className="aw-secondary" onClick={exportPlannerExcel}><Download size={15}/>{text(c('تصدير Excel','Export Excel'))}</button></div></div><div className="aw-planner-table-wrap"><table className="aw-planner-table"><thead><tr><th>{text(c('البند','Item'))}</th>{projectionMonths.map(month=><th key={month}>{month}</th>)}</tr></thead><tbody>{projectionTableLines.map(line=><tr key={line.key}><th><span>{line.label}</span></th>{line.values.map((value,index)=><td key={projectionMonths[index]} className={typeof value === 'number' && value<0?'aw-negative-amount':''}>{value === null ? '—' : plannerAmount(value,line.currency)}</td>)}</tr>)}</tbody></table></div><p className="aw-footnote">{text(c('الأقساط تُسحب تلقائيًا من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، والاستحقاق بعد يوم 25 يُحمّل على راتب نفس الشهر. المدفوع أو المستلم المرتبط بحساب لا يُحتسب مرة ثانية في التوقع.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month; dates after the 25th stay in the same month. Posted items linked to an account are not counted twice.'))}</p></div>
+      <section className="sp-budget-section" aria-label={text(c('تفاصيل الميزانية','Budget details'))}>
+        <div className="sp-budget-head">
+          <div className="sp-budget-title-group">
+            <span className="sp-budget-kicker">{text(c('التسويات والتاريخ','SETTLEMENTS & TIMELINE'))}</span>
+            <h2>{text(c('تفاصيل الميزانية','Budget Details'))}</h2>
+            <span className="sp-budget-brand">AAMALY - YOUR LIFE IN BALANCE</span>
+          </div>
+          <div className="sp-budget-tools">
+            <span className="sp-budget-currency">{text(c('بالدينار الكويتي (KWD)','In Kuwaiti Dinars (KWD)'))}</span>
+            <div className="sp-budget-exports">
+              <button type="button" className="sp-export-btn" onClick={exportPlannerPdf}><FileText size={14}/><span>PDF</span></button>
+              <button type="button" className="sp-export-btn" onClick={exportPlannerExcel}><Download size={14}/><span>Excel</span></button>
+            </div>
+          </div>
+        </div>
+        <div className="sp-table-frame">
+          <div className="sp-table-wrap">
+            <table className="sp-table">
+              <thead>
+                <tr>
+                  <th className="sp-col-item">{text(c('البند','Item'))}</th>
+                  {projectionMonths.map(month => <th key={month}>{month}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {projectionTableLines.map(line => (
+                  <tr key={line.key} className={'sp-row-' + line.kind}>
+                    <th className="sp-col-item">
+                      <span className="sp-item-label">
+                        <span>{line.label}</span>
+                        {line.kind === 'income-total' && <span className="sp-row-badge is-plus" aria-hidden="true">+</span>}
+                        {line.kind === 'expense-total' && <span className="sp-row-badge is-minus" aria-hidden="true">−</span>}
+                      </span>
+                    </th>
+                    {line.values.map((value, index) => (
+                      <td key={projectionMonths[index]} className={typeof value === 'number' && value < 0 ? 'is-negative' : ''}>
+                        {value === null ? '—' : plannerAmount(value, line.currency)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p className="sp-budget-note">{text(c('الأقساط تُحسب تلقائياً من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، وما بعد يوم 25 على راتب نفس الشهر.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month.'))}</p>
+      </section>
       <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('مطابقة الحسابات مع السجل المالي','Accounts & ledger reconciliation'))}</h2><span className="aw-footnote">{text(c('مراجعة تلقائية حسب العملة','Automatic check by currency'))}</span></div>
         {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0
           ? <p>{text(c('أرصدة الحسابات متطابقة مع الحركات المالية المرتبطة المسجلة.','Account balances match the linked financial transactions recorded.'))}</p>
