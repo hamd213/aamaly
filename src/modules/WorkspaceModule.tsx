@@ -3082,7 +3082,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     try {
       const saved = localStorage.getItem('aamaly-finance-last-tab');
       const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary'];
-      return saved && valid.includes(saved as ModuleSection) ? saved as ModuleSection : 'money';
+      return saved && valid.includes(saved as ModuleSection | 'cards') ? saved as ModuleSection | 'cards' : 'money';
     } catch { return 'money'; }
   });
   useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
