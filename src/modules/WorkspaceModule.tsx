@@ -1467,19 +1467,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const latest = (prev.installments ?? []).find(row => row.id === rowId);
     if (!latest) return prev;
     const current = latest;
-    const nextStatus = 'upcoming';
     const nextRow = {
       ...current,
-      status: nextStatus,
-      paidDate: nextStatus === 'paid' ? (current.paidDate || today()) : '',
-      tranches: current.tranches?.map(tranche => ({ ...tranche, status: nextStatus === 'paid' ? 'collected' as const : 'expected' as const, actualDate: nextStatus === 'paid' ? today() : undefined }))
+      status: 'upcoming',
+      paidDate: '',
+      tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined }))
     };
-    const linkedAccount = (prev.money ?? []).find(account => account.id === current.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === current.currency);
-    const ledgerEntries: RecordItem[] = nextStatus === 'paid' && linkedAccount
-      ? current.tranches?.length
-        ? current.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id, title: current.title + ' · ' + tranche.amount, amount: tranche.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment collection tranche', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title }))
-        : [{ id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment payment', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title }]
-      : [];
+    const ledgerEntries: RecordItem[] = [];
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
     });
   };
