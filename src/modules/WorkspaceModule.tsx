@@ -3010,7 +3010,7 @@ const defaultCreditCards: CreditCardAccount[] = [
 function CreditCardsPanel({ language }: { language: Lang }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
-  const [cards, setCards] = useState<CreditCardAccount[]>(() => {
+  const [cards] = useState<CreditCardAccount[]>(() => {
     try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) && parsed.cards.length ? parsed.cards : defaultCreditCards; }
     catch { return defaultCreditCards; }
   });
@@ -3045,7 +3045,6 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       const outstanding = Math.max(0,balanceFor(card.id));
       const available = Math.max(0,card.limit-outstanding);
       const due = card.repayment === 'full' ? outstanding : Math.min(outstanding,card.monthlyCap);
-      const feeDue = card.monthlyFee + (card.annualFeeMonth === currentMonth ? card.annualFee : 0);
       const isKfh = card.id === 'kfh-credit';
       return <article key={card.id} className={'aw-credit-card '+(isKfh?'is-kfh':'is-warba')}>
         <div className="aw-credit-card-top"><span>{card.bank}</span><span className="aw-credit-chip" aria-hidden="true">▦</span></div>
