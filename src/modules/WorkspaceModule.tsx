@@ -8,9 +8,15 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
-import * as XLSX from 'xlsx';
+import {
+  buildBudgetPlanExcelBlob,
+  buildBudgetPlanPdfBlob,
+  buildStyledSheetsExcelBlob,
+  buildStyledTablePdfBlob,
+  type StyledExcelSheetSpec,
+  type StyledPdfSummaryMetric,
+  type StyledPdfTableRow,
+} from '../lib/styled-export';
 
 type ModuleSection = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'settings';
 type Section = ModuleSection | 'finance';
@@ -114,48 +120,32 @@ const shareOrDownloadFile = async (blob: Blob, filename: string, title: string, 
   if (Capacitor.isNativePlatform() && nav.share && nav.canShare?.({ files: [file] })) { await nav.share({ files: [file], title }); return; }
   downloadBlob(blob, filename);
 };
-const shareExcelWorkbook = async (workbook: XLSX.WorkBook, filename: string, title: string) => {
-  for (const name of workbook.SheetNames) {
-    const sheet = workbook.Sheets[name];
-    for (const address of Object.keys(sheet)) {
-      if (address[0] === '!') continue;
-      const cell = sheet[address] as XLSX.CellObject;
-      if (cell.t === 'n') cell.z = '#,##0.000;(#,##0.000)';
-    }
-  }
-  const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+const shareStyledExcel = async (sheets: StyledExcelSheetSpec[], filename: string, title: string, rtl: boolean) => {
+  const blob = await buildStyledSheetsExcelBlob({ sheets, rtl });
   await shareOrDownloadFile(blob, filename, title);
 };
-const createAndShareTablePdf = async (title: string, subtitle: string, headers: string[], rows: (string | number)[][], filename: string, shareTitle: string) => {
-  const previewWindow = window.open('about:blank', '_blank');
-  const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
-  const element = document.createElement('div');
-  element.dir = document.documentElement.dir || 'rtl';
-  element.lang = document.documentElement.lang || 'ar';
-  element.style.cssText = 'position:fixed;left:-20000px;top:0;width:1200px;padding:32px;background:#fff;color:#172b24;font-family:Arial,sans-serif;box-sizing:border-box;';
-  element.innerHTML = '<h1 style="font-size:28px;margin:0 0 8px">'+escapeHtml(title)+'</h1><p style="font-size:15px;color:#66736c;margin:0 0 22px">'+escapeHtml(subtitle)+'</p><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(header=>'<th style="background:#edf1ed;padding:10px;border:1px solid #ccd4ce;text-align:start">'+escapeHtml(header)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td style="padding:9px;border:1px solid #d8ded9;text-align:start;vertical-align:top">'+escapeHtml(String(value))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-  document.body.appendChild(element);
-  try {
-    const canvas = await html2canvas(element, { scale: 2, backgroundColor: '#ffffff', logging: false, width: element.scrollWidth, windowWidth: element.scrollWidth });
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
-    const pageWidth = pdf.internal.pageSize.getWidth() - 16;
-    const pageHeight = pdf.internal.pageSize.getHeight() - 16;
-    const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
-    for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
-      if (page > 0) pdf.addPage();
-      const slice = document.createElement('canvas');
-      slice.width = canvas.width;
-      slice.height = Math.min(sliceHeight, canvas.height - offset);
-      const context = slice.getContext('2d');
-      if (!context) throw new Error('PDF canvas unavailable');
-      context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
-      pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', 8, 8, pageWidth, slice.height * pageWidth / slice.width, undefined, 'FAST');
-    }
-    await shareOrDownloadFile(pdf.output('blob'), filename, shareTitle, previewWindow);
-  } finally {
-    element.remove();
-  }
+const createAndShareTablePdf = async (opts: {
+  title: string;
+  subtitle: string;
+  summaryMetrics?: StyledPdfSummaryMetric[];
+  headers: string[];
+  rows: StyledPdfTableRow[];
+  statusColIndex?: number;
+  filename: string;
+  shareTitle: string;
+  rtl: boolean;
+}) => {
+  const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
+  const blob = await buildStyledTablePdfBlob({
+    title: opts.title,
+    subtitle: opts.subtitle,
+    summaryMetrics: opts.summaryMetrics,
+    headers: opts.headers,
+    rows: opts.rows,
+    statusColIndex: opts.statusColIndex,
+    rtl: opts.rtl,
+  });
+  await shareOrDownloadFile(blob, opts.filename, opts.shareTitle, previewWindow);
 };
 const statusValues: Record<ModuleSection, string[]> = { money: ['active','completed','pending'], people: ['active','inactive','pending'], commitments: ['due','paid','received'], installments: ['upcoming','paid','overdue'], salary: ['expected','received','closed'], wealth: ['owned','for-sale','disposed'], goals: ['active','completed','paused'], family: ['active','upcoming','completed'], life: ['upcoming','done','overdue'], documents: ['current','expired','archived'], reports: ['available'], settings: ['saved'] };
 const blankDraft = (): Draft => ({ title: '', amount: '', openingBalance: '', currency: 'KWD', date: today(), status: 'active', details: '', related: '' });
@@ -393,7 +383,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   } | null>(null);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const [salaryDraft, setSalaryDraft] = useState({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
-  const [salaryDeleteTarget, setSalaryDeleteTarget] = useState<RecordItem | null>(null);
   const defaultCommitmentCategories = ['سكن','قسط سيارة','قسط عقار','جمعية','تحويل لمصر','مرافق','تعليم','أسرة','غذاء','مواصلات','تأمين','ادخار','أخرى'];
   const [commitmentCategories, setCommitmentCategories] = useState<string[]>(() => {
     try {
@@ -674,30 +663,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : (item.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
-  };
-  const toggleSalaryStatus = (item: RecordItem) => {
-    const occurrenceMonth = planningMonth;
-    const nextStatus = item.plannerType === 'income' ? (item.status === 'received' ? 'expected' : 'received') : (item.status === 'paid' ? 'expected' : 'paid');
-    const shouldPostToLedger = (item.plannerType === 'income' && nextStatus === 'received') || (item.plannerType === 'commitment' && nextStatus === 'paid');
-    const linkedAccount = shouldPostToLedger ? (all.money ?? []).find(account => account.id === item.accountId && (account.kind === 'bank' || account.kind === 'cash') && account.currency === item.currency) : undefined;
-    const actualAmount = parseFlexibleNumber(item.actualAmount ?? item.amount);
-    const occurrence = { status: nextStatus, actualAmount: shouldPostToLedger ? actualAmount.toFixed(3) : item.actualAmount, paidDate: shouldPostToLedger ? today() : undefined, accountId: item.accountId };
-    const linkedIncome: RecordItem | null = shouldPostToLedger && linkedAccount ? {
-      id: 'salary-income-' + item.id + '-' + occurrenceMonth, sourceSalaryId: item.id, sourceSalaryMonth: occurrenceMonth,
-      title: item.title, amount: actualAmount.toFixed(3), currency: item.currency, date: today(), status: 'completed',
-      details: text(c(item.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',item.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
-      related: item.title, kind: item.plannerType === 'income' ? 'income' : 'expense',
-      category: item.plannerCategory || (item.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title
-    } : null;
-    setAll(prev => ({
-      ...prev,
-      salary: (prev.salary ?? []).map(row => row.id === item.id ? {
-        ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence },
-        ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {})
-      } : row),
-      commitments: (prev.commitments ?? []).map(row => row.id === item.id ? { ...row, occurrences: { ...(row.occurrences ?? {}), [occurrenceMonth]: occurrence }, ...(row.recurrence === 'once' ? { status: nextStatus, actualAmount: occurrence.actualAmount, paidDate: occurrence.paidDate, accountId: occurrence.accountId } : {}) } : row),
-      money: [...(prev.money ?? []).filter(row => row.sourceSalaryId !== item.id || (row.sourceSalaryMonth ? row.sourceSalaryMonth !== occurrenceMonth : (row.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
-    }));
   };
   const openCreate = () => {
     setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' } : blankDraft());
@@ -1124,39 +1089,97 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         !item.isDemo && ((item.sourceInstallmentId && rowIds.has(item.sourceInstallmentId)) ||
         (item.sourceDownPaymentId && rowIds.has(item.sourceDownPaymentId)))
       );
-      const paymentRows = actualPayments.map(item => [
-        item.title, item.date || '—', currencyFormat(item.amount, item.currency, language),
-        [item.accountName || item.paymentMethod || '—', text(c('دفعة فعلية','Actual payment'))].join(' · ')
-      ]);
-      const fallbackPaidRows = sortedRows.flatMap(row => {
-        if (row.tranches?.length) return row.tranches.filter(tranche =>
-          tranche.status === 'collected' && !actualPayments.some(item => item.sourceInstallmentTrancheId === tranche.id)
-        ).map(tranche => [
-          row.title + ' · ' + text(c('دفعة تحصيل','Collection tranche')), tranche.actualDate || tranche.date,
-          currencyFormat(tranche.amount, row.currency, language), row.paymentMethod || text(c('تم التحصيل','Collected'))
-        ]);
-        return [];
-      });
       const downPaymentIsPaid = (head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid') && downPaymentAmount > 0;
-      const rows: (string | number)[][] = [
-        [text(c('ملخص العقار','Property summary')), '', '', ''],
-        [text(c('قيمة العقار دون الوديعة','Property value excluding deposit')), currencyFormat(String(propertyValue), head.currency, language), '', ''],
-        [text(c('وديعة الصيانة','Maintenance deposit')), currencyFormat(String(maintenanceDepositAmount), head.currency, language), '', ''],
-        [text(c('الإجمالي شامل الوديعة','Total including deposit')), currencyFormat(String(totalPropertyCost), head.currency, language), '', ''],
-        [text(c('المقدم','Down payment')), currencyFormat(String(downPaymentAmount), head.currency, language), '', ''],
-        ...(downPaymentIsPaid ? [[text(c('سداد المقدم','Down payment payment')), head.downPaymentDate || linkedProperty?.downPaymentDate || '—', currencyFormat(String(downPaymentAmount), head.currency, language), head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || text(c('مدفوع','Paid'))] as (string | number)[]] : []),
-        [text(c('إجمالي المدفوع من الأقساط','Installments paid')), currencyFormat(String(selectedGroup.paidAmount), head.currency, language), '', ''],
-        [text(c('جدول الاستحقاقات','Installment schedule')), '', '', ''],
-        ...sortedRows.map((row,index)=>[
-          text(c('القسط رقم ','Installment #')) + (index + 1) + ' · ' + row.title,
-          row.date, currencyFormat(row.amount, row.currency, language),
-          text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming'))
-        ]),
-        [text(c('سجل الدفعات الفعلية','Actual payment ledger')), '', '', ''],
-        ...paymentRows,
-        ...fallbackPaidRows
+      const remainingTotal = Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
+
+      const summaryMetrics: StyledPdfSummaryMetric[] = head.scheduleType === 'property'
+        ? [
+            { label: text(c('الإجمالي شامل الوديعة','Total including deposit')), value: currencyFormat(String(totalPropertyCost || selectedGroup.totalAmount), head.currency, language), tone: 'ink' },
+            { label: text(c('المقدم','Down payment')), value: currencyFormat(String(downPaymentAmount), head.currency, language), tone: 'bronze' },
+            { label: text(c('المدفوع من الأقساط','Installments paid')), value: currencyFormat(String(selectedGroup.paidAmount), head.currency, language), tone: 'green' },
+            { label: text(c('المتبقي','Remaining')), value: currencyFormat(String(remainingTotal), head.currency, language), tone: 'bronze' },
+          ]
+        : [
+            { label: text(c('إجمالي الجدول','Schedule total')), value: currencyFormat(String(selectedGroup.totalAmount), head.currency, language), tone: 'ink' },
+            { label: text(c('المدفوع','Paid')), value: currencyFormat(String(selectedGroup.paidAmount), head.currency, language), tone: 'green' },
+            { label: text(c('المتبقي','Remaining')), value: currencyFormat(String(remainingTotal), head.currency, language), tone: 'bronze' },
+            { label: text(c('عدد الأقساط','Installments')), value: String(sortedRows.length), tone: 'ink' },
+          ];
+
+      const tableRows: StyledPdfTableRow[] = [];
+      if (head.scheduleType === 'property') {
+        tableRows.push({ kind: 'section', cells: [text(c('ملخص تفاصيل العقار','Property summary'))] });
+        tableRows.push({ cells: [text(c('قيمة العقار دون الوديعة','Property value excluding deposit')), '—', currencyFormat(String(propertyValue), head.currency, language), '—'] });
+        if (maintenanceDepositAmount > 0) {
+          tableRows.push({ cells: [text(c('وديعة الصيانة','Maintenance deposit')), head.maintenanceDate || '—', currencyFormat(String(maintenanceDepositAmount), head.currency, language), text(c(head.maintenanceDepositStatus === 'paid' ? 'مدفوع' : 'قادم', head.maintenanceDepositStatus === 'paid' ? 'Paid' : 'Upcoming'))] });
+        }
+        if (downPaymentAmount > 0) {
+          tableRows.push({ cells: [text(c('المقدم','Down payment')), head.downPaymentDate || linkedProperty?.downPaymentDate || '—', currencyFormat(String(downPaymentAmount), head.currency, language), text(c(downPaymentIsPaid ? 'مدفوع' : 'قادم', downPaymentIsPaid ? 'Paid' : 'Upcoming'))] });
+        }
+      }
+
+      tableRows.push({ kind: 'section', cells: [text(c('جدول الأقساط والاستحقاقات','Installment schedule'))] });
+      sortedRows.forEach((row, index) => {
+        tableRows.push({
+          cells: [
+            text(c('القسط رقم ','Installment #')) + (index + 1) + ' · ' + row.title,
+            row.date || '—',
+            currencyFormat(row.amount, row.currency, language),
+            text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')),
+          ],
+        });
+      });
+
+      const actualRows: StyledPdfTableRow[] = [
+        ...actualPayments.map(item => ({
+          cells: [
+            item.title,
+            item.date || '—',
+            currencyFormat(item.amount, item.currency, language),
+            [item.accountName || item.paymentMethod || '—', text(c('مدفوع','Paid'))].join(' · '),
+          ],
+        })),
+        ...sortedRows.flatMap(row =>
+          row.tranches?.length
+            ? row.tranches
+                .filter(tranche => tranche.status === 'collected' && !actualPayments.some(item => item.sourceInstallmentTrancheId === tranche.id))
+                .map(tranche => ({
+                  cells: [
+                    row.title + ' · ' + text(c('دفعة تحصيل','Collection tranche')),
+                    tranche.actualDate || tranche.date || '—',
+                    currencyFormat(tranche.amount, row.currency, language),
+                    text(c('تم التحصيل','Collected')),
+                  ],
+                }))
+            : []
+        ),
       ];
-      await createAndShareTablePdf(selectedScheduleTitle, text(c('تقرير العقار والأقساط والدفعات الفعلية','Property, installments & actual payments report')) + ' · ' + today(), [text(c('البيان','Description')), text(c('التاريخ','Date')), text(c('المبلغ','Amount')), text(c('الحالة / طريقة الدفع','Status / payment method'))], rows, 'aamaly-schedule-' + today() + '.pdf', 'Aamaly installment schedule PDF');
+      if (actualRows.length) {
+        tableRows.push({ kind: 'section', cells: [text(c('سجل الدفعات الفعلية','Actual payment ledger'))] });
+        tableRows.push(...actualRows);
+      }
+
+      tableRows.push({
+        kind: 'total',
+        cells: [
+          text(c('الإجمالي','Total')),
+          `${sortedRows.length} ${text(c('قسط','rows'))}`,
+          currencyFormat(String(selectedGroup.totalAmount), head.currency, language),
+          `${text(c('المدفوع: ','Paid: '))}${currencyFormat(String(selectedGroup.paidAmount), head.currency, language)}`,
+        ],
+      });
+
+      await createAndShareTablePdf({
+        title: selectedScheduleTitle,
+        subtitle: text(c('تقرير العقار والأقساط والدفعات الفعلية','Property, installments & actual payments report')) + ' · ' + today(),
+        summaryMetrics,
+        headers: [text(c('البيان','Description')), text(c('التاريخ','Date')), text(c('المبلغ','Amount')), text(c('الحالة / طريقة الدفع','Status / payment method'))],
+        rows: tableRows,
+        statusColIndex: 3,
+        filename: 'aamaly-schedule-' + today() + '.pdf',
+        shareTitle: 'Aamaly installment schedule PDF',
+        rtl,
+      });
     } catch {
       setNotice(text(c('تعذر إنشاء ملف PDF للجدول. حاول مرة أخرى.','Could not create the schedule PDF. Please try again.')));
     }
@@ -1165,42 +1188,62 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!selectedGroup) return;
     try {
       const head = selectedGroup.head;
-      const workbook = XLSX.utils.book_new();
-      const summaryRows: (string | number)[][] = [
-        [text(c('اسم العقار / الجدول','Property / schedule name')), selectedScheduleTitle],
-        [text(c('نوع الجدول','Schedule type')), text(c(head.scheduleType === 'property' ? 'عقار' : head.scheduleType === 'association' ? 'جمعية' : 'أقساط أخرى', head.scheduleType === 'property' ? 'Property' : head.scheduleType === 'association' ? 'Association' : 'Other installments'))],
-        [text(c('العملة','Currency')), head.currency],
-        [text(c('إجمالي قيمة الأقساط','Installment total')), selectedGroup.totalAmount],
-        [text(c('إجمالي المدفوع','Paid total')), selectedGroup.paidAmount],
-        [text(c('المقدم','Down payment')), downPaymentAmount],
-        [text(c('وديعة الصيانة','Maintenance deposit')), maintenanceDepositAmount],
-        [text(c('المساحة م²','Area m²')), parseFlexibleNumber(head.area || linkedProperty?.area || 0)],
-        [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(head.pricePerMeter || linkedProperty?.pricePerMeter || 0)]
+      const sortedRows = selectedGroup.rows.slice().sort((a,b)=>a.date.localeCompare(b.date));
+      const sheets: StyledExcelSheetSpec[] = [
+        {
+          name: rtl ? 'الملخص' : 'Summary',
+          title: selectedScheduleTitle,
+          subtitle: text(c('ملخص الجدول المالي','Schedule summary')) + ' · ' + today(),
+          headers: [text(c('البند','Item')), text(c('القيمة','Value'))],
+          rows: [
+            [text(c('اسم العقار / الجدول','Property / schedule name')), selectedScheduleTitle],
+            [text(c('نوع الجدول','Schedule type')), text(c(head.scheduleType === 'property' ? 'عقار' : head.scheduleType === 'association' ? 'جمعية' : 'أقساط أخرى', head.scheduleType === 'property' ? 'Property' : head.scheduleType === 'association' ? 'Association' : 'Other installments'))],
+            [text(c('العملة','Currency')), head.currency],
+            [text(c('إجمالي قيمة الأقساط','Installment total')), selectedGroup.totalAmount],
+            [text(c('إجمالي المدفوع','Paid total')), selectedGroup.paidAmount],
+            [text(c('المتبقي','Remaining')), Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount)],
+            [text(c('المقدم','Down payment')), downPaymentAmount],
+            [text(c('وديعة الصيانة','Maintenance deposit')), maintenanceDepositAmount],
+            [text(c('المساحة م²','Area m²')), parseFlexibleNumber(head.area || linkedProperty?.area || 0)],
+            [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(head.pricePerMeter || linkedProperty?.pricePerMeter || 0)],
+          ],
+          colWidths: [30, 26],
+        },
+        {
+          name: rtl ? 'جدول الأقساط' : 'Installments',
+          title: selectedScheduleTitle + ' — ' + text(c('جدول الأقساط','Installment schedule')),
+          subtitle: `${head.currency} · ${today()}`,
+          headers: [text(c('م','No.')), text(c('اسم الدفعة','Payment name')), text(c('تاريخ الاستحقاق','Due date')), text(c('المبلغ','Amount')), text(c('العملة','Currency')), text(c('الحالة','Status')), text(c('تاريخ الدفع الفعلي','Actual payment date')), text(c('طريقة الدفع','Payment method'))],
+          rows: sortedRows.map((row,index)=>[
+            index+1, row.title, row.date, parseFlexibleNumber(row.amount), row.currency,
+            text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')),
+            row.paidDate || '', row.paymentMethod || ''
+          ]),
+          totalsRow: ['', text(c('الإجمالي','Total')), '', selectedGroup.totalAmount, head.currency, `${text(c('المدفوع: ','Paid: '))}${selectedGroup.paidAmount.toFixed(2)}`, '', ''],
+          colWidths: [8, 34, 16, 18, 10, 16, 18, 22],
+          statusColIndex: 5,
+        },
       ];
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(summaryRows), 'Summary');
-      const paymentRows: (string | number)[][] = [
-        [text(c('م','No.')), text(c('اسم الدفعة','Payment name')), text(c('تاريخ الاستحقاق','Due date')), text(c('المبلغ','Amount')), text(c('العملة','Currency')), text(c('الحالة','Status')), text(c('تاريخ الدفع الفعلي','Actual payment date')), text(c('طريقة الدفع','Payment method'))],
-        ...selectedGroup.rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((row,index)=>[
-          index+1, row.title, row.date, parseFlexibleNumber(row.amount), row.currency,
-          text(c(row.status === 'paid' ? 'مدفوع' : row.status === 'overdue' ? 'متأخر' : 'قادم', row.status === 'paid' ? 'Paid' : row.status === 'overdue' ? 'Overdue' : 'Upcoming')),
-          row.paidDate || '', row.paymentMethod || ''
-        ])
-      ];
-      const paymentSheet = XLSX.utils.aoa_to_sheet(paymentRows);
-      paymentSheet['!cols'] = [{wch:8},{wch:34},{wch:16},{wch:18},{wch:10},{wch:16},{wch:18},{wch:20}];
-      XLSX.utils.book_append_sheet(workbook, paymentSheet, 'Installments');
-      const trancheRows = selectedGroup.rows.filter(row => row.tranches?.length).flatMap(row => (row.tranches ?? []).map((tranche,index) => [row.title,index+1,tranche.date,parseFlexibleNumber(tranche.amount),row.currency,text(c(tranche.status === 'collected' ? 'تم التحصيل' : 'متوقع',tranche.status === 'collected' ? 'Collected' : 'Expected')),tranche.actualDate || '']));
+
+      const trancheRows = sortedRows.filter(row => row.tranches?.length).flatMap(row => (row.tranches ?? []).map((tranche,index) => [row.title,index+1,tranche.date,parseFlexibleNumber(tranche.amount),row.currency,text(c(tranche.status === 'collected' ? 'تم التحصيل' : 'متوقع',tranche.status === 'collected' ? 'Collected' : 'Expected')),tranche.actualDate || '']));
       if (trancheRows.length) {
-        const trancheSheet = XLSX.utils.aoa_to_sheet([[text(c('الشهر / البند','Item')),text(c('رقم الدفعة','Tranche #')),text(c('التاريخ','Date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ التحصيل','Collection date'))],...trancheRows]);
-        trancheSheet['!cols'] = [{wch:34},{wch:14},{wch:16},{wch:18},{wch:10},{wch:16},{wch:18}];
-        XLSX.utils.book_append_sheet(workbook, trancheSheet, 'Tranches');
+        sheets.push({
+          name: rtl ? 'دفعات التحصيل' : 'Tranches',
+          title: selectedScheduleTitle + ' — ' + text(c('دفعات التحصيل','Collection tranches')),
+          subtitle: `${head.currency} · ${today()}`,
+          headers: [text(c('الشهر / البند','Item')),text(c('رقم الدفعة','Tranche #')),text(c('التاريخ','Date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ التحصيل','Collection date'))],
+          rows: trancheRows,
+          colWidths: [34, 14, 16, 18, 10, 16, 18],
+          statusColIndex: 5,
+        });
       }
-      const scheduleRowIds = new Set(selectedGroup.rows.map(row => row.id));
+
+      const scheduleRowIds = new Set(sortedRows.map(row => row.id));
       const actualLedgerRows = (all.money ?? []).filter(item =>
         !item.isDemo && ((item.sourceInstallmentId && scheduleRowIds.has(item.sourceInstallmentId)) ||
         (item.sourceDownPaymentId && scheduleRowIds.has(item.sourceDownPaymentId)))
       );
-      const ledgerFallbackRows = selectedGroup.rows.flatMap(row => {
+      const ledgerFallbackRows = sortedRows.flatMap(row => {
         if (row.tranches?.length) return row.tranches.filter(tranche =>
           tranche.status === 'collected' && !actualLedgerRows.some(item => item.sourceInstallmentTrancheId === tranche.id)
         ).map(tranche => [tranche.actualDate || row.paidDate || tranche.date,row.title + ' · ' + tranche.id.slice(-1),parseFlexibleNumber(tranche.amount),row.currency,text(c('تحصيل فعلي','Actual collection')),row.paymentMethod || '',row.title] as (string | number)[]);
@@ -1210,15 +1253,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         downPaymentAmount > 0 && !actualLedgerRows.some(item => item.sourceDownPaymentId)
         ? [[head.downPaymentDate || linkedProperty?.downPaymentDate || '',text(c('مقدم العقار','Property down payment')),downPaymentAmount,head.currency,text(c('سداد فعلي','Actual payment')),head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || '',selectedScheduleTitle] as (string | number)[]]
         : [];
-      const ledgerSheet = XLSX.utils.aoa_to_sheet([
-        [text(c('التاريخ الفعلي','Actual date')),text(c('البيان','Description')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('نوع الحركة','Transaction type')),text(c('طريقة الدفع / الحساب','Payment method / account')),text(c('مرجع القسط','Installment reference'))],
+      const ledgerDataRows: (string | number)[][] = [
         ...actualLedgerRows.map(item => [item.date || '',item.title,parseFlexibleNumber(item.amount),item.currency,text(c(item.kind === 'income' ? 'تحصيل' : 'سداد',item.kind === 'income' ? 'Collection' : 'Payment')),item.paymentMethod || item.accountName || '',item.related || '']),
         ...downPaymentFallbackRows,
-        ...ledgerFallbackRows
-      ]);
-      ledgerSheet['!cols'] = [{wch:16},{wch:38},{wch:18},{wch:10},{wch:18},{wch:28},{wch:34}];
-      XLSX.utils.book_append_sheet(workbook, ledgerSheet, 'Actual Payments');
-      await shareExcelWorkbook(workbook, 'aamaly-' + (head.scheduleType === 'property' ? 'property-' : 'schedule-') + today() + '.xlsx', 'Aamaly installment schedule');
+        ...ledgerFallbackRows,
+      ];
+      sheets.push({
+        name: rtl ? 'الدفعات الفعلية' : 'Actual Payments',
+        title: selectedScheduleTitle + ' — ' + text(c('سجل الدفعات الفعلية','Actual payments ledger')),
+        subtitle: today(),
+        headers: [text(c('التاريخ الفعلي','Actual date')),text(c('البيان','Description')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('نوع الحركة','Transaction type')),text(c('طريقة الدفع / الحساب','Payment method / account')),text(c('مرجع القسط','Installment reference'))],
+        rows: ledgerDataRows,
+        colWidths: [16, 36, 18, 10, 18, 26, 32],
+      });
+
+      await shareStyledExcel(sheets, 'aamaly-' + (head.scheduleType === 'property' ? 'property-' : 'schedule-') + today() + '.xlsx', 'Aamaly installment schedule', rtl);
     } catch {
       setNotice(text(c('تعذر إنشاء ملف Excel للجدول. حاول مرة أخرى.','Could not create the schedule Excel file. Please try again.')));
     }
@@ -1921,26 +1970,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
     const plannerAmount = (amount:number,cur:string) => { const formatted = cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(Math.abs(amount)) : currencyFormat(String(Math.abs(amount)),cur,language); return amount < 0 ? '(' + formatted + ')' : formatted; };
+    const budgetNote = text(c('الأقساط تُحسب تلقائياً من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، وما بعد يوم 25 على راتب نفس الشهر.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month.'));
     const exportPlannerExcel = async () => {
       try {
-        const headers = [text(c('البند','Item')), ...projectionMonths];
-        const lines = projectionRows.flatMap(row => [
-          { label: text(c('الرصيد الافتتاحي','Opening balance')), values: row.months.map(item=>item.opening) },
-          { label: text(c('الدخل','Income')), values: row.months.map(item=>item.income) },
-          { label: text(c('المصروفات والالتزامات','Expenses & obligations')), values: row.months.map(item=>item.expenses) },
-          { label: text(c('صافي المتبقي','Net remaining')), values: row.months.map(item=>item.closing) }
-        ]);
-        const sheet = XLSX.utils.aoa_to_sheet([headers, ...lines.map(line=>[line.label, ...line.values])]);
-        sheet['!cols'] = [{ wch: 30 }, ...projectionMonths.map(() => ({ wch: 15 }))];
-        for (const address of Object.keys(sheet)) {
-          if (address[0] === '!') continue;
-          const cell = sheet[address] as XLSX.CellObject;
-          if (cell.t === 'n') cell.z = '#,##0.000;(#,##0.000)';
-        }
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, sheet, 'Salary plan');
-        const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-        const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const blob = await buildBudgetPlanExcelBlob({
+          title: text(c('تفاصيل الميزانية — خطة الراتب الشهرية','Budget Details — Monthly Salary Plan')),
+          subtitle: planningMonth + ' · ' + text(c('بالدينار الكويتي (KWD)','In Kuwaiti Dinars (KWD)')),
+          itemHeader: text(c('البند','Item')),
+          months: projectionMonths,
+          lines: projectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          note: budgetNote,
+          rtl,
+        });
         await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.xlsx', 'Aamaly monthly salary plan');
       } catch {
         setNotice(text(c('تعذر إنشاء ملف Excel. حاول مرة أخرى.','Could not create the Excel workbook. Please try again.')));
@@ -1948,48 +1989,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
     const exportPlannerPdf = async () => {
       const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
-      const labels = [text(c('الرصيد الافتتاحي','Opening balance')),text(c('الدخل','Income')),text(c('المصروفات والالتزامات','Expenses & obligations')),text(c('صافي المتبقي','Net remaining'))];
-      const rows = projectionRows.flatMap(row=>labels.map((label,index)=>({label,values:row.months.map(item=>[item.opening,item.income,item.expenses,item.closing][index])})));
-      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] || char));
-      const title = text(c('خطة الراتب الشهرية','Monthly salary plan'));
-      const unit = text(c('جميع القيم بالدينار الكويتي','All amounts in Kuwaiti dinars'));
-      const element = document.createElement('div');
-      element.dir = language === 'ar' ? 'rtl' : 'ltr';
-      element.lang = language === 'ar' ? 'ar' : 'en';
-      element.style.cssText = 'position:fixed;left:-20000px;top:0;width:1400px;padding:36px;background:#fff;color:#172b24;font-family:Arial,sans-serif;box-sizing:border-box;';
-      element.innerHTML = '<h1 style="font-size:28px;margin:0 0 10px">'+escapeHtml(title)+'</h1><p style="font-size:16px;color:#66736c;margin:0 0 24px">'+escapeHtml(planningMonth+' · '+unit)+'</p><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="background:#edf1ed;padding:12px;border:1px solid #ccd4ce;text-align:start">'+escapeHtml(text(c('البند','Item')))+'</th>'+projectionMonths.map(month=>'<th style="background:#edf1ed;padding:12px;border:1px solid #ccd4ce;text-align:center">'+escapeHtml(month)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><th style="padding:10px;border:1px solid #d8ded9;text-align:start">'+escapeHtml(row.label)+'</th>'+row.values.map(value=>'<td style="padding:10px;border:1px solid #d8ded9;text-align:center;'+(value<0?'color:#c62828;font-weight:bold;':'')+'">'+(value<0?'('+Math.abs(value).toFixed(3)+')':value.toFixed(3))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-      document.body.appendChild(element);
       try {
-        const canvas = await html2canvas(element, { scale: 2, backgroundColor: '#ffffff', logging: false, width: element.scrollWidth, windowWidth: element.scrollWidth });
-        const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
-        const pageWidth = pdf.internal.pageSize.getWidth() - 16;
-        const pageHeight = pdf.internal.pageSize.getHeight() - 16;
-        const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
-        for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
-          if (page > 0) pdf.addPage();
-          const slice = document.createElement('canvas');
-          slice.width = canvas.width;
-          slice.height = Math.min(sliceHeight, canvas.height - offset);
-          const context = slice.getContext('2d');
-          if (!context) throw new Error('PDF canvas unavailable');
-          context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
-          const image = slice.toDataURL('image/jpeg', 0.94);
-          const imageHeight = slice.height * pageWidth / slice.width;
-          pdf.addImage(image, 'JPEG', 8, 8, pageWidth, imageHeight, undefined, 'FAST');
-        }
-        const blob = pdf.output('blob');
+        const blob = await buildBudgetPlanPdfBlob({
+          kicker: text(c('التسويات والتاريخ','SETTLEMENTS & TIMELINE')),
+          title: text(c('تفاصيل الميزانية','Budget Details')),
+          currencyLabel: text(c('بالدينار الكويتي (KWD)','In Kuwaiti Dinars (KWD)')),
+          planningMonth,
+          itemHeader: text(c('البند','Item')),
+          months: projectionMonths,
+          lines: projectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          formatValue: plannerAmount,
+          note: budgetNote,
+          rtl,
+        });
         await shareOrDownloadFile(blob, 'aamaly-salary-plan-' + planningMonth + '.pdf', 'Aamaly monthly salary plan', previewWindow);
       } catch {
         setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
-      } finally {
-        element.remove();
       }
-    };
-    const dueDateFor = (r:RecordItem) => {
-      if (r.recurrence === 'once') return r.date;
-      const dueMonth = r.plannerType === 'commitment' && Number(r.dueDay || 1) <= 25 ? nextMonth(planningMonth) : planningMonth;
-      const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
-      return [dueMonth, String(Math.min(r.dueDay || 1, dueMonthEnd)).padStart(2, '0')].join('-');
     };
     const formatPlanningMonthLabel = (ym: string) => {
       const [yStr, mStr] = ym.split('-');
@@ -2143,10 +2159,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </>}
       </div>
       {notice && <p className="aw-notice" role="status">{notice}</p>}
-      <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('تفاصيل بنود الشهر المحدد','Selected month details'))}</h2><span>{monthItems.length} {text(c('بند من الدخل والمصروفات والأقساط','income, expenses & installments'))}</span></div>
-      {monthItems.length ? <div className="aw-planner-table-wrap"><table className="aw-planner-table aw-month-details-table"><thead><tr><th>{text(c('البند','Item'))}</th><th>{text(c('تاريخ الاستحقاق','Due date'))}</th><th>{text(c('القيمة','Amount'))}</th><th>{text(c('الحالة','Status'))}</th><th></th></tr></thead><tbody>{monthItems.slice().sort((a,b)=>dueDateFor(a).localeCompare(dueDateFor(b))).map(r=><tr key={r.id}><td><strong>{r.title}</strong><small>{r.plannerCategory || (r.plannerType==='income' ? text(c('دخل','Income')) : text(c('التزام','Commitment')))} · {r.sourceInstallmentId || r.sourceDownPaymentId ? text(c('من جدول الأقساط','From installment schedule')) : r.kind === 'expense' ? text(c('مصروف مسجل بالحسابات','Expense recorded in accounts')) : r.recurrence==='monthly'?text(c('يتكرر شهرياً','Repeats monthly')):r.recurrence==='yearly'?text(c('يتكرر سنوياً','Repeats yearly')):text(c('مرة واحدة','One time'))}</small></td><td>{dueDateFor(r)}</td><td>{money((r.status==='received'||r.status==='paid')?parseFlexibleNumber(r.actualAmount??r.amount):parseFlexibleNumber(r.amount||0),r.currency)}{r.originalAmount && <small className="aw-footnote">{text(c('القيمة الأصلية: ','Original amount: '))}{r.originalAmount} EGP · {text(c('جنيه مصري','Egyptian pounds'))}</small>}{(r.status==='received'||r.status==='paid')&&r.actualAmount&&r.actualAmount!==r.amount?<small className="aw-footnote">{text(c('المبلغ الفعلي','Actual amount'))}</small>:null}</td><td>{r.sourceInstallmentId || r.sourceDownPaymentId || r.kind === 'expense' ? <span className="aw-footnote">{text(c(r.sourceInstallmentId || r.sourceDownPaymentId ? 'تحديث الحالة من جدول الأقساط' : 'مسجل بالفعل في الحسابات',r.sourceInstallmentId || r.sourceDownPaymentId ? 'Update status in installment schedule' : 'Already recorded in accounts'))}</span> : <button type="button" className={'aw-status '+r.status} onClick={()=>toggleSalaryStatus(r)}>{r.plannerType==='income'?(r.status==='received'?text(c('تم الاستلام ✓','Received ✓')):text(c('تسجيل الاستلام','Mark received'))):(r.status==='paid'?text(c('تم السداد ✓','Paid ✓')):text(c('تسجيل السداد','Mark paid')))}</button>}</td><td>{!r.sourceInstallmentId && !r.sourceDownPaymentId && r.kind !== 'expense' && <div className="aw-record-actions"><button aria-label={text(c('تعديل','Edit'))} onClick={()=>{setSalaryDraft({title:r.title,amount:r.amount,actualAmount:r.actualAmount||r.amount,currency:r.currency,date:r.date,plannerType:r.plannerType||'commitment',category:r.plannerCategory||'',recurrence:r.recurrence||'monthly',startDate:r.startDate||r.date,endDate:r.endDate||'',dueDay:String(r.dueDay||1),priority:r.priority||'essential',status:r.status,paidDate:r.paidDate||'',related:r.related,accountId:r.accountId||'',details:r.details});setEditing(r);setModal(true);}}><Pencil size={15}/></button><button type="button" aria-label={text(c('حذف','Delete'))} onClick={()=>setSalaryDeleteTarget(r)}><Trash2 size={15}/></button></div>}</td></tr>)}</tbody></table></div> : <div className="aw-empty"><h2>{text(c('لا توجد بنود مخططة لهذا الشهر','No planned items for this month'))}</h2><p>{text(c('أضف الدخل من هنا، وسجّل الالتزامات من موديول الالتزامات لتظهر تلقائياً في خطة الراتب.','Add income here, and create commitments in the Commitments module so they appear automatically in the salary plan.'))}</p></div>}</div>
-      {salaryDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSalaryDeleteTarget(null);}}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف بند من خطة الراتب؟','Delete salary plan item?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={()=>setSalaryDeleteTarget(null)}><X size={20}/></button></header><p>{text(c('سيتم حذف هذا البند وأي حركة مالية تلقائية مرتبطة به. لا يمكن التراجع عن الحذف.','This item and any automatically linked financial transaction will be deleted. This cannot be undone.'))}</p><strong>{salaryDeleteTarget.title}</strong><footer><button type="button" className="aw-secondary" onClick={()=>setSalaryDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={()=>{const targetId=salaryDeleteTarget.id;setAll(prev=>({...prev,salary:(prev.salary??[]).filter(x=>x.id!==targetId),money:(prev.money??[]).filter(x=>x.sourceSalaryId!==targetId)}));setSalaryDeleteTarget(null);setNotice(text(c('تم حذف البند والحركات المرتبطة به.','The item and its linked transactions were deleted.')));}}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete item'))}</button></footer></section></div>}
-       <p className="aw-footnote">{text(c('عند تسجيل الاستلام أو السداد مع اختيار حساب، تُنشأ حركة مالية تلقائياً بالقيمة الفعلية. إذا لم تختر حساباً فسيظل التحديث داخل خطة الراتب فقط.','When an item is received or paid with an account selected, a ledger transaction is created automatically using the actual amount. Without an account, the update remains in the salary plan only.'))}</p>
       {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setModal(false);setEditing(null);}}}><form className="aw-modal" onSubmit={saveSalary} dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تفاصيل التخطيط المالي','FINANCIAL PLAN ITEM'))}</span><h2>{text(c(editing?'تعديل بند':'إضافة بند جديد',editing?'Edit item':'Add new item'))}</h2></div><button type="button" onClick={()=>{setModal(false);setEditing(null);}}><X size={20}/></button></header>
         <label>{text(c('نوع البند','Item type'))}<select value={salaryDraft.plannerType} disabled={!!editing} onChange={e=>setSalaryDraft({...salaryDraft,plannerType:e.target.value as 'income'|'commitment',status:'expected',accountId:'',actualAmount:''})}><option value="income">{text(c('دخل متوقع','Expected income'))}</option><option value="commitment">{text(c('التزام متوقع','Expected commitment'))}</option></select></label>
         <label>{text(c('اسم البند','Item name'))}<input required value={salaryDraft.title} onChange={e=>setSalaryDraft({...salaryDraft,title:e.target.value})} placeholder={text(c('مثال: الراتب الأساسي / إيجار / قسط السيارة','e.g. Salary / Rent / Car installment'))}/></label>
@@ -2283,38 +2295,66 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </button>
           </div>
           <div className="aw-asset-detail-actions">
-            <button type="button" className="aw-asset-action-btn" onClick={() => void createAndShareTablePdf(asset.title, text(c('تقرير تفاصيل الأصل','Asset details report')) + ' · ' + today(), [text(c('البيان','Item')), text(c('القيمة','Value'))], [
-              [text(c('القيمة المسجلة','Recorded value')), currencyFormat(asset.amount, asset.currency, language)],
-              [text(c('العملة','Currency')), asset.currency],
-              [text(c('المساحة م²','Area m²')), displayArea || '—'],
-              [text(c('سعر المتر','Price per m²')), displayPricePerMeter ? currencyFormat(displayPricePerMeter, asset.currency, language) : '—'],
-              [text(c('الالتزامات المتبقية','Outstanding installments')), currencyFormat(String(remaining), asset.currency, language)],
-              [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
-            ].concat(linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title + ' · ' + row.date, currencyFormat(row.amount, row.currency, language) + ' · ' + text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))])), 'aamaly-asset-' + today() + '.pdf', 'Aamaly asset details PDF').catch(() => setNotice(text(c('تعذر إنشاء ملف PDF للأصل.','Could not create the asset PDF.'))))}>
+            <button type="button" className="aw-asset-action-btn" onClick={() => void createAndShareTablePdf({
+              title: asset.title,
+              subtitle: text(c('تقرير تفاصيل الأصل والأقساط المرتبطة','Asset details & linked installments report')) + ' · ' + today(),
+              summaryMetrics: [
+                { label: text(c('القيمة المسجلة','Recorded value')), value: currencyFormat(asset.amount, asset.currency, language), tone: 'ink' },
+                { label: text(c('الالتزامات المتبقية','Outstanding installments')), value: currencyFormat(String(remaining), asset.currency, language), tone: 'bronze' },
+                { label: text(c('المساحة م²','Area m²')), value: displayArea ? `${displayArea} ${text(c('م²','m²'))}` : '—', tone: 'ink' },
+                { label: text(c('عدد الأقساط المرتبطة','Linked installments')), value: String(linkedRows.length), tone: 'bronze' },
+              ],
+              headers: [text(c('البند / القسط','Item / Installment')), text(c('التاريخ','Date')), text(c('المبلغ','Amount')), text(c('الحالة','Status'))],
+              rows: [
+                { kind: 'section', cells: [text(c('بيانات الأصل','Asset specifications'))] },
+                { cells: [text(c('القيمة المسجلة','Recorded value')), asset.valuationDate || '—', currencyFormat(asset.amount, asset.currency, language), asset.currency] },
+                ...(displayPricePerMeter ? [{ cells: [text(c('سعر المتر','Price per m²')), '—', currencyFormat(displayPricePerMeter, asset.currency, language), asset.currency] }] : []),
+                ...(linkedRows.length ? [
+                  { kind: 'section' as const, cells: [text(c('الأقساط المرتبطة','Linked installments'))] },
+                  ...linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row => ({
+                    cells: [row.title, row.date || '—', currencyFormat(row.amount, row.currency, language), text(c(row.status==='paid'?'مدفوع':row.status==='overdue'?'متأخر':'مستحق',row.status==='paid'?'Paid':row.status==='overdue'?'Overdue':'Due'))],
+                  })),
+                ] : []),
+              ],
+              statusColIndex: 3,
+              filename: 'aamaly-asset-' + today() + '.pdf',
+              shareTitle: 'Aamaly asset details PDF',
+              rtl,
+            }).catch(() => setNotice(text(c('تعذر إنشاء ملف PDF للأصل.','Could not create the asset PDF.'))))}>
               <FileText size={14} />
               <span>{text(c('تصدير PDF','Export PDF'))}</span>
             </button>
             <button type="button" className="aw-asset-action-btn" onClick={() => {
-              try {
-                const workbook = XLSX.utils.book_new();
-                const summary = XLSX.utils.aoa_to_sheet([
-                  [text(c('اسم الأصل','Asset name')), asset.title],
-                  [text(c('القيمة المسجلة','Recorded value')), parseFlexibleNumber(asset.amount)],
-                  [text(c('العملة','Currency')), asset.currency],
-                  [text(c('المساحة م²','Area m²')), parseFlexibleNumber(displayArea || 0)],
-                  [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(displayPricePerMeter || 0)],
-                  [text(c('الالتزامات المتبقية','Outstanding installments')), remaining],
-                  [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length]
-                ]);
-                XLSX.utils.book_append_sheet(workbook, summary, 'Asset');
-                const linkedSheet = XLSX.utils.aoa_to_sheet([
-                  [text(c('اسم القسط','Installment')),text(c('تاريخ الاستحقاق','Due date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ الدفع','Payment date'))],
-                  ...linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=>[row.title,row.date,parseFlexibleNumber(row.amount),row.currency,text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due')),row.paidDate||''])
-                ]);
-                linkedSheet['!cols'] = [{wch:36},{wch:16},{wch:18},{wch:10},{wch:14},{wch:16}];
-                XLSX.utils.book_append_sheet(workbook, linkedSheet, 'Linked installments');
-                void shareExcelWorkbook(workbook, 'aamaly-asset-' + today() + '.xlsx', 'Aamaly asset details').catch(() => setNotice(text(c('تعذر مشاركة ملف Excel. حاول مرة أخرى.','Could not share the Excel file. Please try again.'))));
-              } catch { setNotice(text(c('تعذر إنشاء ملف Excel للأصل.','Could not create the asset Excel file.'))); }
+              const sortedLinked = linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date));
+              const sheets: StyledExcelSheetSpec[] = [
+                {
+                  name: rtl ? 'بيانات الأصل' : 'Asset',
+                  title: asset.title,
+                  subtitle: text(c('تقرير تفاصيل الأصل','Asset details report')) + ' · ' + today(),
+                  headers: [text(c('البيان','Item')), text(c('القيمة','Value'))],
+                  rows: [
+                    [text(c('اسم الأصل','Asset name')), asset.title],
+                    [text(c('القيمة المسجلة','Recorded value')), parseFlexibleNumber(asset.amount)],
+                    [text(c('العملة','Currency')), asset.currency],
+                    [text(c('المساحة م²','Area m²')), parseFlexibleNumber(displayArea || 0)],
+                    [text(c('سعر المتر','Price per m²')), parseFlexibleNumber(displayPricePerMeter || 0)],
+                    [text(c('الالتزامات المتبقية','Outstanding installments')), remaining],
+                    [text(c('عدد الأقساط المرتبطة','Linked installments')), linkedRows.length],
+                  ],
+                  colWidths: [28, 26],
+                },
+                {
+                  name: rtl ? 'الأقساط المرتبطة' : 'Linked installments',
+                  title: asset.title + ' — ' + text(c('الأقساط المرتبطة','Linked installments')),
+                  subtitle: `${asset.currency} · ${today()}`,
+                  headers: [text(c('اسم القسط','Installment')),text(c('تاريخ الاستحقاق','Due date')),text(c('المبلغ','Amount')),text(c('العملة','Currency')),text(c('الحالة','Status')),text(c('تاريخ الدفع','Payment date'))],
+                  rows: sortedLinked.map(row=>[row.title,row.date,parseFlexibleNumber(row.amount),row.currency,text(c(row.status==='paid'?'مدفوع':row.status==='overdue'?'متأخر':'مستحق',row.status==='paid'?'Paid':row.status==='overdue'?'Overdue':'Due')),row.paidDate||'']),
+                  totalsRow: sortedLinked.length ? [text(c('الإجمالي','Total')), `${sortedLinked.length}`, sortedLinked.reduce((s,r)=>s+parseFlexibleNumber(r.amount),0), asset.currency, '', ''] : undefined,
+                  colWidths: [34, 16, 18, 10, 14, 16],
+                  statusColIndex: 4,
+                },
+              ];
+              void shareStyledExcel(sheets, 'aamaly-asset-' + today() + '.xlsx', 'Aamaly asset details', rtl).catch(() => setNotice(text(c('تعذر مشاركة ملف Excel. حاول مرة أخرى.','Could not share the Excel file. Please try again.'))));
             }}>
               <Download size={14} />
               <span>{text(c('تصدير Excel','Export Excel'))}</span>
