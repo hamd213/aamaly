@@ -6238,3 +6238,28 @@
 
 
 
+
+
+.aw-credit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:22px 0}
+.aw-credit-card{border-radius:20px;padding:22px;color:#fff;min-height:240px;display:flex;flex-direction:column;gap:14px;box-shadow:0 12px 30px #10203320;overflow:hidden;position:relative}
+.aw-credit-card:after{content:"";position:absolute;width:190px;height:190px;border:1px solid #ffffff30;border-radius:50%;inset:auto -45px -95px auto;pointer-events:none}
+.aw-credit-card.is-kfh{background:linear-gradient(135deg,#183d65,#26749a)}
+.aw-credit-card.is-warba{background:linear-gradient(135deg,#173d35,#27836a)}
+.aw-credit-card-top,.aw-credit-card-bottom,.aw-credit-stats{display:flex;justify-content:space-between;gap:12px}
+.aw-credit-card-top{font-weight:700;font-size:16px;align-items:center}
+.aw-credit-chip{border:1px solid #ffffff80;border-radius:6px;padding:3px 9px;font-size:22px}
+.aw-credit-card-label,.aw-credit-card-bottom small{font-size:10px;letter-spacing:1.2px;opacity:.8}
+.aw-credit-card-number{font-size:19px;letter-spacing:1.4px;font-variant-numeric:tabular-nums}
+.aw-credit-card-bottom strong{display:block;font-size:16px;margin-top:4px}
+.aw-credit-progress{height:6px;background:#ffffff45;border-radius:10px;overflow:hidden}.aw-credit-progress span{display:block;height:100%;background:#fff;border-radius:10px}
+.aw-credit-stats{font-size:12px}.aw-credit-stats span{display:block;opacity:.8}.aw-credit-stats strong{font-size:14px;display:block;margin-top:3px}
+.aw-credit-fees{font-size:11px;opacity:.9;margin-top:auto}
+.aw-credit-action{align-self:flex-start;border:1px solid #ffffff90;border-radius:9px;padding:7px 12px;background:#ffffff18;color:#fff;font:inherit;cursor:pointer}
+.aw-credit-lower{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,1fr);gap:18px;margin:20px 0}
+.aw-credit-form,.aw-credit-rules,.aw-credit-history{border:1px solid var(--aw-border,#dce3e9);border-radius:16px;padding:18px;background:var(--aw-panel,#fff)}
+.aw-credit-form h2,.aw-credit-rules h2,.aw-credit-history h2{font-size:17px;margin:0 0 14px}
+.aw-credit-form label{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;font-size:13px}
+.aw-credit-form input,.aw-credit-form select{width:100%;min-width:0;border:1px solid var(--aw-border,#dce3e9);border-radius:9px;padding:10px;background:transparent;color:inherit;font:inherit}
+.aw-credit-rules p{font-size:13px;line-height:1.7;margin:10px 0}
+.aw-credit-history{margin-top:18px;overflow:hidden}.aw-credit-history .aw-table-wrap{overflow:auto}.aw-credit-history table{width:100%;border-collapse:collapse;font-size:13px}.aw-credit-history th,.aw-credit-history td{text-align:start;padding:10px;border-bottom:1px solid var(--aw-border,#dce3e9);white-space:nowrap}
+@media(max-width:700px){.aw-credit-lower{grid-template-columns:1fr}.aw-credit-card{min-height:225px}}
