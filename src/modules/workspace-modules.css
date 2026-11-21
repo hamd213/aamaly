@@ -3775,3 +3775,410 @@
   }
 }
 
+.cm-card-body .aw-commitment-occ-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+/* ============================================================================
+   COMPACT ADD / EDIT COMMITMENT MODAL (.cm-modal*)
+   Matches Soft Frosted-Ivory + Metallic Bronze Pill Mockup
+   ============================================================================ */
+.cm-modal-backdrop {
+  padding: 12px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: rgba(34, 21, 29, 0.44) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.cm-modal {
+  width: min(100%, 420px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  display: grid;
+  gap: 9px;
+  padding: 16px 15px 15px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #F4F6F9 0%, #ECEFF4 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 22px 54px rgba(34, 21, 29, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: #24141E;
+}
+
+.cm-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px 2px;
+}
+
+.cm-modal-title-group {
+  display: grid;
+  gap: 2px;
+}
+
+.cm-modal-title-group h2 {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 800;
+  color: #24141E;
+  line-height: 1.25;
+}
+
+.cm-modal-title-group span {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #847B82;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cm-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 22, 36, 0.1);
+  background: rgba(255, 255, 255, 0.72);
+  color: #4E3945;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cm-modal-close:hover {
+  background: #FFFFFF;
+  color: #24141E;
+}
+
+.cm-field-title-box {
+  display: grid;
+  gap: 4px;
+  padding: 9px 13px 10px;
+  border-radius: 17px;
+  background: #E8ECF1;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 3px rgba(45, 22, 36, 0.065), 0 2px 6px rgba(45, 22, 36, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cm-field-title-box:focus-within {
+  background: #F6F8FB;
+  border-color: #C9A26B;
+  box-shadow: 0 0 0 3px rgba(201, 162, 107, 0.18);
+}
+
+.cm-field-title-box > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #3E2A36;
+}
+
+.cm-field-title-box > input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #24141E;
+  outline: none;
+}
+
+.cm-field-title-box > input::placeholder {
+  color: #938E96;
+  font-weight: 500;
+}
+
+.cm-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.cm-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cm-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #3D2A35;
+  padding-inline: 4px;
+  line-height: 1.25;
+}
+
+.cm-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: 15px;
+  background: #E6EBF0;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 2px rgba(45, 22, 36, 0.07), 0 2px 6px rgba(45, 22, 36, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cm-control:focus-within {
+  background: #F6F8FB;
+  border-color: #C9A26B;
+  box-shadow: 0 0 0 3px rgba(201, 162, 107, 0.18);
+}
+
+.cm-control.is-disabled {
+  opacity: 0.56;
+}
+
+.cm-control > input,
+.cm-control > select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #24141E;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 0;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-control > input::placeholder {
+  color: #938E96;
+  font-weight: 600;
+}
+
+.cm-control-date > input[type="date"] {
+  font-size: 12px;
+  direction: ltr;
+  text-align: center;
+}
+
+.cm-field-star {
+  color: #B49473;
+  fill: #B49473;
+  flex-shrink: 0;
+}
+
+.cm-control-enddate {
+  position: relative;
+}
+
+.cm-control-enddate > input[type="date"] {
+  position: relative;
+  z-index: 2;
+  font-size: 12px;
+}
+
+.cm-control-enddate:has(.cm-enddate-hint) > input[type="date"]:not(:focus) {
+  color: transparent;
+}
+
+.cm-enddate-hint {
+  position: absolute;
+  inset-inline: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #7E7982;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 1;
+}
+
+.cm-control-enddate:focus-within .cm-enddate-hint {
+  opacity: 0;
+}
+
+.cm-extra-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: #7D5D41;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.cm-extra-toggle:hover {
+  color: #2D1624;
+}
+
+.cm-modal-notice {
+  margin: 0 !important;
+  font-size: 11.5px !important;
+  padding: 8px 11px !important;
+}
+
+.cm-modal-actions {
+  display: grid;
+  grid-template-columns: 0.9fr 1.2fr;
+  gap: 10px;
+  margin-top: 3px;
+}
+
+.cm-btn-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 45px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #968990;
+  background: rgba(255, 255, 255, 0.55);
+  color: #2B1723;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.cm-btn-cancel:hover {
+  background: #FFFFFF;
+  border-color: #2D1624;
+}
+
+.cm-btn-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 45px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(135deg, #D9BE9E 0%, #9E7E5F 52%, #6D523D 100%);
+  color: #FFFFFF;
+  font-size: 14.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(109, 82, 61, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+
+.cm-btn-save:hover {
+  filter: brightness(1.05);
+}
+
+.cm-btn-save:active,
+.cm-btn-cancel:active {
+  transform: scale(0.975);
+}
+
+/* Dark Mode for Compact Commitment Modal */
+.theme-dark .cm-modal {
+  background: linear-gradient(180deg, #21171D 0%, #191116 100%);
+  border-color: rgba(201, 162, 107, 0.28);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+  color: #F6EFE7;
+}
+
+.theme-dark .cm-modal-title-group h2 {
+  color: #F7F0E8;
+}
+
+.theme-dark .cm-modal-title-group span {
+  color: #A899A1;
+}
+
+.theme-dark .cm-modal-close {
+  background: #2C2027;
+  border-color: #44333D;
+  color: #E2D5CC;
+}
+
+.theme-dark .cm-field-title-box,
+.theme-dark .cm-control {
+  background: #281D24;
+  border-color: #41313B;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.theme-dark .cm-field-title-box:focus-within,
+.theme-dark .cm-control:focus-within {
+  background: #2E2229;
+  border-color: #C9A26B;
+}
+
+.theme-dark .cm-field-title-box > span,
+.theme-dark .cm-field > span {
+  color: #DBCFC7;
+}
+
+.theme-dark .cm-field-title-box > input,
+.theme-dark .cm-control > input,
+.theme-dark .cm-control > select {
+  color: #F7F0E8;
+}
+
+.theme-dark .cm-control > select option {
+  background: #21171D;
+  color: #F7F0E8;
+}
+
+.theme-dark .cm-enddate-hint {
+  color: #9C8D96;
+}
+
+.theme-dark .cm-extra-toggle {
+  color: #D7B382;
+}
+
+.theme-dark .cm-btn-cancel {
+  background: #271C23;
+  border-color: #54414C;
+  color: #F1E6DC;
+}
+
+.theme-dark .cm-btn-save {
+  border-color: rgba(226, 198, 160, 0.55);
+}
+
+@media (max-width: 480px) {
+  .cm-modal {
+    padding: 14px 13px 14px;
+    gap: 8px;
+    border-radius: 24px;
+  }
+
+  .cm-modal-title-group h2 {
+    font-size: 16px;
+  }
+
+  .cm-control {
+    min-height: 38px;
+    padding: 0 9px;
+    border-radius: 14px;
+  }
+
+  .cm-control > input,
+  .cm-control > select {
+    font-size: 12.5px;
+  }
+
+  .cm-btn-cancel,
+  .cm-btn-save {
+    min-height: 43px;
+    font-size: 13.5px;
+  }
+}
+
+

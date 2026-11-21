@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
   Activity, Banknote, CalendarClock, CalendarDays, Car, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, Eye, FileText,
-  Gem, Heart, Home, Pencil, Plus, Receipt, Repeat, Search, ShieldCheck, Target, Trash2,
+  Gem, Heart, Home, Pencil, Plus, Receipt, Repeat, Search, ShieldCheck, Star, Target, Trash2,
   Users, Wallet, X, Download, Upload, type LucideIcon
 } from 'lucide-react';
 import './workspace-modules.css';
@@ -342,6 +342,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [selectedCommitmentKey, setSelectedCommitmentKey] = useState<string | null>(null);
   const [commitmentFilter, setCommitmentFilter] = useState<'all' | 'property' | 'other'>('all');
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
+  const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
   const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
     if (section !== 'wealth') return null;
@@ -420,15 +421,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             }))
           ].map(row => [row.id, row] as const)).values(),
           ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
-          ...(all.installments ?? []).filter(row => !row.isDemo && row.status !== 'paid' && (!row.tranches?.length || row.tranches.some(tranche => tranche.status !== 'collected'))).map(row => ({
-            ...row,
-            amount: row.tranches?.length ? String(row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)) : row.amount,
-            id: 'commitment-installment-' + row.id,
-            sourceInstallmentId: row.id,
-            plannerCategory: row.rowType === 'maintenance' ? 'وديعة صيانة' : 'قسط عقاري',
-            status: 'due',
-            details: [row.related || row.title, row.details, 'من جدول الأقساط'].filter(Boolean).join(' · ')
-          }))
+          ...(all.installments ?? []).filter(row => !row.isDemo && row.status !== 'paid' && (!row.tranches?.length || row.tranches.some(tranche => tranche.status !== 'collected'))).map(row => {
+            const hay = `${row.related || ''} ${row.title || ''} ${row.category || ''}`.toLocaleLowerCase();
+            const resolvedCategory = row.rowType === 'maintenance'
+              ? 'وديعة صيانة'
+              : /سيار|عربي|مركب|موتوسيكل|car|vehicle|auto/.test(hay)
+                ? 'قسط سيارة'
+                : row.scheduleType === 'association' || /جمعي|association/.test(hay)
+                  ? 'جمعية'
+                  : (/مصاريف السكن|إيجار|ايجار|كهرباء|مياه|إنترنت|انترنت|housing|rent/.test(hay) || (/سكن/.test(hay) && row.scheduleType !== 'property'))
+                    ? 'سكن'
+                    : row.scheduleType === 'property' || /عقار|شقة|شقه|فيلا|وحدة|أرض|ارض|property|apartment|villa/.test(hay)
+                      ? 'قسط عقاري'
+                      : (row.category || 'أقساط أخرى');
+            return {
+              ...row,
+              amount: row.tranches?.length ? String(row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)) : row.amount,
+              id: 'commitment-installment-' + row.id,
+              sourceInstallmentId: row.id,
+              category: resolvedCategory,
+              plannerCategory: resolvedCategory,
+              status: 'due',
+              details: (row.details || '').trim()
+            };
+          })
         ]
       : all[section] ?? [];
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
@@ -497,7 +513,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (section !== 'commitments') return [];
     const groups = new Map<string, { key: string; title: string; currency: string; category: string; records: RecordItem[]; occurrences: ReturnType<typeof commitmentOccurrences> }>();
     for (const record of records) {
-      const category = record.category || record.plannerCategory || 'أخرى';
+      const rawCategory = (record.category || record.plannerCategory || 'أخرى').trim();
+      const titleHay = `${record.title || ''} ${record.related || ''}`.toLocaleLowerCase();
+      const category = (rawCategory === 'قسط عقاري' || rawCategory === 'قسط عقار')
+        ? (/سيار|عربي|مركب|موتوسيكل|car|vehicle|auto/.test(titleHay)
+          ? 'قسط سيارة'
+          : (/مصاريف السكن|إيجار|ايجار|كهرباء|مياه|إنترنت|انترنت|سكن|housing|rent/.test(titleHay) && record.scheduleType !== 'property')
+            ? 'سكن'
+            : rawCategory)
+        : rawCategory;
       const isInstallmentSchedule = !!record.sourceInstallmentId && !!record.scheduleId;
       const scheduleTitle = isInstallmentSchedule ? (record.related || record.title.replace(/^القسط\s+[^–-]+[–-]\s*/i, '')).trim() : record.title;
       const key = isInstallmentSchedule
@@ -678,6 +702,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const openCreate = () => {
     setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' } : blankDraft());
     setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' });
+    setCommitmentFormExtraOpen(false);
     setNotice(''); setModal(true);
   };
   useEffect(() => {
@@ -705,6 +730,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary or installment entry. Edit its source item to keep the ledger synchronized.')));
       return;
     }
+    setCommitmentFormExtraOpen(Boolean((record.details || '').trim() || (record.related || '').trim()));
     setEditing(record); setDraft(({ ...record, openingBalance: record.kind === 'bank' || record.kind === 'cash' ? (record.openingBalance ?? record.amount) : record.openingBalance } as Draft)); setModal(true);
   };
   const save = (event: FormEvent) => {
@@ -2135,13 +2161,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <footer><button type="button" className="aw-secondary" onClick={() => setCommitmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmCommitmentDelete}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete commitment'))}</button></footer>
     </section></div>}
     {section === 'wealth' && selectedAssetId ? null : section === 'installments' ? (scheduleGroups.length ? <div className="aw-records">{scheduleGroups.map(group=><article className="aw-record aw-schedule-card" key={group.id} onClick={()=>setSelectedScheduleId(group.id)}><div className="aw-record-icon"><CalendarDays size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.head.scheduleType==='property' ? ((all.wealth ?? []).find(asset=>asset.id===group.head.assetId)?.title || group.head.related || group.head.title) : group.head.title}</h3><span className="aw-status">{group.head.scheduleType==='property'?text(c('عقار','Property')):group.head.scheduleType==='association'?text(c('جمعية','Association')):text(c('أقساط','Installments'))}</span>{group.head.isDemo&&<span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{group.rows.length} {text(c('قسط/شهر','payments/months'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.head.date}</span><strong>{dualCurrencyFormat(group.totalAmount,group.head.currency)}</strong><span>{text(c('مدفوع: ','Paid: '))}{dualCurrencyFormat(group.paidAmount,group.head.currency)}</span></div></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();setSelectedScheduleId(group.id);}}><Eye size={14}/><span>{text(c('فتح','Open'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();openEditSchedule(group);}}><Pencil size={14}/><span>{text(c('تعديل','Edit'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();removeSchedule(group);}}><Trash2 size={14}/><span>{text(c('إزالة','Remove'))}</span></button></div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('أضف جدول أقساط عقار أو جمعية أو التزامات مقسّطة لمتابعة الاستحقاقات والمدفوعات.','Create a property, association, or general installment schedule to track due dates and payments.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>) : section === 'commitments' ? (() => {
-      const isPropertyGroup = (group: (typeof commitmentGroups)[number]) => {
-        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
-        return group.records.some(r => r.scheduleType === 'property') || /عقار|سكن|شقة|وديعة صيانة|مقدم|property|housing|rent/.test(hay);
-      };
       const isCarGroup = (group: (typeof commitmentGroups)[number]) => {
         const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
-        return /سيار|مواصلات|car|vehicle|auto/.test(hay);
+        return /سيار|عربي|مركب|مواصلات|car|vehicle|auto/.test(hay);
+      };
+      const isHousingExpenseGroup = (group: (typeof commitmentGroups)[number]) => {
+        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
+        return !group.records.some(r => r.scheduleType === 'property') && (/مصاريف السكن|إيجار|ايجار|سكن|مرافق|housing|rent/.test(hay));
+      };
+      const isPropertyGroup = (group: (typeof commitmentGroups)[number]) => {
+        if (isCarGroup(group) || isHousingExpenseGroup(group)) return false;
+        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
+        return group.records.some(r => r.scheduleType === 'property') || /عقار|شقة|شقه|فيلا|وديعة صيانة|مقدم|property|apartment|villa/.test(hay);
       };
       const isScheduleGroup = (group: (typeof commitmentGroups)[number]) => {
         const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
@@ -2168,41 +2199,58 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return <div className="cm-list">{filteredCommitmentGroups.map((group, idx) => {
         const isOpen = selectedCommitmentKey === group.key;
         const primaryRecord = group.records[0];
+        const isInstallmentBacked = group.records.some(r => Boolean(r.sourceInstallmentId));
         const hasRecurrence = group.occurrences.length > 1 || group.records.some(r => r.recurrence === 'monthly' || r.recurrence === 'yearly');
         const recurrenceLabel = primaryRecord?.recurrence === 'yearly'
           ? text(c('يتكرر سنوياً','Repeats yearly'))
           : primaryRecord?.recurrence === 'monthly'
             ? text(c('يتكرر شهرياً','Repeats monthly'))
             : group.occurrences.length > 1
-              ? `${group.occurrences.length} ${text(c('تكرار','occurrences'))}`
+              ? `${group.occurrences.length} ${text(c('دفعات / أقساط','payments'))}`
               : text(c('مرة واحدة','One time'));
-        const priorityLabel = primaryRecord?.priority === 'essential'
-          ? text(c('أساسي','Essential'))
-          : primaryRecord?.priority === 'important'
-            ? text(c('مهم','Important'))
-            : primaryRecord?.priority === 'flexible'
-              ? text(c('مرن','Flexible'))
-              : '';
+        const priorityLabel = !isInstallmentBacked
+          ? (primaryRecord?.priority === 'essential'
+            ? text(c('أساسي','Essential'))
+            : primaryRecord?.priority === 'important'
+              ? text(c('مهم','Important'))
+              : primaryRecord?.priority === 'flexible'
+                ? text(c('مرن','Flexible'))
+                : '')
+          : '';
         const isPrimarySalary = primaryRecord ? (all.salary ?? []).some(row => row.id === primaryRecord.id && row.plannerType === 'commitment') : false;
         const isPrimaryEditable = Boolean(primaryRecord && !isPrimarySalary && !primaryRecord.sourceInstallmentId && primaryRecord.kind !== 'expense');
-        const sourceText = isPrimarySalary
-          ? text(c('جدول الراتب','Salary plan'))
-          : primaryRecord?.sourceInstallmentId
-            ? text(c('جدول الأقساط','Installment schedule'))
-            : primaryRecord?.kind === 'expense'
-              ? text(c('حركة بالحسابات','Accounts ledger'))
-              : text(c('التزام يدوي','Manual commitment'));
-        const descriptionText = group.records.map(r => (r.details || '').trim()).filter(Boolean).join(' · ');
-        const relatedText = group.records.map(r => (r.related || '').trim()).filter(Boolean).join(' · ');
+        const normTitle = group.title.trim().toLocaleLowerCase();
+        const uniqueRelated = [...new Set(
+          group.records
+            .map(r => (r.related || '').trim())
+            .filter(val => val && !normTitle.includes(val.toLocaleLowerCase()))
+        )].join(' · ');
+        const uniqueDetails = [...new Set(
+          group.records
+            .flatMap(r => (r.details || '').split('·').map(part => part.trim()))
+            .filter(part => {
+              if (!part) return false;
+              const low = part.toLocaleLowerCase();
+              if (low === 'من جدول الأقساط' || low === 'from installment schedule') return false;
+              if (low === normTitle || normTitle.includes(low)) return false;
+              if (uniqueRelated && uniqueRelated.toLocaleLowerCase().includes(low)) return false;
+              return true;
+            })
+        )].join(' · ');
         const nextOccurrence = group.occurrences.find(item => item.status !== 'paid') || group.occurrences[0];
         const nextDateText = formatShortDate(nextOccurrence?.date || primaryRecord?.date);
+        const totalRemaining = group.occurrences
+          .filter(item => item.status !== 'paid')
+          .reduce((sum, item) => sum + parseFlexibleNumber(item.amount || 0), 0);
+        const singleAmount = parseFlexibleNumber(nextOccurrence?.amount || primaryRecord?.amount || 0);
         const subMeta = group.occurrences.length > 1
           ? `${group.occurrences.length} ${text(c('تكرار','recurrences'))} · ${nextDateText}`
           : `${nextDateText} · ${currencyFormat(primaryRecord?.amount || '0', group.currency, language)}`;
         const propMatch = isPropertyGroup(group);
+        const housingMatch = isHousingExpenseGroup(group);
         const carMatch = isCarGroup(group);
         const schedMatch = isScheduleGroup(group);
-        const iconToneClass = carMatch ? (idx % 2 === 0 ? 'is-car-blue' : 'is-car-red') : propMatch ? 'is-home' : 'is-calendar';
+        const iconToneClass = carMatch ? (idx % 2 === 0 ? 'is-car-blue' : 'is-car-red') : (propMatch || housingMatch) ? 'is-home' : 'is-calendar';
         return <article className={'cm-card' + (isOpen ? ' is-open' : '')} key={group.key}>
           <span className="cm-card-edge" aria-hidden="true" />
           <div
@@ -2222,20 +2270,43 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </div>
             <span className="cm-cat-tag">{group.category}</span>
             <span className={'cm-card-icon ' + iconToneClass} aria-hidden="true">
-              {carMatch ? <Car size={18} /> : propMatch ? <Home size={18} /> : schedMatch ? <CalendarDays size={18} /> : <CalendarClock size={18} />}
+              {carMatch ? <Car size={18} /> : (propMatch || housingMatch) ? <Home size={18} /> : schedMatch ? <CalendarDays size={18} /> : <CalendarClock size={18} />}
             </span>
           </div>
           {isOpen && <div className="cm-card-body">
             <div className="aw-report-list aw-commitment-detail-list">
-              <div><span>{text(c('القيمة','Amount'))}</span><strong>{currencyFormat(primaryRecord?.amount || '0', group.currency, language)}</strong></div>
-              <div><span>{text(c('التصنيف','Category'))}</span><strong>{group.category}</strong></div>
-              {descriptionText && <div><span>{text(c('الوصف','Description'))}</span><strong>{descriptionText}</strong></div>}
-              <div><span>{text(c('تاريخ الاستحقاق','Due date'))}</span><strong>{primaryRecord?.startDate || primaryRecord?.date || '—'}</strong></div>
-              <div><span>{text(c('التكرار','Recurrence'))}</span><strong>{recurrenceLabel}{primaryRecord?.recurrence && primaryRecord.recurrence !== 'once' && primaryRecord.dueDay ? ` · ${text(c('يوم','Day'))} ${primaryRecord.dueDay}` : ''}</strong></div>
-              {primaryRecord?.endDate && <div><span>{text(c('ينتهي التكرار في','Repeats until'))}</span><strong>{primaryRecord.endDate}</strong></div>}
-              {priorityLabel && <div><span>{text(c('الأولوية','Priority'))}</span><strong>{priorityLabel}</strong></div>}
-              {relatedText && <div><span>{text(c('مرتبط بـ','Related to'))}</span><strong>{relatedText}</strong></div>}
-              <div><span>{text(c('المصدر','Source'))}</span><strong>{sourceText}</strong></div>
+              <div>
+                <span>{text(group.occurrences.length > 1 ? c('قيمة القسط / الدفعة','Installment / cycle amount') : c('القيمة','Amount'))}</span>
+                <strong>{currencyFormat(String(singleAmount), group.currency, language)}</strong>
+              </div>
+              {group.occurrences.length > 1 && totalRemaining > 0 && <div>
+                <span>{text(c('إجمالي المتبقي','Remaining total'))}</span>
+                <strong>{currencyFormat(String(totalRemaining), group.currency, language)}</strong>
+              </div>}
+              <div>
+                <span>{text(c('التكرار','Recurrence'))}</span>
+                <strong>{recurrenceLabel}{primaryRecord?.recurrence && primaryRecord.recurrence !== 'once' && primaryRecord.dueDay ? ` · ${text(c('يوم','Day'))} ${primaryRecord.dueDay}` : ''}</strong>
+              </div>
+              <div>
+                <span>{text(c('الاستحقاق القادم','Next due date'))}</span>
+                <strong>{nextDateText}</strong>
+              </div>
+              {primaryRecord?.endDate && <div>
+                <span>{text(c('ينتهي التكرار في','Repeats until'))}</span>
+                <strong>{formatShortDate(primaryRecord.endDate)}</strong>
+              </div>}
+              {priorityLabel && <div>
+                <span>{text(c('الأولوية','Priority'))}</span>
+                <strong>{priorityLabel}</strong>
+              </div>}
+              {uniqueRelated && <div>
+                <span>{text(c('مرتبط بـ','Related to'))}</span>
+                <strong>{uniqueRelated}</strong>
+              </div>}
+              {uniqueDetails && <div>
+                <span>{text(c('ملاحظات','Notes'))}</span>
+                <strong>{uniqueDetails}</strong>
+              </div>}
             </div>
             {hasRecurrence && <div className="aw-commitment-sub">
               <div className="aw-commitment-sub-head">
@@ -2243,35 +2314,22 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 <span className="aw-status">{group.occurrences.length}</span>
               </div>
               <div className="aw-report-list aw-commitment-occ-list">
-                {group.occurrences.map(item => <div key={item.id}>
-                  <span>
-                    <strong>{formatShortDate(item.date)}</strong>
-                    <small>{item.record.title}{item.record.recurrence && item.record.recurrence !== 'once' ? ' · ' + text(c(item.record.recurrence === 'yearly' ? 'سنوي' : 'شهري', item.record.recurrence === 'yearly' ? 'Yearly' : 'Monthly')) : ''}</small>
-                  </span>
-                  <div className="aw-commitment-occ-right">
-                    <span className={'aw-status ' + item.status}>{text(c(item.status === 'paid' ? 'مدفوع' : item.status === 'overdue' ? 'متأخر' : 'مستحق', item.status === 'paid' ? 'Paid' : item.status === 'overdue' ? 'Overdue' : 'Due'))}</span>
-                    <strong>{currencyFormat(item.amount, item.record.currency, language)}</strong>
-                  </div>
-                </div>)}
-              </div>
-            </div>}
-            {group.records.length > 1 && <div className="aw-commitment-sub">
-              <div className="aw-commitment-sub-head">
-                <h4><span>{text(c('السجلات داخل هذا الالتزام','Recorded entries in this commitment'))}</span></h4>
-                <span className="aw-status">{group.records.length}</span>
-              </div>
-              <div className="aw-report-list aw-commitment-defs-list">
-                {group.records.map(record => {
-                  const salarySource = (all.salary ?? []).some(row => row.id === record.id && row.plannerType === 'commitment');
-                  const editable = !salarySource && !record.sourceInstallmentId && record.kind !== 'expense';
-                  return <div key={'definition-' + record.id}>
+                {group.occurrences.map((item, occIdx) => {
+                  const occLabel = item.record.sourceInstallmentId
+                    ? (item.record.title.trim().toLocaleLowerCase() !== normTitle ? item.record.title : `${text(c('قسط','Payment'))} #${occIdx + 1}`)
+                    : item.record.recurrence === 'yearly'
+                      ? text(c('تكرار سنوي','Yearly'))
+                      : item.record.recurrence === 'monthly'
+                        ? text(c('تكرار شهري','Monthly'))
+                        : `${text(c('دفعة','Due'))} #${occIdx + 1}`;
+                  return <div key={item.id}>
                     <span>
-                      <strong>{record.title}</strong>
-                      <small>{record.date || record.startDate || '—'} · {record.recurrence === 'yearly' ? text(c('سنوي','Yearly')) : record.recurrence === 'monthly' ? text(c('شهري','Monthly')) : text(c('مرة واحدة','One time'))}</small>
+                      <strong>{formatShortDate(item.date)}</strong>
+                      <small>{occLabel}</small>
                     </span>
-                    <div className="aw-commitment-inline-actions">
-                      {editable && <button type="button" className="aw-commitment-mini-btn" aria-label={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}><Pencil size={13}/></button>}
-                      <button type="button" className="aw-commitment-mini-btn is-danger" aria-label={text(c('حذف','Delete'))} onClick={() => requestCommitmentDelete(record.title, [record], group.records.length === 1 ? group.key : undefined)}><Trash2 size={13}/></button>
+                    <div className="aw-commitment-occ-right">
+                      <span className={'aw-status ' + item.status}>{text(c(item.status === 'paid' ? 'مدفوع' : item.status === 'overdue' ? 'متأخر' : 'مستحق', item.status === 'paid' ? 'Paid' : item.status === 'overdue' ? 'Overdue' : 'Due'))}</span>
+                      <strong>{currencyFormat(item.amount, item.record.currency, language)}</strong>
                     </div>
                   </div>;
                 })}
@@ -2321,7 +2379,150 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <footer><button type="button" className="aw-secondary" onClick={()=>setEditingSchedule(null)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ التعديلات','Save changes'))}</button></footer>
     </form></div>}
     {section === 'installments' && count > 0 && <p className="aw-footnote">{text(c('كل قسط محفوظ كسجل مستقل. يمكنك تعديل قيمة أو تاريخ أو حالة أي قسط، بما في ذلك القسط الأخير.','Each installment is stored independently. You can edit the amount, date, or status of any payment, including the final one.'))}</p>}
-    {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if(e.target === e.currentTarget) setModal(false); }}><form className="aw-modal" onSubmit={section === 'installments' && !editing ? createSchedule : save} dir={rtl ? 'rtl' : 'ltr'}><header><div><span className="aw-eyebrow">{text(cfg.item)}</span><h2>{text(editing ? c('تعديل السجل','Edit record') : cfg.action)}</h2></div><button type="button" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
+    {modal && section === 'commitments' ? (() => {
+      const catEmoji: Record<string, string> = {
+        'سكن': '🏠',
+        'قسط سيارة': '🚗',
+        'قسط عقار': '🏢',
+        'قسط عقاري': '🏢',
+        'جمعية': '🤝',
+        'تحويل لمصر': '🌍',
+        'مرافق': '💡',
+        'تعليم': '📚',
+        'أسرة': '👨‍👩‍👧',
+        'غذاء': '🛒',
+        'مواصلات': '🚌',
+        'تأمين': '🛡️',
+        'ادخار': '💰',
+        'أخرى': '📌'
+      };
+      return <div className="aw-backdrop cm-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setModal(false); }}>
+        <form className="cm-modal" onSubmit={save} dir={rtl ? 'rtl' : 'ltr'}>
+          <header className="cm-modal-head">
+            <div className="cm-modal-title-group">
+              <h2>{text(editing ? c('تعديل مصروف أو التزام','Edit expense or commitment') : c('إضافة مصروف أو التزام','Add expense or commitment'))}</h2>
+              <span>AAMALY - YOUR LIFE IN BALANCE</span>
+            </div>
+            <button type="button" className="cm-modal-close" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={18}/></button>
+          </header>
+
+          <label className="cm-field-title-box">
+            <span>{text(c('اسم المصروف أو الالتزام','Expense or commitment name'))}</span>
+            <input autoFocus required value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder={text(c('اكتب هنا...','write here'))}/>
+          </label>
+
+          <div className="cm-form-row">
+            <label className="cm-field">
+              <span>{text(c('العملة','Currency'))}</span>
+              <div className="cm-control">
+                <select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>
+                  {['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </div>
+            </label>
+            <label className="cm-field">
+              <span>{text(c('المبلغ','Amount'))}</span>
+              <div className="cm-control">
+                <input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })} placeholder={draft.currency || '0'}/>
+              </div>
+            </label>
+          </div>
+
+          <div className="cm-form-row">
+            <label className="cm-field">
+              <span>{text(c('التاريخ / الاستحقاق','Date / due date'))}</span>
+              <div className="cm-control cm-control-date">
+                <input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value, startDate: e.target.value, dueDay: Number(e.target.value.slice(-2)) || 1 })}/>
+              </div>
+            </label>
+            <label className="cm-field">
+              <span>{text(c('الحالة','Status'))}</span>
+              <div className="cm-control">
+                <select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>
+                  {cfg.status.map((s, i) => <option key={i} value={statusValues.commitments[i] ?? 'due'}>{text(s)}</option>)}
+                </select>
+              </div>
+            </label>
+          </div>
+
+          <div className="cm-form-row">
+            <label className="cm-field">
+              <span>{text(c('التصنيف','Category'))}</span>
+              <div className="cm-control">
+                <select value={draft.category || draft.plannerCategory || 'سكن'} onChange={e => setDraft({ ...draft, category: e.target.value, plannerCategory: e.target.value })}>
+                  {commitmentCategories.map(item => <option key={item} value={item}>{(catEmoji[item] ? `${catEmoji[item]} ` : '') + text(c(item, item))}</option>)}
+                </select>
+              </div>
+            </label>
+            <label className="cm-field">
+              <span>{text(c('تكرار الالتزام','Recurrence'))}</span>
+              <div className="cm-control">
+                <select value={draft.recurrence || 'monthly'} onChange={e => setDraft({ ...draft, recurrence: e.target.value as 'once'|'monthly'|'yearly', endDate: e.target.value === 'once' ? '' : (draft.endDate || '') })}>
+                  <option value="monthly">{text(c('شهرياً','Monthly'))}</option>
+                  <option value="once">{text(c('مرة واحدة','One time'))}</option>
+                  <option value="yearly">{text(c('سنوياً','Yearly'))}</option>
+                </select>
+              </div>
+            </label>
+          </div>
+
+          <div className="cm-form-row">
+            <label className="cm-field">
+              <span>{text(c('الأولوية','Priority'))}</span>
+              <div className="cm-control cm-control-icon">
+                <Star size={14} className="cm-field-star" />
+                <select value={draft.priority || 'essential'} onChange={e => setDraft({ ...draft, priority: e.target.value as 'essential'|'important'|'flexible' })}>
+                  <option value="essential">{text(c('أساسي','Essential'))}</option>
+                  <option value="important">{text(c('مهم','Important'))}</option>
+                  <option value="flexible">{text(c('مرن','Flexible'))}</option>
+                </select>
+              </div>
+            </label>
+            <label className="cm-field">
+              <span>{text(c('يوم الاستحقاق من الشهر','Due day of month'))}</span>
+              <div className={'cm-control' + (draft.recurrence === 'once' ? ' is-disabled' : '')}>
+                <input type="number" min="1" max="31" value={draft.dueDay ?? (Number((draft.date || '').slice(-2)) || 1)} onChange={e => setDraft({ ...draft, dueDay: Number(e.target.value) })} disabled={draft.recurrence === 'once'}/>
+              </div>
+            </label>
+          </div>
+
+          {draft.recurrence !== 'once' && <label className="cm-field cm-field-full">
+            <span>{text(c('فترة التكرار','Recurrence period'))}</span>
+            <div className="cm-control cm-control-enddate">
+              <input type="date" min={draft.date} value={draft.endDate || ''} onChange={e => setDraft({ ...draft, endDate: e.target.value })} aria-label={text(c('ينتهي التكرار في','Repeat until'))}/>
+              {!draft.endDate && <span className="cm-enddate-hint">{text(c('ينتهي التكرار في (اتركه فارغاً لو مستمر)','Ends on (leave empty if ongoing)'))}</span>}
+            </div>
+          </label>}
+
+          <button type="button" className="cm-extra-toggle" onClick={() => setCommitmentFormExtraOpen(prev => !prev)}>
+            {commitmentFormExtraOpen ? <ChevronDown size={14} /> : <Plus size={14} />}
+            <span>{text(c(commitmentFormExtraOpen ? 'إخفاء الملاحظات' : 'إضافة ملاحظة أو جهة مرتبطة (اختياري)', commitmentFormExtraOpen ? 'Hide notes' : 'Add note or related entity (optional)'))}</span>
+          </button>
+
+          {commitmentFormExtraOpen && <div className="cm-form-row">
+            <label className="cm-field">
+              <span>{text(c('مرتبط بـ','Related to'))}</span>
+              <div className="cm-control">
+                <input value={draft.related} onChange={e => setDraft({ ...draft, related: e.target.value })} placeholder={text(c('اختياري','Optional'))}/>
+              </div>
+            </label>
+            <label className="cm-field">
+              <span>{text(c('ملاحظات','Notes'))}</span>
+              <div className="cm-control">
+                <input value={draft.details} onChange={e => setDraft({ ...draft, details: e.target.value })} placeholder={text(c('اختياري','Optional'))}/>
+              </div>
+            </label>
+          </div>}
+
+          {notice && <p className="aw-notice cm-modal-notice" role="alert">{notice}</p>}
+
+          <footer className="cm-modal-actions">
+            <button type="button" className="cm-btn-cancel" onClick={() => setModal(false)}>{text(c('إلغاء','Cancel'))}</button>
+            <button type="submit" className="cm-btn-save"><Check size={17} strokeWidth={2.6}/><span>{text(c('حفظ','Save'))}</span></button>
+          </footer>
+        </form>
+      </div>;
+    })() : modal && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if(e.target === e.currentTarget) setModal(false); }}><form className="aw-modal" onSubmit={section === 'installments' && !editing ? createSchedule : save} dir={rtl ? 'rtl' : 'ltr'}><header><div><span className="aw-eyebrow">{text(cfg.item)}</span><h2>{text(editing ? c('تعديل السجل','Edit record') : cfg.action)}</h2></div><button type="button" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
       {section==='money' && <label>{text(c('نوع الحساب','Account type'))}<select value={draft.kind ?? 'bank'} onChange={e=>setDraft({...draft,kind:e.target.value, openingBalance: draft.openingBalance || draft.amount || '0'})}><option value="bank">{text(c('حساب بنكي','Bank account'))}</option><option value="cash">{text(c('محفظة نقدية','Cash wallet'))}</option></select></label>}
       <label>{text(section === 'money' ? (draft.kind === 'bank' ? c('اسم البنك','Bank name') : draft.kind === 'cash' ? c('اسم المحفظة النقدية','Cash wallet name') : draft.kind === 'expense' ? c('بيان المصروف','Expense description') : draft.kind === 'income' ? c('بيان الإيراد','Income description') : draft.kind === 'transfer' ? c('بيان التحويل','Transfer description') : c('اسم الحركة','Transaction name')) : cfg.fields)}<input autoFocus required value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder={text(c('اكتب الاسم هنا','Enter a name'))}/></label>
       {section === 'wealth' && <>
@@ -2343,8 +2544,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </>}
         {schedule.type==='association' && <><label>{text(c('عدد دفعات التحصيل لكل شهر','Collection tranches per month'))}<input type="number" min="1" max="6" value={schedule.trancheCount} onChange={e=>setSchedule({...schedule,trancheCount:e.target.value})}/></label><p className="aw-footnote">{text(c('سيتم إنشاء دفعات تحصيل مستقلة لكل شهر، مع إمكانية تسجيل تاريخ التحصيل الفعلي.','Separate collection tranches will be created for each month, with actual collection dates tracked.'))}</p></>}
         <div className="aw-form-grid"><label>{text(c('الدفعة السنوية (اختياري)','Annual payment (optional)'))}<input type="number" min="0" step="0.001" value={schedule.annualAmount} onChange={e=>setSchedule({...schedule,annualAmount:e.target.value})} placeholder="0"/></label><label>{text(c('تاريخ أول دفعة سنوية','First annual payment date'))}<input type="date" value={schedule.annualDate} onChange={e=>setSchedule({...schedule,annualDate:e.target.value})}/></label></div><label>{text(c('تاريخ آخر قسط','Final installment date'))}<input type="date" value={schedule.lastDate || calculatedLastDate} onChange={e=>{const lastDate=e.target.value;setSchedule({...schedule,lastDate});if(lastDate)setDraft(prev=>({...prev,date:calculateFirstInstallmentDate(lastDate,Math.max(1,Number(schedule.count)||1),schedule.frequency)}));}}/></label><label>{text(c('تاريخ آخر قسط تم سداده (اختياري)','Date of last installment already paid (optional)'))}<input type="date" value={schedule.lastPaidDate} min={draft.date} max={schedule.lastDate || calculatedLastDate} onChange={e=>setSchedule({...schedule,lastPaidDate:e.target.value})}/></label><p className="aw-footnote">{text(c('الدفعة السنوية اختيارية وتُضاف بشكل مستقل مرة كل سنة. تاريخ آخر قسط يُطبّق على القسط الدوري الأخير فقط.','Annual payments are optional and added separately once per year. The final date applies only to the last recurring installment.'))}</p></> : section !== 'money' ? <><div className="aw-form-grid"><label>{text(section === 'wealth' ? c('القيمة الحالية للأصل','Current asset value') : c('المبلغ','Amount'))}<input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label></div></> : null}
-      <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value, ...(section === 'commitments' ? { startDate: e.target.value, dueDay: Number(e.target.value.slice(-2)) || 1 } : {}) })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
-      {section === 'commitments' && <><div className="aw-form-grid"><label>{text(c('التصنيف','Category'))}<select value={draft.category || draft.plannerCategory || 'أخرى'} onChange={e => setDraft({ ...draft, category: e.target.value, plannerCategory: e.target.value })}>{commitmentCategories.map(item => <option key={item} value={item}>{text(c(item,item))}</option>)}</select></label><label>{text(c('تكرار الالتزام','Commitment recurrence'))}<select value={draft.recurrence || 'once'} onChange={e => setDraft({ ...draft, recurrence: e.target.value as 'once'|'monthly'|'yearly', endDate: e.target.value === 'once' ? '' : (draft.endDate || '') })}><option value="once">{text(c('مرة واحدة','One time'))}</option><option value="monthly">{text(c('شهرياً','Monthly'))}</option><option value="yearly">{text(c('سنوياً','Yearly'))}</option></select></label></div><label>{text(c('يوم الاستحقاق من الشهر','Day of month'))}<input type="number" min="1" max="31" value={draft.dueDay ?? (Number((draft.date || '').slice(-2)) || 1)} onChange={e => setDraft({ ...draft, dueDay: Number(e.target.value) })} disabled={draft.recurrence === 'once'}/></label>{draft.recurrence !== 'once' && <label>{text(c('ينتهي التكرار في (اتركه فارغاً لو مستمر)','Repeat until (leave blank to continue)'))}<input type="date" min={draft.date} value={draft.endDate || ''} onChange={e => setDraft({ ...draft, endDate: e.target.value })}/></label>}<label>{text(c('الأولوية','Priority'))}<select value={draft.priority || 'essential'} onChange={e => setDraft({ ...draft, priority: e.target.value as 'essential'|'important'|'flexible' })}><option value="essential">{text(c('أساسي','Essential'))}</option><option value="important">{text(c('مهم','Important'))}</option><option value="flexible">{text(c('مرن / قابل للتأجيل','Flexible'))}</option></select></label><p className="aw-footnote">{text(c('سيظهر الالتزام في جدول الراتب حسب تاريخ الاستحقاق والتكرار والأولوية، دون إنشاء حركة خصم تلقائية في الحساب.','The commitment will appear in the salary plan according to its due date, recurrence and priority, without automatically posting a payment to an account.'))}</p></>}
+      <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
       <label>{text(section === 'money' && draft.kind === 'expense' ? c('المستفيد / المورد','Payee / vendor') : section === 'money' && draft.kind === 'income' ? c('مصدر الإيراد','Income source') : section === 'money' && draft.kind === 'transfer' ? c('مرجع التحويل (اختياري)','Transfer reference (optional)') : c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={draft.related} onChange={e => setDraft({ ...draft, related: e.target.value })} placeholder={text(c('اكتب التفاصيل هنا','Enter details here'))}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details} onChange={e => setDraft({ ...draft, details: e.target.value })}/></label>
       {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={() => setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
     </form></div>}
