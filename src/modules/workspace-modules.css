@@ -7263,3 +7263,15 @@
   user-select: none;
   -webkit-user-select: none;
 }
+
+ 
+/* Salary planner: expenses are displayed as red parenthesized amounts. */
+.sp-table tbody tr:not(.sp-row-net-total) td.is-expense,
+.sp-table tbody tr.sp-row-expense-total td {
+  color: #B42332 !important;
+  font-weight: 800;
+}
+.theme-dark .sp-table tbody tr:not(.sp-row-net-total) td.is-expense,
+.theme-dark .sp-table tbody tr.sp-row-expense-total td {
+  color: #FF858D !important;
+}
