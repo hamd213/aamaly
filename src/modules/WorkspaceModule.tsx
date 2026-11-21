@@ -2015,7 +2015,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : scheduleHead?.scheduleType === 'association'
             ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
             : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
-        : item.title.trim();
+        : item.title.trim()
+          .replace(/^أصل قسط فيزا بيت التمويل\\s+(\\d+\\/\\d+)$/, 'أصل قسط بيت التمويل $1')
+          .replace(/^فائدة بنكية لفيزا بيت التمويل\\s+(\\d+\\/\\d+)$/, 'رسوم فيزا بيت التمويل $1');
       const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
       return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
@@ -2173,8 +2175,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
       <div className="sp-kpi-grid">
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الدخل المتوقع','Expected income'))}</span>
-          <strong className="sp-kpi-val is-bronze">{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '0'}</strong>
+          <span className="sp-kpi-label">{text(c('إجمالي المتاح المتوقع','Total expected available'))}</span>
+          <strong className="sp-kpi-val is-bronze">{currencies.length ? currencies.map(cur=>{const opening=(all.money??[]).filter(account=>!account.isDemo&&(account.kind==='bank'||account.kind==='cash')&&account.currency===cur).reduce((sum,account)=>sum+(availableBalances[account.id]??0),0);const expected=monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);return money(opening+expected,cur);}).join(' · ') : '0'}</strong>
         </article>
         <article className="sp-kpi-card">
           <span className="sp-kpi-label">{text(c('الدخل المستلم فعلياً','Income actually received'))}</span>
@@ -3456,6 +3458,26 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     setNotice(text('تم حذف الحركة من السجل.','Transaction removed from history.'));
   };
   const currentMonth = Number(today().slice(5,7));
+  const warbaSchedule = (() => {
+    const monthKey = today().slice(0,7);
+    const sorted = moves.filter(move=>move.cardId==='warba-credit').slice().sort((a,b)=>a.date.localeCompare(b.date));
+    let balance = sorted.filter(move=>move.date.slice(0,7)<monthKey).reduce((sum,move)=>sum+(move.kind==='purchase'?move.amount:-move.amount),0);
+    balance = Math.max(0,balance);
+    const [year,month] = monthKey.split('-').map(Number);
+    return Array.from({length:12},(_,index)=>{
+      const d=new Date(year,month-1+index,1);
+      const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+      const activity=sorted.filter(move=>move.date.slice(0,7)===key);
+      const purchases=activity.filter(move=>move.kind==='purchase').reduce((sum,move)=>sum+move.amount,0);
+      const paid=activity.filter(move=>move.kind==='payment').reduce((sum,move)=>sum+move.amount,0);
+      const opening=balance;
+      const due=Math.min(Math.max(0,opening+purchases),166.667);
+      const remaining=Math.max(0,due-paid);
+      const projectedPayment=paid>due?paid:due;
+      balance=Math.max(0,opening+purchases-projectedPayment);
+      return {month:key,opening,purchases,due,paid,remaining,closing:balance};
+    });
+  })();
   return <section className="aw-section fc-section" dir={rtl?'rtl':'ltr'}>
     <header className="fc-header">
       <div className="fc-header-copy">
@@ -3621,7 +3643,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         <label className="fc-field"><span>{text('البطاقة','Card')}</span><select value={selected} onChange={e=>setSelected(e.target.value)}>{cards.map(card=><option key={card.id} value={card.id}>{card.bank}</option>)}</select></label>
         <label className="fc-field"><span>{text('حالة البطاقة','Card status')}</span><button type="button" className="fc-submit-btn" onClick={()=>{const card=cards.find(x=>x.id===selected);if(card)setCloseChoice(card);}}>{text(cards.find(x=>x.id===selected)?.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة','Close / reactivate card')}</button></label>
       </div>
-      {selected === 'kfh-credit' && <form className="fc-form-grid" onSubmit={e=>{e.preventDefault();const value=Number(scheduleAmount),months=Math.max(1,Math.floor(Number(scheduleMonths))),interest=Number(scheduleInterest);if(!value||value<=0||!months||interest<0){setNotice(text('راجع مبلغ وجدول السداد.','Check the amount and schedule.'));return;}try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};const rows=Array.isArray(all.commitments)?all.commitments:[];const id='kfh-card-plan:'+Date.now();const start=new Date(date+'T12:00:00');const principal= value/months;const fee=interest/months;const generated=Array.from({length:months},(_,i)=>{const d=new Date(start);d.setMonth(d.getMonth()+i);const dueDate=d.toISOString().slice(0,10);const common={currency:'KWD',date:dueDate,status:'active',related:CARD_COMMITMENT_PREFIX+'kfh-credit:'+id,category:'قسط فيزا',plannerType:'commitment',plannerCategory:'debt',priority:'essential'};return [{...common,id:id+':principal:'+i,title:'أصل قسط فيزا بيت التمويل '+(i+1)+'/'+months,amount:principal.toFixed(3),details:'أصل المبلغ فقط'},{...common,id:id+':interest:'+i,title:'فائدة بنكية لفيزا بيت التمويل '+(i+1)+'/'+months,amount:fee.toFixed(3),details:'فائدة/رسوم بنكية منفصلة'}].filter(row=>Number(row.amount)>0);}).flat();all.commitments=[...rows,...generated];localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));setNotice(text('تم إنشاء جدول الأقساط وإضافته للالتزامات المتوقعة.','Repayment schedule added to expected commitments.'));setScheduleAmount('');}catch{setNotice(text('تعذر حفظ جدول الأقساط.','Could not save the schedule.'));}}}>
+      {selected === 'kfh-credit' && <form className="fc-form-grid" onSubmit={e=>{e.preventDefault();const value=Number(scheduleAmount),months=Math.max(1,Math.floor(Number(scheduleMonths))),interest=Number(scheduleInterest);if(!value||value<=0||!months||interest<0){setNotice(text('راجع مبلغ وجدول السداد.','Check the amount and schedule.'));return;}try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};const rows=Array.isArray(all.commitments)?all.commitments:[];const id='kfh-card-plan:'+Date.now();const start=new Date(date+'T12:00:00');const startDay=start.getDate();const principal=value/months;const fee=interest/months;const generated=Array.from({length:months},(_,i)=>{const d=new Date(start);d.setDate(1);d.setMonth(d.getMonth()+i);const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(startDay,lastDay));const dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const installmentNo=(i+1)+'/'+months;const common={currency:'KWD',date:dueDate,status:'active',related:CARD_COMMITMENT_PREFIX+'kfh-credit:'+id,category:'قسط فيزا',plannerType:'commitment',plannerCategory:'debt',priority:'essential'};return [{...common,id:id+':principal:'+i,title:'أصل قسط بيت التمويل '+installmentNo,amount:(i===months-1?value-principal*(months-1):principal).toFixed(3),details:'أصل المبلغ فقط · قسط '+installmentNo},{...common,id:id+':interest:'+i,title:'رسوم فيزا بيت التمويل '+installmentNo,amount:(i===months-1?interest-fee*(months-1):fee).toFixed(3),details:'فوائد/رسوم بنكية منفصلة · قسط '+installmentNo}].filter(row=>Number(row.amount)>0);}).flat();all.commitments=[...rows,...generated];localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));setNotice(text('تم إنشاء جدول الأقساط وإضافته للالتزامات المتوقعة.','Repayment schedule added to expected commitments.'));setScheduleAmount('');}catch{setNotice(text('تعذر حفظ جدول الأقساط.','Could not save the schedule.'));}}}>
         <label className="fc-field"><span>{text('المبلغ المراد تقسيطه','Amount to schedule')}</span><input type="number" min="0.001" step="0.001" value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)} placeholder="400.000"/></label>
         <label className="fc-field"><span>{text('عدد الشهور','Number of months')}</span><input type="number" min="1" max="60" value={scheduleMonths} onChange={e=>setScheduleMonths(e.target.value)}/></label>
         <label className="fc-field"><span>{text('إجمالي الفوائد/الرسوم البنكية','Total bank interest / fees')}</span><input type="number" min="0" step="0.001" value={scheduleInterest} onChange={e=>setScheduleInterest(e.target.value)}/></label>
@@ -3636,6 +3658,22 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       <button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false}:card));setCloseChoice(null);}}>{text(closeChoice.active===false?'رجوع':'إغلاق مع الإبقاء على الالتزامات المستقبلية',closeChoice.active===false?'Back':'Close but keep future commitments')}</button>
       <button type="button" className="fc-submit-btn" onClick={()=>setCloseChoice(null)}>{text('رجوع','Back')}</button></div>
     </div></div>}
+    {selected === 'warba-credit' && (
+      <div className="fc-panel fc-rules-panel fc-warba-schedule">
+        <h2>{text('جدول سداد فيزا وربة المرن','Warba flexible repayment schedule')}</h2>
+        <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من 166.667 د.ك.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above KWD 166.667 automatically reduce the next months’ balance.')}</p>
+        <div className="fc-table-wrap">
+          <table>
+            <thead><tr>
+              <th>{text('الشهر','Month')}</th><th>{text('الرصيد أول الشهر','Opening balance')}</th><th>{text('مشتريات','Purchases')}</th><th>{text('المطلوب','Required')}</th><th>{text('المدفوع فعليًا','Actually paid')}</th><th>{text('المتبقي من المطلوب','Due remaining')}</th><th>{text('الرصيد المتوقع آخر الشهر','Projected closing')}</th>
+            </tr></thead>
+            <tbody>{warbaSchedule.map(row=><tr key={row.month}>
+              <td>{row.month}</td><td dir="ltr">{fmt(row.opening)}</td><td dir="ltr">{fmt(row.purchases)}</td><td dir="ltr">{fmt(row.due)}</td><td dir="ltr">{fmt(row.paid)}</td><td dir="ltr">{fmt(row.remaining)}</td><td dir="ltr">{fmt(row.closing)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+    )}
     <div className="fc-panel fc-history-panel">
       <div className="fc-panel-head">
         <h2>{text('سجل الحركات','Activity history')}</h2>
