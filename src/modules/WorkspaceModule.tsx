@@ -4,7 +4,7 @@ import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
   Activity, Banknote, Building2, CalendarClock, CalendarDays, Car, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, FileText,
   Gem, Heart, Home, Pencil, Plus, Receipt, Repeat, Search, ShieldCheck, Star, Target, Trash2,
-  Users, Wallet, X, Download, Upload, type LucideIcon
+  Users, Wallet, X, Download, Upload, GripVertical, type LucideIcon
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
@@ -2110,7 +2110,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
       ].map(line => ({ ...line, currency: row.currency }));
     });
-    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); return projectionTableLines.slice().sort((a,b) => { const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
+    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); const isFixed = (line: typeof projectionTableLines[number]) => line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total'; return projectionTableLines.slice().sort((a,b) => { const af=isFixed(a), bf=isFixed(b); if(af!==bf)return af?1:-1; const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
@@ -2273,12 +2273,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 </tr>
               </thead>
               <tbody>
-                {orderedProjectionTableLines.map(line => (
-                  <tr key={line.key} draggable onDragStart={() => setDraggedSalaryLine(line.key)} onDragOver={event => event.preventDefault()} onDrop={() => { if (!draggedSalaryLine || draggedSalaryLine === line.key) return; const keys=orderedProjectionTableLines.map(item=>item.key); const from=keys.indexOf(draggedSalaryLine), to=keys.indexOf(line.key); if(from<0||to<0)return; keys.splice(from,1); keys.splice(to,0,draggedSalaryLine); setSalaryLineOrder(keys); setDraggedSalaryLine(null); }} onDragEnd={() => setDraggedSalaryLine(null)} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')} style={{cursor:'grab'}}>
+                {orderedProjectionTableLines.map(line => {
+                  const fixedTotal = line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total';
+                  return (
+                  <tr key={line.key} draggable={!fixedTotal} onDragStart={() => { if (!fixedTotal) setDraggedSalaryLine(line.key); }} onDragOver={event => { if (!fixedTotal) event.preventDefault(); }} onDrop={() => { if (!draggedSalaryLine || fixedTotal || draggedSalaryLine === line.key) return; const keys=orderedProjectionTableLines.filter(item=>item.kind!=='income-total'&&item.kind!=='expense-total'&&item.kind!=='net-total').map(item=>item.key); const from=keys.indexOf(draggedSalaryLine), to=keys.indexOf(line.key); if(from<0||to<0)return; keys.splice(from,1); keys.splice(to,0,draggedSalaryLine); setSalaryLineOrder(keys); setDraggedSalaryLine(null); }} onDragEnd={() => setDraggedSalaryLine(null)} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')} style={{cursor:fixedTotal?'default':'grab'}}>
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
-                        <span className="sp-row-order-tools" aria-label={text(c('ترتيب الصف','Reorder row'))}><button type="button" aria-label={text(c('تحريك لأعلى','Move up'))} onClick={() => { const keys=orderedProjectionTableLines.map(item=>item.key); const index=keys.indexOf(line.key); if(index>0){[keys[index-1],keys[index]]=[keys[index],keys[index-1]];setSalaryLineOrder(keys);} }}>↑</button><button type="button" aria-label={text(c('تحريك لأسفل','Move down'))} onClick={() => { const keys=orderedProjectionTableLines.map(item=>item.key); const index=keys.indexOf(line.key); if(index>=0&&index<keys.length-1){[keys[index+1],keys[index]]=[keys[index],keys[index+1]];setSalaryLineOrder(keys);} }}>↓</button></span>
+                        {!fixedTotal && <span className="sp-row-order-tools" title={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))} aria-label={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}><GripVertical size={16}/></span>}
                         {line.kind === 'income-total' && <span className="sp-row-badge is-plus" aria-hidden="true">+</span>}
                         {line.kind === 'expense-total' && <span className="sp-row-badge is-minus" aria-hidden="true">−</span>}
                       </span>
@@ -2289,7 +2291,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       </td>
                     ))}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
