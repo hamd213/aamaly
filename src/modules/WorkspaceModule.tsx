@@ -1750,12 +1750,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return [...manualItems, ...getInstallmentSalaryItems(month).filter(row => row.currency === 'KWD')];
     });
     const salaryDetailKey = (item: RecordItem) => {
-      const normalize = (value: unknown) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+      const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+      if (item.sourceInstallmentId && item.scheduleId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
       return [normalize(item.title), normalize(item.plannerCategory || (item.plannerType === 'income' ? 'دخل' : 'التزام')), item.currency, item.plannerType || ''].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
       const key = salaryDetailKey(item);
-      return [key, { key, title: item.title, category: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
+      const isInstallmentSchedule = !!item.sourceInstallmentId && !!item.scheduleId;
+      const scheduleHead = isInstallmentSchedule ? (all.installments ?? []).find(row => row.scheduleId === item.scheduleId) : undefined;
+      const scheduleTitle = scheduleHead?.related || scheduleHead?.title?.replace(/^القسط\s+[^–-]+[–-]\s*/i, '') || item.related || item.title.replace(/^القسط\s+[^–-]+[–-]\s*/i, '');
+      const title = isInstallmentSchedule ? text(c('أقساط ','Installments: ')) + scheduleTitle : item.title;
+      return [key, { key, title, category: item.plannerCategory || (item.plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
     const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
     const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
