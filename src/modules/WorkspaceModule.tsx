@@ -1891,7 +1891,55 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
       });
-      return [...scheduled, ...downPayments].map(convertSalaryItemToKwd);
+      // Warba has a flexible monthly repayment, not a pre-generated fixed installment schedule.
+      // Forecast the monthly cap against the rolling balance, carrying forward any extra payment.
+      let warbaItems: RecordItem[] = [];
+      try {
+        const cardRaw = localStorage.getItem(CREDIT_CARDS_KEY);
+        const cardData = cardRaw ? JSON.parse(cardRaw) as { cards?: CreditCardAccount[]; moves?: CreditCardMove[] } : {};
+        const warba = cardData.cards?.find(card => card.id === 'warba-credit');
+        if (warba && warba.active !== false) {
+          const moves = (cardData.moves ?? []).filter(move => move.cardId === 'warba-credit').sort((a,b) => a.date.localeCompare(b.date));
+          const currentMonth = today().slice(0,7);
+          const targetIsFuture = targetMonth >= currentMonth;
+          const netBefore = (month: string) => moves.filter(move => move.date.slice(0,7) < month).reduce((sum,move) => sum + (move.kind === 'purchase' ? move.amount : -move.amount),0);
+          const monthParts = (month: string) => {
+            const monthMoves = moves.filter(move => move.date.slice(0,7) === month);
+            return {
+              purchases: monthMoves.filter(move => move.kind === 'purchase').reduce((sum,move)=>sum+move.amount,0),
+              payments: monthMoves.filter(move => move.kind === 'payment').reduce((sum,move)=>sum+move.amount,0)
+            };
+          };
+          let forecastPaidAhead = 0;
+          if (targetIsFuture) {
+            const [cy,cm] = currentMonth.split('-').map(Number);
+            const [ty,tm] = targetMonth.split('-').map(Number);
+            const span = Math.max(0, (ty-cy)*12 + tm-cm);
+            for (let offset=0; offset<span; offset++) {
+              const d = new Date(cy,cm-1+offset,1);
+              const month = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+              const parts = monthParts(month);
+              const opening = Math.max(0, netBefore(month) - forecastPaidAhead);
+              const required = Math.min(Math.max(0, opening + parts.purchases), 166.667);
+              forecastPaidAhead += Math.max(0, required - parts.payments);
+            }
+          }
+          const parts = monthParts(targetMonth);
+          const opening = Math.max(0, netBefore(targetMonth) - forecastPaidAhead);
+          const required = Math.min(Math.max(0, opening + parts.purchases), 166.667);
+          const dueDate = targetMonth + '-26';
+          const common = {
+            currency: 'KWD', date: dueDate, status: 'expected', related: 'credit-card-obligation:warba-credit:flexible',
+            category: 'سداد فيزا وربة', plannerType: 'commitment' as const, plannerCategory: 'سداد بطاقة ائتمانية',
+            recurrence: 'once' as const, startDate: dueDate, dueDay: 26, priority: 'essential' as const
+          };
+          warbaItems = [
+            ...(parts.payments > 0 ? [{ ...common, id: 'warba-card-actual-'+targetMonth, title: 'سداد فعلي لفيزا وربة', amount: parts.payments.toFixed(3), status: 'paid', actualAmount: parts.payments.toFixed(3), details: 'السداد الفعلي المسجل على البطاقة' }] : []),
+            ...(required > parts.payments + 0.0005 ? [{ ...common, id: 'warba-card-expected-'+targetMonth, title: 'السداد المتوقع لفيزا وربة', amount: (required-parts.payments).toFixed(3), details: 'المتبقي من الحد المطلوب لهذا الشهر بعد خصم السداد الفعلي' }] : [])
+          ];
+        }
+      } catch { /* Keep the salary projection available if card storage is unreadable. */ }
+      return [...scheduled, ...downPayments, ...warbaItems].map(convertSalaryItemToKwd);
     };
     const installmentSalaryItems = getInstallmentSalaryItems(planningMonth);
     const nextMonth = (month: string) => {
@@ -3558,7 +3606,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         <h2>{text('قواعد السداد','Repayment rules')}</h2>
         <div className="fc-rule-item">
           <strong>{text('بيت التمويل الكويتي','Kuwait Finance House')}</strong>
-          <p>{text('سداد كامل الرصيد المستخدم دفعة واحدة عند الاستحقاق، ورسوم سنوية 25 د.ك في فبراير.','Full outstanding balance in one payment at the due date; annual fee KWD 25 in February.')}</p>
+          <p>{text('يُحدد القسط من جدول السداد الذي تنشئه، ويظهر كل قسط في شهر استحقاقه، مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.','Repayment follows the schedule you create; each installment appears in its due month, with principal separated from bank interest or fees.')}</p>
         </div>
         <div className="fc-rule-item">
           <strong>{text('بنك وربة','Warba Bank')}</strong>
