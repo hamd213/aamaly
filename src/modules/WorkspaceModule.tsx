@@ -249,6 +249,71 @@ const currencyFormat = (amount: string, currency: string, _language: Lang) => {
   catch { return amount + ' ' + currency; }
 };
 
+const formatCardMoney = (value: number, currency: string) => {
+  const safe = Number.isFinite(value) ? value : 0;
+  const digits = currency === 'KWD' ? 3 : 2;
+  try {
+    return `${currency} ${new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(safe)}`;
+  } catch {
+    return `${currency} ${safe.toFixed(digits)}`;
+  }
+};
+
+function LuxuryCardWaveArt({ idPrefix }: { idPrefix: string }) {
+  const goldGradId = `fcGoldWave-${idPrefix}`;
+  const shadowGradId = `fcShadowWave-${idPrefix}`;
+  return (
+    <svg className="fc-wave-svg" viewBox="0 0 360 150" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={goldGradId} x1="0%" y1="50%" x2="100%" y2="20%">
+          <stop offset="0%" stopColor="#6D4B28" stopOpacity="0.45" />
+          <stop offset="32%" stopColor="#C9A26B" stopOpacity="0.92" />
+          <stop offset="68%" stopColor="#E6CBA0" stopOpacity="0.98" />
+          <stop offset="100%" stopColor="#A67C46" stopOpacity="0.88" />
+        </linearGradient>
+        <linearGradient id={shadowGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.14" />
+          <stop offset="50%" stopColor="#D6B27E" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.22" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M-10,82 C75,118 148,18 242,22 C298,24 335,44 370,66 L370,150 L-10,150 Z"
+        fill={`url(#${shadowGradId})`}
+      />
+      <path
+        d="M-10,86 C78,120 148,18 246,16 C296,15 335,34 370,54 L370,74 C334,52 296,35 246,36 C152,38 82,126 -10,94 Z"
+        fill={`url(#${goldGradId})`}
+      />
+      <path
+        d="M-10,94 C92,130 172,56 268,54 C312,53 344,68 370,84"
+        fill="none"
+        stroke="#E6CBA0"
+        strokeOpacity="0.28"
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+}
+
+function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
+  const chipGrad = `fcChipGrad-${idPrefix}`;
+  return (
+    <svg className="fc-chip-svg" viewBox="0 0 48 36" aria-hidden="true">
+      <defs>
+        <linearGradient id={chipGrad} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#6D635B" />
+          <stop offset="45%" stopColor="#463E39" />
+          <stop offset="100%" stopColor="#2B2421" />
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="46" height="34" rx="7" fill={`url(#${chipGrad})`} stroke="rgba(226, 198, 152, 0.34)" strokeWidth="1.2" />
+      <path d="M16 1V35 M32 1V35 M1 12H16 M32 12H47 M1 24H16 M32 24H47 M16 18H32" stroke="rgba(17, 11, 14, 0.72)" strokeWidth="1.25" fill="none" />
+      <rect x="17" y="11" width="14" height="14" rx="2.5" fill="none" stroke="rgba(226, 198, 152, 0.22)" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
 function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
@@ -332,6 +397,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [selectedCommitmentKey, setSelectedCommitmentKey] = useState<string | null>(null);
   const [commitmentFilter, setCommitmentFilter] = useState<'all' | 'property' | 'other'>('all');
   const [installmentsFilter, setInstallmentsFilter] = useState<'all' | 'property' | 'other'>('all');
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [moneySearchOpen, setMoneySearchOpen] = useState(false);
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
   const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
@@ -2340,9 +2407,71 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>
         </section>
       </>;
+    })() : section === 'money' ? (() => {
+      const currencyFlag = (cur: string) => cur === 'EGP' ? '🇪🇬' : cur === 'KWD' ? '🇰🇼' : cur === 'SAR' ? '🇸🇦' : cur === 'AED' ? '🇦🇪' : cur === 'USD' ? '🇺🇸' : cur === 'EUR' ? '🇪🇺' : cur === 'GBP' ? '🇬🇧' : '💱';
+      const activeAccounts = records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash'));
+      const totalsByCurrency: Record<string, number> = {};
+      for (const acc of activeAccounts) {
+        const cur = acc.currency || 'KWD';
+        const bal = availableBalances[acc.id] ?? parseFlexibleNumber(acc.openingBalance ?? acc.amount ?? 0);
+        totalsByCurrency[cur] = (totalsByCurrency[cur] ?? 0) + bal;
+      }
+      const currencyEntries = Object.entries(totalsByCurrency);
+      return <>
+        <header className="fc-header">
+          <div className="fc-header-copy">
+            <span className="fc-eyebrow">{text(c('إدارة الحسابات والسيولة','ACCOUNTS & LIQUIDITY'))}</span>
+            <h1>{text(c('الحسابات','Accounts'))}</h1>
+            <p>{text(c('تابع حساباتك البنكية والنقدية وأرصدتها الحالية وحركاتها حسب العملة.','Track your bank and cash accounts, current balances, and linked activity by currency.'))}</p>
+          </div>
+          <div className="fc-header-actions">
+            {activeAccounts.length > 1 && (
+              <button
+                type="button"
+                className={'fc-icon-toggle' + (moneySearchOpen || query ? ' is-active' : '')}
+                aria-label={text(c('بحث في الحسابات','Search accounts'))}
+                onClick={() => setMoneySearchOpen(prev => { if (prev) setQuery(''); return !prev; })}
+              >
+                <Search size={16} />
+              </button>
+            )}
+            <button type="button" className="fc-add-btn" onClick={openCreate}>
+              <Plus size={16} strokeWidth={2.3} />
+              <span>{text(cfg.action)}</span>
+            </button>
+          </div>
+        </header>
+
+        {activeAccounts.length > 0 && (
+          <section className="fc-summary-strip" aria-label={text(c('ملخص السيولة حسب العملة','Liquidity summary by currency'))}>
+            <div className="fc-summary-count">
+              <span>{text(c('الحسابات النشطة','Active accounts'))}</span>
+              <strong>{activeAccounts.length}</strong>
+            </div>
+            <div className="fc-summary-currencies">
+              {currencyEntries.map(([cur, total]) => (
+                <div key={cur} className="fc-summary-cur-item">
+                  <span className="fc-cur-flag" aria-hidden="true">{currencyFlag(cur)}</span>
+                  <strong dir="ltr">{formatCardMoney(total, cur)}</strong>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {(moneySearchOpen || query) && (
+          <div className="aw-toolbar fc-search-bar">
+            <label className="aw-search">
+              <Search size={16} />
+              <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث باسم البنك أو المحفظة...','Search by bank or wallet...'))} />
+            </label>
+            {query && <button type="button" className="cm-search-clear" onClick={() => setQuery('')} aria-label={text(c('مسح البحث','Clear search'))}><X size={14} /></button>}
+          </div>
+        )}
+      </>;
     })() : <>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-      {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
+      {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}
@@ -2793,6 +2922,217 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>}
         </article>;
       })}</div>;
+    })() : section === 'money' ? (() => {
+      const ledgerRows = (all.money ?? []).filter(row => !row.isDemo && row.kind !== 'bank' && row.kind !== 'cash');
+      const accountStatsFor = (account: RecordItem) => {
+        const accountName = account.title.trim().toLocaleLowerCase();
+        const opening = parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0);
+        const movements = ledgerRows.filter(row => {
+          if (row.currency !== account.currency) return false;
+          if (row.kind === 'income' || row.kind === 'expense') {
+            return row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
+          }
+          return row.kind === 'transfer' && (
+            (row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName) ||
+            (row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName)
+          );
+        }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        let inflow = 0;
+        let outflow = 0;
+        for (const row of movements) {
+          const amt = parseFlexibleNumber(row.amount || 0);
+          if (row.kind === 'income') inflow += amt;
+          else if (row.kind === 'expense') outflow += amt;
+          else if (row.kind === 'transfer') {
+            const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
+            const isDest = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
+            if (isSource) outflow += amt;
+            if (isDest) inflow += amt;
+          }
+        }
+        const current = availableBalances[account.id] ?? (opening + inflow - outflow);
+        return { opening, inflow, outflow, current, movements };
+      };
+
+      const activeAccount = visible.find(acc => acc.id === selectedAccountId) ?? visible[0] ?? null;
+      const activeAccountStats = activeAccount ? accountStatsFor(activeAccount) : null;
+
+      return visible.length ? <>
+        <div className="fc-carousel" role="list" aria-label={text(c('بطاقات الحسابات','Account cards'))}>
+          {visible.map((record, idx) => {
+            const stats = accountStatsFor(record);
+            const isSelected = activeAccount?.id === record.id;
+            const isCash = record.kind === 'cash';
+            const toneClass = isCash
+              ? 'fc-tone-walnut'
+              : idx % 3 === 0
+                ? 'fc-tone-espresso'
+                : idx % 3 === 1
+                  ? 'fc-tone-plum'
+                  : 'fc-tone-aubergine';
+            const statusText = text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status));
+            const typeText = isCash
+              ? text(c('محفظة نقدية','Cash wallet'))
+              : text(c('حساب بنكي','Bank account'));
+            const countryLabel = record.country === 'EG' ? text(c('مصر','Egypt')) : record.country === 'KW' ? text(c('الكويت','Kuwait')) : '';
+            const last4 = (record.accountNumber || '').replace(/\D/g, '').slice(-4) || (isCash ? record.currency : '••••');
+
+            return (
+              <article
+                key={record.id}
+                role="listitem"
+                className={`fc-card ${toneClass}${isSelected ? ' is-selected' : ''}`}
+                onClick={() => setSelectedAccountId(record.id)}
+              >
+                <LuxuryCardWaveArt idPrefix={`acc-${record.id}`} />
+                <div className="fc-card-inner">
+                  <div className="fc-card-top">
+                    <h2 className="fc-card-title">{record.title}</h2>
+                    <span className="fc-card-type">{[typeText, countryLabel].filter(Boolean).join(' · ')}</span>
+                  </div>
+
+                  <div className="fc-card-chip-row">
+                    <EmvChipSvg idPrefix={`acc-${record.id}`} />
+                    <span className="fc-card-currency-code">{record.currency}</span>
+                  </div>
+
+                  <div className="fc-card-digits" dir="ltr">
+                    <span className="fc-digits-last4">{last4}</span>
+                    <span className="fc-digits-dots" aria-hidden="true">•••• &nbsp; •••• &nbsp; ••••</span>
+                  </div>
+
+                  <div className="fc-metrics-grid">
+                    <div className="fc-metric-box is-emphasis">
+                      <span>{text(c('الرصيد المتاح','Available balance'))}</span>
+                      <strong dir="ltr">{formatCardMoney(stats.current, record.currency)}</strong>
+                    </div>
+                    <div className="fc-metric-box">
+                      <span>{text(c('الرصيد الافتتاحي','Opening balance'))}</span>
+                      <strong dir="ltr">{formatCardMoney(stats.opening, record.currency)}</strong>
+                    </div>
+                    <div className="fc-metric-box">
+                      <span>{text(c('إجمالي الإيداعات','Total inflows'))}</span>
+                      <strong dir="ltr">{formatCardMoney(stats.inflow, record.currency)}</strong>
+                    </div>
+                    <div className="fc-metric-box">
+                      <span>{text(c('إجمالي المصروفات','Total outflows'))}</span>
+                      <strong dir="ltr">{formatCardMoney(stats.outflow, record.currency)}</strong>
+                    </div>
+                  </div>
+
+                  <div className="fc-card-footer">
+                    <p className="fc-card-meta-line">
+                      {statusText} · {stats.movements.length} {text(c('حركة مرتبطة','linked moves'))}{record.date ? ` · ${record.date}` : ''}
+                    </p>
+                    <div className="fc-card-footer-actions">
+                      <button
+                        type="button"
+                        className={'fc-select-btn' + (isSelected ? ' is-selected' : '')}
+                        onClick={e => { e.stopPropagation(); setSelectedAccountId(record.id); }}
+                      >
+                        {isSelected ? text(c('محدد للتفاصيل','Selected')) : text(c('عرض التفاصيل','View details'))}
+                      </button>
+                      <div className="fc-card-mini-tools" onClick={e => e.stopPropagation()}>
+                        <button type="button" className="fc-mini-icon-btn" aria-label={text(c('تعديل الحساب','Edit account'))} title={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}>
+                          <Pencil size={14} />
+                        </button>
+                        <button type="button" className="fc-mini-icon-btn is-danger" aria-label={text(c('حذف الحساب','Delete account'))} title={text(c('حذف','Delete'))} onClick={() => remove(record)}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {visible.length > 1 && (
+          <div className="fc-dots" role="tablist" aria-label={text(c('التنقل بين الحسابات','Switch accounts'))}>
+            {visible.map(acc => (
+              <button
+                key={acc.id}
+                type="button"
+                role="tab"
+                aria-selected={activeAccount?.id === acc.id}
+                aria-label={acc.title}
+                className={'fc-dot' + (activeAccount?.id === acc.id ? ' is-active' : '')}
+                onClick={() => setSelectedAccountId(acc.id)}
+              />
+            ))}
+          </div>
+        )}
+
+        {activeAccount && activeAccountStats && (
+          <section className="fc-panel fc-history-panel">
+            <div className="fc-panel-head">
+              <div>
+                <h2>{text(c('حركات وتفاصيل الحساب','Account activity & details'))} · {activeAccount.title}</h2>
+                <p className="fc-panel-sub">
+                  {[
+                    activeAccount.kind === 'cash' ? text(c('محفظة نقدية','Cash wallet')) : text(c('حساب بنكي','Bank account')),
+                    activeAccount.country === 'EG' ? text(c('مصر','Egypt')) : activeAccount.country === 'KW' ? text(c('الكويت','Kuwait')) : '',
+                    activeAccount.accountNumber ? `•••• ${activeAccount.accountNumber}` : '',
+                    activeAccount.details || ''
+                  ].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <button type="button" className="fc-panel-edit-btn" onClick={() => openEdit(activeAccount)}>
+                <Pencil size={14} />
+                <span>{text(c('تعديل الحساب','Edit account'))}</span>
+              </button>
+            </div>
+            {activeAccountStats.movements.length === 0 ? (
+              <p className="fc-empty-copy">{text(c('لا توجد حركات مالية مرتبطة بهذا الحساب حتى الآن. تظهر هنا الإيرادات والمصروفات والتحويلات المرتبطة تلقائياً.','No linked financial transactions for this account yet. Linked income, expenses, and transfers will appear here automatically.'))}</p>
+            ) : (
+              <div className="fc-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{text(c('التاريخ','Date'))}</th>
+                      <th>{text(c('البيان','Description'))}</th>
+                      <th>{text(c('النوع','Type'))}</th>
+                      <th>{text(c('المبلغ','Amount'))}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeAccountStats.movements.slice(0, 20).map(move => {
+                      const accountName = activeAccount.title.trim().toLocaleLowerCase();
+                      const isOutgoingTransfer = move.kind === 'transfer' && (move.fromAccountId ? move.fromAccountId === activeAccount.id : (move.fromAccount ?? '').trim().toLocaleLowerCase() === accountName);
+                      const isDebit = move.kind === 'expense' || isOutgoingTransfer;
+                      const kindLabel = move.kind === 'income'
+                        ? text(c('إيداع / إيراد','Income'))
+                        : move.kind === 'expense'
+                          ? text(c('مصروف','Expense'))
+                          : isOutgoingTransfer
+                            ? text(c('تحويل صادر','Transfer out'))
+                            : text(c('تحويل وارد','Transfer in'));
+                      return (
+                        <tr key={move.id}>
+                          <td>{move.date || '—'}</td>
+                          <td>{move.title || move.category || '—'}</td>
+                          <td>{kindLabel}</td>
+                          <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
+                            {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(move.amount || 0), move.currency)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+      </> : (
+        <div className="aw-empty">
+          <div><Icon size={27} /></div>
+          <h2>{text(cfg.empty)}</h2>
+          <p>{text(c('أضف حسابك البنكي أو محفظتك النقدية لمتابعة السيولة والحركات بوضوح.','Add your bank account or cash wallet to track liquidity and linked transactions clearly.'))}</p>
+          <button className="aw-primary" onClick={openCreate}><CirclePlus size={17} />{text(cfg.action)}</button>
+        </div>
+      );
     })() : visible.length ? <div className="aw-records">{visible.map(record => <article className="aw-record" key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon"><Receipt size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{record.sourceInstallmentId && record.currency==='EGP' ? <>{record.historicalKwdAmount ? <><small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small>{currencyFormat(record.amount, record.currency, language)}</> : egpToKwd ? <><small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small>{currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions">{<><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
     {editingSchedule && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingSchedule(null);}}><form className="aw-modal" onSubmit={saveScheduleEdit} dir={rtl?'rtl':'ltr'}>
       <header><div><span className="aw-eyebrow">{text(c('تعديل الجدول','EDIT SCHEDULE'))}</span><h2>{editingSchedule.title || text(c('تعديل جدول الأقساط','Edit installment schedule'))}</h2></div><button type="button" onClick={()=>setEditingSchedule(null)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
@@ -3026,7 +3366,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [notice, setNotice] = useState('');
   useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
   const balanceFor = (id: string) => moves.filter(m => m.cardId === id).reduce((sum,m) => sum + (m.kind === 'purchase' ? m.amount : -m.amount), 0);
-  const fmt = (n: number) => new Intl.NumberFormat('en-KW',{minimumFractionDigits:3,maximumFractionDigits:3}).format(n) + ' KWD';
+  const fmt = (n: number) => formatCardMoney(n, 'KWD');
   const submitMove = (e: FormEvent) => {
     e.preventDefault();
     const value = Number(amount);
@@ -3036,42 +3376,213 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     if (moveKind === 'purchase' && value > card.limit - outstanding + 0.0001) { setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.','Amount exceeds the available credit limit.')); return; }
     if (moveKind === 'payment' && value > outstanding + 0.0001) { setNotice(text('مبلغ السداد أكبر من المديونية الحالية.','Payment exceeds the current outstanding balance.')); return; }
     setMoves(prev => [{id: 'cc-' + Date.now(),cardId:card.id,kind:moveKind,amount:value,date,note:note.trim()},...prev]);
-    setAmount(''); setNote(''); setNotice(text('تم تسجيل الحركة.','Transaction recorded.'));
+    setAmount(''); setNote(''); setNotice(text('تم تسجيل الحركة بنجاح.','Transaction recorded.'));
+  };
+  const removeMove = (id: string) => {
+    setMoves(prev => prev.filter(m => m.id !== id));
+    setNotice(text('تم حذف الحركة من السجل.','Transaction removed from history.'));
   };
   const currentMonth = Number(today().slice(5,7));
-  return <section className="aw-section aw-credit-cards" dir={rtl?'rtl':'ltr'}>
-    <header className="aw-section-heading"><div><span className="aw-eyebrow">{text('إدارة البطاقات الائتمانية','CREDIT CARD MANAGEMENT')}</span><h1>{text('الفيز','Credit cards')}</h1><p>{text('تابع الحد الائتماني والمستخدم والمتاح ومواعيد السداد والرسوم.','Track credit limits, usage, available credit, repayments and fees.')}</p></div></header>
-    <div className="aw-credit-grid">{cards.map(card => {
-      const outstanding = Math.max(0,balanceFor(card.id));
-      const available = Math.max(0,card.limit-outstanding);
-      const due = card.repayment === 'full' ? outstanding : Math.min(outstanding,card.monthlyCap);
-      const isKfh = card.id === 'kfh-credit';
-      return <article key={card.id} className={'aw-credit-card '+(isKfh?'is-kfh':'is-warba')}>
-        <div className="aw-credit-card-top"><span>{card.bank}</span><span className="aw-credit-chip" aria-hidden="true">▦</span></div>
-        <div className="aw-credit-card-label">{text('بطاقة ائتمانية','CREDIT CARD')}</div>
-        <div className="aw-credit-card-number">•••• &nbsp; •••• &nbsp; •••• &nbsp; {isKfh?'0400':'2000'}</div>
-        <div className="aw-credit-card-bottom"><div><small>{text('الحد الائتماني','CREDIT LIMIT')}</small><strong>{fmt(card.limit)}</strong></div><div><small>{text('المتاح','AVAILABLE')}</small><strong>{fmt(available)}</strong></div></div>
-        <div className="aw-credit-progress"><span style={{width:Math.min(100,card.limit ? outstanding/card.limit*100 : 0)+'%'}}/></div>
-        <div className="aw-credit-stats"><div><span>{text('المستخدم','Used')}</span><strong>{fmt(outstanding)}</strong></div><div><span>{text('السداد المطلوب','Repayment due')}</span><strong>{fmt(due)}</strong></div></div>
-        <div className="aw-credit-fees">{card.monthlyFee>0?text('رسوم شهرية: ','Monthly fee: ')+fmt(card.monthlyFee):text('رسوم سنوية: ','Annual fee: ')+fmt(card.annualFee)+' '+text('في فبراير','in February')}{card.annualFeeMonth===currentMonth && card.annualFee>0 ? ' · '+text('مستحقة هذا الشهر','due this month'):''}</div>
-        <button type="button" className="aw-credit-action" onClick={()=>setSelected(card.id)}>{selected===card.id?text('محدد للتسجيل','Selected'):text('تسجيل حركة','Record activity')}</button>
-      </article>;
-    })}</div>
-    <div className="aw-credit-lower">
-      <form className="aw-credit-form" onSubmit={submitMove}>
+  return <section className="aw-section fc-section" dir={rtl?'rtl':'ltr'}>
+    <header className="fc-header">
+      <div className="fc-header-copy">
+        <span className="fc-eyebrow">{text('إدارة البطاقات الائتمانية','CREDIT CARD MANAGEMENT')}</span>
+        <h1>{text('الفيز','Credit cards')}</h1>
+        <p>{text('تابع الحد الائتماني والمستخدم والمتاح ومواعيد السداد والرسوم.','Track credit limits, usage, available credit, repayments and fees.')}</p>
+      </div>
+    </header>
+
+    <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية','Credit cards')}>
+      {cards.map((card, idx) => {
+        const outstanding = Math.max(0, balanceFor(card.id));
+        const available = Math.max(0, card.limit - outstanding);
+        const due = card.repayment === 'full' ? outstanding : Math.min(outstanding, card.monthlyCap);
+        const isKfh = card.id === 'kfh-credit';
+        const isSelected = selected === card.id;
+        const usedPct = card.limit > 0 ? Math.min(100, (outstanding / card.limit) * 100) : 0;
+        const feeText = card.monthlyFee > 0
+          ? text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee)
+          : text('رسوم سنوية: ','Annual fee: ') + fmt(card.annualFee) + ' ' + text('في فبراير','in February');
+
+        return (
+          <article
+            key={card.id}
+            role="listitem"
+            className={`fc-card ${idx % 2 === 0 ? 'fc-tone-espresso' : 'fc-tone-plum'}${isSelected ? ' is-selected' : ''}`}
+            onClick={() => setSelected(card.id)}
+          >
+            <LuxuryCardWaveArt idPrefix={`cc-${card.id}`} />
+            <div className="fc-card-inner">
+              <div className="fc-card-top">
+                <h2 className="fc-card-title">{card.bank}</h2>
+                <span className="fc-card-type">{text('بطاقة ائتمانية','Credit card')}</span>
+              </div>
+
+              <div className="fc-card-chip-row">
+                <EmvChipSvg idPrefix={`cc-${card.id}`} />
+              </div>
+
+              <div className="fc-card-digits" dir="ltr">
+                <span className="fc-digits-last4">{isKfh ? '0400' : '2000'}</span>
+                <span className="fc-digits-dots" aria-hidden="true">•••• &nbsp; •••• &nbsp; ••••</span>
+              </div>
+
+              <div className="fc-metrics-grid">
+                <div className="fc-metric-box">
+                  <span>{text('الحد الائتماني','Credit limit')}</span>
+                  <strong dir="ltr">{fmt(card.limit)}</strong>
+                </div>
+                <div className="fc-metric-box is-emphasis">
+                  <span>{text('المتاح','Available')}</span>
+                  <strong dir="ltr">{fmt(available)}</strong>
+                </div>
+                <div className="fc-metric-box">
+                  <span>{text('المستخدم','Used')}</span>
+                  <strong dir="ltr">{fmt(outstanding)}</strong>
+                </div>
+                <div className="fc-metric-box">
+                  <span>{text('السداد المطلوب','Repayment due')}</span>
+                  <strong dir="ltr">{fmt(due)}</strong>
+                </div>
+              </div>
+
+              {usedPct > 0 && (
+                <div className="fc-usage-track" aria-hidden="true">
+                  <span style={{ width: `${Math.max(4, usedPct)}%` }} />
+                </div>
+              )}
+
+              <div className="fc-card-footer">
+                <p className="fc-card-meta-line">
+                  {feeText}{card.annualFeeMonth === currentMonth && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
+                </p>
+                <div className="fc-card-footer-actions">
+                  <button
+                    type="button"
+                    className={'fc-select-btn' + (isSelected ? ' is-selected' : '')}
+                    onClick={e => { e.stopPropagation(); setSelected(card.id); }}
+                  >
+                    {isSelected ? text('محدد للتسجيل','Selected') : text('تسجيل حركة','Record activity')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+
+    {cards.length > 1 && (
+      <div className="fc-dots" role="tablist" aria-label={text('التبديل بين البطاقات','Switch credit cards')}>
+        {cards.map(card => (
+          <button
+            key={card.id}
+            type="button"
+            role="tab"
+            aria-selected={selected === card.id}
+            aria-label={card.bank}
+            className={'fc-dot' + (selected === card.id ? ' is-active' : '')}
+            onClick={() => setSelected(card.id)}
+          />
+        ))}
+      </div>
+    )}
+
+    <div className="fc-lower">
+      <form className="fc-panel fc-form-panel" onSubmit={submitMove}>
         <h2>{text('تسجيل مشتريات أو سداد','Record purchase or repayment')}</h2>
-        <label>{text('البطاقة','Card')}<select value={selected} onChange={e=>setSelected(e.target.value)}>{cards.map(card=><option key={card.id} value={card.id}>{card.bank}</option>)}</select></label>
-        <div className="aw-form-grid"><label>{text('نوع الحركة','Transaction type')}<select value={moveKind} onChange={e=>setMoveKind(e.target.value as 'purchase'|'payment')}><option value="purchase">{text('مشتريات / استخدام','Purchase / charge')}</option><option value="payment">{text('سداد','Repayment')}</option></select></label><label>{text('المبلغ (د.ك)','Amount (KWD)')}<input required type="number" min="0.001" step="0.001" value={amount} onChange={e=>setAmount(e.target.value)}/></label></div>
-        <div className="aw-form-grid"><label>{text('التاريخ','Date')}<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>{text('البيان (اختياري)','Note (optional)')}<input value={note} onChange={e=>setNote(e.target.value)}/></label></div>
+        <div className="fc-seg-switch" role="tablist" aria-label={text('نوع الحركة','Transaction type')}>
+          <button type="button" role="tab" aria-selected={moveKind === 'purchase'} className={moveKind === 'purchase' ? 'is-active' : ''} onClick={() => setMoveKind('purchase')}>
+            {text('مشتريات / استخدام','Purchase / charge')}
+          </button>
+          <button type="button" role="tab" aria-selected={moveKind === 'payment'} className={moveKind === 'payment' ? 'is-active' : ''} onClick={() => setMoveKind('payment')}>
+            {text('سداد مديونية','Repayment')}
+          </button>
+        </div>
+        <div className="fc-form-grid">
+          <label className="fc-field">
+            <span>{text('البطاقة','Card')}</span>
+            <select value={selected} onChange={e => setSelected(e.target.value)}>
+              {cards.map(card => <option key={card.id} value={card.id}>{card.bank}</option>)}
+            </select>
+          </label>
+          <label className="fc-field">
+            <span>{text('المبلغ (KWD)','Amount (KWD)')}</span>
+            <input required type="number" inputMode="decimal" min="0.001" step="0.001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.000" />
+          </label>
+        </div>
+        <div className="fc-form-grid">
+          <label className="fc-field">
+            <span>{text('التاريخ','Date')}</span>
+            <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+          </label>
+          <label className="fc-field">
+            <span>{text('البيان (اختياري)','Note (optional)')}</span>
+            <input value={note} onChange={e => setNote(e.target.value)} placeholder={text('مثال: مشتريات سوبرماركت','e.g. Groceries')} />
+          </label>
+        </div>
         {notice && <p className="aw-notice" role="status">{notice}</p>}
-        <button className="aw-primary" type="submit">{text('حفظ الحركة','Save transaction')}</button>
+        <button className="fc-submit-btn" type="submit">
+          <Check size={16} strokeWidth={2.4} />
+          <span>{text('حفظ الحركة','Save transaction')}</span>
+        </button>
       </form>
-      <aside className="aw-credit-rules"><h2>{text('قواعد السداد','Repayment rules')}</h2>
-        <p><strong>{text('بيت التمويل: ','KFH: ')}</strong>{text('سداد كامل الرصيد المستخدم دفعة واحدة عند الاستحقاق، ورسوم سنوية 25 د.ك في فبراير.','Full outstanding balance in one payment at the due date; annual fee KWD 25 in February.')}</p>
-        <p><strong>{text('وربة: ','Warba: ')}</strong>{text('إذا كان المستخدم أقل من 166.667 د.ك يُسدد بالكامل، وإذا زاد يكون سداد أصل المديونية بحد أقصى 166.667 د.ك شهريًا، بالإضافة إلى 8.5 د.ك رسوم شهرية.','If usage is below KWD 166.667 it is repaid in full; otherwise monthly principal repayment is capped at KWD 166.667, plus a KWD 8.5 monthly fee.')}</p>
+
+      <aside className="fc-panel fc-rules-panel">
+        <h2>{text('قواعد السداد','Repayment rules')}</h2>
+        <div className="fc-rule-item">
+          <strong>{text('بيت التمويل الكويتي','Kuwait Finance House')}</strong>
+          <p>{text('سداد كامل الرصيد المستخدم دفعة واحدة عند الاستحقاق، ورسوم سنوية 25 د.ك في فبراير.','Full outstanding balance in one payment at the due date; annual fee KWD 25 in February.')}</p>
+        </div>
+        <div className="fc-rule-item">
+          <strong>{text('بنك وربة','Warba Bank')}</strong>
+          <p>{text('إذا كان المستخدم أقل من 166.667 د.ك يُسدد بالكامل، وإذا زاد يكون سداد أصل المديونية بحد أقصى 166.667 د.ك شهريًا، بالإضافة إلى 8.5 د.ك رسوم شهرية.','If usage is below KWD 166.667 it is repaid in full; otherwise monthly principal repayment is capped at KWD 166.667, plus a KWD 8.5 monthly fee.')}</p>
+        </div>
       </aside>
     </div>
-    <div className="aw-credit-history"><h2>{text('سجل الحركات','Activity history')}</h2>{moves.length===0?<p>{text('لا توجد حركات مسجلة حتى الآن.','No activity recorded yet.')}</p>:<div className="aw-table-wrap"><table><thead><tr><th>{text('التاريخ','Date')}</th><th>{text('البطاقة','Card')}</th><th>{text('الحركة','Activity')}</th><th>{text('المبلغ','Amount')}</th><th>{text('البيان','Note')}</th></tr></thead><tbody>{moves.map(move=><tr key={move.id}><td>{move.date}</td><td>{cards.find(card=>card.id===move.cardId)?.bank??'—'}</td><td>{move.kind==='purchase'?text('مشتريات','Purchase'):text('سداد','Repayment')}</td><td>{(move.kind==='purchase'?'+':'−')+fmt(move.amount)}</td><td>{move.note||'—'}</td></tr>)}</tbody></table></div>}</div>
+
+    <div className="fc-panel fc-history-panel">
+      <div className="fc-panel-head">
+        <h2>{text('سجل الحركات','Activity history')}</h2>
+        {moves.length > 0 && <span className="fc-history-count">{moves.length}</span>}
+      </div>
+      {moves.length === 0 ? (
+        <p className="fc-empty-copy">{text('لا توجد حركات مسجلة حتى الآن.','No activity recorded yet.')}</p>
+      ) : (
+        <div className="fc-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{text('التاريخ','Date')}</th>
+                <th>{text('البطاقة','Card')}</th>
+                <th>{text('الحركة','Activity')}</th>
+                <th>{text('المبلغ','Amount')}</th>
+                <th>{text('البيان','Note')}</th>
+                <th aria-label={text('إجراء','Action')} />
+              </tr>
+            </thead>
+            <tbody>
+              {moves.map(move => (
+                <tr key={move.id}>
+                  <td>{move.date}</td>
+                  <td>{cards.find(card => card.id === move.cardId)?.bank ?? '—'}</td>
+                  <td>{move.kind === 'purchase' ? text('مشتريات','Purchase') : text('سداد','Repayment')}</td>
+                  <td className={move.kind === 'purchase' ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
+                    {(move.kind === 'purchase' ? '+ ' : '− ') + fmt(move.amount)}
+                  </td>
+                  <td>{move.note || '—'}</td>
+                  <td>
+                    <button type="button" className="fc-row-del-btn" onClick={() => removeMove(move.id)} aria-label={text('حذف الحركة','Delete transaction')}>
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   </section>;
 }
 

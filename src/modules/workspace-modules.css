@@ -71,12 +71,18 @@
 
 /* Unified finance navigation */
 .aw-finance-hub{display:grid;gap:14px;min-width:0}
-.aw-finance-tabs{display:flex;align-items:center;gap:7px;padding:7px;border:1px solid var(--line);border-radius:15px;background:var(--surface);overflow-x:auto;scrollbar-width:thin}
-.aw-finance-tabs button{flex:1 0 auto;min-height:40px;padding:9px 15px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}
-.aw-finance-tabs button:hover{background:var(--surface-soft);color:var(--ink)}
-.aw-finance-tabs button.is-active{background:var(--aw-tint);border-color:color-mix(in srgb,var(--aw-accent) 25%,transparent);color:var(--aw-accent)}
+.aw-finance-tabs{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid rgba(140,104,57,0.20);border-radius:999px;background:rgba(255,252,246,0.82);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(45,22,36,0.05);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.aw-finance-tabs::-webkit-scrollbar{display:none}
+.aw-finance-tabs button{flex:1 0 auto;min-height:40px;padding:9px 16px;border:1px solid transparent;border-radius:999px;background:transparent;color:#3A2630;font:inherit;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .2s ease,color .2s ease,box-shadow .2s ease,transform .16s ease}
+.aw-finance-tabs button:hover{background:rgba(140,104,57,0.09);color:#23121C}
+.aw-finance-tabs button.is-active{background:linear-gradient(135deg,#9E7749 0%,#77542F 54%,#5A3D21 100%);border-color:rgba(218,184,132,0.42);color:#FFFBF5;box-shadow:0 6px 16px rgba(90,61,33,0.28),inset 0 1px 0 rgba(255,240,214,0.34)}
+.aw-finance-subtabs{border-radius:999px;padding:5px}
+.theme-dark .aw-finance-tabs{background:rgba(36,21,31,0.86);border-color:rgba(201,162,107,0.20);box-shadow:0 6px 18px rgba(0,0,0,0.28)}
+.theme-dark .aw-finance-tabs button{color:#D8C9BC}
+.theme-dark .aw-finance-tabs button:hover{background:rgba(201,162,107,0.12);color:#FAF3EA}
+.theme-dark .aw-finance-tabs button.is-active{background:linear-gradient(135deg,#A57D4E 0%,#795530 55%,#573B20 100%);border-color:rgba(229,195,142,0.42);color:#FFFDF9}
 .aw-currency-balances article strong{font-size:clamp(15px,2vw,21px);direction:ltr;text-align:start;font-variant-numeric:tabular-nums}
-@media(max-width:720px){.aw-finance-tabs{gap:5px;padding:5px;border-radius:12px}.aw-finance-tabs button{min-height:38px;padding:8px 12px;font-size:10px}.aw-finance-hub{gap:10px}}
+@media(max-width:720px){.aw-finance-tabs{gap:4px;padding:5px}.aw-finance-tabs button{min-height:38px;padding:8px 13px;font-size:11.5px}.aw-finance-hub{gap:11px}}
 
 
 .aw-payment-meta{display:grid;gap:7px;min-width:150px;margin-top:8px;white-space:normal}.aw-payment-meta label{display:grid;gap:4px;color:var(--muted);font-size:9px;font-weight:750}.aw-installment-table .aw-payment-meta input{min-width:145px;padding:6px 7px;font-size:9px}
@@ -6240,26 +6246,964 @@
 
 
 
-.aw-credit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:22px 0}
-.aw-credit-card{border-radius:20px;padding:22px;color:#fff;min-height:240px;display:flex;flex-direction:column;gap:14px;box-shadow:0 12px 30px #10203320;overflow:hidden;position:relative}
-.aw-credit-card:after{content:"";position:absolute;width:190px;height:190px;border:1px solid #ffffff30;border-radius:50%;inset:auto -45px -95px auto;pointer-events:none}
-.aw-credit-card.is-kfh{background:linear-gradient(135deg,#183d65,#26749a)}
-.aw-credit-card.is-warba{background:linear-gradient(135deg,#173d35,#27836a)}
-.aw-credit-card-top,.aw-credit-card-bottom,.aw-credit-stats{display:flex;justify-content:space-between;gap:12px}
-.aw-credit-card-top{font-weight:700;font-size:16px;align-items:center}
-.aw-credit-chip{border:1px solid #ffffff80;border-radius:6px;padding:3px 9px;font-size:22px}
-.aw-credit-card-label,.aw-credit-card-bottom small{font-size:10px;letter-spacing:1.2px;opacity:.8}
-.aw-credit-card-number{font-size:19px;letter-spacing:1.4px;font-variant-numeric:tabular-nums}
-.aw-credit-card-bottom strong{display:block;font-size:16px;margin-top:4px}
-.aw-credit-progress{height:6px;background:#ffffff45;border-radius:10px;overflow:hidden}.aw-credit-progress span{display:block;height:100%;background:#fff;border-radius:10px}
-.aw-credit-stats{font-size:12px}.aw-credit-stats span{display:block;opacity:.8}.aw-credit-stats strong{font-size:14px;display:block;margin-top:3px}
-.aw-credit-fees{font-size:11px;opacity:.9;margin-top:auto}
-.aw-credit-action{align-self:flex-start;border:1px solid #ffffff90;border-radius:9px;padding:7px 12px;background:#ffffff18;color:#fff;font:inherit;cursor:pointer}
-.aw-credit-lower{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,1fr);gap:18px;margin:20px 0}
-.aw-credit-form,.aw-credit-rules,.aw-credit-history{border:1px solid var(--aw-border,#dce3e9);border-radius:16px;padding:18px;background:var(--aw-panel,#fff)}
-.aw-credit-form h2,.aw-credit-rules h2,.aw-credit-history h2{font-size:17px;margin:0 0 14px}
-.aw-credit-form label{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;font-size:13px}
-.aw-credit-form input,.aw-credit-form select{width:100%;min-width:0;border:1px solid var(--aw-border,#dce3e9);border-radius:9px;padding:10px;background:transparent;color:inherit;font:inherit}
-.aw-credit-rules p{font-size:13px;line-height:1.7;margin:10px 0}
-.aw-credit-history{margin-top:18px;overflow:hidden}.aw-credit-history .aw-table-wrap{overflow:auto}.aw-credit-history table{width:100%;border-collapse:collapse;font-size:13px}.aw-credit-history th,.aw-credit-history td{text-align:start;padding:10px;border-bottom:1px solid var(--aw-border,#dce3e9);white-space:nowrap}
-@media(max-width:700px){.aw-credit-lower{grid-template-columns:1fr}.aw-credit-card{min-height:225px}}
+/* ==========================================================================
+   Luxury Metallic Cards & Panels — Credit Cards (الفيز) & Accounts (الحسابات)
+   Brand Identity: Aamaly Pearl-Plum (#2D1624) + Metallic Bronze (#C9A26B) + Warm Ivory
+   ========================================================================== */
+
+.fc-section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.fc-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 6px 2px 2px;
+}
+
+.fc-header-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fc-eyebrow {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #7D5C36;
+  letter-spacing: 0.01em;
+}
+
+.fc-header-copy h1 {
+  margin: 0;
+  font-size: clamp(27px, 6.2vw, 35px);
+  font-weight: 900;
+  line-height: 1.16;
+  color: #261420;
+  letter-spacing: -0.015em;
+}
+
+.fc-header-copy p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #5C4B52;
+  max-width: 60ch;
+}
+
+.fc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fc-icon-toggle {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 104, 57, 0.28);
+  background: rgba(255, 252, 246, 0.88);
+  color: #4A3321;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+}
+
+.fc-icon-toggle:hover,
+.fc-icon-toggle.is-active {
+  background: rgba(140, 104, 57, 0.14);
+  border-color: #9E7749;
+}
+
+.fc-add-btn {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 180, 128, 0.45);
+  background: linear-gradient(135deg, #3A1D2E 0%, #271320 100%);
+  color: #FBF4EA;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(45, 22, 36, 0.20), inset 0 1px 0 rgba(255, 238, 210, 0.22);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.18s ease;
+}
+
+.fc-add-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 24px rgba(45, 22, 36, 0.26);
+}
+
+.fc-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(154, 117, 74, 0.26);
+  background: linear-gradient(135deg, rgba(255, 253, 249, 0.92) 0%, rgba(244, 238, 228, 0.88) 100%);
+  box-shadow: 0 6px 18px rgba(45, 22, 36, 0.05);
+}
+
+.fc-summary-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fc-summary-count span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6B575E;
+}
+
+.fc-summary-count strong {
+  font-size: 19px;
+  font-weight: 900;
+  color: #2B1522;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-summary-currencies {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.fc-summary-cur-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.fc-cur-flag {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.fc-summary-cur-item strong {
+  font-size: 14px;
+  font-weight: 850;
+  color: #361C2B;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-search-bar {
+  margin-top: -4px;
+}
+
+/* Luxury Metallic Card Carousel */
+.fc-carousel {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 4px 16px 26px;
+  margin-inline: -4px;
+  scrollbar-width: none;
+}
+
+.fc-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.fc-card {
+  position: relative;
+  flex: 0 0 min(86%, 364px);
+  scroll-snap-align: start;
+  border-radius: 24px;
+  overflow: hidden;
+  color: #FAF3E8;
+  border: 1.5px solid rgba(212, 174, 120, 0.44);
+  box-shadow:
+    0 20px 42px rgba(34, 16, 27, 0.24),
+    0 4px 12px rgba(34, 16, 27, 0.14),
+    inset 0 1px 0 rgba(255, 240, 214, 0.28);
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+  isolation: isolate;
+}
+
+.fc-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(110% 65% at 15% 10%, rgba(230, 198, 148, 0.18) 0%, transparent 62%),
+    radial-gradient(95% 75% at 88% 92%, rgba(186, 138, 79, 0.22) 0%, transparent 64%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fc-card:hover {
+  transform: translateY(-2px);
+}
+
+.fc-card.is-selected {
+  border-color: rgba(232, 198, 144, 0.85);
+  box-shadow:
+    0 24px 48px rgba(34, 16, 27, 0.30),
+    0 0 0 1px rgba(232, 198, 144, 0.36),
+    inset 0 1px 0 rgba(255, 244, 222, 0.36);
+}
+
+/* Signature Aamaly Card Finishes */
+.fc-card.fc-tone-espresso {
+  background: linear-gradient(155deg, #2C1E22 0%, #24191B 42%, #3D2B1F 76%, #20171B 100%);
+}
+
+.fc-card.fc-tone-plum {
+  background: linear-gradient(155deg, #381A2C 0%, #281220 44%, #462630 78%, #1F101A 100%);
+}
+
+.fc-card.fc-tone-aubergine {
+  background: linear-gradient(155deg, #301729 0%, #21111E 45%, #3B2527 78%, #1A1019 100%);
+}
+
+.fc-card.fc-tone-walnut {
+  background: linear-gradient(155deg, #3C281C 0%, #2A1B14 45%, #4A321F 78%, #211510 100%);
+}
+
+.fc-wave-svg {
+  position: absolute;
+  inset-inline: 0;
+  top: 56px;
+  width: 100%;
+  height: 126px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.94;
+}
+
+.fc-card-inner {
+  position: relative;
+  z-index: 1;
+  padding: 20px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+
+.fc-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fc-card-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1.25;
+  color: #FFFBF4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+.fc-card-type {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #DFC39A;
+  white-space: nowrap;
+  padding-top: 3px;
+}
+
+.fc-card-chip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  min-height: 36px;
+  margin-top: 2px;
+}
+
+.fc-chip-svg {
+  width: 48px;
+  height: 36px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+}
+
+.fc-card-currency-code {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(236, 206, 160, 0.85);
+}
+
+.fc-card-digits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+  margin-top: 6px;
+  color: #EED7B2;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-digits-last4 {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #F2DCBA;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+
+.fc-digits-dots {
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  color: rgba(238, 213, 174, 0.88);
+  white-space: nowrap;
+}
+
+/* 2x2 Frosted Dark Glass Metrics Grid + Luminous Metallic Gold Crosshair */
+.fc-metrics-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.fc-metrics-grid::before,
+.fc-metrics-grid::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fc-metrics-grid::before {
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, transparent 0%, rgba(229, 194, 140, 0.82) 32%, rgba(248, 224, 180, 0.96) 50%, rgba(229, 194, 140, 0.82) 68%, transparent 100%);
+}
+
+.fc-metrics-grid::after {
+  top: 6%;
+  bottom: 6%;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, transparent 0%, rgba(229, 194, 140, 0.82) 32%, rgba(248, 224, 180, 0.96) 50%, rgba(229, 194, 140, 0.82) 68%, transparent 100%);
+}
+
+.fc-metric-box {
+  position: relative;
+  z-index: 1;
+  background: rgba(18, 12, 16, 0.48);
+  border: 1px solid rgba(226, 192, 140, 0.16);
+  border-radius: 14px;
+  padding: 12px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  backdrop-filter: blur(8px);
+}
+
+.fc-metric-box.is-emphasis {
+  background: rgba(24, 15, 20, 0.58);
+  border-color: rgba(226, 192, 140, 0.30);
+}
+
+.fc-metric-box span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(235, 214, 186, 0.78);
+  line-height: 1.25;
+}
+
+.fc-metric-box strong {
+  font-size: clamp(14.5px, 3.8vw, 17px);
+  font-weight: 850;
+  color: #FFFBF4;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fc-usage-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 240, 216, 0.16);
+  overflow: hidden;
+  margin-top: -2px;
+}
+
+.fc-usage-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #B58A52, #E9CE9F);
+}
+
+/* Card Footer */
+.fc-card-footer {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fc-card-meta-line {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(236, 216, 190, 0.80);
+}
+
+.fc-card-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fc-select-btn {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1.3px solid rgba(228, 194, 142, 0.68);
+  background: rgba(24, 15, 20, 0.42);
+  color: #FBF2E4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.16s ease;
+}
+
+.fc-select-btn:hover {
+  background: rgba(214, 178, 126, 0.18);
+  border-color: #EBD0A4;
+}
+
+.fc-select-btn.is-selected {
+  background: linear-gradient(135deg, rgba(201, 162, 107, 0.28) 0%, rgba(124, 86, 46, 0.44) 100%);
+  border-color: #EED2A5;
+  color: #FFFDF8;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.28);
+}
+
+.fc-card-mini-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fc-mini-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 194, 142, 0.30);
+  background: rgba(18, 11, 16, 0.46);
+  color: #EED5B0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.fc-mini-icon-btn:hover {
+  background: rgba(214, 178, 126, 0.22);
+  border-color: rgba(235, 204, 155, 0.72);
+  color: #FFFDF8;
+}
+
+.fc-mini-icon-btn.is-danger:hover {
+  background: rgba(196, 62, 72, 0.28);
+  border-color: rgba(240, 126, 134, 0.65);
+  color: #FFD7DA;
+}
+
+/* Carousel Indicator Dots */
+.fc-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: -6px;
+}
+
+.fc-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background: rgba(140, 104, 57, 0.28);
+  cursor: pointer;
+  transition: width 0.22s ease, background 0.22s ease;
+}
+
+.fc-dot.is-active {
+  width: 24px;
+  background: linear-gradient(90deg, #8C6839, #C9A26B);
+}
+
+/* Lower Panels — Form, Rules & Ledger History */
+.fc-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+  gap: 16px;
+}
+
+.fc-panel {
+  border-radius: 22px;
+  padding: 20px;
+  border: 1px solid rgba(140, 104, 57, 0.22);
+  background: linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(248, 243, 234, 0.92) 100%);
+  box-shadow: 0 10px 26px rgba(45, 22, 36, 0.06);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fc-panel h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 850;
+  color: #2A1421;
+}
+
+.fc-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fc-panel-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #6B5860;
+}
+
+.fc-panel-edit-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 104, 57, 0.30);
+  background: rgba(255, 252, 246, 0.9);
+  color: #4D331E;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.fc-panel-edit-btn:hover {
+  background: rgba(140, 104, 57, 0.10);
+  border-color: #9E7749;
+}
+
+.fc-history-count {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7D5C36;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-seg-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(45, 22, 36, 0.06);
+  border: 1px solid rgba(140, 104, 57, 0.16);
+}
+
+.fc-seg-switch button {
+  min-height: 40px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #543E49;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fc-seg-switch button.is-active {
+  background: linear-gradient(135deg, #3A1D2E 0%, #26121F 100%);
+  color: #FFFBF5;
+  box-shadow: 0 5px 14px rgba(45, 22, 36, 0.22);
+}
+
+.fc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fc-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fc-field span {
+  font-size: 12px;
+  font-weight: 800;
+  color: #58424D;
+}
+
+.fc-field input,
+.fc-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(140, 104, 57, 0.24);
+  background: rgba(255, 255, 255, 0.88);
+  color: #261420;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fc-field input:focus,
+.fc-field select:focus {
+  border-color: #9E7749;
+  box-shadow: 0 0 0 3px rgba(201, 162, 107, 0.22);
+  outline: none;
+}
+
+.fc-submit-btn {
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 191, 138, 0.45);
+  background: linear-gradient(135deg, #9B7447 0%, #74522E 52%, #593C21 100%);
+  color: #FFFDF8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 850;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 10px 22px rgba(92, 62, 33, 0.26), inset 0 1px 0 rgba(255, 240, 214, 0.32);
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.fc-submit-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.fc-rules-panel {
+  align-content: start;
+}
+
+.fc-rule-item {
+  padding-top: 12px;
+  border-top: 1px solid rgba(140, 104, 57, 0.16);
+  display: grid;
+  gap: 5px;
+}
+
+.fc-rule-item:first-of-type {
+  padding-top: 4px;
+  border-top: none;
+}
+
+.fc-rule-item strong {
+  font-size: 13.5px;
+  font-weight: 850;
+  color: #7A5832;
+}
+
+.fc-rule-item p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #4D3D44;
+}
+
+.fc-empty-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #6B5860;
+}
+
+.fc-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fc-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.fc-table-wrap th {
+  text-align: start;
+  padding: 10px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7A5B36;
+  border-bottom: 1.5px solid rgba(140, 104, 57, 0.24);
+  white-space: nowrap;
+}
+
+.fc-table-wrap td {
+  text-align: start;
+  padding: 11px 10px;
+  border-bottom: 1px solid rgba(140, 104, 57, 0.12);
+  color: #2D1A25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-table-wrap tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.fc-amt-in {
+  font-weight: 850;
+  color: #1F7A52 !important;
+}
+
+.fc-amt-out {
+  font-weight: 850;
+  color: #9E3B42 !important;
+}
+
+.fc-row-del-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8A747D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.fc-row-del-btn:hover {
+  background: rgba(185, 58, 66, 0.10);
+  color: #A6333B;
+}
+
+/* Desktop Grid Expansion */
+@media (min-width: 780px) {
+  .fc-carousel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    overflow-x: visible;
+    padding: 4px 0 8px;
+    margin-inline: 0;
+    gap: 20px;
+  }
+
+  .fc-card {
+    flex: unset;
+  }
+
+  .fc-dots {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .fc-lower {
+    grid-template-columns: 1fr;
+  }
+
+  .fc-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fc-panel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .fc-card-inner {
+    padding: 18px 15px 16px;
+    gap: 12px;
+  }
+
+  .fc-card-title {
+    font-size: 18.5px;
+  }
+
+  .fc-digits-last4 {
+    font-size: 20px;
+  }
+
+  .fc-digits-dots {
+    font-size: 15px;
+  }
+
+  .fc-metric-box {
+    padding: 10px 10px 9px;
+  }
+}
+
+/* Dark Mode Parity (.theme-dark) */
+.theme-dark .fc-eyebrow {
+  color: #D2AC77;
+}
+
+.theme-dark .fc-header-copy h1 {
+  color: #FBF4EB;
+}
+
+.theme-dark .fc-header-copy p {
+  color: #C7B8C0;
+}
+
+.theme-dark .fc-icon-toggle {
+  background: rgba(38, 22, 32, 0.90);
+  border-color: rgba(201, 162, 107, 0.28);
+  color: #E7CFA9;
+}
+
+.theme-dark .fc-add-btn {
+  background: linear-gradient(135deg, #A27A4C 0%, #76532E 100%);
+  border-color: rgba(235, 202, 152, 0.45);
+  color: #FFFDF9;
+}
+
+.theme-dark .fc-summary-strip {
+  background: linear-gradient(135deg, rgba(38, 22, 32, 0.92) 0%, rgba(27, 16, 23, 0.94) 100%);
+  border-color: rgba(201, 162, 107, 0.24);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30);
+}
+
+.theme-dark .fc-summary-count span {
+  color: #BBA8B2;
+}
+
+.theme-dark .fc-summary-count strong,
+.theme-dark .fc-summary-cur-item strong {
+  color: #FBF3E8;
+}
+
+.theme-dark .fc-panel {
+  background: linear-gradient(180deg, rgba(35, 21, 30, 0.94) 0%, rgba(25, 15, 22, 0.96) 100%);
+  border-color: rgba(201, 162, 107, 0.22);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+.theme-dark .fc-panel h2 {
+  color: #FAF2E8;
+}
+
+.theme-dark .fc-panel-sub,
+.theme-dark .fc-empty-copy,
+.theme-dark .fc-rule-item p {
+  color: #C6B6BE;
+}
+
+.theme-dark .fc-panel-edit-btn {
+  background: rgba(48, 28, 40, 0.85);
+  border-color: rgba(201, 162, 107, 0.32);
+  color: #EAD2AE;
+}
+
+.theme-dark .fc-seg-switch {
+  background: rgba(255, 240, 220, 0.06);
+  border-color: rgba(201, 162, 107, 0.20);
+}
+
+.theme-dark .fc-seg-switch button {
+  color: #CCB9C2;
+}
+
+.theme-dark .fc-seg-switch button.is-active {
+  background: linear-gradient(135deg, #A37B4D 0%, #76532E 100%);
+  color: #FFFDF8;
+}
+
+.theme-dark .fc-field span {
+  color: #D7C6CE;
+}
+
+.theme-dark .fc-field input,
+.theme-dark .fc-field select {
+  background: rgba(18, 11, 16, 0.72);
+  border-color: rgba(201, 162, 107, 0.26);
+  color: #FAF3EA;
+}
+
+.theme-dark .fc-rule-item {
+  border-top-color: rgba(201, 162, 107, 0.16);
+}
+
+.theme-dark .fc-rule-item strong,
+.theme-dark .fc-history-count,
+.theme-dark .fc-table-wrap th {
+  color: #DFBE8D;
+}
+
+.theme-dark .fc-table-wrap td {
+  color: #F2E7DF;
+  border-bottom-color: rgba(201, 162, 107, 0.12);
+}
+
+.theme-dark .fc-amt-in {
+  color: #5CD199 !important;
+}
+
+.theme-dark .fc-amt-out {
+  color: #F18B92 !important;
+}
+
+.theme-dark .fc-row-del-btn {
+  color: #B49EA9;
+}
+
+.theme-dark .fc-row-del-btn:hover {
+  background: rgba(235, 95, 105, 0.18);
+  color: #FFB4BA;
+}
+
