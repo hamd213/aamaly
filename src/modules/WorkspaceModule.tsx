@@ -433,6 +433,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [section, selectedScheduleId, selectedAssetId]);
   useEffect(() => { setLedgerFilter('all'); }, [selectedScheduleId]);
   const [installmentDeleteTarget, setInstallmentDeleteTarget] = useState<{ kind: 'row'; record: RecordItem } | { kind: 'schedule'; group: { id: string; rows: RecordItem[]; head: RecordItem } } | null>(null);
+  const [installmentPaymentTarget, setInstallmentPaymentTarget] = useState<RecordItem | null>(null);
+  const [installmentPaymentAccountId, setInstallmentPaymentAccountId] = useState('');
   const [deletingInstallment, setDeletingInstallment] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<{
     id: string;
@@ -1456,10 +1458,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setAll(prev => ({ ...prev, installments: [...(prev.installments ?? []), newRow] }));
     openEdit(newRow);
   };
-  const togglePaid = (rowId: string) => setAll(prev => {
-    const current = (prev.installments ?? []).find(row => row.id === rowId);
-    if (!current) return prev;
-    const nextStatus = current.status === 'paid' ? 'upcoming' : 'paid';
+  const togglePaid = (rowId: string) => {
+    const current = (all.installments ?? []).find(row => row.id === rowId);
+    if (!current) return;
+    if (current.status !== 'paid') { setInstallmentPaymentTarget(current); setInstallmentPaymentAccountId(''); return; }
+    setAll(prev => {
+    const latest = (prev.installments ?? []).find(row => row.id === rowId);
+    if (!latest) return prev;
+    const current = latest;
+    const nextStatus = 'upcoming';
     const nextRow = {
       ...current,
       status: nextStatus,
@@ -1473,7 +1480,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         : [{ id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Automatically posted from installment payment', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: linkedAccount.id, accountName: linkedAccount.title }]
       : [];
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
-  });
+    });
+  };
+  const confirmInstallmentPayment = () => {
+    const target = installmentPaymentTarget;
+    const account = (all.money ?? []).find(row => row.id === installmentPaymentAccountId && (row.kind === 'bank' || row.kind === 'cash') && row.currency === target?.currency);
+    if (!target || !account) { setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه السداد.','Choose the bank account or cash wallet used for this payment.'))); return; }
+    setAll(prev => {
+      const current = (prev.installments ?? []).find(row => row.id === target.id);
+      if (!current) return prev;
+      const nextRow = { ...current, status: 'paid', paidDate: today(), accountId: account.id, paymentMethod: account.title, tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) };
+      const ledgerEntries: RecordItem[] = current.tranches?.length
+        ? current.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id, title: current.title + ' · ' + tranche.amount, amount: tranche.amount, currency: current.currency, date: today(), status: 'completed', details: 'Installment payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: account.id, accountName: account.title }))
+        : [{ id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Installment payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: account.id, accountName: account.title }];
+      return { ...prev, installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
+    });
+    setInstallmentPaymentTarget(null); setInstallmentPaymentAccountId('');
+  };
   useEffect(() => { if (section === 'installments' && selectedScheduleId && !scheduleGroups.some(group => group.id === selectedScheduleId)) setSelectedScheduleId(null); }, [section, selectedScheduleId, scheduleGroups]);
   useEffect(() => { if (section === 'wealth' && selectedAssetId && !(all.wealth ?? []).some(asset => asset.id === selectedAssetId)) setSelectedAssetId(null); }, [section, selectedAssetId, all.wealth]);
   if (section === 'settings') return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
@@ -2657,6 +2680,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>}
       </div>;
     })()}
+<>
+    {installmentPaymentTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setInstallmentPaymentTarget(null);}}><section className="aw-modal" role="dialog" aria-modal="true" dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تسجيل سداد القسط','RECORD INSTALLMENT PAYMENT'))}</span><h2>{installmentPaymentTarget.title}</h2></div><button type="button" onClick={()=>setInstallmentPaymentTarget(null)}><X size={20}/></button></header><p>{text(c('اختر الحساب البنكي أو الكاش الذي خرج منه مبلغ السداد.','Choose the bank account or cash wallet used to fund this payment.'))}</p><label>{text(c('السداد من حساب / كاش','Pay from bank / cash'))}<select required value={installmentPaymentAccountId} onChange={e=>setInstallmentPaymentAccountId(e.target.value)}><option value="">{text(c('اختر الحساب','Select account'))}</option>{(all.money??[]).filter(row=>!row.isDemo&&(row.kind==='bank'||row.kind==='cash')&&row.currency===installmentPaymentTarget.currency).map(row=><option key={row.id} value={row.id}>{row.title} · {row.currency}</option>)}</select></label><footer><button type="button" className="aw-secondary" onClick={()=>setInstallmentPaymentTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmInstallmentPayment}><Check size={16}/>{text(c('تأكيد السداد','Confirm payment'))}</button></footer></section></div>}
     {installmentDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !deletingInstallment) setInstallmentDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
       <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف من جدول الأقساط؟','Delete installment schedule data?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} disabled={deletingInstallment} onClick={() => setInstallmentDeleteTarget(null)}><X size={20}/></button></header>
       <p>{installmentDeleteTarget.kind === 'row' ? text(c('سيتم حذف هذا القسط من جدول الشقة نفسه، وحذف أي حركة مالية مرتبطة به. لن يتم حذف الشقة من موديول الثروة.','This installment will be removed from the apartment schedule itself, along with linked ledger entries. The property will remain in Wealth.')) : text(c('سيتم حذف الجدول وكل أقساطه وحركاته المالية المرتبطة. سيظل الأصل العقاري محفوظاً في موديول الثروة.','This will delete the schedule, all its installments, and linked ledger entries. The property asset will remain in Wealth.'))}</p>
