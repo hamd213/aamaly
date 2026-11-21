@@ -2125,7 +2125,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
       ].map(line => ({ ...line, currency: row.currency }));
     });
-    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); const isFixed = (line: typeof projectionTableLines[number]) => line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total'; return projectionTableLines.slice().sort((a,b) => { const af=isFixed(a), bf=isFixed(b); if(af!==bf)return af?1:-1; const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
+    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); const priority = (line: typeof projectionTableLines[number]) => line.kind === 'opening' ? 0 : line.kind === 'income-total' ? 1 : line.kind === 'expense-total' ? 3 : line.kind === 'net-total' ? 4 : 2; return projectionTableLines.slice().sort((a,b) => { const pa=priority(a), pb=priority(b); if(pa!==pb)return pa-pb; if(pa!==2)return 0; const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
@@ -3831,19 +3831,6 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
       return saved && valid.includes(saved as ModuleSection | 'cards') ? saved as ModuleSection | 'cards' : 'money';
     } catch { return 'money'; }
   });
-  const [showFinanceTabsOnScrollUp, setShowFinanceTabsOnScrollUp] = useState(false);
-  useEffect(() => {
-    let lastScrollY = window.scrollY;
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      if (currentScrollY < 80) setShowFinanceTabsOnScrollUp(false);
-      else if (currentScrollY < lastScrollY - 2) setShowFinanceTabsOnScrollUp(true);
-      else if (currentScrollY > lastScrollY + 2) setShowFinanceTabsOnScrollUp(false);
-      lastScrollY = currentScrollY;
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
   useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
   useEffect(() => {
     if (!openCreateSignal) return;
@@ -3858,7 +3845,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   ];
   const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
-    <nav className={'aw-finance-tabs' + (showFinanceTabsOnScrollUp ? ' is-scroll-reveal' : '')} aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
+    <nav className="aw-finance-tabs aw-finance-main-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
     {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
     {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
       <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
