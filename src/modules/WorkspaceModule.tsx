@@ -2205,8 +2205,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const expectedIncome = monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);
             const expectedCommitments = monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);
             const actualPaid = monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
-            const expectedRemaining = expectedIncome - expectedCommitments;
-            const actualRemaining = receivedIncome(cur) - actualPaid;
+            const openingBalance = (all.money ?? []).filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === cur).reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
+            const expectedRemaining = openingBalance + expectedIncome - expectedCommitments;
+            const actualRemaining = openingBalance + receivedIncome(cur) - actualPaid;
             return (
               <div key={cur} className="sp-cashflow-split">
                 <div className="sp-cashflow-col">
@@ -3476,7 +3477,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       const opening=balance;
       const due=Math.min(Math.max(0,opening+purchases),166.667);
       const remaining=Math.max(0,due-paid);
-      const projectedPayment=paid>due?paid:due;
+      const projectedPayment = key === monthKey ? paid : Math.max(paid, due);
       balance=Math.max(0,opening+purchases-projectedPayment);
       return {month:key,opening,purchases,due,paid,remaining,closing:balance};
     });
@@ -3661,7 +3662,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       <button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false}:card));setCloseChoice(null);}}>{text(closeChoice.active===false?'رجوع':'إغلاق مع الإبقاء على الالتزامات المستقبلية',closeChoice.active===false?'Back':'Close but keep future commitments')}</button>
       <button type="button" className="fc-submit-btn" onClick={()=>setCloseChoice(null)}>{text('رجوع','Back')}</button></div>
     </div></div>}
-    {selected === 'warba-credit' && (
+    {(
       <div className="fc-panel fc-rules-panel fc-warba-schedule">
         <h2>{text('جدول سداد فيزا وربة المرن','Warba flexible repayment schedule')}</h2>
         <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من 166.667 د.ك.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above KWD 166.667 automatically reduce the next months’ balance.')}</p>
