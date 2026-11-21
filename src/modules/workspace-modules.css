@@ -6425,6 +6425,25 @@
   display: none;
 }
 
+.fc-card.fc-credit-compact {
+  flex-basis: min(72%, 310px);
+  border-radius: 18px;
+}
+.fc-credit-compact .fc-card-inner { padding: 15px 17px; gap: 9px; }
+.fc-credit-compact .fc-card-top { margin-bottom: 2px; }
+.fc-credit-compact .fc-card-chip-row { margin-block: 2px; }
+.fc-credit-compact .fc-card-digits { margin-block: 3px; font-size: 0.9rem; }
+.fc-credit-compact .fc-metrics-grid { gap: 6px; }
+.fc-credit-compact .fc-metric-box { padding: 7px 8px; }
+.fc-credit-compact .fc-card-footer { padding-top: 8px; }
+.fc-credit-compact .fc-usage-track { margin-top: 5px; }
+.fc-card.is-card-closed { filter: saturate(.45); opacity: .78; }
+.fc-modal-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: 18px; background: rgba(13, 10, 15, .62); backdrop-filter: blur(5px);
+}
+.fc-modal-backdrop > .fc-panel { width: min(100%, 520px); max-height: 90vh; overflow: auto; }
+.fc-modal-backdrop .fc-form-grid { display: grid; gap: 10px; }
 .fc-card {
   position: relative;
   flex: 0 0 min(86%, 364px);
