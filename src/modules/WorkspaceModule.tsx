@@ -323,9 +323,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [draggedSalaryLine, setDraggedSalaryLine] = useState<string | null>(null);
   const reorderSalaryLine = (targetKey: string) => {
     if (!draggedSalaryLine || draggedSalaryLine === targetKey) { setDraggedSalaryLine(null); return; }
-    const keys = orderedProjectionTableLines
-      .filter(item => item.kind !== 'income-total' && item.kind !== 'expense-total' && item.kind !== 'net-total')
-      .map(item => item.key);
+    const keys = Array.from(document.querySelectorAll<HTMLTableRowElement>('.sp-salary-screen .sp-table tbody tr[data-salary-line-key]'))
+      .filter(row => !row.classList.contains('sp-row-income-total') && !row.classList.contains('sp-row-expense-total') && !row.classList.contains('sp-row-net-total'))
+      .map(row => row.dataset.salaryLineKey)
+      .filter((key): key is string => Boolean(key));
     const from = keys.indexOf(draggedSalaryLine);
     const to = keys.indexOf(targetKey);
     if (from >= 0 && to >= 0) {
