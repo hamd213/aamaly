@@ -2118,8 +2118,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
-        ...incomeDetailLines,
         { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
+        ...incomeDetailLines,
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
@@ -2316,8 +2316,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       </span>
                     </th>
                     {line.values.map((value, index) => (
-                      <td key={projectionMonths[index]} className={typeof value === 'number' && value < 0 ? 'is-negative' : ''}>
-                        {value === null ? '—' : plannerAmount(value, line.currency)}
+                      <td key={projectionMonths[index]} className={[
+                        typeof value === 'number' && value < 0 ? 'is-negative' : '',
+                        line.kind === 'expense-item' || line.kind === 'expense-total' ? 'is-expense' : ''
+                      ].filter(Boolean).join(' ')}>
+                        {value === null ? '—' : plannerAmount(line.kind === 'expense-item' || line.kind === 'expense-total' ? -Math.abs(value) : value, line.currency)}
                       </td>
                     ))}
                   </tr>
