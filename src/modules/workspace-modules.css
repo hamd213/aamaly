@@ -7279,7 +7279,12 @@
 
 .aw-finance-hub > .aw-finance-main-tabs {
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
+  top: 0;
   z-index: 80;
   box-shadow: 0 8px 22px rgba(35, 18, 28, 0.16);
+}
+@media (max-width: 720px) {
+  .aw-finance-hub > .aw-finance-main-tabs {
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+  }
 }
