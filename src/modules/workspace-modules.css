@@ -5522,6 +5522,719 @@
   }
 }
 
+/* ============================================================================
+   INSTALLMENTS & SCHEDULES LISTING REDESIGN (.ins-*)
+   Matches Luxury Warm Ivory Plan Card + Bronze Donut + Velvet Plum Banner +
+   Bronze-Framed Currency Metrics + Color-Coded Schedule Cards
+   ============================================================================ */
+.ins-plan-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px 18px 15px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.92) 0%, transparent 48%),
+    linear-gradient(135deg, #F6F1EA 0%, #ECE4D9 52%, #F5F0E8 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 30px rgba(45, 22, 36, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ins-plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ins-plan-title-group {
+  display: grid;
+  gap: 3px;
+  text-align: start;
+  min-width: 0;
+}
+
+.ins-plan-title-group h1 {
+  margin: 0;
+  font-size: clamp(22px, 6vw, 27px);
+  font-weight: 900;
+  color: #24141E;
+  line-height: 1.2;
+}
+
+.ins-plan-brand {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6E5F66;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ins-progress-ring {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+  display: grid;
+  place-items: center;
+}
+
+.ins-ring-svg {
+  width: 76px;
+  height: 76px;
+  transform: rotate(-90deg);
+}
+
+.ins-ring-track {
+  fill: none;
+  stroke: rgba(180, 158, 134, 0.34);
+  stroke-width: 5.5;
+}
+
+.ins-ring-fill {
+  fill: none;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.ins-ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.ins-ring-eq {
+  font-size: 11px;
+  font-weight: 900;
+  color: #6B4D2D;
+  line-height: 1;
+}
+
+.ins-ring-center strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #24141E;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-ring-center small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #705F67;
+  letter-spacing: 0.04em;
+}
+
+.ins-seg-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(212, 198, 182, 0.75);
+  box-shadow: inset 0 1px 3px rgba(45, 22, 36, 0.06);
+}
+
+.ins-seg-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #36242E;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ins-seg-btn.is-active {
+  background: linear-gradient(135deg, #634427 0%, #9E7850 55%, #6F4E2E 100%);
+  color: #FFFFFF;
+  box-shadow: 0 5px 14px rgba(103, 71, 41, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Dark Velvet Plum Action Banner */
+.ins-hero-banner {
+  display: grid;
+  gap: 13px;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 18% 15%, rgba(164, 114, 134, 0.22) 0%, transparent 50%),
+    linear-gradient(145deg, #432838 0%, #321C29 55%, #24131D 100%);
+  border: 1.5px solid rgba(206, 174, 128, 0.52);
+  box-shadow: 0 12px 28px rgba(36, 19, 29, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ins-hero-copy {
+  display: grid;
+  gap: 5px;
+  text-align: start;
+}
+
+.ins-hero-copy h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+}
+
+.ins-hero-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: rgba(244, 236, 240, 0.85);
+}
+
+.ins-hero-action-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.ins-create-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 13px;
+  border: 1.3px solid rgba(214, 183, 138, 0.72);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FAF3E8;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.ins-create-btn:hover {
+  background: rgba(214, 183, 138, 0.16);
+  border-color: #E2C190;
+}
+
+.ins-create-btn:active {
+  transform: scale(0.98);
+}
+
+/* Compact Bronze-Framed Metrics Strip */
+.ins-metrics-strip {
+  display: grid;
+  gap: 8px;
+  padding: 13px 16px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #FBF8F3 0%, #F1EAE0 100%);
+  border: 1.5px solid #9D7A54;
+  box-shadow: 0 8px 22px rgba(45, 22, 36, 0.07), inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ins-metrics-kicker {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4A3842;
+  text-align: start;
+}
+
+.ins-metrics-body {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.ins-metric-stat {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+
+.ins-metric-stat strong {
+  font-size: 20px;
+  font-weight: 900;
+  color: #24141E;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-metric-stat.is-bronze strong {
+  color: #8E683B;
+}
+
+.ins-metric-stat span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5D4E55;
+  white-space: nowrap;
+}
+
+.ins-metric-currencies {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+  min-width: 0;
+}
+
+.ins-cur-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-cur-flag {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.ins-cur-code {
+  font-size: 12px;
+  font-weight: 800;
+  color: #4E3D45;
+}
+
+.ins-cur-row strong {
+  font-size: 14px;
+  font-weight: 900;
+  color: #21121B;
+}
+
+.ins-cur-empty {
+  color: #8A7C82;
+  font-weight: 700;
+}
+
+/* Color-Coded Schedule Cards List */
+.ins-cards-list {
+  display: grid;
+  gap: 11px;
+  width: 100%;
+}
+
+.ins-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 10px;
+  padding: 14px 15px 13px;
+  padding-inline-end: 19px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #FDFBF8 0%, #F4EFE7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 22px rgba(45, 22, 36, 0.065), 0 1px 3px rgba(45, 22, 36, 0.035);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+.ins-card::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  inset-inline-end: 0;
+  width: 5.5px;
+  border-radius: 999px;
+  background: #8C6839;
+}
+
+.ins-card.is-olive::after { background: #6E7A48; }
+.ins-card.is-blue::after { background: #4C7397; }
+.ins-card.is-gold::after { background: #B7974B; }
+.ins-card.is-terracotta::after { background: #B86B43; }
+.ins-card.is-bronze::after { background: #8C6839; }
+
+.ins-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(45, 22, 36, 0.1);
+}
+
+.ins-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ins-card-ident {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ins-card-badge {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(45, 22, 36, 0.14);
+}
+
+.ins-card-badge.is-olive { background: linear-gradient(145deg, #7D8B54 0%, #606C3D 100%); }
+.ins-card-badge.is-blue { background: linear-gradient(145deg, #5A84AA 0%, #3E6385 100%); }
+.ins-card-badge.is-gold { background: linear-gradient(145deg, #C7A75B 0%, #9E7E38 100%); }
+.ins-card-badge.is-terracotta { background: linear-gradient(145deg, #C97A50 0%, #A35B35 100%); }
+.ins-card-badge.is-bronze { background: linear-gradient(145deg, #A37B4E 0%, #7C5A34 100%); }
+
+.ins-card-head-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+}
+
+.ins-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ins-card-head-text h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #21121B;
+  line-height: 1.25;
+}
+
+.ins-card-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5C4E55;
+}
+
+.ins-open-btn {
+  min-width: 72px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 12px;
+  border: 1.2px solid #C8BEB2;
+  background: rgba(255, 255, 255, 0.78);
+  color: #24141E;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.ins-open-btn:hover {
+  background: #FFFFFF;
+  border-color: #8C6839;
+}
+
+.ins-open-btn:active {
+  transform: scale(0.97);
+}
+
+.ins-card-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.ins-card-meta-col {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.ins-completed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ins-pill-done {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2F8B5B;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ins-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5B4D54;
+}
+
+.ins-card-date {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #74666D;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-progress-track {
+  width: 100%;
+  height: 5.5px;
+  border-radius: 999px;
+  background: #E2DBD0;
+  overflow: hidden;
+}
+
+.ins-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.ins-progress-bar.is-olive { background: #6E7A48; }
+.ins-progress-bar.is-blue { background: #4C7397; }
+.ins-progress-bar.is-gold { background: #B7974B; }
+.ins-progress-bar.is-terracotta { background: #B86B43; }
+.ins-progress-bar.is-bronze { background: #8C6839; }
+
+.ins-amounts-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #675860;
+}
+
+.ins-amounts-line strong {
+  color: #24141E;
+  font-weight: 800;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.ins-card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ins-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 29px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #DDD4C7;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4D3B44;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.ins-tool-btn:hover {
+  background: #FFFFFF;
+  border-color: #A48358;
+  color: #24141E;
+}
+
+.ins-tool-btn.is-danger:hover {
+  border-color: #C45B4D;
+  color: #B63B32;
+}
+
+.ins-bottom-note {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #74666D;
+  line-height: 1.5;
+}
+
+/* Dark Theme Support for Installments & Schedules Listing */
+.theme-dark .ins-plan-card {
+  background: linear-gradient(135deg, #271C23 0%, #1F151C 60%, #261B22 100%);
+  border-color: rgba(201, 162, 107, 0.25);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+}
+
+.theme-dark .ins-plan-title-group h1,
+.theme-dark .ins-ring-center strong {
+  color: #F8F0E8;
+}
+
+.theme-dark .ins-plan-brand,
+.theme-dark .ins-ring-center small {
+  color: #B2A2AA;
+}
+
+.theme-dark .ins-ring-eq {
+  color: #DFBC89;
+}
+
+.theme-dark .ins-ring-track {
+  stroke: rgba(201, 162, 107, 0.2);
+}
+
+.theme-dark .ins-seg-tabs {
+  background: #1B1218;
+  border-color: #3D2E37;
+}
+
+.theme-dark .ins-seg-btn {
+  color: #D2C3CB;
+}
+
+.theme-dark .ins-seg-btn.is-active {
+  color: #FFFFFF;
+}
+
+.theme-dark .ins-hero-banner {
+  border-color: rgba(206, 174, 128, 0.42);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.46);
+}
+
+.theme-dark .ins-metrics-strip {
+  background: linear-gradient(180deg, #261B22 0%, #1D141A 100%);
+  border-color: rgba(201, 162, 107, 0.48);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+.theme-dark .ins-metrics-kicker,
+.theme-dark .ins-metric-stat span,
+.theme-dark .ins-cur-code {
+  color: #BEB0B7;
+}
+
+.theme-dark .ins-metric-stat strong,
+.theme-dark .ins-cur-row strong {
+  color: #F7EFE7;
+}
+
+.theme-dark .ins-metric-stat.is-bronze strong {
+  color: #E2B783;
+}
+
+.theme-dark .ins-card {
+  background: linear-gradient(180deg, #251A21 0%, #1D141A 100%);
+  border-color: rgba(201, 162, 107, 0.2);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+.theme-dark .ins-card-head-text h3,
+.theme-dark .ins-amounts-line strong {
+  color: #F7EFE7;
+}
+
+.theme-dark .ins-card-sub,
+.theme-dark .ins-progress-meta,
+.theme-dark .ins-card-date,
+.theme-dark .ins-amounts-line,
+.theme-dark .ins-bottom-note {
+  color: #B4A5AD;
+}
+
+.theme-dark .ins-progress-track {
+  background: #362831;
+}
+
+.theme-dark .ins-open-btn {
+  background: #2C2027;
+  border-color: #4D3B46;
+  color: #F6EEE6;
+}
+
+.theme-dark .ins-open-btn:hover {
+  background: #352730;
+  border-color: #C9A26B;
+}
+
+.theme-dark .ins-tool-btn {
+  background: #291D24;
+  border-color: #43323C;
+  color: #D9CBD2;
+}
+
+@media (max-width: 480px) {
+  .ins-plan-card {
+    padding: 15px 14px 13px;
+  }
+
+  .ins-progress-ring,
+  .ins-ring-svg {
+    width: 68px;
+    height: 68px;
+    flex-basis: 68px;
+  }
+
+  .ins-metrics-body {
+    gap: 10px;
+  }
+
+  .ins-metric-stat strong {
+    font-size: 18px;
+  }
+
+  .ins-cur-row strong {
+    font-size: 12.5px;
+  }
+
+  .ins-card {
+    padding: 12px 13px 12px;
+    padding-inline-end: 17px;
+  }
+
+  .ins-card-badge {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+
+  .ins-card-head-text h3 {
+    font-size: 15.5px;
+  }
+
+  .ins-open-btn {
+    min-width: 62px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+  }
+}
+
 
 
 
