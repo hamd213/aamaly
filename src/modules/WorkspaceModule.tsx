@@ -1736,7 +1736,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
-      return [normalize(item.title), normalize(item.plannerCategory || (item.plannerType === 'income' ? 'دخل' : 'التزام')), item.currency, item.plannerType || '', item.recurrence || 'once', item.dueDay || ''].join('|');
+      return [normalize(item.title), normalize(item.plannerCategory || (item.plannerType === 'income' ? 'دخل' : 'التزام')), item.currency, item.plannerType || ''].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
       const key = salaryDetailKey(item);
