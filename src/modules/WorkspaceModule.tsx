@@ -2258,6 +2258,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
+                        <span className="sp-row-order-tools" aria-label={text(c('ترتيب الصف','Reorder row'))}><button type="button" aria-label={text(c('تحريك لأعلى','Move up'))} onClick={() => { const keys=orderedProjectionTableLines.map(item=>item.key); const index=keys.indexOf(line.key); if(index>0){[keys[index-1],keys[index]]=[keys[index],keys[index-1]];setSalaryLineOrder(keys);} }}>↑</button><button type="button" aria-label={text(c('تحريك لأسفل','Move down'))} onClick={() => { const keys=orderedProjectionTableLines.map(item=>item.key); const index=keys.indexOf(line.key); if(index>=0&&index<keys.length-1){[keys[index+1],keys[index]]=[keys[index],keys[index+1]];setSalaryLineOrder(keys);} }}>↓</button></span>
                         {line.kind === 'income-total' && <span className="sp-row-badge is-plus" aria-hidden="true">+</span>}
                         {line.kind === 'expense-total' && <span className="sp-row-badge is-minus" aria-hidden="true">−</span>}
                       </span>
