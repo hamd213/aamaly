@@ -2999,12 +2999,89 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 }
 
 
+
+type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string };
+type CreditCardAccount = { id: string; bank: string; limit: number; repayment: 'full' | 'capped'; monthlyCap: number; monthlyFee: number; annualFee: number; annualFeeMonth: number };
+const CREDIT_CARDS_KEY = 'aamaly-credit-cards-v1';
+const defaultCreditCards: CreditCardAccount[] = [
+  { id: 'kfh-credit', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, monthlyFee: 0, annualFee: 25, annualFeeMonth: 2 },
+  { id: 'warba-credit', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 166.667, monthlyFee: 8.5, annualFee: 0, annualFeeMonth: 0 }
+];
+function CreditCardsPanel({ language }: { language: Lang }) {
+  const rtl = language === 'ar';
+  const text = (ar: string, en: string) => rtl ? ar : en;
+  const [cards, setCards] = useState<CreditCardAccount[]>(() => {
+    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) && parsed.cards.length ? parsed.cards : defaultCreditCards; }
+    catch { return defaultCreditCards; }
+  });
+  const [moves, setMoves] = useState<CreditCardMove[]>(() => {
+    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.moves) ? parsed.moves : []; }
+    catch { return []; }
+  });
+  const [selected, setSelected] = useState('kfh-credit');
+  const [moveKind, setMoveKind] = useState<'purchase'|'payment'>('purchase');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState('');
+  const [notice, setNotice] = useState('');
+  useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
+  const balanceFor = (id: string) => moves.filter(m => m.cardId === id).reduce((sum,m) => sum + (m.kind === 'purchase' ? m.amount : -m.amount), 0);
+  const fmt = (n: number) => new Intl.NumberFormat('en-KW',{minimumFractionDigits:3,maximumFractionDigits:3}).format(n) + ' KWD';
+  const submitMove = (e: FormEvent) => {
+    e.preventDefault();
+    const value = Number(amount);
+    const card = cards.find(c => c.id === selected);
+    if (!card || !Number.isFinite(value) || value <= 0) { setNotice(text('أدخل مبلغًا صحيحًا.','Enter a valid amount.')); return; }
+    const outstanding = Math.max(0,balanceFor(card.id));
+    if (moveKind === 'purchase' && value > card.limit - outstanding + 0.0001) { setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.','Amount exceeds the available credit limit.')); return; }
+    if (moveKind === 'payment' && value > outstanding + 0.0001) { setNotice(text('مبلغ السداد أكبر من المديونية الحالية.','Payment exceeds the current outstanding balance.')); return; }
+    setMoves(prev => [{id: 'cc-' + Date.now(),cardId:card.id,kind:moveKind,amount:value,date,note:note.trim()},...prev]);
+    setAmount(''); setNote(''); setNotice(text('تم تسجيل الحركة.','Transaction recorded.'));
+  };
+  const currentMonth = Number(today().slice(5,7));
+  return <section className="aw-section aw-credit-cards" dir={rtl?'rtl':'ltr'}>
+    <header className="aw-section-heading"><div><span className="aw-eyebrow">{text('إدارة البطاقات الائتمانية','CREDIT CARD MANAGEMENT')}</span><h1>{text('الفيز','Credit cards')}</h1><p>{text('تابع الحد الائتماني والمستخدم والمتاح ومواعيد السداد والرسوم.','Track credit limits, usage, available credit, repayments and fees.')}</p></div></header>
+    <div className="aw-credit-grid">{cards.map(card => {
+      const outstanding = Math.max(0,balanceFor(card.id));
+      const available = Math.max(0,card.limit-outstanding);
+      const due = card.repayment === 'full' ? outstanding : Math.min(outstanding,card.monthlyCap);
+      const feeDue = card.monthlyFee + (card.annualFeeMonth === currentMonth ? card.annualFee : 0);
+      const isKfh = card.id === 'kfh-credit';
+      return <article key={card.id} className={'aw-credit-card '+(isKfh?'is-kfh':'is-warba')}>
+        <div className="aw-credit-card-top"><span>{card.bank}</span><span className="aw-credit-chip" aria-hidden="true">▦</span></div>
+        <div className="aw-credit-card-label">{text('بطاقة ائتمانية','CREDIT CARD')}</div>
+        <div className="aw-credit-card-number">•••• &nbsp; •••• &nbsp; •••• &nbsp; {isKfh?'0400':'2000'}</div>
+        <div className="aw-credit-card-bottom"><div><small>{text('الحد الائتماني','CREDIT LIMIT')}</small><strong>{fmt(card.limit)}</strong></div><div><small>{text('المتاح','AVAILABLE')}</small><strong>{fmt(available)}</strong></div></div>
+        <div className="aw-credit-progress"><span style={{width:Math.min(100,card.limit ? outstanding/card.limit*100 : 0)+'%'}}/></div>
+        <div className="aw-credit-stats"><div><span>{text('المستخدم','Used')}</span><strong>{fmt(outstanding)}</strong></div><div><span>{text('السداد المطلوب','Repayment due')}</span><strong>{fmt(due)}</strong></div></div>
+        <div className="aw-credit-fees">{card.monthlyFee>0?text('رسوم شهرية: ','Monthly fee: ')+fmt(card.monthlyFee):text('رسوم سنوية: ','Annual fee: ')+fmt(card.annualFee)+' '+text('في فبراير','in February')}{card.annualFeeMonth===currentMonth && card.annualFee>0 ? ' · '+text('مستحقة هذا الشهر','due this month'):''}</div>
+        <button type="button" className="aw-credit-action" onClick={()=>setSelected(card.id)}>{selected===card.id?text('محدد للتسجيل','Selected'):text('تسجيل حركة','Record activity')}</button>
+      </article>;
+    })}</div>
+    <div className="aw-credit-lower">
+      <form className="aw-credit-form" onSubmit={submitMove}>
+        <h2>{text('تسجيل مشتريات أو سداد','Record purchase or repayment')}</h2>
+        <label>{text('البطاقة','Card')}<select value={selected} onChange={e=>setSelected(e.target.value)}>{cards.map(card=><option key={card.id} value={card.id}>{card.bank}</option>)}</select></label>
+        <div className="aw-form-grid"><label>{text('نوع الحركة','Transaction type')}<select value={moveKind} onChange={e=>setMoveKind(e.target.value as 'purchase'|'payment')}><option value="purchase">{text('مشتريات / استخدام','Purchase / charge')}</option><option value="payment">{text('سداد','Repayment')}</option></select></label><label>{text('المبلغ (د.ك)','Amount (KWD)')}<input required type="number" min="0.001" step="0.001" value={amount} onChange={e=>setAmount(e.target.value)}/></label></div>
+        <div className="aw-form-grid"><label>{text('التاريخ','Date')}<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>{text('البيان (اختياري)','Note (optional)')}<input value={note} onChange={e=>setNote(e.target.value)}/></label></div>
+        {notice && <p className="aw-notice" role="status">{notice}</p>}
+        <button className="aw-primary" type="submit">{text('حفظ الحركة','Save transaction')}</button>
+      </form>
+      <aside className="aw-credit-rules"><h2>{text('قواعد السداد','Repayment rules')}</h2>
+        <p><strong>{text('بيت التمويل: ','KFH: ')}</strong>{text('سداد كامل الرصيد المستخدم دفعة واحدة عند الاستحقاق، ورسوم سنوية 25 د.ك في فبراير.','Full outstanding balance in one payment at the due date; annual fee KWD 25 in February.')}</p>
+        <p><strong>{text('وربة: ','Warba: ')}</strong>{text('إذا كان المستخدم أقل من 166.667 د.ك يُسدد بالكامل، وإذا زاد يكون سداد أصل المديونية بحد أقصى 166.667 د.ك شهريًا، بالإضافة إلى 8.5 د.ك رسوم شهرية.','If usage is below KWD 166.667 it is repaid in full; otherwise monthly principal repayment is capped at KWD 166.667, plus a KWD 8.5 monthly fee.')}</p>
+      </aside>
+    </div>
+    <div className="aw-credit-history"><h2>{text('سجل الحركات','Activity history')}</h2>{moves.length===0?<p>{text('لا توجد حركات مسجلة حتى الآن.','No activity recorded yet.')}</p>:<div className="aw-table-wrap"><table><thead><tr><th>{text('التاريخ','Date')}</th><th>{text('البطاقة','Card')}</th><th>{text('الحركة','Activity')}</th><th>{text('المبلغ','Amount')}</th><th>{text('البيان','Note')}</th></tr></thead><tbody>{moves.map(move=><tr key={move.id}><td>{move.date}</td><td>{cards.find(card=>card.id===move.cardId)?.bank??'—'}</td><td>{move.kind==='purchase'?text('مشتريات','Purchase'):text('سداد','Repayment')}</td><td>{(move.kind==='purchase'?'+':'−')+fmt(move.amount)}</td><td>{move.note||'—'}</td></tr>)}</tbody></table></div>}</div>
+  </section>;
+}
+
 function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { language: Lang; openCreateSignal?: number; quickAddType?: string }) {
   const rtl = language === 'ar';
-  const [tab, setTab] = useState<ModuleSection>(() => {
+  const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
       const saved = localStorage.getItem('aamaly-finance-last-tab');
-      const valid: ModuleSection[] = ['money','commitments','installments','salary'];
+      const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary'];
       return saved && valid.includes(saved as ModuleSection) ? saved as ModuleSection : 'money';
     } catch { return 'money'; }
   });
@@ -3014,19 +3091,21 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
     setTab(target);
   }, [openCreateSignal, quickAddType]);
-  const tabs: { id: ModuleSection; ar: string; en: string }[] = [
+  const tabs: { id: ModuleSection | 'cards'; ar: string; en: string }[] = [
     { id: 'money', ar: 'الحسابات', en: 'Accounts' },
+    { id: 'cards', ar: 'الفيز', en: 'Credit cards' },
     { id: 'commitments', ar: 'الالتزامات', en: 'Obligations' },
     { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning' },
   ];
   const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
     <nav className="aw-finance-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
+    {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
     {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
       <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
       <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
     </nav>}
-    <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>
+    {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
   </div>;
 }
 
