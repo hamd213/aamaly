@@ -4184,24 +4184,83 @@
 /* ============================================================================
    SALARY PLAN BUDGET DETAILS TABLE REDESIGN (.sp-*)
    Matches Warm Parchment & Metallic Bronze-Gold Mockup
+   Bulletproof Grid Containment + Smooth Horizontal Scroll + Sticky RTL Column
    ============================================================================ */
+.aw-finance-hub,
+.aw-workspace {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.aw-finance-hub > *,
+.aw-workspace > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.aw-workspace .aw-panel,
+.aw-workspace .aw-planner-toolbar,
+.aw-workspace .aw-hero,
+.aw-workspace .aw-metrics {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.aw-workspace .aw-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aw-workspace .aw-planner-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.aw-workspace .aw-planner-toolbar > span,
+.aw-workspace .aw-panel > p,
+.aw-workspace .aw-panel-heading {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.aw-workspace .aw-panel .aw-report-list > div {
+  min-width: 0;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .sp-budget-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sp-budget-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
   padding: 2px 4px 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .sp-budget-title-group {
   display: grid;
   gap: 1px;
+  min-width: 0;
 }
 
 .sp-budget-kicker {
@@ -4233,6 +4292,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .sp-budget-currency {
@@ -4280,6 +4340,10 @@
 }
 
 .sp-table-frame {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 7px;
   border-radius: 22px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(247, 244, 238, 0.94) 100%);
@@ -4288,15 +4352,34 @@
 }
 
 .sp-table-wrap {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(158, 122, 74, 0.45) transparent;
   border-radius: 16px;
   border: 1px solid #DCD5C9;
   background: #F1EDE4;
 }
 
+.sp-table-wrap::-webkit-scrollbar {
+  height: 5px;
+}
+
+.sp-table-wrap::-webkit-scrollbar-thumb {
+  background: rgba(158, 122, 74, 0.45);
+  border-radius: 999px;
+}
+
 .sp-table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -4311,18 +4394,25 @@
   text-align: center;
   white-space: nowrap;
   border-bottom: 1px solid #D6CFC2;
-  min-width: 80px;
+  min-width: 84px;
 }
 
 .sp-table thead th.sp-col-item {
   text-align: start;
   padding-inline: 13px 10px;
-  min-width: 116px;
+  min-width: 118px;
+  max-width: 152px;
   position: sticky;
   inset-inline-start: 0;
-  z-index: 3;
+  z-index: 4;
   background: #E7E2D8;
-  border-inline-end: 1px solid #D8D1C4;
+  border-inline-end: 1px solid #D4CCBE;
+  box-shadow: -4px 0 10px -6px rgba(45, 22, 36, 0.22);
+}
+
+.aw-workspace[dir="ltr"] .sp-table thead th.sp-col-item,
+.aw-workspace[dir="ltr"] .sp-table tbody th.sp-col-item {
+  box-shadow: 4px 0 10px -6px rgba(45, 22, 36, 0.22);
 }
 
 .sp-table tbody tr {
@@ -4336,16 +4426,25 @@
 .sp-table tbody th.sp-col-item {
   position: sticky;
   inset-inline-start: 0;
-  z-index: 2;
+  z-index: 3;
   padding: 11px 13px 11px 10px;
+  min-width: 118px;
+  max-width: 152px;
   text-align: start;
   font-size: 12.5px;
   font-weight: 700;
   color: #24141E;
   white-space: nowrap;
-  background: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #F1EDE4;
   border-bottom: 1px solid #DFD9CD;
-  border-inline-end: 1px solid #DDD6C9;
+  border-inline-end: 1px solid #D8D1C4;
+  box-shadow: -4px 0 10px -6px rgba(45, 22, 36, 0.18);
+}
+
+.sp-table tbody tr:nth-child(even):not(.sp-row-income-total):not(.sp-row-expense-total):not(.sp-row-net-total) th.sp-col-item {
+  background: #EBE6DC;
 }
 
 .sp-table tbody td {
@@ -4375,6 +4474,12 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+}
+
+.sp-item-label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sp-row-badge {
@@ -4432,7 +4537,8 @@
   color: #FFFFFF;
   font-weight: 800;
   border-bottom: 0;
-  border-inline-end: 1px solid rgba(255, 255, 255, 0.16);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: -4px 0 12px -4px rgba(32, 18, 8, 0.45);
 }
 
 .sp-table tbody tr.sp-row-net-total td {
@@ -4458,6 +4564,7 @@
   color: #6B5E64;
   line-height: 1.5;
   padding: 2px 6px;
+  overflow-wrap: anywhere;
 }
 
 /* Dark Theme Support for Salary Plan Budget Table */
@@ -4518,9 +4625,14 @@
 }
 
 .theme-dark .sp-table tbody th.sp-col-item {
+  background: #1E151B;
   color: #F3EAE1;
   border-bottom-color: #35272F;
   border-inline-end-color: #3A2B34;
+}
+
+.theme-dark .sp-table tbody tr:nth-child(even):not(.sp-row-income-total):not(.sp-row-expense-total):not(.sp-row-net-total) th.sp-col-item {
+  background: #231920;
 }
 
 .theme-dark .sp-table tbody td {
@@ -4555,6 +4667,10 @@
 }
 
 @media (max-width: 640px) {
+  .aw-workspace {
+    padding-bottom: 48px;
+  }
+
   .sp-table-frame {
     padding: 5px;
     border-radius: 19px;
@@ -4567,15 +4683,18 @@
   .sp-table thead th {
     padding: 10px 7px;
     font-size: 11.5px;
-    min-width: 72px;
+    min-width: 74px;
   }
 
   .sp-table thead th.sp-col-item {
-    min-width: 104px;
+    min-width: 106px;
+    max-width: 132px;
     padding-inline: 10px 8px;
   }
 
   .sp-table tbody th.sp-col-item {
+    min-width: 106px;
+    max-width: 132px;
     padding: 10px 10px 10px 8px;
     font-size: 11.5px;
   }
@@ -4591,6 +4710,7 @@
     font-size: 11px;
   }
 }
+
 
 
 

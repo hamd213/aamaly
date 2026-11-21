@@ -1839,7 +1839,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         scheduleHead?.title ||
         item.related ||
         item.title
-      ).replace(/^(?:القسط|قسط)\s+\d+\s*[–\-·:]\s*/i, '').replace(/^القسط\s+[^–-]+[–-]\s*/i, '').trim();
+      )
+        .replace(/^(?:القسط|قسط)\s+\d+\s*[–\-·:]\s*/i, '')
+        .replace(/^القسط\s+[^–-]+[–-]\s*/i, '')
+        .replace(/\s*[–\-·]\s*\d+\s*م²?\s*$/i, '')
+        .trim();
       const title = isInstallmentSchedule
         ? (/^(قسط|أقساط|جمعية|مقدم|وديعة|installment|association)/i.test(rawScheduleTitle)
           ? rawScheduleTitle
@@ -1872,6 +1876,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       });
       return { currency, months };
     });
+    const commitmentSortRank = (label: string, category: string) => {
+      const hay = `${label} ${category}`.toLocaleLowerCase();
+      if (/تحويل|transfer/.test(hay)) return 99;
+      if (/إيجار|ايجار|rent/.test(hay)) return 10;
+      if (/جمعي|association/.test(hay)) return 20;
+      if (/سيار|مركب|car|vehicle/.test(hay)) return 30;
+      if (/شقة|شقه|عقار|فيلا|قسط|مقدم|وديعة|property|installment/.test(hay)) return 40;
+      if (/مصاريف|البيت|سكن|أسرة|اسرة|غذاء|مرافق|household|living/.test(hay)) return 50;
+      return 60;
+    };
     const projectionTableLines = projectionRows.flatMap(row => {
       const buildDetailLines = (targetType: 'income' | 'commitment') => projectionDetailGroups
         .filter(group => group.currency === row.currency && group.plannerType === targetType)
@@ -1888,13 +1902,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             return Math.abs(total) < 0.0005 ? null : total;
           })
         }))
-        .filter(line => line.values.some(val => val !== null && Math.abs(val) >= 0.0005));
+        .filter(line => line.values.some(val => val !== null && Math.abs(val) >= 0.0005))
+        .sort((a, b) => targetType === 'commitment'
+          ? (commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail)) || a.label.localeCompare(b.label, 'ar')
+          : a.label.localeCompare(b.label, 'ar'));
       const incomeDetailLines = buildDetailLines('income');
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.income) },
+        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
