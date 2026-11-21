@@ -7277,14 +7277,85 @@
 }
 
 
-.aw-finance-hub > .aw-finance-main-tabs {
+/* Flush sticky finance tabs dock directly underneath header.topbar */
+.app-shell .main-area > .page-content:has(.aw-finance-hub) {
+  padding-top: 0 !important;
+}
+
+.aw-finance-hub {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.aw-finance-sticky-dock {
+  position: -webkit-sticky;
   position: sticky;
   top: 0;
-  z-index: 80;
-  box-shadow: 0 8px 22px rgba(35, 18, 28, 0.16);
+  z-index: 95;
+  width: calc(100% + 48px);
+  max-width: none !important;
+  box-sizing: border-box;
+  margin: 0 -24px;
+  padding: 6px 24px 8px;
+  background: var(--bg, #F8F7F4);
+  border-bottom: 1px solid rgba(140, 104, 57, 0.14);
 }
+
+.theme-dark .aw-finance-sticky-dock {
+  background: var(--bg, #171319);
+  border-bottom-color: rgba(201, 162, 107, 0.16);
+}
+
+.aw-finance-sticky-dock > .aw-finance-main-tabs {
+  position: static;
+  margin: 0;
+  box-shadow: 0 4px 14px rgba(35, 18, 28, 0.06);
+}
+
+.theme-dark .aw-finance-sticky-dock > .aw-finance-main-tabs {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.aw-finance-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.aw-finance-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 900px) and (min-width: 721px) {
+  .app-shell .main-area > .page-content:has(.aw-finance-hub) {
+    padding-top: calc(57px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .aw-finance-sticky-dock {
+    top: calc(57px + env(safe-area-inset-top, 0px));
+  }
+}
+
 @media (max-width: 720px) {
-  .aw-finance-hub > .aw-finance-main-tabs {
-    top: calc(env(safe-area-inset-top, 0px) + 58px);
+  .aw-finance-sticky-dock {
+    top: 0 !important;
+    width: calc(100% + 32px);
+    max-width: none !important;
+    margin: 0 -16px;
+    padding: 4px 12px 6px;
+  }
+
+  .aw-finance-body {
+    gap: 10px;
+    padding-top: 10px;
   }
 }

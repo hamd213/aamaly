@@ -324,7 +324,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const reorderSalaryLine = (targetKey: string) => {
     if (!draggedSalaryLine || draggedSalaryLine === targetKey) { setDraggedSalaryLine(null); return; }
     const keys = Array.from(document.querySelectorAll<HTMLTableRowElement>('.sp-salary-screen .sp-table tbody tr[data-salary-line-key]'))
-      .filter(row => !row.classList.contains('sp-row-income-total') && !row.classList.contains('sp-row-expense-total') && !row.classList.contains('sp-row-net-total'))
+      .filter(row => !row.classList.contains('sp-row-opening') && !row.classList.contains('sp-row-income-total') && !row.classList.contains('sp-row-expense-total') && !row.classList.contains('sp-row-net-total'))
       .map(row => row.dataset.salaryLineKey)
       .filter((key): key is string => Boolean(key));
     const from = keys.indexOf(draggedSalaryLine);
@@ -2118,14 +2118,40 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
         ...incomeDetailLines,
+        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
       ].map(line => ({ ...line, currency: row.currency }));
     });
-    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); const priority = (line: typeof projectionTableLines[number]) => line.kind === 'opening' ? 0 : line.kind === 'income-total' ? 1 : line.kind === 'expense-total' ? 3 : line.kind === 'net-total' ? 4 : 2; return projectionTableLines.slice().sort((a,b) => { const pa=priority(a), pb=priority(b); if(pa!==pb)return pa-pb; if(pa!==2)return 0; const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
+    const orderedProjectionTableLines = (() => {
+      const rank = new Map(salaryLineOrder.map((key, index) => [key, index]));
+      const currencyOrder = new Map(projectionRows.map((row, index) => [row.currency, index]));
+      const priority = (line: typeof projectionTableLines[number]) => {
+        switch (line.kind) {
+          case 'opening': return 0;
+          case 'income-item': return 1;
+          case 'income-total': return 2;
+          case 'expense-item': return 3;
+          case 'expense-total': return 4;
+          case 'net-total': return 5;
+        }
+      };
+      return projectionTableLines.slice().sort((a, b) => {
+        const ca = currencyOrder.get(a.currency) ?? 0;
+        const cb = currencyOrder.get(b.currency) ?? 0;
+        if (ca !== cb) return ca - cb;
+        const pa = priority(a), pb = priority(b);
+        if (pa !== pb) return pa - pb;
+        if (pa !== 1 && pa !== 3) return 0;
+        const ai = rank.get(a.key), bi = rank.get(b.key);
+        if (ai === undefined && bi === undefined) return 0;
+        if (ai === undefined) return 1;
+        if (bi === undefined) return -1;
+        return ai - bi;
+      });
+    })();
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
@@ -2138,7 +2164,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           subtitle: planningMonth + ' · ' + text(c('بالدينار الكويتي (KWD)','In Kuwaiti Dinars (KWD)')),
           itemHeader: text(c('البند','Item')),
           months: projectionMonths,
-          lines: projectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          lines: orderedProjectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
           note: budgetNote,
           rtl,
         });
@@ -2157,7 +2183,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           planningMonth,
           itemHeader: text(c('البند','Item')),
           months: projectionMonths,
-          lines: projectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          lines: orderedProjectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
           formatValue: plannerAmount,
           note: budgetNote,
           rtl,
@@ -2289,7 +2315,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               </thead>
               <tbody>
                 {orderedProjectionTableLines.map(line => {
-                  const fixedTotal = line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total';
+                  const fixedTotal = line.kind === 'opening' || line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total';
                   return (
                   <tr key={line.key} data-salary-line-key={line.key} onDragOver={event => { if (draggedSalaryLine && !fixedTotal) event.preventDefault(); }} onDrop={() => { if (!fixedTotal) reorderSalaryLine(line.key); }} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')}>
                     <th className="sp-col-item">
@@ -3845,13 +3871,17 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   ];
   const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
-    <nav className="aw-finance-tabs aw-finance-main-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
-    {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
-    {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
-      <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
-      <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
-    </nav>}
-    {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
+    <div className="aw-finance-sticky-dock">
+      <nav className="aw-finance-tabs aw-finance-main-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
+    </div>
+    <div className="aw-finance-body">
+      {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
+      {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
+        <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
+        <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
+      </nav>}
+      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
+    </div>
   </div>;
 }
 
