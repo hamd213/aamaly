@@ -319,6 +319,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
+  const [salaryLineOrder, setSalaryLineOrder] = useState<string[]>(() => { try { const value = localStorage.getItem('aamaly-salary-row-order-v1'); const parsed = value ? JSON.parse(value) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } });
+  const [draggedSalaryLine, setDraggedSalaryLine] = useState<string | null>(null);
+  useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
   const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
     let current = readAll();
     current = Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
@@ -2087,6 +2090,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
       ].map(line => ({ ...line, currency: row.currency }));
     });
+    const orderedProjectionTableLines = (() => { const rank = new Map(salaryLineOrder.map((key, index) => [key, index])); return projectionTableLines.slice().sort((a,b) => { const ai=rank.get(a.key), bi=rank.get(b.key); if(ai===undefined&&bi===undefined)return 0; if(ai===undefined)return 1; if(bi===undefined)return -1; return ai-bi; }); })();
     const currencies = [...new Set(monthItems.map(r=>r.currency))];
     const receivedIncome = (cur:string) => monthItems.filter(r=>r.plannerType==='income'&&r.status==='received'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
@@ -2249,8 +2253,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 </tr>
               </thead>
               <tbody>
-                {projectionTableLines.map(line => (
-                  <tr key={line.key} className={'sp-row-' + line.kind}>
+                {orderedProjectionTableLines.map(line => (
+                  <tr key={line.key} draggable onDragStart={() => setDraggedSalaryLine(line.key)} onDragOver={event => event.preventDefault()} onDrop={() => { if (!draggedSalaryLine || draggedSalaryLine === line.key) return; const keys=orderedProjectionTableLines.map(item=>item.key); const from=keys.indexOf(draggedSalaryLine), to=keys.indexOf(line.key); if(from<0||to<0)return; keys.splice(from,1); keys.splice(to,0,draggedSalaryLine); setSalaryLineOrder(keys); setDraggedSalaryLine(null); }} onDragEnd={() => setDraggedSalaryLine(null)} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')} style={{cursor:'grab'}}>
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
@@ -3432,6 +3436,12 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     catch { return []; }
   });
   const [selected, setSelected] = useState('kfh-credit');
+  const [showAddCard, setShowAddCard] = useState(false);
+  const [newCardName, setNewCardName] = useState('');
+  const [newCardLimit, setNewCardLimit] = useState('');
+  const [newCardRepayment, setNewCardRepayment] = useState<'full'|'capped'>('full');
+  const [newCardMonthlyCap, setNewCardMonthlyCap] = useState('');
+  const [newCardAnnualFee, setNewCardAnnualFee] = useState('0');
   const [closeChoice, setCloseChoice] = useState<CreditCardAccount | null>(null);
   const [scheduleAmount, setScheduleAmount] = useState('');
   const [scheduleMonths, setScheduleMonths] = useState('3');
@@ -3489,7 +3499,10 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         <h1>{text('الفيز','Credit cards')}</h1>
         <p>{text('تابع الحد الائتماني والمستخدم والمتاح ومواعيد السداد والرسوم.','Track credit limits, usage, available credit, repayments and fees.')}</p>
       </div>
+      <button type="button" className="fc-add-btn" onClick={() => { setNewCardName(''); setNewCardLimit(''); setNewCardMonthlyCap(''); setNewCardAnnualFee('0'); setNewCardRepayment('full'); setShowAddCard(true); }}><Plus size={16}/><span>{text('إضافة فيزا','Add credit card')}</span></button>
     </header>
+
+    {showAddCard && <div className="fc-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowAddCard(false); }}><form className="fc-panel" role="dialog" aria-modal="true" onSubmit={event => { event.preventDefault(); const limit=Number(newCardLimit), annualFee=Number(newCardAnnualFee), cap=Number(newCardMonthlyCap||0); if(!newCardName.trim()||!Number.isFinite(limit)||limit<=0||!Number.isFinite(annualFee)||annualFee<0||(newCardRepayment==='capped'&&(!Number.isFinite(cap)||cap<=0))){setNotice(text('راجع بيانات البطاقة.','Check the card details.'));return;} const id='card-'+Date.now(); const card:CreditCardAccount={id,bank:newCardName.trim(),limit,repayment:newCardRepayment,monthlyCap:newCardRepayment==='capped'?cap:0,monthlyFee:0,annualFee,annualFeeMonth:0,active:true}; setCards(prev=>[...prev,card]);setSelected(id);setShowAddCard(false);setNotice(text('تمت إضافة البطاقة.','Card added.')); }}><div className="fc-panel-head"><h2>{text('إضافة فيزا جديدة','Add a credit card')}</h2><button type="button" className="fc-panel-edit-btn" onClick={()=>setShowAddCard(false)}>{text('إغلاق','Close')}</button></div><label className="fc-field"><span>{text('اسم البنك / البطاقة','Bank / card name')}</span><input required value={newCardName} onChange={event=>setNewCardName(event.target.value)}/></label><label className="fc-field"><span>{text('الحد الائتماني (د.ك)','Credit limit (KWD)')}</span><input required type="number" min="0.001" step="0.001" value={newCardLimit} onChange={event=>setNewCardLimit(event.target.value)}/></label><label className="fc-field"><span>{text('طريقة السداد','Repayment method')}</span><select value={newCardRepayment} onChange={event=>setNewCardRepayment(event.target.value as 'full'|'capped')}><option value="full">{text('كامل المديونية','Full balance')}</option><option value="capped">{text('حد أقصى شهري','Monthly cap')}</option></select></label>{newCardRepayment==='capped'&&<label className="fc-field"><span>{text('قيمة السداد الشهري','Monthly repayment cap')}</span><input required type="number" min="0.001" step="0.001" value={newCardMonthlyCap} onChange={event=>setNewCardMonthlyCap(event.target.value)}/></label>}<label className="fc-field"><span>{text('الرسوم السنوية (د.ك)','Annual fee (KWD)')}</span><input type="number" min="0" step="0.001" value={newCardAnnualFee} onChange={event=>setNewCardAnnualFee(event.target.value)}/></label><button type="submit" className="fc-submit-btn"><Plus size={16}/>{text('حفظ وإضافة البطاقة','Save card')}</button></form></div>}
 
     <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية','Credit cards')}>
       {cards.map((card, idx) => {
