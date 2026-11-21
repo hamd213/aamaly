@@ -1991,7 +1991,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       if (item.scheduleId && !item.sourceDownPaymentId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
-      return [normalize(item.title), item.currency, item.plannerType || 'commitment'].join('|');
+      const title = normalize(item.title)
+        .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
+        .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
+      return [title, item.currency, item.plannerType || 'commitment'].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
       const key = salaryDetailKey(item);
@@ -2016,8 +2019,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
             : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
         : item.title.trim()
-          .replace(/^أصل قسط فيزا بيت التمويل\s+(\d+\/\d+)$/, 'بيت التمويل - أصل $1')
-          .replace(/^فائدة بنكية لفيزا بيت التمويل\s+(\d+\/\d+)$/, 'بيت التمويل - رسوم $1');
+          .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
+          .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
       const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
       return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
