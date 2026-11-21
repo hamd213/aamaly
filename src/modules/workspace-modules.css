@@ -4711,6 +4711,485 @@
   }
 }
 
+/* ============================================================================
+   SALARY & PLANNING TOP DASHBOARD REDESIGN (.sp-hero / .sp-month / .sp-kpi / .sp-cashflow)
+   Matches Velvet Plum Hero + Emerald CTA + Frosted Month Picker + 2x2 KPIs + Cashflow Card
+   ============================================================================ */
+.sp-salary-screen {
+  gap: 14px;
+}
+
+.sp-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 14px;
+  padding: 20px 18px 20px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(160, 108, 128, 0.24) 0%, transparent 48%),
+    radial-gradient(circle at 86% 88%, rgba(28, 146, 108, 0.14) 0%, transparent 44%),
+    linear-gradient(145deg, #4B2E3E 0%, #381F2E 52%, #291521 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 34px rgba(41, 21, 33, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-hero-copy {
+  display: grid;
+  gap: 6px;
+  text-align: start;
+  min-width: 0;
+}
+
+.sp-hero-eyebrow {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(244, 234, 239, 0.78);
+  letter-spacing: 0.01em;
+}
+
+.sp-hero-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sp-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(212, 168, 142, 0.28) 0%, rgba(154, 104, 82, 0.22) 100%);
+  border: 1px solid rgba(235, 196, 174, 0.28);
+  color: #E7C2AE;
+  flex-shrink: 0;
+}
+
+.sp-hero-title-row h1 {
+  margin: 0;
+  font-size: clamp(20px, 5.4vw, 24px);
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.sp-hero-copy p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: rgba(243, 236, 240, 0.86);
+  max-width: 54ch;
+}
+
+.sp-hero-cta-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.sp-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(114, 239, 191, 0.34);
+  background: linear-gradient(180deg, #1FA276 0%, #107C59 100%);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(21, 152, 108, 0.45), 0 0 18px rgba(31, 162, 118, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.sp-hero-cta:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 10px 26px rgba(21, 152, 108, 0.54), 0 0 22px rgba(31, 162, 118, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.sp-hero-cta:active {
+  transform: scale(0.97);
+}
+
+/* Frosted Planning Month Picker Bar */
+.sp-month-wrap {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sp-month-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 68px;
+  padding: 11px 18px 12px;
+  border-radius: 17px;
+  background:
+    radial-gradient(circle at 12% 50%, rgba(164, 144, 140, 0.34) 0%, transparent 32%),
+    linear-gradient(90deg, #E2DAD4 0%, #EFEAE5 36%, #F6F3EF 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 22px rgba(45, 22, 36, 0.065), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.sp-month-card:active {
+  transform: scale(0.99);
+}
+
+.sp-month-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B5D63;
+  line-height: 1.25;
+}
+
+.sp-month-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #1D1018;
+  letter-spacing: -0.01em;
+  direction: ltr;
+}
+
+.sp-month-chevron {
+  color: #3C2A34;
+  flex-shrink: 0;
+}
+
+.sp-month-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  font-size: 16px;
+}
+
+.sp-fx-caption {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #82737A;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* 2x2 KPI Metric Cards Grid */
+.sp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sp-kpi-card {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  min-height: 92px;
+  padding: 14px 15px 15px;
+  border-radius: 17px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FDFBF8 100%);
+  border: 1px solid rgba(224, 214, 206, 0.78);
+  box-shadow: 0 8px 22px rgba(45, 22, 36, 0.055), 0 1px 3px rgba(45, 22, 36, 0.03);
+  text-align: start;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-kpi-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #3A2B33;
+  line-height: 1.35;
+}
+
+.sp-kpi-val {
+  display: block;
+  font-size: clamp(21px, 5.8vw, 26px);
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  direction: ltr;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.sp-salary-screen[dir="ltr"] .sp-kpi-val,
+.sp-salary-screen[dir="ltr"] .sp-cashflow-val {
+  text-align: left;
+}
+
+.sp-kpi-val.is-bronze {
+  color: #A47654;
+}
+
+.sp-kpi-val.is-ink {
+  color: #3D2D35;
+}
+
+/* Cash-Flow Overview Card */
+.sp-cashflow-card {
+  display: grid;
+  gap: 14px;
+  padding: 17px 18px 15px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCF9F5 100%);
+  border: 1.5px solid #CBB6A5;
+  box-shadow: 0 10px 26px rgba(45, 22, 36, 0.065), 0 2px 6px rgba(132, 92, 62, 0.06);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-cashflow-head {
+  display: grid;
+  gap: 3px;
+  text-align: start;
+}
+
+.sp-cashflow-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #1F111A;
+  line-height: 1.25;
+}
+
+.sp-cashflow-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6F6167;
+  line-height: 1.45;
+}
+
+.sp-cashflow-rows {
+  display: grid;
+  gap: 14px;
+}
+
+.sp-cashflow-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  align-items: stretch;
+}
+
+.sp-cashflow-split + .sp-cashflow-split {
+  padding-top: 12px;
+  border-top: 1px solid rgba(196, 179, 165, 0.42);
+}
+
+.sp-cashflow-col {
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  text-align: start;
+  min-width: 0;
+}
+
+.sp-cashflow-col:first-child {
+  padding-inline-end: 14px;
+  border-inline-end: 1px solid rgba(196, 179, 165, 0.48);
+}
+
+.sp-cashflow-col:last-child {
+  padding-inline-start: 14px;
+}
+
+.sp-cashflow-col-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #36262F;
+  line-height: 1.45;
+}
+
+.sp-cashflow-val {
+  display: block;
+  font-size: clamp(21px, 5.8vw, 26px);
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  direction: ltr;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.sp-cashflow-val.is-bronze {
+  color: #7D4F35;
+}
+
+.sp-cashflow-val.is-ink {
+  color: #3B2B33;
+}
+
+.sp-cashflow-val.is-negative {
+  color: #B63B32;
+}
+
+.sp-cashflow-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6B442D 0%, #9E7253 48%, #DCCDC0 100%);
+  margin-top: 2px;
+}
+
+/* Dark Theme Support for Salary & Planning Top Dashboard */
+.theme-dark .sp-hero {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(188, 134, 152, 0.2) 0%, transparent 48%),
+    radial-gradient(circle at 86% 88%, rgba(28, 162, 118, 0.16) 0%, transparent 44%),
+    linear-gradient(145deg, #3C2231 0%, #2B1723 55%, #1E0F18 100%);
+  border-color: rgba(201, 162, 107, 0.24);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.theme-dark .sp-month-card {
+  background:
+    radial-gradient(circle at 12% 50%, rgba(201, 162, 107, 0.16) 0%, transparent 34%),
+    linear-gradient(90deg, #2C1F27 0%, #241920 55%, #1F151B 100%);
+  border-color: rgba(201, 162, 107, 0.26);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+.theme-dark .sp-month-label {
+  color: #B9AAB2;
+}
+
+.theme-dark .sp-month-value,
+.theme-dark .sp-month-chevron {
+  color: #F7EFE7;
+}
+
+.theme-dark .sp-fx-caption {
+  color: #A99BA3;
+}
+
+.theme-dark .sp-kpi-card {
+  background: linear-gradient(180deg, #251A21 0%, #1E151B 100%);
+  border-color: rgba(201, 162, 107, 0.22);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+}
+
+.theme-dark .sp-kpi-label {
+  color: #D9CBD2;
+}
+
+.theme-dark .sp-kpi-val.is-bronze {
+  color: #DFB184;
+}
+
+.theme-dark .sp-kpi-val.is-ink {
+  color: #F4ECE4;
+}
+
+.theme-dark .sp-cashflow-card {
+  background: linear-gradient(180deg, #261A22 0%, #1E141B 100%);
+  border-color: rgba(201, 162, 107, 0.36);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+}
+
+.theme-dark .sp-cashflow-head h2 {
+  color: #F8F0E8;
+}
+
+.theme-dark .sp-cashflow-sub {
+  color: #B4A5AD;
+}
+
+.theme-dark .sp-cashflow-col:first-child {
+  border-inline-end-color: rgba(201, 162, 107, 0.22);
+}
+
+.theme-dark .sp-cashflow-col-label {
+  color: #D8CAD1;
+}
+
+.theme-dark .sp-cashflow-val.is-bronze {
+  color: #E3B688;
+}
+
+.theme-dark .sp-cashflow-val.is-ink {
+  color: #F5EDE5;
+}
+
+.theme-dark .sp-cashflow-val.is-negative {
+  color: #F59D96;
+}
+
+.theme-dark .sp-cashflow-bar {
+  background: linear-gradient(90deg, #C9A26B 0%, #8C6342 52%, rgba(201, 162, 107, 0.22) 100%);
+}
+
+@media (max-width: 480px) {
+  .sp-hero {
+    padding: 18px 15px 18px;
+    border-radius: 20px;
+  }
+
+  .sp-kpi-grid {
+    gap: 10px;
+  }
+
+  .sp-kpi-card {
+    padding: 13px 13px 14px;
+    min-height: 86px;
+  }
+
+  .sp-kpi-label {
+    font-size: 12.2px;
+  }
+
+  .sp-cashflow-card {
+    padding: 15px 15px 13px;
+  }
+
+  .sp-cashflow-col:first-child {
+    padding-inline-end: 11px;
+  }
+
+  .sp-cashflow-col:last-child {
+    padding-inline-start: 11px;
+  }
+
+  .sp-cashflow-col-label {
+    font-size: 11.8px;
+  }
+}
+
 
 
 

@@ -1991,11 +1991,101 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
       return [dueMonth, String(Math.min(r.dueDay || 1, dueMonthEnd)).padStart(2, '0')].join('-');
     };
-    return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
-      <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(c('إدارة الدخل والتدفقات','INCOME & CASH FLOW'))}</span><h1>{text(cfg.title)}</h1><p>{text(c('سجّل الدخل هنا، وأضف الالتزامات من موديول الالتزامات لتظهر تلقائياً في خطة الراتب.','Add income here. Create commitments in the Commitments module and they will appear automatically in the salary plan.'))}</p></div><button className="aw-primary aw-head-action" onClick={()=>openSalaryCreate('income')}><Plus size={17}/>{text(c('إضافة دخل','Add income'))}</button></header>
-      <div className="aw-planner-toolbar"><span className="aw-footnote">{egpToKwd ? text(c('سعر الصرف: 1 جنيه = ','Exchange rate: 1 EGP = '))+egpToKwd.toFixed(6)+' KWD · '+(fxUpdatedAt||'')+' · ExchangeRate-API' : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.','Loading exchange rate; installments will appear after the rate loads.'))}</span><label>{text(c('شهر التخطيط','Planning month'))}<input type="month" value={planningMonth} onChange={e=>setPlanningMonth(e.target.value)}/></label></div>
-      <div className="aw-metrics"><article><span>{text(c('الدخل المتوقع','Expected income'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الدخل المستلم فعلياً','Income actually received'))}</span><strong>{currencies.length ? currencies.map(cur=>money(receivedIncome(cur),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('الالتزامات المتوقعة','Expected commitments'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '—'}</strong></article><article><span>{text(c('المدفوع من الالتزامات','Commitments paid'))}</span><strong>{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0),cur)).join(' · ') : '—'}</strong></article></div>
-      <div className="aw-panel"><div className="aw-panel-heading"><h2>{text(c('ملخص التدفق النقدي','Cash-flow overview'))}</h2><span className="aw-footnote">{text(c('كل عملة مستقلة ولا يتم جمع عملات مختلفة.','Currencies are kept separate.'))}</span></div><div className="aw-report-list">{currencies.map(cur=>{const expectedIncome=monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const expectedCommitments=monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);const actualPaid=monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);return <div key={cur}><span>{text(c('المتبقي المتوقع · ','Expected remaining · '))}{cur}</span><strong>{money(expectedIncome-expectedCommitments,cur)}</strong><small>{text(c('المتاح الفعلي بعد المستلم والمدفوع','Actual cash after received income and paid commitments'))}: {money(receivedIncome(cur)-actualPaid,cur)}</small></div>;})}</div></div>
+    const formatPlanningMonthLabel = (ym: string) => {
+      const [yStr, mStr] = ym.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      if (!y || !m) return ym;
+      return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+    };
+    const cashflowCurrencies = currencies.length ? currencies : ['KWD'];
+    return <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen'} dir={rtl ? 'rtl' : 'ltr'}>
+      <header className="sp-hero">
+        <div className="sp-hero-copy">
+          <span className="sp-hero-eyebrow">{text(c('إدارة الدخل والتدفقات','INCOME & CASH FLOW'))}</span>
+          <div className="sp-hero-title-row">
+            <span className="sp-hero-icon" aria-hidden="true"><Banknote size={20} strokeWidth={2.1} /></span>
+            <h1>{text(cfg.title)}</h1>
+          </div>
+          <p>{text(c('سجّل الدخل هنا، وأضف الالتزامات من موديول الالتزامات لتظهر تلقائياً في خطة الراتب.','Add income here. Create commitments in the Commitments module and they will appear automatically in the salary plan.'))}</p>
+        </div>
+        <div className="sp-hero-cta-wrap">
+          <button type="button" className="sp-hero-cta" onClick={()=>openSalaryCreate('income')}>
+            <Plus size={17} strokeWidth={2.6}/>
+            <span>{text(c('إضافة دخل','Add income'))}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="sp-month-wrap">
+        <label className="sp-month-card">
+          <span className="sp-month-label">{text(c('شهر التخطيط','Planning month'))}</span>
+          <span className="sp-month-value">
+            <ChevronDown size={18} strokeWidth={2.4} className="sp-month-chevron" aria-hidden="true" />
+            <span>{formatPlanningMonthLabel(planningMonth)}</span>
+          </span>
+          <input
+            type="month"
+            className="sp-month-native"
+            value={planningMonth}
+            onChange={e=>setPlanningMonth(e.target.value)}
+            aria-label={text(c('شهر التخطيط','Planning month'))}
+          />
+        </label>
+        <p className="sp-fx-caption">
+          {egpToKwd
+            ? text(c('سعر الصرف: 1 جنيه = ','Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
+            : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.','Loading exchange rate; installments will appear after the rate loads.'))}
+        </p>
+      </div>
+
+      <div className="sp-kpi-grid">
+        <article className="sp-kpi-card">
+          <span className="sp-kpi-label">{text(c('الدخل المتوقع','Expected income'))}</span>
+          <strong className="sp-kpi-val is-bronze">{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '0'}</strong>
+        </article>
+        <article className="sp-kpi-card">
+          <span className="sp-kpi-label">{text(c('الدخل المستلم فعلياً','Income actually received'))}</span>
+          <strong className="sp-kpi-val is-ink">{currencies.length ? currencies.map(cur=>money(receivedIncome(cur),cur)).join(' · ') : '0'}</strong>
+        </article>
+        <article className="sp-kpi-card">
+          <span className="sp-kpi-label">{text(c('الالتزامات المتوقعة','Expected commitments'))}</span>
+          <strong className="sp-kpi-val is-bronze">{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0),cur)).join(' · ') : '0'}</strong>
+        </article>
+        <article className="sp-kpi-card">
+          <span className="sp-kpi-label">{text(c('المدفوع من الالتزامات','Commitments paid'))}</span>
+          <strong className="sp-kpi-val is-ink">{currencies.length ? currencies.map(cur=>money(monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0),cur)).join(' · ') : '0'}</strong>
+        </article>
+      </div>
+
+      <section className="sp-cashflow-card" aria-label={text(c('ملخص التدفق النقدي','Cash-flow overview'))}>
+        <div className="sp-cashflow-head">
+          <h2>{text(c('ملخص التدفق النقدي','Cash-flow overview'))}</h2>
+          <p className="sp-cashflow-sub">{text(c('كل عملة مستقلة ولا يتم جمع عملات مختلفة.','Currencies are kept separate.'))}</p>
+        </div>
+        <div className="sp-cashflow-rows">
+          {cashflowCurrencies.map(cur => {
+            const expectedIncome = monthItems.filter(r=>r.plannerType==='income'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);
+            const expectedCommitments = monthItems.filter(r=>r.plannerType==='commitment'&&r.status!=='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.amount||0),0);
+            const actualPaid = monthItems.filter(r=>r.plannerType==='commitment'&&r.status==='paid'&&r.currency===cur).reduce((n,r)=>n+parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0),0);
+            const expectedRemaining = expectedIncome - expectedCommitments;
+            const actualRemaining = receivedIncome(cur) - actualPaid;
+            return (
+              <div key={cur} className="sp-cashflow-split">
+                <div className="sp-cashflow-col">
+                  <span className="sp-cashflow-col-label">{text(c('المتبقي المتوقع - ','Expected remaining - '))}{cur}</span>
+                  <strong className={'sp-cashflow-val is-bronze' + (expectedRemaining < 0 ? ' is-negative' : '')}>{money(expectedRemaining, cur)}</strong>
+                </div>
+                <div className="sp-cashflow-col">
+                  <span className="sp-cashflow-col-label">{text(c('المتاح الفعلي بعد المستلم والمدفوع','Actual cash after received income and paid commitments'))}</span>
+                  <strong className={'sp-cashflow-val is-ink' + (actualRemaining < 0 ? ' is-negative' : '')}>{money(actualRemaining, cur)}</strong>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="sp-cashflow-bar" aria-hidden="true" />
+      </section>
       <section className="sp-budget-section" aria-label={text(c('تفاصيل الميزانية','Budget details'))}>
         <div className="sp-budget-head">
           <div className="sp-budget-title-group">
