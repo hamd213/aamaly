@@ -702,6 +702,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     const actualAmount = salaryDraft.actualAmount.trim() ? parseFlexibleNumber(salaryDraft.actualAmount) : amount;
     const hasActualPosting = (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid');
+    if (hasActualPosting && !salaryDraft.accountId) { setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه السداد/الاستلام.','Choose the bank account or cash wallet used for this payment/receipt.'))); return; }
     if (hasActualPosting && (!Number.isFinite(actualAmount) || actualAmount < 0)) { setNotice(text(c('أدخل قيمة فعلية صحيحة للاستلام أو السداد.','Enter a valid actual received or paid amount.'))); return; }
     const occurrenceMonth = salaryDraft.recurrence === 'once' ? salaryDraft.date.slice(0, 7) : (editing && planningMonth >= salaryDraft.startDate.slice(0, 7) ? planningMonth : salaryDraft.startDate.slice(0, 7));
     const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId };
@@ -2297,7 +2298,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div className="aw-form-grid"><label>{text(c('الأولوية','Priority'))}<select value={salaryDraft.priority} onChange={e=>setSalaryDraft({...salaryDraft,priority:e.target.value as 'essential'|'important'|'flexible'})}><option value="essential">{text(c('أساسي','Essential'))}</option><option value="important">{text(c('مهم','Important'))}</option><option value="flexible">{text(c('مرن / قابل للتأجيل','Flexible'))}</option></select></label><label>{text(c('الحالة','Status'))}<select value={salaryDraft.status} onChange={e=>setSalaryDraft({...salaryDraft,status:e.target.value})}>{salaryDraft.plannerType==='income'?<option value="received">{text(c('تم الاستلام','Received'))}</option>:<option value="paid">{text(c('مدفوع','Paid'))}</option>}<option value="expected">{text(c('متوقع / غير مدفوع','Expected / unpaid'))}</option></select></label></div>
         {salaryDraft.status==='paid' || salaryDraft.status==='received' ? <label>{text(c('تاريخ الاستلام / الدفع الفعلي','Actual received / payment date'))}<input type="date" value={salaryDraft.paidDate} onChange={e=>setSalaryDraft({...salaryDraft,paidDate:e.target.value})}/></label> : null}
         {((salaryDraft.plannerType==='income' && salaryDraft.status==='received') || (salaryDraft.plannerType==='commitment' && salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'قيمة الدخل المستلمة فعلياً':'قيمة السداد الفعلية',salaryDraft.plannerType==='income'?'Actual amount received':'Actual amount paid'))}<input type="number" min="0" step="0.001" value={salaryDraft.actualAmount} onChange={e=>setSalaryDraft({...salaryDraft,actualAmount:e.target.value})} placeholder={salaryDraft.amount}/></label>}
-        {((salaryDraft.plannerType==='income'&&salaryDraft.status==='received')||(salaryDraft.plannerType==='commitment'&&salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'إيداع الراتب في حساب (اختياري)':'خصم الالتزام من حساب (اختياري)',salaryDraft.plannerType==='income'?'Deposit salary into account (optional)':'Pay commitment from account (optional)'))}<select value={salaryDraft.accountId ?? ''} onChange={e=>setSalaryDraft({...salaryDraft,accountId:e.target.value})}><option value="">{text(c('بدون ربط بحساب','Do not link to an account'))}</option>{(all.money??[]).filter(item=>(item.kind==='bank'||item.kind==='cash')&&item.currency===salaryDraft.currency).map(item=><option key={item.id} value={item.id}>{item.title} · {item.currency}</option>)}</select></label>}
+        {((salaryDraft.plannerType==='income'&&salaryDraft.status==='received')||(salaryDraft.plannerType==='commitment'&&salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'استلام في حساب / كاش':'السداد من حساب / كاش',salaryDraft.plannerType==='income'?'Deposit into bank / cash':'Pay from bank / cash'))}<select required value={salaryDraft.accountId ?? ''} onChange={e=>setSalaryDraft({...salaryDraft,accountId:e.target.value})}><option value="">{text(c('اختر الحساب','Select account'))}</option>{(all.money??[]).filter(item=>(item.kind==='bank'||item.kind==='cash')&&item.currency===salaryDraft.currency).map(item=><option key={item.id} value={item.id}>{item.title} · {item.currency}</option>)}</select></label>}
         <label>{text(c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={salaryDraft.related} onChange={e=>setSalaryDraft({...salaryDraft,related:e.target.value})} placeholder={text(c('اسم العقار أو الجهة أو الحساب','Property, entity, or account'))}/></label><label>{text(c('تفاصيل وملاحظات','Details & notes'))}<textarea rows={3} value={salaryDraft.details} onChange={e=>setSalaryDraft({...salaryDraft,details:e.target.value})}/></label>
         {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={()=>{setModal(false);setEditing(null);}}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
       </form></div>}
@@ -3399,7 +3400,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
 
 
-type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string };
+type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string; accountId?: string };
 type CreditCardAccount = { id: string; bank: string; limit: number; repayment: 'full' | 'capped'; monthlyCap: number; monthlyFee: number; annualFee: number; annualFeeMonth: number; active?: boolean };
 const CARD_COMMITMENT_PREFIX = 'credit-card-obligation:';
 function updateCardCommitments(cardId: string, action: 'sync' | 'close', closeFuture = false) {
@@ -3448,6 +3449,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [scheduleMonths, setScheduleMonths] = useState('3');
   const [scheduleInterest, setScheduleInterest] = useState('0');
   const [moveKind, setMoveKind] = useState<'purchase'|'payment'>('purchase');
+  const [paymentAccountId, setPaymentAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
@@ -3465,7 +3467,31 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     const outstanding = Math.max(0,balanceFor(card.id));
     if (moveKind === 'purchase' && value > card.limit - outstanding + 0.0001) { setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.','Amount exceeds the available credit limit.')); return; }
     if (moveKind === 'payment' && value > outstanding + 0.0001) { setNotice(text('مبلغ السداد أكبر من المديونية الحالية.','Payment exceeds the current outstanding balance.')); return; }
-    setMoves(prev => [{id: 'cc-' + Date.now(),cardId:card.id,kind:moveKind,amount:value,date,note:note.trim()},...prev]);
+    const accounts = (() => { try { const raw=localStorage.getItem(STORAGE_KEY); const data=raw?JSON.parse(raw):{}; return (Array.isArray(data.money)?data.money:[]).filter((row: RecordItem)=>!row.isDemo&&(row.kind==='bank'||row.kind==='cash')&&row.currency==='KWD'); } catch { return []; } })();
+    const fundingAccount = moveKind === 'payment' ? accounts.find((row: RecordItem)=>row.id===paymentAccountId) : undefined;
+    if (moveKind === 'payment' && !fundingAccount) { setNotice(text('اختار الحساب البنكي أو الكاش الذي تم السداد منه.','Choose the bank account or cash wallet used for this payment.')); return; }
+    const moveId='cc-'+Date.now();
+    setMoves(prev => [{id:moveId,cardId:card.id,kind:moveKind,amount:value,date,note:note.trim(),...(fundingAccount?{accountId:fundingAccount.id}:{})},...prev]);
+    if (moveKind === 'payment' && fundingAccount) {
+      try {
+        const raw=localStorage.getItem(STORAGE_KEY); const data=raw?JSON.parse(raw):{};
+        const ledger=Array.isArray(data.money)?data.money:[];
+        const expense: RecordItem={id:'card-payment-'+moveId,title:'سداد '+card.bank,amount:value.toFixed(3),currency:'KWD',date,status:'completed',details:'سداد بطاقة ائتمانية · '+(note.trim()||card.bank),related:card.bank,kind:'expense',category:'سداد بطاقة ائتمانية',accountId:fundingAccount.id,accountName:fundingAccount.title};
+        data.money=[expense,...ledger];
+        if(card.id==='kfh-credit'){
+          let remaining=value;
+          data.commitments=(Array.isArray(data.commitments)?data.commitments:[]).map((row: RecordItem)=>{
+            if(!row.related?.startsWith(CARD_COMMITMENT_PREFIX+'kfh-credit:')||row.status==='paid'||remaining<=0)return row;
+            const due=parseFlexibleNumber(row.amount||0); if(due<=0)return row;
+            const applied=Math.min(due,remaining); remaining-=applied;
+            const left=due-applied;
+            return left<=0.0005?{...row,status:'paid',actualAmount:due.toFixed(3),paidDate:date,accountId:fundingAccount.id}:{...row,amount:left.toFixed(3),status:'active'};
+          });
+        }
+        localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+        window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      } catch { setNotice(text('تم تسجيل حركة البطاقة، لكن تعذر ربط السداد بالحساب. راجع سجل الحركات.','Card activity was recorded, but linking the payment to the account failed. Check the ledger.')); return; }
+    }
     setAmount(''); setNote(''); setNotice(text('تم تسجيل الحركة بنجاح.','Transaction recorded.'));
   };
   const removeMove = (id: string) => {
@@ -3625,6 +3651,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
             <input required type="number" inputMode="decimal" min="0.001" step="0.001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.000" />
           </label>
         </div>
+        {moveKind === 'payment' && <label className="fc-field"><span>{text('السداد من حساب / كاش','Pay from bank / cash')}</span><select required value={paymentAccountId} onChange={e=>setPaymentAccountId(e.target.value)}><option value="">{text('اختر الحساب الذي خرج منه المبلغ','Select the funding account')}</option>{(() => { try { const raw=localStorage.getItem(STORAGE_KEY); const data=raw?JSON.parse(raw):{}; return (Array.isArray(data.money)?data.money:[]).filter((row: RecordItem)=>!row.isDemo&&(row.kind==='bank'||row.kind==='cash')&&row.currency==='KWD').map((row: RecordItem)=><option key={row.id} value={row.id}>{row.title} · {row.currency}</option>); } catch { return null; } })()}</select></label>}
         <div className="fc-form-grid">
           <label className="fc-field">
             <span>{text('التاريخ','Date')}</span>
