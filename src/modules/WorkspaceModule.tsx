@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
-  Activity, Banknote, CalendarClock, CalendarDays, Check, CirclePlus, Eye, FileText,
-  Gem, Heart, Home, Pencil, Plus, Receipt, Search, ShieldCheck, Target, Trash2,
+  Activity, Banknote, CalendarClock, CalendarDays, Car, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, Eye, FileText,
+  Gem, Heart, Home, Pencil, Plus, Receipt, Repeat, Search, ShieldCheck, Target, Trash2,
   Users, Wallet, X, Download, Upload, type LucideIcon
 } from 'lucide-react';
 import './workspace-modules.css';
@@ -340,6 +340,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   });
   const [ledgerFilter, setLedgerFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [selectedCommitmentKey, setSelectedCommitmentKey] = useState<string | null>(null);
+  const [commitmentFilter, setCommitmentFilter] = useState<'all' | 'property' | 'other'>('all');
+  const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
+  const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
     if (section !== 'wealth') return null;
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
@@ -988,6 +991,34 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     updateRecords((section === 'money' ? records : (all[section] ?? [])).filter(r => r.id !== record.id));
+  };
+  const requestCommitmentDelete = (title: string, targetRecords: RecordItem[], groupKey?: string) => {
+    if (targetRecords.length === 1 && targetRecords[0].sourceInstallmentId) {
+      setInstallmentDeleteTarget({ kind: 'row', record: targetRecords[0] });
+      return;
+    }
+    setCommitmentDeleteTarget({ title, groupKey, records: targetRecords });
+  };
+  const confirmCommitmentDelete = () => {
+    const target = commitmentDeleteTarget;
+    if (!target) return;
+    const ids = new Set(target.records.map(r => r.id));
+    const installmentIds = new Set(target.records.map(r => r.sourceInstallmentId).filter((id): id is string => Boolean(id)));
+    setAll(prev => ({
+      ...prev,
+      commitments: (prev.commitments ?? []).filter(row => !ids.has(row.id)),
+      salary: (prev.salary ?? []).filter(row => !ids.has(row.id)),
+      installments: installmentIds.size ? (prev.installments ?? []).filter(row => !installmentIds.has(row.id)) : (prev.installments ?? []),
+      money: (prev.money ?? []).filter(row =>
+        !ids.has(row.id) &&
+        !(row.sourceSalaryId && ids.has(row.sourceSalaryId)) &&
+        !(row.sourceInstallmentId && installmentIds.has(row.sourceInstallmentId)) &&
+        !(row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
+      )
+    }));
+    if (target.groupKey && selectedCommitmentKey === target.groupKey) setSelectedCommitmentKey(null);
+    setCommitmentDeleteTarget(null);
+    setNotice(text(c('تم حذف الالتزام بنجاح.','Commitment deleted successfully.')));
   };
   const removeSchedule = (group: { id: string; rows: RecordItem[]; head: RecordItem }) => { setInstallmentDeleteTarget({ kind: 'schedule', group }); };
   const confirmInstallmentDelete = async () => {
@@ -1925,10 +1956,78 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
      <div className="aw-panel"><h2>{text(c('الحركة حسب التصنيف والعملة','Activity by category and currency'))}</h2>{Object.keys(moneyCategoryTotals).length ? <div className="aw-report-list">{Object.entries(moneyCategoryTotals).map(([key,values])=>{const [currency,category]=key.split('|||');return <div key={key}><span><strong>{category}</strong><small>{currency} · {text(c('دخل: ','Income: '))}{currencyFormat(String(values.income),currency,language)} · {text(c('مصروف: ','Expenses: '))}{currencyFormat(String(values.expense),currency,language)}</small></span><strong>{currencyFormat(String(values.income-values.expense),currency,language)}</strong></div>;})}</div> : <p>{text(c('ستظهر التصنيفات بعد تسجيل حركات مالية.','Categories will appear after recording financial transactions.'))}</p>}</div>
      <div className="aw-panel"><h2>{text(c('ملخص السجلات حسب الموديول','Records by module'))}</h2><div className="aw-report-list">{(Object.keys(config) as ModuleSection[]).filter(k => !['reports','settings'].includes(k)).map(k => <div key={k}><span>{text(config[k].title)}</span><strong>{(all[k] ?? []).length}</strong></div>)}</div></div>
   </section>;
-  return <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
-    <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-    {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
-    <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
+  return <section className={'aw-workspace aw-' + cfg.accent + (section === 'commitments' ? ' cm-workspace' : '')} dir={rtl ? 'rtl' : 'ltr'}>
+    {section === 'commitments' ? (() => {
+      const currentMonth = today().slice(0, 7);
+      const allOccurrences = commitmentGroups.flatMap(g => g.occurrences);
+      const thisMonthByCurrency = allOccurrences
+        .filter(item => (item.date || '').slice(0, 7) === currentMonth)
+        .reduce((acc, item) => {
+          const cur = item.record.currency || 'KWD';
+          const amt = parseFlexibleNumber(item.amount || 0);
+          if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
+          return acc;
+        }, {} as Record<string, number>);
+      const futureUnpaidByCurrency = allOccurrences
+        .filter(item => item.status !== 'paid' && (!item.date || item.date.slice(0, 7) > currentMonth))
+        .reduce((acc, item) => {
+          const cur = item.record.currency || 'KWD';
+          const amt = parseFlexibleNumber(item.amount || 0);
+          if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
+          return acc;
+        }, {} as Record<string, number>);
+      const fallbackUnpaidByCurrency = Object.keys(futureUnpaidByCurrency).length
+        ? futureUnpaidByCurrency
+        : allOccurrences
+            .filter(item => item.status !== 'paid')
+            .reduce((acc, item) => {
+              const cur = item.record.currency || 'KWD';
+              const amt = parseFlexibleNumber(item.amount || 0);
+              if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
+              return acc;
+            }, {} as Record<string, number>);
+      const fmtBannerTotal = (map: Record<string, number>) => {
+        const entries = Object.entries(map).filter(([, val]) => val > 0.0001);
+        if (!entries.length) return '0 KWD';
+        return entries
+          .map(([cur, val]) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: cur === 'KWD' ? 2 : 0 }).format(val)} ${cur}`)
+          .join(' · ');
+      };
+      return <>
+        <div className="cm-summary-banner" role="region" aria-label={text(c('ملخص الالتزامات','Obligations summary'))}>
+          <div className="cm-summary-col">
+            <span className="cm-summary-label">{text(c('إجمالي التزامات قادمة:','Upcoming obligations:'))}</span>
+            <strong className="cm-summary-value">{fmtBannerTotal(fallbackUnpaidByCurrency)}</strong>
+          </div>
+          <div className="cm-summary-divider" aria-hidden="true"><span /></div>
+          <div className="cm-summary-col">
+            <span className="cm-summary-label">{text(c('إجمالي التزامات هذا الشهر:','This month obligations:'))}</span>
+            <strong className="cm-summary-value">{fmtBannerTotal(thisMonthByCurrency)}</strong>
+          </div>
+        </div>
+        <div className="cm-controls-row">
+          <div className="cm-filter-pills" role="tablist" aria-label={text(c('تصفية الالتزامات','Filter commitments'))}>
+            <button type="button" role="tab" aria-selected={commitmentFilter === 'all'} className={'cm-filter-btn' + (commitmentFilter === 'all' ? ' is-active' : '')} onClick={() => setCommitmentFilter('all')}>{text(c('الكل','All'))}</button>
+            <button type="button" role="tab" aria-selected={commitmentFilter === 'property'} className={'cm-filter-btn' + (commitmentFilter === 'property' ? ' is-active' : '')} onClick={() => setCommitmentFilter('property')}>{text(c('عقاري','Property'))}</button>
+            <button type="button" role="tab" aria-selected={commitmentFilter === 'other'} className={'cm-filter-btn' + (commitmentFilter === 'other' ? ' is-active' : '')} onClick={() => setCommitmentFilter('other')}>{text(c('أخرى','Other'))}</button>
+          </div>
+          <div className="cm-controls-actions">
+            <button type="button" className={'cm-search-toggle' + (commitmentSearchOpen || query ? ' is-active' : '')} aria-label={text(c('بحث','Search'))} onClick={() => { setCommitmentSearchOpen(prev => { if (prev) setQuery(''); return !prev; }); }}>
+              <Search size={16} />
+            </button>
+            <button type="button" className="cm-add-btn" onClick={openCreate}>
+              <Plus size={16} />
+              <span>{text(cfg.action)}</span>
+            </button>
+          </div>
+        </div>
+        {(commitmentSearchOpen || query) && <div className="aw-toolbar cm-search-bar"><label className="aw-search"><Search size={16}/><input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في الالتزامات...','Search commitments...'))}/></label>{query && <button type="button" className="cm-search-clear" onClick={() => setQuery('')} aria-label={text(c('مسح البحث','Clear search'))}><X size={14}/></button>}</div>}
+      </>;
+    })() : <>
+      <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
+      {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : section === 'money' ? <div className="aw-metrics aw-currency-balances"><article><span>{text(c('عدد الحسابات','Accounts'))}</span><strong>{records.filter(r => !r.isDemo && (r.kind === 'bank' || r.kind === 'cash')).length}</strong></article>{Object.entries(availableBalances).length ? Object.entries(availableBalances).map(([accountId, amount]) => { const account = records.find(row => row.id === accountId); return <article key={accountId}><span>{account?.title ?? text(c('حساب','Account'))} · {account?.currency ?? ''}</span><strong>{currencyFormat(String(amount), account?.currency ?? 'KWD', language)}</strong></article>; }) : <article><span>{text(c('الرصيد المتاح','Available balance'))}</span><strong>—</strong></article>}</div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
+      <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
+    </>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}
     {section === 'wealth' && selectedAssetId && (() => {
       const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
@@ -2029,7 +2128,167 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <strong>{installmentDeleteTarget.kind === 'row' ? installmentDeleteTarget.record.title : installmentDeleteTarget.group.head.title}</strong>
       <footer><button type="button" className="aw-secondary" disabled={deletingInstallment} onClick={() => setInstallmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" disabled={deletingInstallment} onClick={() => void confirmInstallmentDelete()}><Trash2 size={16}/>{text(c(deletingInstallment?'جارٍ التحقق…':'تأكيد الحذف بالبصمة',deletingInstallment?'Verifying…':'Confirm with biometrics'))}</button></footer>
     </section></div>}
-    {section === 'wealth' && selectedAssetId ? null : section === 'installments' ? (scheduleGroups.length ? <div className="aw-records">{scheduleGroups.map(group=><article className="aw-record aw-schedule-card" key={group.id} onClick={()=>setSelectedScheduleId(group.id)}><div className="aw-record-icon"><CalendarDays size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.head.scheduleType==='property' ? ((all.wealth ?? []).find(asset=>asset.id===group.head.assetId)?.title || group.head.related || group.head.title) : group.head.title}</h3><span className="aw-status">{group.head.scheduleType==='property'?text(c('عقار','Property')):group.head.scheduleType==='association'?text(c('جمعية','Association')):text(c('أقساط','Installments'))}</span>{group.head.isDemo&&<span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{group.rows.length} {text(c('قسط/شهر','payments/months'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.head.date}</span><strong>{dualCurrencyFormat(group.totalAmount,group.head.currency)}</strong><span>{text(c('مدفوع: ','Paid: '))}{dualCurrencyFormat(group.paidAmount,group.head.currency)}</span></div></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();setSelectedScheduleId(group.id);}}><Eye size={14}/><span>{text(c('فتح','Open'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();openEditSchedule(group);}}><Pencil size={14}/><span>{text(c('تعديل','Edit'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();removeSchedule(group);}}><Trash2 size={14}/><span>{text(c('إزالة','Remove'))}</span></button></div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('أضف جدول أقساط عقار أو جمعية أو التزامات مقسّطة لمتابعة الاستحقاقات والمدفوعات.','Create a property, association, or general installment schedule to track due dates and payments.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>) : section === 'commitments' ? (commitmentGroups.length ? <div className="aw-records">{commitmentGroups.map(group => <article className="aw-record aw-schedule-card" key={group.key}><div className="aw-record-icon"><CalendarClock size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.title}</h3><span className="aw-status">{group.category}</span></div><p>{group.occurrences.length} {text(c('تكرار / استحقاق','occurrences / due dates'))} · {group.records.length} {text(c('تعريف','definitions'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.occurrences[0]?.date || '—'}</span><strong>{currencyFormat(group.records[0]?.amount || '0', group.currency, language)} · {group.currency}</strong></div><div className="aw-record-actions"><button type="button" className="aw-secondary" aria-expanded={selectedCommitmentKey === group.key} onClick={() => setSelectedCommitmentKey(current => current === group.key ? null : group.key)}><Eye size={14}/><span>{text(c(selectedCommitmentKey === group.key ? 'إخفاء التكرارات' : 'عرض التكرارات', selectedCommitmentKey === group.key ? 'Hide occurrences' : 'View occurrences'))}</span></button></div>{selectedCommitmentKey === group.key && <><div className="aw-report-list aw-commitment-occurrences">{group.occurrences.map(item => <div key={item.id}><span><strong>{item.date || '—'}</strong><small>{item.record.title} · {text(c(item.status === 'paid' ? 'مدفوع' : item.status === 'overdue' ? 'متأخر' : 'مستحق', item.status === 'paid' ? 'Paid' : item.status === 'overdue' ? 'Overdue' : 'Due'))}{item.record.recurrence && item.record.recurrence !== 'once' ? ' · ' + text(c(item.record.recurrence === 'yearly' ? 'سنوي' : 'شهري', item.record.recurrence === 'yearly' ? 'Yearly' : 'Monthly')) : ''}</small></span><strong>{currencyFormat(item.amount, item.record.currency, language)}</strong></div>)}</div><div className="aw-report-list aw-commitment-definitions">{group.records.map(record => { const salarySource = (all.salary ?? []).some(row => row.id === record.id && row.plannerType === 'commitment'); const sourceLabel = record.sourceInstallmentId ? text(c('يُدار من جدول الأقساط','Managed in Installments')) : salarySource ? text(c('خطة راتب / التزام متكرر','Salary plan / recurring commitment')) : record.kind === 'expense' ? text(c('حركة مسجلة بالحسابات','Recorded in Accounts')) : ''; return <div key={'definition-' + record.id}><span><strong>{record.title}</strong><small>{record.date || record.startDate || '—'} · {record.recurrence === 'yearly' ? text(c('سنوي','Yearly')) : record.recurrence === 'monthly' ? text(c('شهري','Monthly')) : text(c('مرة واحدة','One time'))}</small></span>{record.sourceInstallmentId ? <small className="aw-footnote">{sourceLabel}</small> : <div className="aw-record-actions">{!salarySource && record.kind !== 'expense' && <button type="button" aria-label={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}><Pencil size={14}/></button>}<button type="button" aria-label={text(c('حذف الالتزام','Delete commitment'))} onClick={() => remove(record)}><Trash2 size={14}/></button></div>}</div>;})}</div></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('أضف أول بند لمتابعة مواعيده وتكراراته.','Add your first item to track its due dates and repetitions.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>) : visible.length ? <div className="aw-records">{visible.map(record => <article className="aw-record" key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon"><Receipt size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{record.sourceInstallmentId && record.currency==='EGP' ? <>{record.historicalKwdAmount ? <><small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small>{currencyFormat(record.amount, record.currency, language)}</> : egpToKwd ? <><small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small>{currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions">{<><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
+    {commitmentDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setCommitmentDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+      <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف الالتزام؟','Delete commitment?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={() => setCommitmentDeleteTarget(null)}><X size={20}/></button></header>
+      <p>{text(c('سيتم حذف هذا الالتزام وتكراراته المرتبطة به نهائياً. لا يمكن التراجع عن الحذف.','This commitment and its linked recurrences will be permanently deleted. This cannot be undone.'))}</p>
+      <strong>{commitmentDeleteTarget.title}</strong>
+      <footer><button type="button" className="aw-secondary" onClick={() => setCommitmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmCommitmentDelete}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete commitment'))}</button></footer>
+    </section></div>}
+    {section === 'wealth' && selectedAssetId ? null : section === 'installments' ? (scheduleGroups.length ? <div className="aw-records">{scheduleGroups.map(group=><article className="aw-record aw-schedule-card" key={group.id} onClick={()=>setSelectedScheduleId(group.id)}><div className="aw-record-icon"><CalendarDays size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{group.head.scheduleType==='property' ? ((all.wealth ?? []).find(asset=>asset.id===group.head.assetId)?.title || group.head.related || group.head.title) : group.head.title}</h3><span className="aw-status">{group.head.scheduleType==='property'?text(c('عقار','Property')):group.head.scheduleType==='association'?text(c('جمعية','Association')):text(c('أقساط','Installments'))}</span>{group.head.isDemo&&<span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{group.rows.length} {text(c('قسط/شهر','payments/months'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{group.head.date}</span><strong>{dualCurrencyFormat(group.totalAmount,group.head.currency)}</strong><span>{text(c('مدفوع: ','Paid: '))}{dualCurrencyFormat(group.paidAmount,group.head.currency)}</span></div></div><div className="aw-record-actions"><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();setSelectedScheduleId(group.id);}}><Eye size={14}/><span>{text(c('فتح','Open'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();openEditSchedule(group);}}><Pencil size={14}/><span>{text(c('تعديل','Edit'))}</span></button><button type="button" className="aw-secondary" onClick={e=>{e.stopPropagation();removeSchedule(group);}}><Trash2 size={14}/><span>{text(c('إزالة','Remove'))}</span></button></div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('أضف جدول أقساط عقار أو جمعية أو التزامات مقسّطة لمتابعة الاستحقاقات والمدفوعات.','Create a property, association, or general installment schedule to track due dates and payments.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>) : section === 'commitments' ? (() => {
+      const isPropertyGroup = (group: (typeof commitmentGroups)[number]) => {
+        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
+        return group.records.some(r => r.scheduleType === 'property') || /عقار|سكن|شقة|وديعة صيانة|مقدم|property|housing|rent/.test(hay);
+      };
+      const isCarGroup = (group: (typeof commitmentGroups)[number]) => {
+        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
+        return /سيار|مواصلات|car|vehicle|auto/.test(hay);
+      };
+      const isScheduleGroup = (group: (typeof commitmentGroups)[number]) => {
+        const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
+        return group.records.some(r => r.sourceInstallmentId || r.scheduleType === 'association') || /جمعي|قسط|أقساط|installment|association/.test(hay);
+      };
+      const formatShortDate = (iso?: string) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '—';
+        const [y, m, d] = iso.split('-');
+        return `${d}-${m}-${y}`;
+      };
+      const filteredCommitmentGroups = commitmentGroups.filter(group => {
+        if (commitmentFilter === 'property') return isPropertyGroup(group);
+        if (commitmentFilter === 'other') return !isPropertyGroup(group);
+        return true;
+      });
+      if (!filteredCommitmentGroups.length) {
+        return <div className="aw-empty">
+          <div><Icon size={27}/></div>
+          <h2>{commitmentGroups.length ? text(c('لا توجد التزامات في هذا التصنيف','No commitments in this filter')) : text(cfg.empty)}</h2>
+          <p>{commitmentGroups.length ? text(c('جرّب اختيار "الكل" أو أضف التزاماً جديداً.','Try switching to "All" or add a new commitment.')) : text(c('أضف أول التزام لمتابعة مواعيده وتكراراته.','Add your first commitment to track its due dates and recurrences.'))}</p>
+          <button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button>
+        </div>;
+      }
+      return <div className="cm-list">{filteredCommitmentGroups.map((group, idx) => {
+        const isOpen = selectedCommitmentKey === group.key;
+        const primaryRecord = group.records[0];
+        const hasRecurrence = group.occurrences.length > 1 || group.records.some(r => r.recurrence === 'monthly' || r.recurrence === 'yearly');
+        const recurrenceLabel = primaryRecord?.recurrence === 'yearly'
+          ? text(c('يتكرر سنوياً','Repeats yearly'))
+          : primaryRecord?.recurrence === 'monthly'
+            ? text(c('يتكرر شهرياً','Repeats monthly'))
+            : group.occurrences.length > 1
+              ? `${group.occurrences.length} ${text(c('تكرار','occurrences'))}`
+              : text(c('مرة واحدة','One time'));
+        const priorityLabel = primaryRecord?.priority === 'essential'
+          ? text(c('أساسي','Essential'))
+          : primaryRecord?.priority === 'important'
+            ? text(c('مهم','Important'))
+            : primaryRecord?.priority === 'flexible'
+              ? text(c('مرن','Flexible'))
+              : '';
+        const isPrimarySalary = primaryRecord ? (all.salary ?? []).some(row => row.id === primaryRecord.id && row.plannerType === 'commitment') : false;
+        const isPrimaryEditable = Boolean(primaryRecord && !isPrimarySalary && !primaryRecord.sourceInstallmentId && primaryRecord.kind !== 'expense');
+        const sourceText = isPrimarySalary
+          ? text(c('جدول الراتب','Salary plan'))
+          : primaryRecord?.sourceInstallmentId
+            ? text(c('جدول الأقساط','Installment schedule'))
+            : primaryRecord?.kind === 'expense'
+              ? text(c('حركة بالحسابات','Accounts ledger'))
+              : text(c('التزام يدوي','Manual commitment'));
+        const descriptionText = group.records.map(r => (r.details || '').trim()).filter(Boolean).join(' · ');
+        const relatedText = group.records.map(r => (r.related || '').trim()).filter(Boolean).join(' · ');
+        const nextOccurrence = group.occurrences.find(item => item.status !== 'paid') || group.occurrences[0];
+        const nextDateText = formatShortDate(nextOccurrence?.date || primaryRecord?.date);
+        const subMeta = group.occurrences.length > 1
+          ? `${group.occurrences.length} ${text(c('تكرار','recurrences'))} · ${nextDateText}`
+          : `${nextDateText} · ${currencyFormat(primaryRecord?.amount || '0', group.currency, language)}`;
+        const propMatch = isPropertyGroup(group);
+        const carMatch = isCarGroup(group);
+        const schedMatch = isScheduleGroup(group);
+        const iconToneClass = carMatch ? (idx % 2 === 0 ? 'is-car-blue' : 'is-car-red') : propMatch ? 'is-home' : 'is-calendar';
+        return <article className={'cm-card' + (isOpen ? ' is-open' : '')} key={group.key}>
+          <span className="cm-card-edge" aria-hidden="true" />
+          <div
+            className="cm-card-head"
+            role="button"
+            tabIndex={0}
+            aria-expanded={isOpen}
+            onClick={() => setSelectedCommitmentKey(current => current === group.key ? null : group.key)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedCommitmentKey(current => current === group.key ? null : group.key); } }}
+          >
+            <span className="cm-card-chevron" aria-hidden="true">
+              {isOpen ? <ChevronDown size={17} /> : rtl ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
+            </span>
+            <div className="cm-card-main">
+              <h3>{group.title}</h3>
+              <p className="cm-card-sub">{subMeta}</p>
+            </div>
+            <span className="cm-cat-tag">{group.category}</span>
+            <span className={'cm-card-icon ' + iconToneClass} aria-hidden="true">
+              {carMatch ? <Car size={18} /> : propMatch ? <Home size={18} /> : schedMatch ? <CalendarDays size={18} /> : <CalendarClock size={18} />}
+            </span>
+          </div>
+          {isOpen && <div className="cm-card-body">
+            <div className="aw-report-list aw-commitment-detail-list">
+              <div><span>{text(c('القيمة','Amount'))}</span><strong>{currencyFormat(primaryRecord?.amount || '0', group.currency, language)}</strong></div>
+              <div><span>{text(c('التصنيف','Category'))}</span><strong>{group.category}</strong></div>
+              {descriptionText && <div><span>{text(c('الوصف','Description'))}</span><strong>{descriptionText}</strong></div>}
+              <div><span>{text(c('تاريخ الاستحقاق','Due date'))}</span><strong>{primaryRecord?.startDate || primaryRecord?.date || '—'}</strong></div>
+              <div><span>{text(c('التكرار','Recurrence'))}</span><strong>{recurrenceLabel}{primaryRecord?.recurrence && primaryRecord.recurrence !== 'once' && primaryRecord.dueDay ? ` · ${text(c('يوم','Day'))} ${primaryRecord.dueDay}` : ''}</strong></div>
+              {primaryRecord?.endDate && <div><span>{text(c('ينتهي التكرار في','Repeats until'))}</span><strong>{primaryRecord.endDate}</strong></div>}
+              {priorityLabel && <div><span>{text(c('الأولوية','Priority'))}</span><strong>{priorityLabel}</strong></div>}
+              {relatedText && <div><span>{text(c('مرتبط بـ','Related to'))}</span><strong>{relatedText}</strong></div>}
+              <div><span>{text(c('المصدر','Source'))}</span><strong>{sourceText}</strong></div>
+            </div>
+            {hasRecurrence && <div className="aw-commitment-sub">
+              <div className="aw-commitment-sub-head">
+                <h4><Repeat size={13}/><span>{text(c('التكرارات ومواعيد الاستحقاق','Recurrences & due dates'))}</span></h4>
+                <span className="aw-status">{group.occurrences.length}</span>
+              </div>
+              <div className="aw-report-list aw-commitment-occ-list">
+                {group.occurrences.map(item => <div key={item.id}>
+                  <span>
+                    <strong>{formatShortDate(item.date)}</strong>
+                    <small>{item.record.title}{item.record.recurrence && item.record.recurrence !== 'once' ? ' · ' + text(c(item.record.recurrence === 'yearly' ? 'سنوي' : 'شهري', item.record.recurrence === 'yearly' ? 'Yearly' : 'Monthly')) : ''}</small>
+                  </span>
+                  <div className="aw-commitment-occ-right">
+                    <span className={'aw-status ' + item.status}>{text(c(item.status === 'paid' ? 'مدفوع' : item.status === 'overdue' ? 'متأخر' : 'مستحق', item.status === 'paid' ? 'Paid' : item.status === 'overdue' ? 'Overdue' : 'Due'))}</span>
+                    <strong>{currencyFormat(item.amount, item.record.currency, language)}</strong>
+                  </div>
+                </div>)}
+              </div>
+            </div>}
+            {group.records.length > 1 && <div className="aw-commitment-sub">
+              <div className="aw-commitment-sub-head">
+                <h4><span>{text(c('السجلات داخل هذا الالتزام','Recorded entries in this commitment'))}</span></h4>
+                <span className="aw-status">{group.records.length}</span>
+              </div>
+              <div className="aw-report-list aw-commitment-defs-list">
+                {group.records.map(record => {
+                  const salarySource = (all.salary ?? []).some(row => row.id === record.id && row.plannerType === 'commitment');
+                  const editable = !salarySource && !record.sourceInstallmentId && record.kind !== 'expense';
+                  return <div key={'definition-' + record.id}>
+                    <span>
+                      <strong>{record.title}</strong>
+                      <small>{record.date || record.startDate || '—'} · {record.recurrence === 'yearly' ? text(c('سنوي','Yearly')) : record.recurrence === 'monthly' ? text(c('شهري','Monthly')) : text(c('مرة واحدة','One time'))}</small>
+                    </span>
+                    <div className="aw-commitment-inline-actions">
+                      {editable && <button type="button" className="aw-commitment-mini-btn" aria-label={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}><Pencil size={13}/></button>}
+                      <button type="button" className="aw-commitment-mini-btn is-danger" aria-label={text(c('حذف','Delete'))} onClick={() => requestCommitmentDelete(record.title, [record], group.records.length === 1 ? group.key : undefined)}><Trash2 size={13}/></button>
+                    </div>
+                  </div>;
+                })}
+              </div>
+            </div>}
+            <div className="aw-commitment-actions">
+              {isPrimaryEditable && primaryRecord && <button type="button" className="aw-commitment-btn" onClick={() => openEdit(primaryRecord)}>
+                <Pencil size={14}/><span>{text(c('تعديل الالتزام','Edit commitment'))}</span>
+              </button>}
+              <button type="button" className="aw-commitment-btn is-danger" onClick={() => requestCommitmentDelete(group.title, group.records, group.key)}>
+                <Trash2 size={14}/><span>{text(c('حذف الالتزام','Delete commitment'))}</span>
+              </button>
+            </div>
+          </div>}
+        </article>;
+      })}</div>;
+    })() : visible.length ? <div className="aw-records">{visible.map(record => <article className="aw-record" key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon"><Receipt size={19}/></div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p><div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{record.sourceInstallmentId && record.currency==='EGP' ? <>{record.historicalKwdAmount ? <><small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small>{currencyFormat(record.amount, record.currency, language)}</> : egpToKwd ? <><small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small>{currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions">{<><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
     {editingSchedule && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingSchedule(null);}}><form className="aw-modal" onSubmit={saveScheduleEdit} dir={rtl?'rtl':'ltr'}>
       <header><div><span className="aw-eyebrow">{text(c('تعديل الجدول','EDIT SCHEDULE'))}</span><h2>{editingSchedule.title || text(c('تعديل جدول الأقساط','Edit installment schedule'))}</h2></div><button type="button" onClick={()=>setEditingSchedule(null)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
       <label>{text(c('اسم الجدول / العقار','Schedule / property name'))}<input required value={editingSchedule.title} onChange={e=>setEditingSchedule({...editingSchedule,title:e.target.value})}/></label>
