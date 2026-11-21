@@ -7275,3 +7275,12 @@
 .theme-dark .sp-table tbody tr.sp-row-expense-total td {
   color: #FF858D !important;
 }
+
+ 
+/* Reveal the original finance tabs at the top only while the user scrolls upward. */
+.aw-finance-tabs.is-scroll-reveal {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 80;
+  box-shadow: 0 8px 22px rgba(35, 18, 28, 0.16);
+}
