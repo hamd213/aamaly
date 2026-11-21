@@ -321,6 +321,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const Icon = cfg.icon;
   const [salaryLineOrder, setSalaryLineOrder] = useState<string[]>(() => { try { const value = localStorage.getItem('aamaly-salary-row-order-v1'); const parsed = value ? JSON.parse(value) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } });
   const [draggedSalaryLine, setDraggedSalaryLine] = useState<string | null>(null);
+  const reorderSalaryLine = (targetKey: string) => {
+    if (!draggedSalaryLine || draggedSalaryLine === targetKey) { setDraggedSalaryLine(null); return; }
+    const keys = orderedProjectionTableLines
+      .filter(item => item.kind !== 'income-total' && item.kind !== 'expense-total' && item.kind !== 'net-total')
+      .map(item => item.key);
+    const from = keys.indexOf(draggedSalaryLine);
+    const to = keys.indexOf(targetKey);
+    if (from >= 0 && to >= 0) {
+      keys.splice(from, 1);
+      keys.splice(to, 0, draggedSalaryLine);
+      setSalaryLineOrder(keys);
+    }
+    setDraggedSalaryLine(null);
+  };
   useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
   const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
     let current = readAll();
@@ -2276,11 +2290,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 {orderedProjectionTableLines.map(line => {
                   const fixedTotal = line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total';
                   return (
-                  <tr key={line.key} draggable={!fixedTotal} onDragStart={() => { if (!fixedTotal) setDraggedSalaryLine(line.key); }} onDragOver={event => { if (!fixedTotal) event.preventDefault(); }} onDrop={() => { if (!draggedSalaryLine || fixedTotal || draggedSalaryLine === line.key) return; const keys=orderedProjectionTableLines.filter(item=>item.kind!=='income-total'&&item.kind!=='expense-total'&&item.kind!=='net-total').map(item=>item.key); const from=keys.indexOf(draggedSalaryLine), to=keys.indexOf(line.key); if(from<0||to<0)return; keys.splice(from,1); keys.splice(to,0,draggedSalaryLine); setSalaryLineOrder(keys); setDraggedSalaryLine(null); }} onDragEnd={() => setDraggedSalaryLine(null)} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')} style={{cursor:fixedTotal?'default':'grab'}}>
+                  <tr key={line.key} data-salary-line-key={line.key} onDragOver={event => { if (draggedSalaryLine && !fixedTotal) event.preventDefault(); }} onDrop={() => { if (!fixedTotal) reorderSalaryLine(line.key); }} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')}>
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
-                        {!fixedTotal && <span className="sp-row-order-tools" title={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))} aria-label={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}><GripVertical size={16}/></span>}
+                        {!fixedTotal && <span
+                          className="sp-row-order-tools"
+                          title={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}
+                          aria-label={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}
+                          draggable
+                          onDragStart={event => { event.stopPropagation(); setDraggedSalaryLine(line.key); }}
+                          onDragEnd={() => setDraggedSalaryLine(null)}
+                          onTouchStart={event => { event.preventDefault(); setDraggedSalaryLine(line.key); }}
+                          onTouchEnd={event => {
+                            const touch = event.changedTouches[0];
+                            const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY)?.closest('tr[data-salary-line-key]') : null;
+                            const targetKey = target?.getAttribute('data-salary-line-key');
+                            if (targetKey) reorderSalaryLine(targetKey);
+                            else setDraggedSalaryLine(null);
+                          }}
+                        ><GripVertical size={16}/></span>}
                         {line.kind === 'income-total' && <span className="sp-row-badge is-plus" aria-hidden="true">+</span>}
                         {line.kind === 'expense-total' && <span className="sp-row-badge is-minus" aria-hidden="true">−</span>}
                       </span>
