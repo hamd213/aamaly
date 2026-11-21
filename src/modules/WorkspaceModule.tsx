@@ -508,6 +508,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ]
       : all[section] ?? [];
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
+  useEffect(() => { const refreshFromLedger = () => { const latest = readAll(); setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest); }; window.addEventListener('aamaly-workspace-updated', refreshFromLedger); return () => window.removeEventListener('aamaly-workspace-updated', refreshFromLedger); }, []);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
     ...prev,
     [section]: next,
