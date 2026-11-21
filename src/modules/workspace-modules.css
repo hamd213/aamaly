@@ -71,8 +71,7 @@
 
 /* Unified finance navigation */
 .aw-finance-hub{display:grid;gap:14px;min-width:0}
-.aw-finance-hub > .aw-finance-tabs:first-child{position:sticky;top:env(safe-area-inset-top, 0px);z-index:40;isolation:isolate;background:rgba(255,252,246,.96);box-shadow:0 8px 18px rgba(45,22,36,.09);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.theme-dark .aw-finance-hub > .aw-finance-tabs:first-child{background:rgba(36,21,31,.96)}
+/* Finance navigation stays in its original document position; no sticky overlay. */
 .aw-finance-tabs{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid rgba(140,104,57,0.20);border-radius:999px;background:rgba(255,252,246,0.82);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(45,22,36,0.05);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .aw-finance-tabs::-webkit-scrollbar{display:none}
 .aw-finance-tabs button{flex:1 0 auto;min-height:40px;padding:9px 16px;border:1px solid transparent;border-radius:999px;background:transparent;color:#3A2630;font:inherit;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .2s ease,color .2s ease,box-shadow .2s ease,transform .16s ease}
@@ -7237,3 +7236,30 @@
   color: #FFB4BA;
 }
 
+
+
+/* Salary planner: keep the table independently scrollable on touch devices. */
+.sp-salary-screen .sp-table-frame,
+.sp-salary-screen .sp-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.sp-salary-screen .sp-table-wrap {
+  display: block;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+.sp-salary-screen .sp-table {
+  width: max-content !important;
+  min-width: 100%;
+}
+.sp-salary-screen .sp-row-order-tools {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
