@@ -4357,6 +4357,12 @@
   box-shadow: 0 14px 36px rgba(45, 22, 36, 0.095), 0 2px 8px rgba(45, 22, 36, 0.04);
 }
 
+
+.sp-row-order-tools { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; opacity: .78; }
+.sp-row-order-tools button { width: 23px; height: 23px; padding: 0; border: 1px solid var(--aw-border, rgba(140,104,57,.25)); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.sp-row-order-tools button:active { background: rgba(140,104,57,.16); }
+.sp-salary-screen .sp-table tbody tr[draggable="true"] { touch-action: pan-y; }
+.sp-salary-screen .sp-table tbody tr.is-dragging { opacity: .45; }
 .sp-table-wrap {
   display: block;
   width: 100%;
