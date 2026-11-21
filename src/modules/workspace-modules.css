@@ -71,6 +71,8 @@
 
 /* Unified finance navigation */
 .aw-finance-hub{display:grid;gap:14px;min-width:0}
+.aw-finance-hub > .aw-finance-tabs:first-child{position:sticky;top:env(safe-area-inset-top, 0px);z-index:40;isolation:isolate;background:rgba(255,252,246,.96);box-shadow:0 8px 18px rgba(45,22,36,.09);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.theme-dark .aw-finance-hub > .aw-finance-tabs:first-child{background:rgba(36,21,31,.96)}
 .aw-finance-tabs{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid rgba(140,104,57,0.20);border-radius:999px;background:rgba(255,252,246,0.82);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(45,22,36,0.05);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .aw-finance-tabs::-webkit-scrollbar{display:none}
 .aw-finance-tabs button{flex:1 0 auto;min-height:40px;padding:9px 16px;border:1px solid transparent;border-radius:999px;background:transparent;color:#3A2630;font:inherit;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .2s ease,color .2s ease,box-shadow .2s ease,transform .16s ease}
@@ -4358,9 +4360,10 @@
 }
 
 
-.sp-row-order-tools { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; opacity: .78; }
-.sp-row-order-tools button { width: 23px; height: 23px; padding: 0; border: 1px solid var(--aw-border, rgba(140,104,57,.25)); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
-.sp-row-order-tools button:active { background: rgba(140,104,57,.16); }
+.sp-row-order-tools { display: inline-flex; align-items: center; justify-content:center; margin-inline-start: 7px; opacity: .58; color: #98764D; cursor: grab; flex: 0 0 auto; }
+.sp-row-order-tools:active { cursor: grabbing; opacity: 1; }
+.sp-salary-screen .sp-table tbody tr[draggable="true"] { touch-action: pan-y; }
+.sp-salary-screen .sp-table tbody tr.is-dragging { opacity: .45; }
 .sp-salary-screen .sp-table tbody tr[draggable="true"] { touch-action: pan-y; }
 .sp-salary-screen .sp-table tbody tr.is-dragging { opacity: .45; }
 .sp-table-wrap {
@@ -4412,8 +4415,9 @@
 .sp-table thead th.sp-col-item {
   text-align: start;
   padding-inline: 13px 10px;
-  min-width: 118px;
-  max-width: 152px;
+  min-width: 190px;
+  width: 220px;
+  max-width: 240px;
   position: sticky;
   inset-inline-start: 0;
   z-index: 4;
@@ -4440,8 +4444,9 @@
   inset-inline-start: 0;
   z-index: 3;
   padding: 11px 13px 11px 10px;
-  min-width: 118px;
-  max-width: 152px;
+  min-width: 190px;
+  width: 220px;
+  max-width: 240px;
   text-align: start;
   font-size: 12.5px;
   font-weight: 700;
