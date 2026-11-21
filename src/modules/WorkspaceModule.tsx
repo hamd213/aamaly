@@ -3610,7 +3610,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         </div>
         <div className="fc-rule-item">
           <strong>{text('بنك وربة','Warba Bank')}</strong>
-          <p>{text('إذا كان المستخدم أقل من 166.667 د.ك يُسدد بالكامل، وإذا زاد يكون سداد أصل المديونية بحد أقصى 166.667 د.ك شهريًا. رسم البطاقة السنوي 100 د.ك يُوزع محاسبيًا على 12 شهرًا (8.33333 د.ك شهريًا) طوال تفعيلها، حتى دون استخدام.','Usage below KWD 166.667 is repaid in full; otherwise principal is capped at KWD 166.667 monthly. The KWD 100 annual card fee is allocated across 12 months (KWD 8.33333 monthly) while active, regardless of usage.')}</p>
+          <p>{text('لا يوجد جدول أقساط ثابت: المطلوب شهريًا هو الأقل من الرصيد القائم و166.667 د.ك. أي سداد فعلي أكبر من المطلوب يخفض الرصيد ويعيد حساب الشهور التالية تلقائيًا، ويظهر السداد الفعلي والمتبقي في جدول الراتب. رسم البطاقة السنوي 100 د.ك يُوزع محاسبيًا على 12 شهرًا (8.33333 د.ك شهريًا) طوال تفعيلها، حتى دون استخدام.','There is no fixed installment schedule: the monthly amount due is the lower of the outstanding balance and KWD 166.667. Any actual payment above that amount reduces the balance and automatically recalculates later months; actual payments and remaining dues appear in the salary table. The KWD 100 annual card fee is allocated across 12 months (KWD 8.33333 monthly) while active, regardless of usage.')}</p>
         </div>
       </aside>
     </div>
