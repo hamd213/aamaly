@@ -310,3 +310,19 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
 .settings-rate-card span,.settings-rate-card small{color:var(--muted,#7b8492);font-size:12px}
 .settings-rate-card strong{font-size:20px;font-variant-numeric:tabular-nums}
 @media(max-width:640px){.settings-choice-row{display:grid;grid-template-columns:1fr 1fr}.settings-choice-row .primary-button{justify-content:center}.settings-option-row{align-items:flex-start;flex-wrap:wrap}.settings-file-choice{width:100%;flex-wrap:wrap}}
+
+/* iPhone landscape safe-area & compact viewport resilience */
+@media (orientation: landscape) and (max-height: 500px) {
+  .main-area > .topbar {
+    padding-left: max(13px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(13px, env(safe-area-inset-right, 0px)) !important;
+  }
+  .page-content {
+    padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(14px, env(safe-area-inset-right, 0px)) !important;
+  }
+  .sidebar {
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+  }
+}

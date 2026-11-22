@@ -30,4 +30,9 @@
 .auth-lock-button:disabled{opacity:.65;cursor:wait}
 .auth-lock-note{display:flex;align-items:center;gap:7px;margin-top:20px;color:#8D7967;font-size:10px}
 .auth-lock-card .auth-error{width:100%;margin:0 0 14px}
-@media(max-width:520px){.auth-lock-page{padding:18px}.auth-lock-card{padding:34px 23px;border-radius:22px}.auth-lock-card h1{font-size:21px}}
+@media(max-width:520px){.auth-lock-page{padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px))}.auth-lock-card{padding:34px 23px;border-radius:22px}.auth-lock-card h1{font-size:21px}}
+@media(max-width:760px){
+  .auth-page,.auth-lock-page{position:fixed;inset:0;height:100dvh;max-height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .auth-story{padding-top:calc(24px + env(safe-area-inset-top,0px))}
+  .auth-language{top:calc(14px + env(safe-area-inset-top,0px));inset-inline-end:calc(14px + env(safe-area-inset-right,0px))}
+}

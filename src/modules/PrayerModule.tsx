@@ -76,7 +76,8 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
   const [coords, setCoords] = useState({ latitude: FALLBACK.latitude, longitude: FALLBACK.longitude });
-  const [city, setCity] = useState(rtl ? FALLBACK.cityAr : FALLBACK.cityEn);
+  const [cityMode, setCityMode] = useState<'default' | 'current'>('default');
+  const city = cityMode === 'current' ? t('موقعي الحالي', 'Current location') : (rtl ? FALLBACK.cityAr : FALLBACK.cityEn);
   const [today, setToday] = useState<DaySchedule | null>(null);
   const [tomorrow, setTomorrow] = useState<DaySchedule | null>(null);
   const [now, setNow] = useState(new Date());
@@ -112,13 +113,14 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   useEffect(() => {
     let cancelled = false;
     setLoading(true); setError('');
-    const nextDay = new Date(); nextDay.setDate(nextDay.getDate() + 1);
-    Promise.all([loadDay(new Date(), coords.latitude, coords.longitude), loadDay(nextDay, coords.latitude, coords.longitude)])
+    const currentDay = new Date();
+    const nextDay = new Date(currentDay.getFullYear(), currentDay.getMonth(), currentDay.getDate() + 1);
+    Promise.all([loadDay(currentDay, coords.latitude, coords.longitude), loadDay(nextDay, coords.latitude, coords.longitude)])
       .then(([a, b]) => { if (!cancelled) { setToday(a); setTomorrow(b); } })
       .catch(() => { if (!cancelled) setError(t('تعذر تحميل مواقيت الصلاة. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.', 'Could not load prayer times. Check your connection and try again.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [coords.latitude, coords.longitude, refreshKey]);
+  }, [coords.latitude, coords.longitude, refreshKey, dayKey]);
 
   const nextPrayer = useMemo(() => {
     if (!today) return null;
@@ -140,7 +142,7 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
     setLocating(true);
     navigator.geolocation.getCurrentPosition(position => {
       setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
-      setCity(t('موقعي الحالي', 'Current location'));
+      setCityMode('current');
       setLocating(false);
     }, () => {
       setError(t('لم نتمكن من تحديد موقعك. يمكنك الاستمرار بمواقيت حولي الافتراضية.', 'Location permission was not granted. Hawally defaults remain active.'));

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Capacitor } from '@capacitor/core';
 import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import type { Session } from '@supabase/supabase-js';
-import { CloudSyncProvider } from '../lib/cloud-sync';
+import { clearUserLocalStorage, CloudSyncProvider } from '../lib/cloud-sync';
 import { supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
@@ -33,7 +33,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
-  const biometricServer = window.location.hostname;
+  const biometricServer = window.location.hostname || 'aamaly.app';
+  const authRedirectUrl = Capacitor.isNativePlatform()
+    ? ((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app')
+    : window.location.origin;
 
   useEffect(() => {
     let active = true;
@@ -149,12 +152,12 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: authRedirectUrl },
         });
         if (authError) throw authError;
         if (!data.session) setNotice(t('تم إنشاء الحساب. افتح رسالة التأكيد التي أرسلناها إلى بريدك الإلكتروني، ثم سجّل الدخول.','Account created. Open the confirmation email we sent, then sign in.'));
       } else if (mode === 'forgot') {
-        const { error: authError } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+        const { error: authError } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authRedirectUrl });
         if (authError) throw authError;
         setNotice(t('أرسلنا رابط استعادة كلمة المرور إلى بريدك الإلكتروني.','A password recovery link has been sent to your email.'));
       } else {
@@ -162,6 +165,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         if (password !== confirmPassword) throw new Error(t('كلمتا المرور غير متطابقتين.','Passwords do not match.'));
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
+        clearUserLocalStorage();
         await supabase.auth.signOut();
         setMode('signin'); setPassword(''); setConfirmPassword('');
         setNotice(t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
@@ -173,7 +177,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    const handleSignOut = () => { void supabase.auth.signOut(); };
+    const handleSignOut = () => {
+      clearUserLocalStorage();
+      void supabase.auth.signOut();
+    };
     window.addEventListener('aamaly:signout', handleSignOut);
     return () => window.removeEventListener('aamaly:signout', handleSignOut);
   }, []);
