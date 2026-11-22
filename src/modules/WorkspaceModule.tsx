@@ -3513,7 +3513,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
 
 type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string; accountId?: string };
-type CreditCardAccount = { id: string; bank: string; limit: number; repayment: 'full' | 'capped'; monthlyCap: number; monthlyFee: number; annualFee: number; annualFeeMonth: number; active?: boolean };
+type CreditCardAccount = { id: string; bank: string; limit: number; repayment: 'full' | 'capped'; monthlyCap: number; monthlyFee: number; annualFee: number; annualFeeMonth: number; active?: boolean; repaymentScheduleCreated?: boolean };
 const creditCardBrand = (card: CreditCardAccount): 'kfh' | 'warba' | 'other' => {
   const identity = `${card.id ?? ''} ${card.bank ?? ''}`.normalize('NFKC').toLocaleLowerCase();
   if (/kfh|kuwait\s*finance\s*house|بيت\s*التمويل|التمويل\s*الكويتي/.test(identity)) return 'kfh';
@@ -3521,20 +3521,15 @@ const creditCardBrand = (card: CreditCardAccount): 'kfh' | 'warba' | 'other' => 
   return 'other';
 };
 const CARD_COMMITMENT_PREFIX = 'credit-card-obligation:';
-function updateCardCommitments(cardId: string, action: 'sync' | 'close', closeFuture = false) {
+function updateCardCommitments(cardId: string, closeFuture = false) {
+  if (!closeFuture) return;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const all = raw ? JSON.parse(raw) as Record<string, RecordItem[]> : {};
     const rows = Array.isArray(all.commitments) ? all.commitments : [];
     const marker = CARD_COMMITMENT_PREFIX + cardId;
-    if (action === 'close' && closeFuture) {
-      const todayDate = today();
-      all.commitments = rows.filter(row => !(row.related?.startsWith(marker) && (row.date > todayDate || row.recurrence === 'monthly') && row.status !== 'completed' && row.status !== 'paid'));
-    } else if (action === 'sync' && cardId === 'warba-credit' && !rows.some(row => row.related === marker)) {
-      const next = new Date(); next.setMonth(next.getMonth() + 1); next.setDate(1);
-      const start = `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-01`;
-      all.commitments = [...rows, { id: marker + ':annual', title: 'رسوم بطاقة وربة السنوية (100 د.ك ÷ 12)', amount: (100/12).toFixed(5), currency: 'KWD', date: start, startDate: start, status: 'active', details: 'رسم سنوي 100 د.ك موزع شهريًا طوال تفعيل البطاقة، بصرف النظر عن الاستخدام.', related: marker, category: 'رسوم بطاقة ائتمانية', recurrence: 'monthly', plannerType: 'commitment', plannerCategory: 'fees', priority: 'essential' }];
-    }
+    const todayDate = today();
+    all.commitments = rows.filter(row => !(row.related?.startsWith(marker) && (row.date > todayDate || row.recurrence === 'monthly') && row.status !== 'completed' && row.status !== 'paid'));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
     window.dispatchEvent(new Event('aamaly-workspace-updated'));
   } catch { /* Keep card data usable if the obligations store is unavailable. */ }
@@ -3573,7 +3568,6 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [note, setNote] = useState('');
   const [notice, setNotice] = useState('');
   useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
-  useEffect(() => { const warba = cards.find(card => card.id === 'warba-credit'); if (warba?.active !== false) updateCardCommitments('warba-credit','sync'); }, [cards]);
   const balanceFor = (id: string) => moves.filter(m => m.cardId === id).reduce((sum,m) => sum + (m.kind === 'purchase' ? m.amount : -m.amount), 0);
   const fmt = (n: number) => formatCardMoney(n, 'KWD');
   const submitMove = (e: FormEvent) => {
@@ -3811,6 +3805,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         <label className="fc-field"><span>{text('البطاقة','Card')}</span><select value={selected} onChange={e=>setSelected(e.target.value)}>{cards.map(card=><option key={card.id} value={card.id}>{card.bank}</option>)}</select></label>
         <label className="fc-field"><span>{text('حالة البطاقة','Card status')}</span><button type="button" className="fc-submit-btn" onClick={()=>{const card=cards.find(x=>x.id===selected);if(card)setCloseChoice(card);}}>{text(cards.find(x=>x.id===selected)?.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة','Close / reactivate card')}</button></label>
       </div>
+      {selected === 'warba-credit' && <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id==='warba-credit'?{...card,repaymentScheduleCreated:!card.repaymentScheduleCreated}:card));setNotice(text(cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated?'تم إخفاء جدول السداد.':'تم إنشاء جدول السداد.','Repayment schedule visibility updated.'));}}>{text(cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated?'إخفاء جدول السداد':'إنشاء جدول السداد','Create / hide repayment schedule')}</button></div>}
       {selected === 'kfh-credit' && <form className="fc-form-grid" onSubmit={e=>{e.preventDefault();const value=Number(scheduleAmount),months=Math.max(1,Math.floor(Number(scheduleMonths))),interest=Number(scheduleInterest);if(!value||value<=0||!months||interest<0){setNotice(text('راجع مبلغ وجدول السداد.','Check the amount and schedule.'));return;}try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};const rows=Array.isArray(all.commitments)?all.commitments:[];const id='kfh-card-plan:'+Date.now();const start=new Date(date+'T12:00:00');const startDay=start.getDate();const principal=value/months;const principalRounded=Number(principal.toFixed(3));const fee=interest/months;const feeRounded=Number(fee.toFixed(3));const generated=Array.from({length:months},(_,i)=>{const d=new Date(start);d.setDate(1);d.setMonth(d.getMonth()+i);const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(startDay,lastDay));const dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const installmentNo=(i+1)+'/'+months;const common={currency:'KWD',date:dueDate,status:'active',related:CARD_COMMITMENT_PREFIX+'kfh-credit:'+id,category:'قسط فيزا',plannerType:'commitment',plannerCategory:'debt',priority:'essential'};return [{...common,id:id+':principal:'+i,title:'بيت التمويل - أصل '+installmentNo,amount:(i===months-1?value-principalRounded*(months-1):principalRounded).toFixed(3),details:'أصل المبلغ فقط · قسط '+installmentNo},{...common,id:id+':interest:'+i,title:'بيت التمويل - رسوم '+installmentNo,amount:(i===months-1?interest-feeRounded*(months-1):feeRounded).toFixed(3),details:'فوائد/رسوم بنكية منفصلة · قسط '+installmentNo}].filter(row=>Number(row.amount)>0);}).flat();all.commitments=[...rows,...generated];localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));setNotice(text('تم إنشاء جدول الأقساط وإضافته للالتزامات المتوقعة.','Repayment schedule added to expected commitments.'));setScheduleAmount('');}catch{setNotice(text('تعذر حفظ جدول الأقساط.','Could not save the schedule.'));}}}>
         <label className="fc-field"><span>{text('المبلغ المراد تقسيطه','Amount to schedule')}</span><input type="number" min="0.001" step="0.001" value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)} placeholder="400.000"/></label>
         <label className="fc-field"><span>{text('عدد الشهور','Number of months')}</span><input type="number" min="1" max="60" value={scheduleMonths} onChange={e=>setScheduleMonths(e.target.value)}/></label>
@@ -3822,11 +3817,11 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     {closeChoice && <div className="fc-modal-backdrop" role="presentation"><div className="fc-panel" role="dialog" aria-modal="true" aria-label={text('إدارة حالة البطاقة','Manage card status')}>
       <h2>{text(closeChoice.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة',closeChoice.active===false?'Reactivate card':'Close card')} · {closeChoice.bank}</h2>
       <p>{text(closeChoice.active===false?'إعادة تفعيل البطاقة ستعيد احتساب رسوم وربة السنوية الشهرية من جديد.':'هل تريد إلغاء الالتزامات المستقبلية غير المسددة المرتبطة بهذه البطاقة؟ ستظل السجلات السابقة والمدفوعة محفوظة.','Cancel future unpaid commitments linked to this card? Past and paid records will remain.')}</p>
-      <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{const next=cards.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false}:card);setCards(next);if(closeChoice.active!==false)updateCardCommitments(closeChoice.id,'close',true);else if(closeChoice.id==='warba-credit')updateCardCommitments(closeChoice.id,'sync');setCloseChoice(null);setNotice(text('تم تحديث حالة البطاقة.','Card status updated.'));}}>{text(closeChoice.active===false?'إعادة تفعيل البطاقة وإعادة الرسوم':'إغلاق وإلغاء الالتزامات المستقبلية',closeChoice.active===false?'Reactivate card and resume fee':'Close & cancel future commitments')}</button>
+      <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{const next=cards.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false}:card);setCards(next);if(closeChoice.active!==false)updateCardCommitments(closeChoice.id,true);setCloseChoice(null);setNotice(text('تم تحديث حالة البطاقة.','Card status updated.'));}}>{text(closeChoice.active===false?'إعادة تفعيل البطاقة وإعادة الرسوم':'إغلاق وإلغاء الالتزامات المستقبلية',closeChoice.active===false?'Reactivate card and resume fee':'Close & cancel future commitments')}</button>
       <button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false}:card));setCloseChoice(null);}}>{text(closeChoice.active===false?'رجوع':'إغلاق مع الإبقاء على الالتزامات المستقبلية',closeChoice.active===false?'Back':'Close but keep future commitments')}</button>
       <button type="button" className="fc-submit-btn" onClick={()=>setCloseChoice(null)}>{text('رجوع','Back')}</button></div>
     </div></div>}
-    {(
+    {selected === 'warba-credit' && cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated && (
       <div className="fc-panel fc-rules-panel fc-warba-schedule">
         <h2>{text('جدول سداد فيزا وربة المرن','Warba flexible repayment schedule')}</h2>
         <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من 166.667 د.ك.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above KWD 166.667 automatically reduce the next months’ balance.')}</p>
