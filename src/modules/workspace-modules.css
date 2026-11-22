@@ -7359,3 +7359,41 @@
     padding-top: 10px;
   }
 }
+
+
+/* Bank-specific credit card finishes */
+.fc-card.fc-kfh-classic {
+  background:
+    radial-gradient(ellipse at 88% 12%, rgba(210, 178, 112, .25), transparent 42%),
+    linear-gradient(145deg, #123f37 0%, #0c302b 48%, #09251f 100%);
+  border-color: rgba(205, 177, 112, .72);
+}
+.fc-card.fc-kfh-classic::before {
+  background:
+    linear-gradient(120deg, transparent 0 42%, rgba(220, 192, 133, .13) 42.2% 42.8%, transparent 43% 100%),
+    radial-gradient(80% 90% at 100% 100%, rgba(194, 157, 89, .2), transparent 68%);
+}
+.fc-card.fc-warba-world {
+  background:
+    radial-gradient(ellipse at 92% 8%, rgba(255,255,255,.13), transparent 36%),
+    linear-gradient(145deg, #202329 0%, #101318 52%, #05070a 100%);
+  border-color: rgba(190, 196, 205, .55);
+}
+.fc-card.fc-warba-world::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, rgba(255,255,255,.07) 48.2% 48.8%, transparent 49% 100%),
+    radial-gradient(90% 80% at 0% 100%, rgba(95, 105, 119, .2), transparent 70%);
+}
+.fc-credit-brand-row { align-items: center; }
+.fc-credit-wordmark { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.fc-credit-wordmark strong { font-size:22px; line-height:1; letter-spacing:.015em; font-weight:900; color:#f7f3e9; }
+.fc-credit-wordmark span { font-size:9px; letter-spacing:.13em; font-weight:800; color:rgba(239,222,185,.9); }
+.fc-kfh-classic .fc-credit-wordmark strong { color:#e5c987; letter-spacing:.06em; }
+.fc-warba-world .fc-credit-wordmark strong { font-size:25px; font-style:italic; letter-spacing:-.06em; }
+.fc-warba-world .fc-credit-wordmark span { color:rgba(231,235,241,.82); }
+.fc-card-product-label { justify-content:space-between; align-items:center; min-height:25px; font-size:17px; font-weight:900; letter-spacing:.16em; color:rgba(250,245,232,.9); }
+.fc-kfh-classic .fc-card-product-label { color:#e4ca91; }
+.fc-warba-world .fc-card-product-label { color:#f4f5f7; }
+.fc-mastercard-mark { display:inline-flex; align-items:center; position:relative; width:34px; height:22px; }
+.fc-mastercard-mark i { display:block; width:20px; height:20px; border-radius:50%; background:#eb001b; }
+.fc-mastercard-mark i + i { margin-left:-7px; background:#f79e1b; mix-blend-mode:screen; }
