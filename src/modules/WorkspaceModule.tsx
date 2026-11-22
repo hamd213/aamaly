@@ -3769,7 +3769,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
       const saved = localStorage.getItem('aamaly-finance-last-tab');
-      const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary'];
+      const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary','wealth'];
       return saved && valid.includes(saved as ModuleSection | 'cards') ? saved as ModuleSection | 'cards' : 'money';
     } catch { return 'money'; }
   });
@@ -3784,6 +3784,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     { id: 'cards', ar: 'الفيز', en: 'Credit cards' },
     { id: 'commitments', ar: 'الالتزامات', en: 'Obligations' },
     { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning' },
+    { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets' },
   ];
   const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
