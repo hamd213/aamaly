@@ -30,6 +30,7 @@ type RecordItem = {
   maintenanceDeposit?: string; maintenanceDepositStatus?: 'paid' | 'upcoming'; maintenanceDate?: string; downPaymentDate?: string; downPaymentStatus?: 'paid' | 'upcoming'; downPaymentNotes?: string; downPaymentPaymentMethod?: string; associationMonths?: number; originalAmount?: string; originalCurrency?: string; originalActualAmount?: string; historicalKwdAmount?: string;
   associationStart?: string; associationEnd?: string;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
+  payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
   plannerType?: 'income' | 'commitment';
   plannerCategory?: string;
   recurrence?: 'monthly' | 'yearly' | 'once';
@@ -370,6 +371,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [installmentDeleteTarget, setInstallmentDeleteTarget] = useState<{ kind: 'row'; record: RecordItem } | { kind: 'schedule'; group: { id: string; rows: RecordItem[]; head: RecordItem } } | null>(null);
   const [installmentPaymentTarget, setInstallmentPaymentTarget] = useState<RecordItem | null>(null);
   const [installmentPaymentAccountId, setInstallmentPaymentAccountId] = useState('');
+  const [installmentPaymentAmount, setInstallmentPaymentAmount] = useState('');
+  const [installmentPaymentPayer, setInstallmentPaymentPayer] = useState<'owner' | 'partner'>('owner');
   const [deletingInstallment, setDeletingInstallment] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<{
     id: string;
@@ -1453,7 +1456,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const togglePaid = (rowId: string) => {
     const current = (all.installments ?? []).find(row => row.id === rowId);
     if (!current) return;
-    if (current.status !== 'paid') { setInstallmentPaymentTarget(current); setInstallmentPaymentAccountId(''); return; }
+    if (current.status !== 'paid') { setInstallmentPaymentTarget(current); setInstallmentPaymentAccountId(''); setInstallmentPaymentAmount(String(Math.max(0, parseFlexibleNumber(current.amount || 0) - (current.payments ?? []).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0)))); setInstallmentPaymentPayer('owner'); return; }
     setAll(prev => {
     const latest = (prev.installments ?? []).find(row => row.id === rowId);
     if (!latest) return prev;
@@ -1462,7 +1465,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ...current,
       status: 'upcoming',
       paidDate: '',
-      tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined }))
+      tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined })),
+      payments: []
     };
     const ledgerEntries: RecordItem[] = [];
     return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
@@ -1470,18 +1474,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const confirmInstallmentPayment = () => {
     const target = installmentPaymentTarget;
-    const account = (all.money ?? []).find(row => row.id === installmentPaymentAccountId && (row.kind === 'bank' || row.kind === 'cash') && row.currency === target?.currency);
-    if (!target || !account) { setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه السداد.','Choose the bank account or cash wallet used for this payment.'))); return; }
+    if (!target) return;
+    const current = (all.installments ?? []).find(row => row.id === target.id);
+    if (!current) return;
+    const asset = current.assetId ? (all.wealth ?? []).find(row => row.id === current.assetId) : undefined;
+    const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'))) / 100;
+    const isShared = Boolean(asset && share < 1);
+    const payer = isShared ? installmentPaymentPayer : 'owner';
+    const amount = parseFlexibleNumber(installmentPaymentAmount);
+    const total = parseFlexibleNumber(current.amount || 0);
+    const payments = current.payments ?? [];
+    const alreadyPaid = payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
+    const payerPaid = payments.filter(payment => payment.payer === payer).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
+    const payerLimit = payer === 'owner' ? total * share : total * (1 - share);
+    const payerRemaining = Math.max(0, payerLimit - payerPaid);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > payerRemaining + 0.0005) {
+      setNotice(text(c('المبلغ يتجاوز المتبقي من حصة هذا الشريك أو غير صحيح.','Amount exceeds this partner’s remaining share or is invalid.')));
+      return;
+    }
+    const account = payer === 'owner'
+      ? (all.money ?? []).find(row => row.id === installmentPaymentAccountId && (row.kind === 'bank' || row.kind === 'cash') && row.currency === current.currency)
+      : undefined;
+    if (payer === 'owner' && !account) { setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه سداد حصتك.','Choose the bank account or cash wallet used to pay your share.'))); return; }
+    const payment = { id: 'payment-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), amount: amount.toFixed(3), payer, date: today(), accountId: account?.id } as const;
+    const nextPayments = [...payments, payment];
+    const nextPaid = alreadyPaid + amount;
+    const fullyPaid = nextPaid + 0.0005 >= total;
     setAll(prev => {
-      const current = (prev.installments ?? []).find(row => row.id === target.id);
-      if (!current) return prev;
-      const nextRow = { ...current, status: 'paid', paidDate: today(), accountId: account.id, paymentMethod: account.title, tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) };
-      const ledgerEntries: RecordItem[] = current.tranches?.length
-        ? current.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: tranche.id, title: current.title + ' · ' + tranche.amount, amount: tranche.amount, currency: current.currency, date: today(), status: 'completed', details: 'Installment payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: account.id, accountName: account.title }))
-        : [{ id: 'installment-ledger-' + current.id, sourceInstallmentId: current.id, title: current.title, amount: current.amount, currency: current.currency, date: today(), status: 'completed', details: 'Installment payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: account.id, accountName: account.title }];
+      const nextRow = { ...current, payments: nextPayments, status: fullyPaid ? 'paid' : 'upcoming', paidDate: fullyPaid ? today() : '', accountId: account?.id, paymentMethod: payer === 'partner' ? (asset?.partnerName || 'Partner') : account?.title, tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) : current.tranches };
+      const ledgerEntries: RecordItem[] = nextPayments.filter(item => item.payer === 'owner' && item.accountId).map(item => {
+        const funding = (prev.money ?? []).find(row => row.id === item.accountId);
+        return { id: 'installment-payment-ledger-' + item.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
+      });
       return { ...prev, installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
     });
-    setInstallmentPaymentTarget(null); setInstallmentPaymentAccountId('');
+    setInstallmentPaymentTarget(null); setInstallmentPaymentAccountId(''); setInstallmentPaymentAmount(''); setInstallmentPaymentPayer('owner');
   };
   useEffect(() => { if (section === 'installments' && selectedScheduleId && !scheduleGroups.some(group => group.id === selectedScheduleId)) setSelectedScheduleId(null); }, [section, selectedScheduleId, scheduleGroups]);
   useEffect(() => { if (section === 'wealth' && selectedAssetId && !(all.wealth ?? []).some(asset => asset.id === selectedAssetId)) setSelectedAssetId(null); }, [section, selectedAssetId, all.wealth]);
