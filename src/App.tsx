@@ -15,7 +15,7 @@ import WorkspaceModule from './modules/WorkspaceModule';
 import ControlCenterModule from './modules/ControlCenterModule';
 import {
   Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
-  ChevronLeft, FileText, Globe2, Heart,
+  ChevronLeft, ChevronUp, ChevronDown, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
@@ -49,6 +49,11 @@ const labels: Record<Section, [string, string]> = {
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'], account: ['مساحتك', 'Your space'],
 };
+const DEFAULT_DASHBOARD_ORDER = ['finance','goals','people','wealth','family','documents'];
+function readDashboardOrder(): string[] {
+  const saved = readPreference<string[]>('aamaly-dashboard-order-v1', DEFAULT_DASHBOARD_ORDER);
+  return [...saved.filter(id => DEFAULT_DASHBOARD_ORDER.includes(id)), ...DEFAULT_DASHBOARD_ORDER.filter(id => !saved.includes(id))];
+}
 function readDashboardHiddenModules(): string[] {
   const saved = readPreference<string[]>('aamaly-dashboard-hidden-cards', []);
   try {
@@ -147,6 +152,7 @@ function App() {
   const [cloudBackupConfirmed, setCloudBackupConfirmed] = useState(false);
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(readDashboardHiddenModules);
+  const [dashboardOrder, setDashboardOrder] = useState<string[]>(readDashboardOrder);
   const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
   const didMountSyncRef = useRef(false);
   const rtl = language === 'ar';
@@ -222,12 +228,13 @@ function App() {
     writePreference('aamaly-dark-theme', dark);
     writePreference('aamaly-show-balances', showBalance);
     writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules);
+    writePreference('aamaly-dashboard-order-v1', dashboardOrder);
     if (!didMountSyncRef.current) {
       didMountSyncRef.current = true;
       return;
     }
     syncNow();
-  }, [entries, language, dark, showBalance, hiddenDashboardModules, syncNow]);
+  }, [entries, language, dark, showBalance, hiddenDashboardModules, dashboardOrder, syncNow]);
   useEffect(() => { try { localStorage.setItem('aamaly-chat-messages', JSON.stringify(chatMessages)); } catch { /* optional local history */ } }, [chatMessages]);
   useEffect(() => {
     const locked = menuOpen || quickAddOpen || assistantOpen;
@@ -312,6 +319,13 @@ function App() {
     () => smartAlerts.filter(a => !readAlertIds.includes(a.id)).length,
     [smartAlerts, readAlertIds]
   );
+
+  const moveDashboardModule = (id: string, offset: -1 | 1) => setDashboardOrder(current => {
+    const order = [...current]; const from = order.indexOf(id); const to = from + offset;
+    if (from < 0 || to < 0 || to >= order.length) return current;
+    [order[from], order[to]] = [order[to], order[from]];
+    return order;
+  });
 
   const markAlertRead = (id: string) => {
     setReadAlertIds(prev => (prev.includes(id) ? prev : [...prev, id]));
@@ -551,7 +565,7 @@ function App() {
       </section>
       <div className="am-section-heading am-home-modules-heading"><div><span>{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span><h2>{t('أقسام أعمالي','Aamaly modules')}</h2></div><button className="report-action-chip" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={14}/> {t('التقارير','Reports')}</button></div>
       <div className="am-module-grid am-module-grid-redesign">
-        {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
+        {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).sort((a,b) => dashboardOrder.indexOf(a.id) - dashboardOrder.indexOf(b.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
           <span className="am-medallion"><Icon size={19}/></span><span className="am-module-copy"><span className="am-module-tag">{rtl ? m.metricAr : m.metricEn}</span><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.subAr : m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
         </button>; })}
       </div>
@@ -580,7 +594,7 @@ function App() {
           {settingsPanel==='privacy' && <><div className="settings-option-row"><div><strong>{t('إخفاء الأرصدة في الشاشة الرئيسية','Hide balances on home')}</strong><small>{t('يخفي الأرقام من الشاشة فقط دون تغيير بيانات الحسابات.','Hides figures on screen without changing account data.')}</small></div><button type="button" className={'settings-toggle'+(!showBalance?' active':'')} onClick={()=>setShowBalance(v=>!v)}>{showBalance?t('ظاهرة','Visible'):t('مخفية','Hidden')}</button></div><div className="settings-option-row"><div><strong>{t('جلسة الحساب','Account session')}</strong><small>{t('تسجيل الخروج من هذا الجهاز عند الانتهاء.','Sign out from this device when finished.')}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')}</button></div></>}
           {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupConfirmed || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>void restoreLocalBackup(e.target.files?.[0])}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}</>}
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
-          {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['wealth','الأصول والثروة','Assets & wealth'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
+          {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{dashboardOrder.map((id,index)=>{const item=({finance:['الإدارة المالية','Finance management'],goals:['الأهداف المالية','Financial goals'],people:['الأشخاص والجهات','People & entities'],wealth:['الأصول والثروة','Assets & wealth'],family:['العائلة والحياة','Family & life'],documents:['المستندات والفواتير','Documents & bills']} as Record<string,[string,string]>)[id];if(!item)return null;return <div className="settings-backup-item" key={id}><strong>{t(item[0],item[1])}</strong><div style={{display:'flex',alignItems:'center',gap:5}}><button type="button" className="settings-choice" disabled={index===0} onClick={()=>moveDashboardModule(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" className="settings-choice" disabled={index===dashboardOrder.length-1} onClick={()=>moveDashboardModule(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div></div>})}</div></>}
            {settingsPanel==='control-center' && <ControlCenterModule language={language}/>}
         </section>}
         <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>{ if (Capacitor.isNativePlatform()) { window.dispatchEvent(new Event('aamaly-ota-open')); } else { setSettingsNotice(t(`أنت تستخدم نسخة الويب الحديثة (v${APP_VERSION}). التحديثات الهوائية OTA متاحة داخل تطبيق الآيفون المثبّت.`, `You are running the latest web build (v${APP_VERSION}). OTA updates apply to the installed iOS app.`)); } }}>{t('فحص التحديثات','Check updates')}</button></div>
