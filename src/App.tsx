@@ -184,7 +184,7 @@ function App() {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
       list.push({
-        id: `inst-${dashboardStats.installmentsCount}`,
+        id: 'active-installments',
         title: t('أقساط مسجلة للمتابعة', 'Active installments'),
         detail: t(`لديك ${dashboardStats.installmentsCount} قسط مسجل في جدولك`, `You have ${dashboardStats.installmentsCount} recorded installments`),
         section: 'installments',
@@ -192,7 +192,7 @@ function App() {
     }
     if (dashboardStats.totalExpense > dashboardStats.totalIncome && dashboardStats.totalExpense > 0) {
       list.push({
-        id: `exp-${dashboardStats.totalExpense}`,
+        id: 'cash-flow-alert',
         title: t('تنبيه التدفق النقدي', 'Cash flow alert'),
         detail: t('المصروفات المسجلة تتجاوز الدخل الحالي', 'Recorded expenses exceed current income'),
         section: 'reports',
@@ -244,6 +244,18 @@ function App() {
     if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData.user) throw new Error(t('سجّل الدخول قبل استعادة النسخة حتى تتزامن بياناتك بأمان.','Sign in before restoring so your data can be synced safely.'));
+    // Preserve the current device state as a separate cloud snapshot before replacing anything.
+    const currentData = collectBackupData();
+    if (Object.keys(currentData).length) {
+      const safetySnapshot = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data: currentData };
+      const { error: safetyError } = await supabase.from('user_backups').insert({
+        user_id: authData.user.id,
+        label: t('نسخة أمان قبل الاستعادة','Safety snapshot before restore'),
+        data: safetySnapshot,
+        byte_size: new Blob([JSON.stringify(safetySnapshot)]).size
+      });
+      if (safetyError) throw new Error(t('تعذر حفظ نسخة أمان من بياناتك الحالية؛ لم تتم الاستعادة.','Could not save a safety snapshot of current data; restore was cancelled.'));
+    }
     const cloudData: Record<string, unknown> = {};
     entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
     const { error: cloudError } = await supabase.from('user_data').upsert({ user_id: authData.user.id, data: cloudData, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -290,7 +302,7 @@ function App() {
   const loadCloudBackups = async () => {
     setBackupBusy(true);
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(20);
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
       setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
@@ -316,13 +328,14 @@ function App() {
     finally { setBackupBusy(false); }
   };
   const restoreCloudBackup = async (id: string) => {
-    if (!window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بالنسخة السحابية المختارة. تأكد من أنك تريد المتابعة.','Current Aamaly data will be replaced by the selected cloud backup. Continue?'))) return;
     setBackupBusy(true); setSettingsNotice('');
     try {
-      const { data, error } = await supabase.from('user_backups').select('data').eq('id', id).single();
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).single();
       if (error) throw error;
-      const backup = data?.data as {format?:string;data?:unknown} | undefined;
+      const backup = data?.data as {format?:string;data?:unknown;createdAt?:string} | undefined;
       if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
+      const details = `${data.label || t('نسخة احتياطية','Backup')} · ${new Date(data.created_at).toLocaleString(rtl?'ar-KW':'en-KW')} · ${(Number(data.byte_size || 0)/1024).toFixed(1)} KB`;
+      if (!window.confirm(t('سيتم استعادة النسخة التالية بعد حفظ نسخة أمان من بياناتك الحالية:\n','The following backup will be restored after saving a safety copy of your current data:\n') + details + '\n' + t('هل تريد المتابعة؟','Continue?'))) { setBackupBusy(false); return; }
       await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذرت استعادة النسخة السحابية.','Could not restore cloud backup.')); setBackupBusy(false); }
   };
@@ -465,7 +478,7 @@ Use these figures only for questions about recorded data and clarify they are ba
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
           {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الثروة والأصول','Wealth & assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
         </section>}
-        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div></div>
+        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly-ota-open'))}>{t('فحص التحديثات','Check updates')}</button></div>
       </>}
       {active !== 'settings' && <section className="surface-card module-note"><ShieldCheck size={19}/><span>{t('الموديول قيد التأسيس. لن نعرض بيانات مالية افتراضية على أنها بيانات حقيقية.','This module is being established. Sample figures will never be presented as real financial data.')}</span></section>}
     </section>;

@@ -1,20 +1,94 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { OtaKit } from '@otakit/capacitor-updater';
 
+type UpdateState = 'checking' | 'none' | 'available' | 'staged' | 'error';
+
 export default function OtaReady({ children }: { children: ReactNode }) {
-  useEffect(() => {
+  const [updateState, setUpdateState] = useState<UpdateState>('checking');
+  const [version, setVersion] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [error, setError] = useState('');
+
+  const checkForUpdate = useCallback(async () => {
     if (!Capacitor.isNativePlatform()) return;
-
-    let active = true;
-    OtaKit.notifyAppReady().catch((error) => {
-      if (active) console.warn('[OtaKit] App readiness confirmation failed:', error);
-    });
-
-    return () => {
-      active = false;
-    };
+    setUpdateState('checking');
+    setError('');
+    try {
+      const state = await OtaKit.getState();
+      if (state.staged) {
+        setVersion(state.staged.version);
+        setUpdateState('staged');
+        return;
+      }
+      const result = await OtaKit.check();
+      if (result.kind === 'no_update') {
+        setUpdateState('none');
+      } else {
+        setVersion(result.latest.version);
+        setUpdateState(result.kind === 'already_staged' ? 'staged' : 'available');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Update check failed');
+      setUpdateState('error');
+    }
   }, []);
 
-  return <>{children}</>;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    const openUpdatePanel = () => { setDismissed(false); void checkForUpdate(); };
+    window.addEventListener('aamaly-ota-open', openUpdatePanel);
+    void (async () => {
+      try {
+        await OtaKit.notifyAppReady();
+      } catch (cause) {
+        if (active) console.warn('[OtaKit] App readiness confirmation failed:', cause);
+      }
+      if (active) await checkForUpdate();
+    })();
+    return () => { active = false; window.removeEventListener('aamaly-ota-open', openUpdatePanel); };
+  }, [checkForUpdate]);
+
+  const installUpdate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (updateState === 'staged') {
+        await OtaKit.apply();
+        return;
+      }
+      const result = await OtaKit.download();
+      if (result.kind === 'staged') {
+        setVersion(result.bundle.version);
+        await OtaKit.apply();
+      } else {
+        setUpdateState('none');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Update failed');
+      setBusy(false);
+    }
+  };
+
+  if (!Capacitor.isNativePlatform() || updateState === 'checking' || updateState === 'none') return <>{children}</>;
+
+  return <>
+    {children}
+    <div style={{ position: 'fixed', inset: 0, zIndex: 10000, display: dismissed ? 'none' : 'grid', placeItems: 'center', padding: 20, background: 'rgba(8,12,18,.58)', backdropFilter: 'blur(5px)' }} role="dialog" aria-modal="true" aria-label="App update">
+      <section dir="rtl" style={{ width: 'min(100%, 380px)', borderRadius: 22, padding: 22, background: 'var(--surface, #fff)', color: 'var(--text, #17202a)', boxShadow: '0 24px 80px rgba(0,0,0,.28)' }}>
+        <div style={{ fontSize: 12, opacity: .65, letterSpacing: '.12em', fontWeight: 800 }}>AAMALY · UPDATE</div>
+        <h2 style={{ margin: '10px 0 8px', fontSize: 21 }}>{updateState === 'error' ? 'تعذر فحص التحديث' : updateState === 'staged' ? 'التحديث جاهز للتثبيت' : 'يتوفر تحديث جديد'}</h2>
+        <p style={{ margin: '0 0 16px', lineHeight: 1.7, opacity: .78 }}>{error || (version ? `الإصدار ${version} متاح. يمكنك تثبيته الآن أو تأجيله.` : 'يوجد تحديث جديد لأعمالي.')}</p>
+        <div style={{ display: 'flex', gap: 9 }}>
+          <button type="button" disabled={busy} onClick={() => void installUpdate()} style={{ flex: 1, border: 0, borderRadius: 12, padding: '12px 10px', background: '#176b55', color: '#fff', fontWeight: 800 }}>{busy ? 'جارٍ التحديث…' : 'تحديث الآن'}</button>
+          <button type="button" disabled={busy} onClick={() => setDismissed(true)} style={{ border: '1px solid rgba(120,130,140,.35)', borderRadius: 12, padding: '12px 14px', background: 'transparent', color: 'inherit', fontWeight: 700 }}>لاحقًا</button>
+        </div>
+        {updateState === 'error' && <button type="button" onClick={() => void checkForUpdate()} style={{ marginTop: 12, width: '100%', border: 0, background: 'transparent', color: 'inherit', textDecoration: 'underline' }}>إعادة المحاولة</button>}
+      </section>
+    </div>
+    {dismissed && <button type="button" onClick={() => setDismissed(false)} style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 9999, border: 0, borderRadius: 999, padding: '10px 15px', background: '#176b55', color: '#fff', boxShadow: '0 5px 22px rgba(0,0,0,.22)', fontWeight: 800 }}>تحديث متاح</button>}
+  </>;
 }
