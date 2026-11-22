@@ -1,16 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import {
+  buildFinancialContextForAI,
+  computeCurrencyTotals,
+  computeMonthlyCashFlow,
+  isRecordOpen,
+  readCreditCardStore,
+  type FinanceRecord,
+} from './domain/finance-selectors';
 import { useCloudSync } from './lib/cloud-sync';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
 import {
-  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
-  ChevronLeft, CreditCard, FileText, Globe2, Heart,
+  Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
+  ChevronLeft, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
-  Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
-  HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
-  Users, BadgeDollarSign, House, Eye, EyeOff, LogOut
+  Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
+  Landmark, Receipt, RefreshCw, SlidersHorizontal,
+  Users, Eye, EyeOff, LogOut
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -83,10 +92,11 @@ function App() {
       return [];
     }
   });
-  const [workspaceData, setWorkspaceData] = useState<Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}>>>(() => {
+  const [workspaceData, setWorkspaceData] = useState<Record<string, FinanceRecord[]>>(() => {
     try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
   });
   const [entries, setEntries] = useState<Entry[]>(() => { try { const saved = localStorage.getItem('aamaly-demo-entries'); return saved ? JSON.parse(saved) as Entry[] : []; } catch { return []; } });
+  const [userDisplayName, setUserDisplayName] = useState<string>('');
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [form, setForm] = useState({ title: '', amount: '', date: localDate(), category: 'مصروف' });
@@ -101,8 +111,29 @@ function App() {
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
   const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
+  const didMountSyncRef = useRef(false);
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
+  const resolvedUserName = userDisplayName || t('مساحتك المالية', 'Your workspace');
+  const userAvatarInitial = (resolvedUserName.trim().charAt(0) || (rtl ? 'أ' : 'A')).toUpperCase();
+
+  useEffect(() => {
+    let active = true;
+    if (!isSupabaseConfigured) return;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active || !data.user) return;
+      const meta = data.user.user_metadata as Record<string, unknown> | undefined;
+      const metaName = typeof meta?.full_name === 'string' && meta.full_name.trim()
+        ? meta.full_name.trim()
+        : typeof meta?.name === 'string' && meta.name.trim()
+          ? meta.name.trim()
+          : '';
+      const emailPrefix = data.user.email ? data.user.email.split('@')[0] : '';
+      setUserDisplayName(metaName || emailPrefix);
+    }).catch(() => { /* fallback greeting remains active */ });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem('aamaly-read-alerts', JSON.stringify(readAlertIds));
@@ -116,23 +147,33 @@ function App() {
     window.addEventListener('focus', refreshWorkspace);
     const refreshFromCloud = () => {
       try {
+        refreshWorkspace();
         const saved = localStorage.getItem('aamaly-demo-entries');
         setEntries(saved ? JSON.parse(saved) as Entry[] : []);
         setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
+        setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
+        setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+        setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
+        const savedAlerts = localStorage.getItem('aamaly-read-alerts');
+        if (savedAlerts) setReadAlertIds(JSON.parse(savedAlerts) as string[]);
       } catch { /* Keep current view if remote data is malformed. */ }
     };
     window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
     return () => { window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud); window.removeEventListener('aamaly-workspace-updated', refreshWorkspace); window.removeEventListener('focus', refreshWorkspace); };
   }, []);
-  useEffect(() => { try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); syncNow(); } catch { /* storage may be unavailable */ } }, [entries, syncNow]);
   useEffect(() => {
+    try { localStorage.setItem('aamaly-demo-entries', JSON.stringify(entries)); } catch { /* storage may be unavailable */ }
     writePreference('aamaly-language', language);
     writePreference('aamaly-dark-theme', dark);
+    writePreference('aamaly-show-balances', showBalance);
+    writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules);
+    if (!didMountSyncRef.current) {
+      didMountSyncRef.current = true;
+      return;
+    }
     syncNow();
-  }, [language, dark, syncNow]);
-  useEffect(() => { writePreference('aamaly-show-balances', showBalance); syncNow(); }, [showBalance, syncNow]);
-  useEffect(() => { writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules); syncNow(); }, [hiddenDashboardModules, syncNow]);
+  }, [entries, language, dark, showBalance, hiddenDashboardModules, syncNow]);
   useEffect(() => { try { localStorage.setItem('aamaly-chat-messages', JSON.stringify(chatMessages)); } catch { /* optional local history */ } }, [chatMessages]);
   useEffect(() => {
     const locked = menuOpen || quickAddOpen || assistantOpen;
@@ -153,33 +194,31 @@ function App() {
     { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
   ], [navItems]);
   const dashboardStats = useMemo(() => {
-    const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
     const moneyRows = realRows('money');
-    const balanceRows = moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash');
-    const balanceFor = (account: typeof balanceRows[number]) => {
-      const accountName = account.title.trim().toLocaleLowerCase();
-      const linkedMovements = moneyRows.filter(row =>
-        row.currency === account.currency &&
-        (row.related ?? '').trim().toLocaleLowerCase() === accountName &&
-        (row.kind === 'income' || row.kind === 'expense')
-      );
-      return parseVal(account.amount) + linkedMovements.reduce((sum, row) =>
-        sum + (row.kind === 'income' ? parseVal(row.amount) : -parseVal(row.amount)), 0);
-    };
-    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + balanceFor(row), 0);
-    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + balanceFor(row), 0);
+    const currencyTotals = computeCurrencyTotals(moneyRows);
+    const kwdBalance = currencyTotals.KWD ?? 0;
+    const egpBalance = currencyTotals.EGP ?? 0;
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
-    const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
-    const activeInstallments = realRows('installments').filter(isOpen);
-    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
-    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
-    const today = new Date().toISOString().slice(0,10);
-    const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
-    const totalIncome = entries.filter(entry => entry.category === 'دخل').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
-    const totalExpense = entries.filter(entry => entry.category === 'مصروف').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
-    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, totalIncome, totalExpense, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue };
-  }, [workspaceData, entries]);
+    const activeInstallments = realRows('installments').filter(isRecordOpen);
+    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
+    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isRecordOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
+    const todayStr = localDate();
+    const nearestDue = dueRows.find(row => row.date >= todayStr) ?? dueRows[0] ?? null;
+    const monthlyCashFlow = computeMonthlyCashFlow(moneyRows, todayStr.slice(0, 7));
+    const primaryFlow = monthlyCashFlow.byCurrency.KWD ?? Object.values(monthlyCashFlow.byCurrency)[0] ?? { income: 0, expense: 0, net: 0 };
+    return {
+      kwdBalance,
+      egpBalance,
+      counts,
+      installmentsCount: activeInstallments.length,
+      totalIncome: primaryFlow.income,
+      totalExpense: primaryFlow.expense,
+      totalObligationsCount: activeObligations.length,
+      goalsCount: counts.goals ?? 0,
+      nearestDue,
+    };
+  }, [workspaceData]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
@@ -293,16 +332,26 @@ function App() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      window.alert(t('تم تجهيز النسخة الاحتياطية. احفظ الملف في تطبيق الملفات أو iCloud Drive.','Backup file created. Save it to Files or iCloud Drive.'));
+      setSettingsNotice(t('تم تجهيز النسخة الاحتياطية. احفظ الملف في تطبيق الملفات أو iCloud Drive.','Backup file created. Save it to Files or iCloud Drive.'));
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      window.alert(t('تعذر إنشاء النسخة الاحتياطية. حاول مرة أخرى.','Could not create the backup. Please try again.'));
+      setSettingsNotice(t('تعذر إنشاء النسخة الاحتياطية. حاول مرة أخرى.','Could not create the backup. Please try again.'));
     }
   };
   const loadCloudBackups = async () => {
     setBackupBusy(true);
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(100);
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) {
+        setCloudBackups([]);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('user_backups')
+        .select('id,created_at,label,byte_size')
+        .eq('user_id', authData.user.id)
+        .order('created_at', { ascending: false })
+        .limit(100);
       if (error) throw error;
       setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
@@ -330,7 +379,14 @@ function App() {
   const restoreCloudBackup = async (id: string) => {
     setBackupBusy(true); setSettingsNotice('');
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).single();
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw new Error(t('سجّل الدخول أولاً لاستعادة النسخة السحابية.','Sign in first to restore a cloud backup.'));
+      const { data, error } = await supabase
+        .from('user_backups')
+        .select('id,created_at,label,byte_size,data')
+        .eq('id', id)
+        .eq('user_id', authData.user.id)
+        .single();
       if (error) throw error;
       const backup = data?.data as {format?:string;data?:unknown;createdAt?:string} | undefined;
       if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
@@ -362,31 +418,22 @@ function App() {
     } catch { setSettingsNotice(t('تعذر تحديث سعر الصرف. سيظل آخر سعر محفوظ مستخدماً.','Could not refresh the exchange rate. The last saved rate remains in use.')); }
     finally { setBackupBusy(false); }
   };
+  const startNewChat = () => {
+    if (chatSending) return;
+    setChatMessages([]);
+    setChatError('');
+    setChatDraft('');
+  };
   const sendChat = async () => {
     const message = chatDraft.trim();
     if (!message || chatSending) return;
+    const previousMessages = chatMessages;
     const userMessage: ChatMessage = { role: 'user', content: message };
-    const nextMessages = [...chatMessages, userMessage];
+    const nextMessages = [...previousMessages, userMessage];
+    const outgoingMessages = nextMessages.slice(-10);
     setChatMessages(nextMessages); setChatDraft(''); setChatError(''); setChatSending(true);
-    const liveContext = {
-      role: 'system',
-      content: t(
-        `ملخص بيانات أعمالي المسجلة حاليًا (لا تفترض بيانات غير موجودة):
-- أرصدة الحسابات البنكية والكاش المسجلة بالكويت: ${dashboardStats.kwdBalance.toFixed(3)} د.ك
-- أرصدة الحسابات البنكية والكاش المسجلة بمصر: ${dashboardStats.egpBalance.toFixed(2)} ج.م
-- عدد الالتزامات والأقساط المفتوحة: ${dashboardStats.totalObligationsCount}
-- عدد الأهداف المالية: ${dashboardStats.goalsCount}
-- عدد الأصول المسجلة: ${dashboardStats.counts.wealth ?? 0}
-استخدم هذه الأرقام فقط عند السؤال عن البيانات المسجلة، ووضح أنها الأرصدة المدخلة في التطبيق.`,
-        `Current recorded Aamaly summary (do not assume missing data):
-- Kuwait bank and cash balances: ${dashboardStats.kwdBalance.toFixed(3)} KWD
-- Egypt bank and cash balances: ${dashboardStats.egpBalance.toFixed(2)} EGP
-- Open commitments and installments: ${dashboardStats.totalObligationsCount}
-- Financial goals: ${dashboardStats.goalsCount}
-- Recorded assets: ${dashboardStats.counts.wealth ?? 0}
-Use these figures only for questions about recorded data and clarify they are balances entered in the app.`
-      ),
-    };
+    const financialContext = buildFinancialContextForAI(workspaceData, readCreditCardStore(), language, localDate());
+    const chatApiUrl = (import.meta.env.VITE_CHAT_API_URL as string | undefined)?.trim() || 'https://aamaly.vercel.app/api/chat';
     try {
       if (!isSupabaseConfigured) {
         throw new Error(t('المساعد السحابي غير مفعّل في الوضع المحلي. أضف إعدادات Supabase وخدمة المحادثة لتفعيله.', 'The cloud assistant is unavailable in local mode. Configure Supabase and the chat API to enable it.'));
@@ -394,16 +441,22 @@ Use these figures only for questions about recorded data and clarify they are ba
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
-      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ context: liveContext.content, messages: nextMessages }) });
+      const response = await fetch(chatApiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ context: financialContext, messages: outgoingMessages }),
+      });
       const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
       setChatMessages(current => [...current, { role: 'assistant', content: (data.reply as string).trim() }]);
     } catch (error) {
+      setChatMessages(previousMessages);
+      setChatDraft(message);
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
-  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', JSON.stringify('wealth')); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
@@ -444,7 +497,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       </div>
     </div>;
   };
-  const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('المساعد لا يرى سجلاتك المالية تلقائياً حتى الآن. لا ترسل بيانات حساسة.','The assistant cannot access your financial records automatically yet. Do not send sensitive details.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
+  const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('يقرأ المساعد ملخصًا ماليًا موثقًا لأرصدتك وتدفقاتك وبطاقاتك والتزاماتك لتقديم تحليل وتقارير دقيقة.','The assistant reads a verified financial summary of your balances, cash flow, cards, and obligations to provide grounded analysis and reports.')}</p></div>{chatMessages.length > 0 && <button type="button" className="settings-choice" onClick={startNewChat} disabled={chatSending}><RefreshCw size={14}/>{t('محادثة جديدة','New chat')}</button>}</div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('يرسل التطبيق ملخصًا ماليًا للقراءة فقط عند طرح سؤالك لتحليل وضعك المالي. لا تُرسل كلمات مرور أو أرقام بطاقات كاملة.','A read-only financial summary is sent when you ask a question to analyze your finances. Passwords and full card numbers are never sent.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('اسأل عن أرصدتك أو مصروفات الشهر أو التزاماتك القادمة وسأجيبك من واقع سجلاتك.','Ask about your balances, monthly spending, or upcoming obligations and I will answer from your recorded data.')}</span><div className="chat-suggestions">{(rtl ? ['كم إجمالي أرصدتي الحالية؟','أعطني ملخص مصروفات هذا الشهر ومقارنته بالشهر السابق','ما هي التزاماتي وأقساطي القادمة؟'] : ['What are my total current balances?','Summarize this month expenses vs last month','What are my upcoming obligations and installments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
   const renderModule = () => {
     const module = modules.find(m => m.id === active);
     if (active === 'account') return <section className="account-page screen-enter"><div className="account-hero"><span className="account-avatar"><User size={28}/></span><div><span className="eyebrow">{t('مركزك الشخصي','YOUR PERSONAL SPACE')}</span><h2>{t('مساحتك','Your space')}</h2><p>{t('مكان واحد لإدارة إعداداتك ومستنداتك ومتابعة تقاريرك وأمان حسابك.','One place for your preferences, documents, reports, and account security.')}</p></div></div><div className="account-shortcut-grid"><button className="submodule-card" onClick={() => switchTo('settings')}><Settings2 size={20}/><strong>{t('الإعدادات والخصوصية','Settings & privacy')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('documents')}><FolderOpen size={20}/><strong>{t('مستنداتك','Your documents')}</strong><ChevronLeft size={16}/></button><button className="submodule-card" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={20}/><strong>{t('تقاريرك','Your reports')}</strong><ChevronLeft size={16}/></button></div><div className="surface-card account-actions"><div><ShieldCheck size={20}/><div><strong>{t('أمان الحساب','Account security')}</strong><p>{t('يمكنك تسجيل الخروج من هذا الجهاز في أي وقت.','You can sign out from this device at any time.')}</p></div></div><button className="account-signout-button" onClick={() => window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')} <ChevronLeft size={16}/></button></div></section>;
@@ -455,15 +508,6 @@ Use these figures only for questions about recorded data and clarify they are ba
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div>{active !== 'settings' && <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button>}</div>
-      {active === 'salary' && <div className="submodule-grid">{[['الراتب والدخل','Salary & income',Banknote],['إدارة الإجازات','Leave management',CalendarDays],['المصروفات المتوقعة','Expected expenses',Receipt],['التخطيط النقدي','Cash-flow planning',ChartNoAxesCombined],['نهاية الخدمة','End of service',BadgeDollarSign],['سيناريو مغادرة الكويت','Kuwait departure plan',Plane]].map(([ar,en,Icon])=><button type="button" className="submodule-card" key={String(ar)} onClick={() => { if (String(ar) === 'النسخ الاحتياطي') void exportBackup(); }}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'installments' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('إدارة الجداول','SCHEDULE BUILDER')}</span><h3>{t('إنشاء جدول أقساط','Create an installment schedule')}</h3></div><CalendarDays size={20}/></div><p>{t('إنشاء تلقائي للأقساط الشهرية أو الربع سنوية أو السنوية، مع إمكانية تعديل قيمة وتاريخ كل قسط والقسط الأخير المختلف.','Generate monthly, quarterly, or annual installments, then edit each amount and due date — including a different final installment.')}</p><div className="feature-pills"><span>{t('معاينة قبل الحفظ','Preview before saving')}</span><span>{t('ربط بالعقار أو الالتزام','Link to property or commitment')}</span><span>{t('منع التكرار','Duplicate protection')}</span></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إنشاء جدول جديد','Create schedule')}</button></div>}
-      {active === 'family' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('مساحة الأسرة','FAMILY SPACE')}</span><h3>{t('كل ما يخص عائلتك','Everything about your family')}</h3></div><Users size={20}/></div><div className="family-feature-grid">{[[Heart,'أفراد الأسرة','Family members'],[CalendarDays,'المناسبات والتواريخ','Events & dates'],[HandCoins,'المصروفات العائلية','Family expenses'],[FileText,'السجلات والمستندات','Family records']].map(([Icon,ar,en])=><div className="family-feature" key={String(ar)}><Icon size={21}/><strong>{t(String(ar),String(en))}</strong></div>)}</div><p>{t('مساحة منظمة لأفراد الأسرة والبيانات والمناسبات والمصروفات المرتبطة بهم، مع تحكم كامل في الخصوصية.','A dedicated space for family members, records, events, and related expenses, with privacy controls.')}</p></div>}
-      {active === 'reports' && <div className="submodule-grid">{[['ملخص شهري','Monthly summary',CalendarDays],['مقارنة سنوية','Yearly comparison',ChartNoAxesCombined],['فعلي مقابل مخطط','Actual vs forecast',Activity],['الادخار التراكمي','Cumulative savings',PiggyBank],['تصدير البيانات','Export data',Download],['تقرير مخصص','Custom report',SlidersHorizontal]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'money' && <div className="submodule-grid">{[['الحسابات البنكية','Bank accounts',Landmark],['المحافظ النقدية','Cash wallets',Wallet],['الدخل والمصروفات','Income & expenses',ArrowLeftRight],['التحويلات','Transfers',RefreshCw],['الأشخاص والجهات','People & entities',Users],['الميزانيات','Budgets',SlidersHorizontal]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'wealth' && <div className="submodule-grid">{[['العقارات','Real estate',House],['السيارات','Vehicles',Car],['الذهب والاستثمارات','Gold & investments',Coins],['تقييم الأصول','Asset valuation',Gem]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'commitments' && <div className="submodule-grid">{[['الديون','Debts',CreditCard],['المستحقات للغير','Payables',ArrowUpLeft],['المبالغ لدى الغير','Receivables',ArrowDownLeft],['الدفعات المتكررة','Recurring payments',RefreshCw]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'goals' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('خطط للمستقبل','PLAN AHEAD')}</span><h3>{t('أهدافك تبدأ بخطوة','Every goal starts with a step')}</h3></div><Target size={20}/></div><p>{t('حدد قيمة الهدف والعملة والموعد المستهدف، وتابع المساهمات ونسبة الإنجاز.','Set a target amount, currency, and date, then track contributions and progress.')}</p><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة هدف','Add a goal')}</button></div>}
-      {active === 'documents' && <div className="surface-card feature-panel"><div className="empty-row"><FolderOpen size={25}/><strong>{t('مكتبة مستنداتك','Your document library')}</strong><span>{t('العقود والفواتير والإيصالات والملفات المرتبطة بأصولك والتزاماتك.','Contracts, invoices, receipts, and files linked to assets and commitments.')}</span></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة مستند','Add document')}</button></div>}
       {active === 'settings' && <>
         <div className="submodule-grid">{[
           ['language','اللغة','Language',Globe2],['appearance','المظهر','Appearance',Moon],['privacy','الخصوصية والأمان','Privacy & security',ShieldCheck],['backup','النسخ الاحتياطي','Backup & restore',Download],['currency','العملات وأسعار الصرف','Currencies & rates',Coins],['dashboard','تخصيص لوحة التحكم','Dashboard preferences',SlidersHorizontal]
@@ -478,7 +522,7 @@ Use these figures only for questions about recorded data and clarify they are ba
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
           {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الأصول','Assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
         </section>}
-        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly-ota-open'))}>{t('فحص التحديثات','Check updates')}</button></div>
+        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>{ if (Capacitor.isNativePlatform()) { window.dispatchEvent(new Event('aamaly-ota-open')); } else { setSettingsNotice(t(`أنت تستخدم نسخة الويب الحديثة (v${APP_VERSION}). التحديثات الهوائية OTA متاحة داخل تطبيق الآيفون المثبّت.`, `You are running the latest web build (v${APP_VERSION}). OTA updates apply to the installed iOS app.`)); } }}>{t('فحص التحديثات','Check updates')}</button></div>
       </>}
       {active !== 'settings' && <section className="surface-card module-note"><ShieldCheck size={19}/><span>{t('الموديول قيد التأسيس. لن نعرض بيانات مالية افتراضية على أنها بيانات حقيقية.','This module is being established. Sample figures will never be presented as real financial data.')}</span></section>}
     </section>;
@@ -488,7 +532,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
       <section className="drawer-focus" aria-label={t('مساحتك الشخصية','Your personal space')}>
         <div className="drawer-focus-copy"><strong>{t('مساحتك الشخصية','Your personal space')}</strong><small>{t('إدارة أموالك وحياتك من مكان واحد','Manage your money and life in one place')}</small></div>
-        <div className="drawer-focus-mark" aria-hidden="true">م</div>
+        <div className="drawer-focus-mark" aria-hidden="true">{userAvatarInitial}</div>
       </section>
       <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
         {navGroups.map(group => <section className="side-nav-group" key={group.id}>
@@ -501,7 +545,7 @@ Use these figures only for questions about recorded data and clarify they are ba
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong style={{ color: '#dc2626' }}>محمد حمدي</strong></div></div></div>
+<div className="topbar-greeting"><span className="topbar-avatar">{userAvatarInitial}</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>{resolvedUserName}</strong></div></div></div>
 <div className="top-actions">
 
 <button
@@ -562,10 +606,10 @@ Use these figures only for questions about recorded data and clarify they are ba
         </div>
       )}
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
-      <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
+      <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
-      <div className="mobile-tabbar-items" dir="rtl">
+      <div className="mobile-tabbar-items" dir={rtl ? 'rtl' : 'ltr'}>
         <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
         </button>

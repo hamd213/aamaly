@@ -35,4 +35,5 @@
   .auth-page,.auth-lock-page{position:fixed;inset:0;height:100dvh;max-height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
   .auth-story{padding-top:calc(24px + env(safe-area-inset-top,0px))}
   .auth-language{top:calc(14px + env(safe-area-inset-top,0px));inset-inline-end:calc(14px + env(safe-area-inset-right,0px))}
+  .auth-card input:not([type=checkbox]){font-size:16px}
 }

@@ -1,0 +1,207 @@
+import { describe, it, expect } from 'vitest';
+import {
+  computeAccountBalances,
+  computeCurrencyTotals,
+  computeMonthlyCashFlow,
+  computeCreditCardSummary,
+  buildFinancialContextForAI,
+  type FinanceRecord,
+  type CreditCardStore,
+} from './finance-selectors';
+
+describe('finance-selectors', () => {
+  it('computes accurate bank/cash balances with openingBalance, income, expenses, Arabic numerals, and transfers', () => {
+    const moneyRows: FinanceRecord[] = [
+      {
+        id: 'acc-1',
+        title: 'حساب بيتك',
+        kind: 'bank',
+        openingBalance: '1000',
+        amount: '500', // openingBalance must take priority over amount
+        currency: 'KWD',
+        date: '2026-01-01',
+      },
+      {
+        id: 'acc-2',
+        title: 'نقدي كويتي',
+        kind: 'cash',
+        amount: '٢٠٠', // Arabic-Indic numerals fallback when openingBalance is omitted
+        currency: 'KWD',
+        date: '2026-01-01',
+      },
+      {
+        id: 'acc-egp',
+        title: 'بنك مصر',
+        kind: 'bank',
+        openingBalance: '10000',
+        amount: '10000',
+        currency: 'EGP',
+        date: '2026-01-01',
+      },
+      {
+        id: 'inc-1',
+        title: 'راتب',
+        kind: 'income',
+        amount: '1290',
+        currency: 'KWD',
+        date: '2026-11-01',
+        accountId: 'acc-1',
+      },
+      {
+        id: 'exp-1',
+        title: 'إيجار',
+        kind: 'expense',
+        amount: '350.5',
+        currency: 'KWD',
+        date: '2026-11-02',
+        related: 'حساب بيتك', // legacy related fallback
+      },
+      {
+        id: 'trf-1',
+        title: 'سحب نقدي',
+        kind: 'transfer',
+        amount: '150',
+        currency: 'KWD',
+        date: '2026-11-03',
+        fromAccountId: 'acc-1',
+        toAccountId: 'acc-2',
+      },
+      {
+        id: 'demo-row',
+        title: 'تجريبي',
+        kind: 'income',
+        amount: '99999',
+        currency: 'KWD',
+        date: '2026-11-04',
+        accountId: 'acc-1',
+        isDemo: true,
+      },
+      {
+        id: 'wrong-cur-exp',
+        title: 'مصروف بعملة أخرى',
+        kind: 'expense',
+        amount: '5000',
+        currency: 'EGP',
+        date: '2026-11-05',
+        accountId: 'acc-1', // EGP expense should not deduct from KWD account
+      },
+    ];
+
+    const balances = computeAccountBalances(moneyRows);
+    // acc-1: 1000 + 1290 - 350.5 - 150 = 1789.5
+    expect(balances['acc-1']).toBeCloseTo(1789.5, 3);
+    // acc-2: 200 + 150 = 350
+    expect(balances['acc-2']).toBeCloseTo(350, 3);
+    // acc-egp: 10000 untouched
+    expect(balances['acc-egp']).toBeCloseTo(10000, 2);
+
+    // Transfer must conserve total money across KWD accounts: (1000 + 200) + 1290 - 350.5 = 2139.5
+    const totals = computeCurrencyTotals(moneyRows);
+    expect(totals.KWD).toBeCloseTo(2139.5, 3);
+    expect(totals.EGP).toBeCloseTo(10000, 2);
+  });
+
+  it('computes monthly cash flow and expense categories by currency', () => {
+    const moneyRows: FinanceRecord[] = [
+      { id: '1', title: 'راتب', kind: 'income', amount: '1290', currency: 'KWD', date: '2026-11-01' },
+      { id: '2', title: 'سوبرماركت', kind: 'expense', amount: '120', currency: 'KWD', date: '2026-11-04', category: 'طعام' },
+      { id: '3', title: 'مطعم', kind: 'expense', amount: '30', currency: 'KWD', date: '2026-11-08', category: 'طعام' },
+      { id: '4', title: 'بنزين', kind: 'expense', amount: '20', currency: 'KWD', date: '2026-11-10', category: 'مواصلات' },
+      { id: '5', title: 'تحويل', kind: 'transfer', amount: '100', currency: 'KWD', date: '2026-11-12' },
+      { id: '6', title: 'شهر سابق', kind: 'expense', amount: '500', currency: 'KWD', date: '2026-10-15', category: 'سكن' },
+    ];
+
+    const cf = computeMonthlyCashFlow(moneyRows, '2026-11');
+    expect(cf.byCurrency.KWD.income).toBeCloseTo(1290, 3);
+    expect(cf.byCurrency.KWD.expense).toBeCloseTo(170, 3);
+    expect(cf.byCurrency.KWD.net).toBeCloseTo(1120, 3);
+    expect(cf.expenseByCategory.KWD['طعام']).toBeCloseTo(150, 3);
+    expect(cf.expenseByCategory.KWD['مواصلات']).toBeCloseTo(20, 3);
+    expect(cf.expenseByCategory.KWD['سكن']).toBeUndefined();
+  });
+
+  it('computes credit card outstanding, available limit, and full vs capped monthly due', () => {
+    const store: CreditCardStore = {
+      cards: [
+        { id: 'warba', bank: 'بنك وربة', limit: 1500, repayment: 'capped', monthlyCap: 50, active: true },
+        { id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true },
+        { id: 'closed-card', bank: 'بطاقة مغلقة', limit: 300, repayment: 'full', monthlyCap: 0, active: false },
+      ],
+      moves: [
+        { id: 'm1', cardId: 'warba', kind: 'purchase', amount: 420, date: '2026-11-01' },
+        { id: 'm2', cardId: 'warba', kind: 'payment', amount: 50, date: '2026-11-05' },
+        { id: 'm3', cardId: 'kfh', kind: 'purchase', amount: 180, date: '2026-11-06' },
+        { id: 'm4', cardId: 'closed-card', kind: 'purchase', amount: 90, date: '2026-10-01' },
+      ],
+    };
+
+    const summary = computeCreditCardSummary(store);
+    const warba = summary.cards.find(c => c.id === 'warba')!;
+    const kfh = summary.cards.find(c => c.id === 'kfh')!;
+
+    expect(warba.outstanding).toBeCloseTo(370, 3);
+    expect(warba.available).toBeCloseTo(1130, 3);
+    expect(warba.due).toBeCloseTo(50, 3);
+
+    expect(kfh.outstanding).toBeCloseTo(180, 3);
+    expect(kfh.available).toBeCloseTo(220, 3);
+    expect(kfh.due).toBeCloseTo(180, 3);
+
+    // totalOutstanding includes all cards, totalDue only active cards
+    expect(summary.totalOutstanding).toBeCloseTo(640, 3);
+    expect(summary.totalDue).toBeCloseTo(230, 3);
+  });
+
+  it('builds a grounded, bounded financial snapshot for the AI assistant', () => {
+    const workspaceData: Record<string, FinanceRecord[]> = {
+      money: [
+        { id: 'a1', title: 'بيتك', kind: 'bank', openingBalance: '2500', amount: '2500', currency: 'KWD', date: '2026-01-01' },
+        { id: 'm1', title: 'راتب نوفمبر', kind: 'income', amount: '1290', currency: 'KWD', date: new Date().toISOString().slice(0, 10), accountId: 'a1' },
+      ],
+      commitments: [
+        { id: 'c1', title: 'قسط السيارة', amount: '140', currency: 'KWD', date: '2020-01-01', status: 'upcoming' },
+      ],
+      installments: [
+        {
+          id: 'i1',
+          title: 'قسط شقة',
+          amount: '50000',
+          currency: 'EGP',
+          date: '2026-12-01',
+          status: 'upcoming',
+          scheduleType: 'property',
+          assetId: 'w1',
+          area: '100',
+          pricePerMeter: '10000',
+          maintenanceDeposit: '50000',
+          downPayment: '100000',
+          downPaymentStatus: 'paid',
+        },
+      ],
+      salary: [
+        { id: 's1', title: 'الراتب الأساسي', plannerType: 'income', recurrence: 'monthly', amount: '1290', currency: 'KWD', date: '2026-11-01' },
+      ],
+      wealth: [
+        { id: 'w1', title: 'شقة سكنية', amount: '1000000', currency: 'EGP', date: '2025-01-01', status: 'active' },
+      ],
+      goals: [
+        { id: 'g1', title: 'صندوق طوارئ', amount: '5000', currency: 'KWD', date: '2027-01-01' },
+      ],
+    };
+
+    const cardStore: CreditCardStore = {
+      cards: [{ id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true }],
+      moves: [{ id: 'cm1', cardId: 'kfh', kind: 'purchase', amount: 120, date: '2026-11-10' }],
+    };
+
+    const snapshot = buildFinancialContextForAI(workspaceData, cardStore, 'ar');
+    expect(snapshot.length).toBeLessThanOrEqual(5500);
+    expect(snapshot).toContain('3790.000 KWD');
+    expect(snapshot).toContain('بيت التمويل الكويتي');
+    expect(snapshot).toContain('قسط السيارة');
+    expect(snapshot).toContain('[متأخر]');
+    // Property liability: 1,000,000 + 50,000 maintenance - 100,000 paid DP = 950,000 EGP
+    expect(snapshot).toContain('950000.00 EGP');
+    expect(snapshot).toContain('صندوق طوارئ');
+  });
+});

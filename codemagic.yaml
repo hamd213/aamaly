@@ -56,4 +56,4 @@ workflows:
       - name: Build web assets
         script: npm run build
       - name: Upload and release OTA bundle
-        script: npx --yes @otakit/cli@latest upload --release
+        script: npx --yes @otakit/cli@1.12.0 upload --release

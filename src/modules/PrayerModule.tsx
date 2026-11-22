@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { CalendarDays, Clock3, Compass, MapPin, MoonStar, Navigation, RefreshCw, Sunrise, Sun, Sunset } from 'lucide-react';
 import './prayer.css';
 
@@ -137,9 +139,32 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   }, [today, tomorrow, now]);
 
   const remaining = nextPrayer ? countdown(nextPrayer.target, now) : ['--', '--', '--'];
-  const locate = () => {
-    if (!navigator.geolocation) { setError(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.')); return; }
+  const locate = async () => {
     setLocating(true);
+    setError('');
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const perm = await Geolocation.requestPermissions();
+        if (perm.location === 'denied' && perm.coarseLocation === 'denied') {
+          setError(t('تم رفض إذن الموقع. يمكنك الاستمرار بمواقيت حولي الافتراضية أو تفعيله من إعدادات الجهاز.', 'Location permission was denied. Hawally defaults remain active, or enable it in device settings.'));
+          setLocating(false);
+          return;
+        }
+        const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+        setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+        setCityMode('current');
+      } catch {
+        setError(t('لم نتمكن من تحديد موقعك. يمكنك الاستمرار بمواقيت حولي الافتراضية.', 'Location could not be determined. Hawally defaults remain active.'));
+      } finally {
+        setLocating(false);
+      }
+      return;
+    }
+    if (!navigator.geolocation) {
+      setError(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.'));
+      setLocating(false);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(position => {
       setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       setCityMode('current');

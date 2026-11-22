@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
-const STORAGE_KEYS = [
+export const STORAGE_KEYS = [
   'aamaly-language',
   'aamaly-dark-theme',
   'aamaly-dashboard-hidden-cards',
@@ -16,10 +16,14 @@ const STORAGE_KEYS = [
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
   'aamaly-finance-last-tab',
+  'aamaly-deleted-ids-v1',
 ] as const;
 
 const OWNER_KEY = 'aamaly-cloud-owner-id';
 const DIRTY_KEY = 'aamaly-cloud-dirty-v1';
+const DELETED_IDS_KEY = 'aamaly-deleted-ids-v1';
+const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SYNC_DEBOUNCE_MS = 250;
 
 type CloudContextValue = {
   ready: boolean;
@@ -43,17 +47,77 @@ export function clearUserLocalStorage() {
   } catch { /* ignore storage errors */ }
 }
 
+/**
+ * Safely parses a storage value, falling back to raw string for legacy unquoted string keys
+ * such as `aamaly-finance-last-tab` ('money').
+ */
+export function parseStoredValue(key: string, raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    if (key === 'aamaly-finance-last-tab') {
+      return raw.trim();
+    }
+    return undefined;
+  }
+}
+
+export function readDeletedTombstones(rawSource?: unknown): Record<string, string> {
+  const now = Date.now();
+  let parsed: unknown = rawSource;
+  if (parsed === undefined && typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(DELETED_IDS_KEY);
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch {
+      parsed = {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const cleaned: Record<string, string> = {};
+  for (const [id, ts] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof ts !== 'string') continue;
+    const ms = Date.parse(ts);
+    if (!Number.isFinite(ms) || now - ms > TOMBSTONE_TTL_MS) continue;
+    cleaned[id] = ts;
+  }
+  return cleaned;
+}
+
+export function recordDeletedIds(ids: string[]): void {
+  if (!ids.length || typeof localStorage === 'undefined') return;
+  try {
+    const existing = readDeletedTombstones();
+    const nowIso = new Date().toISOString();
+    for (const id of ids) {
+      if (id) existing[id] = nowIso;
+    }
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(existing));
+  } catch { /* ignore storage errors */ }
+}
+
+export function mergeTombstones(localValue: unknown, cloudValue: unknown): Record<string, string> {
+  const local = readDeletedTombstones(localValue);
+  const cloud = readDeletedTombstones(cloudValue);
+  const merged: Record<string, string> = { ...cloud };
+  for (const [id, ts] of Object.entries(local)) {
+    if (!merged[id] || ts > merged[id]) merged[id] = ts;
+  }
+  return merged;
+}
+
 function readLocalData(): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   for (const key of STORAGE_KEYS) {
     const raw = localStorage.getItem(key);
     if (raw === null) continue;
-    try { data[key] = JSON.parse(raw); } catch { /* Ignore malformed local preferences. */ }
+    const parsed = parseStoredValue(key, raw);
+    if (parsed !== undefined) data[key] = parsed;
   }
   return data;
 }
 
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>;
@@ -69,7 +133,11 @@ function restoreLocalData(data: Record<string, unknown>) {
   }
 }
 
-function mergeWorkspaceData(localValue: unknown, cloudValue: unknown): unknown {
+export function mergeWorkspaceData(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {}
+): Record<string, unknown> {
   const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
     ? localValue as Record<string, unknown> : {};
   const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
@@ -82,21 +150,64 @@ function mergeWorkspaceData(localValue: unknown, cloudValue: unknown): unknown {
     const byId = new Map<string, unknown>();
     for (const row of cloudRows) {
       const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      if (id) byId.set(id, row);
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, row);
     }
     for (const row of localRows) {
       const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      if (id) byId.set(id, row);
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, row);
     }
     merged[section] = [...byId.values()];
   }
   return merged;
 }
 
-function mergeLocalAndCloudData(local: Record<string, unknown>, cloud: Record<string, unknown>): Record<string, unknown> {
-  const merged = { ...cloud, ...local };
+export function mergeCreditCardStores(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {}
+): { cards: unknown[]; moves: unknown[] } {
+  const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
+    ? localValue as { cards?: unknown[]; moves?: unknown[] } : {};
+  const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
+    ? cloudValue as { cards?: unknown[]; moves?: unknown[] } : {};
+
+  const mergeList = (cloudList: unknown[] = [], localList: unknown[] = []) => {
+    const byId = new Map<string, unknown>();
+    for (const item of cloudList) {
+      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, item);
+    }
+    for (const item of localList) {
+      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, item);
+    }
+    return [...byId.values()];
+  };
+
+  return {
+    cards: mergeList(Array.isArray(cloud.cards) ? cloud.cards : [], Array.isArray(local.cards) ? local.cards : []),
+    moves: mergeList(Array.isArray(cloud.moves) ? cloud.moves : [], Array.isArray(local.moves) ? local.moves : []),
+  };
+}
+
+export function mergeLocalAndCloudData(
+  local: Record<string, unknown>,
+  cloud: Record<string, unknown>
+): Record<string, unknown> {
+  const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
+  const merged: Record<string, unknown> = { ...cloud, ...local };
+  if (Object.keys(tombstones).length > 0) {
+    merged[DELETED_IDS_KEY] = tombstones;
+  }
   if ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud) {
-    merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1']);
+    merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones);
+  }
+  if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
+    merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
   }
   return merged;
 }
@@ -106,6 +217,8 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(false);
   const applyingCloudRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const lastPushedHashRef = useRef<string>('');
 
   useEffect(() => {
     let active = true;
@@ -151,6 +264,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
 
       applyingCloudRef.current = true;
       restoreLocalData(resolvedData);
+      lastPushedHashRef.current = stableStringify(resolvedData);
       window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
       window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
 
@@ -176,13 +290,18 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     return () => { active = false; };
   }, [user.id]);
 
-  const syncNow = useCallback(() => {
+  const flushSync = useCallback(() => {
     if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
+    const payload = readLocalData();
+    const payloadHash = stableStringify(payload);
+    if (payloadHash === lastPushedHashRef.current && localStorage.getItem(DIRTY_KEY) !== '1') {
+      return;
+    }
     try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
     setSyncing(true);
     void supabase.from('user_data').upsert({
       user_id: user.id,
-      data: readLocalData(),
+      data: payload,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' }).then(
       ({ error }) => {
@@ -190,6 +309,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
           console.error('Aamaly cloud sync failed:', error);
           setOffline(true);
         } else {
+          lastPushedHashRef.current = payloadHash;
           setOffline(false);
           try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
         }
@@ -203,19 +323,44 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     );
   }, [ready, user.id]);
 
+  const syncNow = useCallback(() => {
+    if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
+    try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      flushSync();
+    }, SYNC_DEBOUNCE_MS);
+  }, [ready, flushSync]);
+
   useEffect(() => {
     if (!ready) return;
     const handleWorkspaceUpdate = () => syncNow();
     const handleOnline = () => {
-      if (offline || localStorage.getItem(DIRTY_KEY) === '1') syncNow();
+      if (offline || localStorage.getItem(DIRTY_KEY) === '1') flushSync();
+    };
+    const handlePageHide = () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+        flushSync();
+      }
     };
     window.addEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       window.removeEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [ready, offline, syncNow]);
+  }, [ready, offline, syncNow, flushSync]);
 
   useEffect(() => {
     if (!ready) return;
@@ -229,9 +374,11 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
         if (localStorage.getItem('aamaly-local-clear-mode') === '1') return;
         if (!incoming || typeof incoming !== 'object') return;
-        if (stableStringify(incoming) === stableStringify(readLocalData())) return;
+        const incomingHash = stableStringify(incoming);
+        if (incomingHash === stableStringify(readLocalData())) return;
         applyingCloudRef.current = true;
         restoreLocalData(incoming);
+        lastPushedHashRef.current = incomingHash;
         window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
         window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
       })

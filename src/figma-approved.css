@@ -285,17 +285,17 @@
     overflow: hidden !important;
   }
 
-  /* Reduce the top gap while retaining the remaining safe-area inset. */
+  /* Preserve full native safe-area insets on notched / Dynamic Island iPhones. */
   .main-area > header.topbar {
     position: fixed !important;
     top: 0 !important;
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
-    height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
-    min-height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
-    max-height: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
-    padding: max(0px, calc(env(safe-area-inset-top, 0px) - 8px)) 12px 0 !important;
+    height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+    max-height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+    padding: env(safe-area-inset-top, 0px) 12px 0 !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     display: flex !important;
@@ -309,10 +309,10 @@
   .main-area > header.topbar > button.mobile-menu,
   .main-area > header.topbar .top-actions .icon-button {
     display: inline-flex !important;
-    width: 30px !important;
-    height: 30px !important;
-    min-width: 30px !important;
-    flex: 0 0 30px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    flex: 0 0 36px !important;
     opacity: 1 !important;
     visibility: visible !important;
   }
@@ -323,7 +323,7 @@
     min-height: 100dvh !important;
     max-height: 100dvh !important;
     margin: 0 !important;
-    padding-top: calc(36px + max(0px, calc(env(safe-area-inset-top, 0px) - 8px))) !important;
+    padding-top: calc(44px + env(safe-area-inset-top, 0px)) !important;
     padding-bottom: 0 !important;
     overflow: hidden !important;
     display: flex !important;
@@ -336,7 +336,7 @@
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 4px 13px calc(56px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
+    padding: 4px 13px calc(64px + env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch !important;
@@ -355,10 +355,10 @@
     right: 0 !important;
     bottom: 0 !important;
     width: 100% !important;
-    height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
-    min-height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
-    max-height: calc(46px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px))) !important;
-    padding: 3px 4px max(0px, calc(env(safe-area-inset-bottom, 0px) - 10px)) !important;
+    height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 4px env(safe-area-inset-bottom, 0px) !important;
     margin: 0 !important;
     box-sizing: border-box !important;
     display: flex !important;
@@ -988,7 +988,7 @@
   .main-area > header.topbar .top-actions {
     display: flex !important;
     align-items: center !important;
-    gap: 8px !important;
+    gap: 6px !important;
     padding: 0 !important;
     background: transparent !important;
     border: 0 !important;
@@ -996,10 +996,11 @@
   }
 
   .main-area > header.topbar .top-actions .icon-button {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    flex: 0 0 34px !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    flex: 0 0 38px !important;
     padding: 0 !important;
     border-radius: 11px !important;
     background: var(--surface) !important;
@@ -1008,10 +1009,11 @@
   }
 
   .main-area > header.topbar .topbar-right-group .mobile-menu {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    flex: 0 0 34px !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    flex: 0 0 38px !important;
   }
 }
 
