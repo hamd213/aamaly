@@ -302,7 +302,7 @@ function App() {
   const loadCloudBackups = async () => {
     setBackupBusy(true);
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(20);
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
       setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
@@ -328,13 +328,14 @@ function App() {
     finally { setBackupBusy(false); }
   };
   const restoreCloudBackup = async (id: string) => {
-    if (!window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بالنسخة السحابية المختارة. تأكد من أنك تريد المتابعة.','Current Aamaly data will be replaced by the selected cloud backup. Continue?'))) return;
     setBackupBusy(true); setSettingsNotice('');
     try {
-      const { data, error } = await supabase.from('user_backups').select('data').eq('id', id).single();
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).single();
       if (error) throw error;
-      const backup = data?.data as {format?:string;data?:unknown} | undefined;
+      const backup = data?.data as {format?:string;data?:unknown;createdAt?:string} | undefined;
       if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
+      const details = `${data.label || t('نسخة احتياطية','Backup')} · ${new Date(data.created_at).toLocaleString(rtl?'ar-KW':'en-KW')} · ${(Number(data.byte_size || 0)/1024).toFixed(1)} KB`;
+      if (!window.confirm(t('سيتم استعادة النسخة التالية بعد حفظ نسخة أمان من بياناتك الحالية:\\n','The following backup will be restored after saving a safety copy of your current data:\\n') + details + '\\n' + t('هل تريد المتابعة؟','Continue?'))) { setBackupBusy(false); return; }
       await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذرت استعادة النسخة السحابية.','Could not restore cloud backup.')); setBackupBusy(false); }
   };
