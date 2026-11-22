@@ -68,7 +68,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--aamaly-user-font', config.appearance.fontFamily === 'system' ? 'inherit' : config.appearance.fontFamily);
+    root.style.setProperty('--aamaly-user-font', config.appearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : config.appearance.fontFamily);
     root.style.setProperty('--aamaly-user-font-size', config.appearance.fontSize + 'px');
     root.style.setProperty('--aamaly-user-accent', config.appearance.accent);
     root.style.setProperty('--aamaly-user-radius', config.appearance.radius + 'px');
