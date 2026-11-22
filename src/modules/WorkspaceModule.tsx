@@ -2678,8 +2678,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               title: asset.title,
               subtitle: text(c('تقرير تفاصيل الأصل والأقساط المرتبطة','Asset details & linked installments report')) + ' · ' + today(),
               summaryMetrics: [
-                { label: text(c('القيمة الكاملة','Full property value')), value: currencyFormat(asset.amount, asset.currency, language), tone: 'ink' },
-                { label: text(c('نصيبك من الملكية','Your ownership value')), value: currencyFormat(String(parseFlexibleNumber(asset.amount) * Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100), asset.currency, language), tone: 'bronze' },
+                { label: text(c(asset.assetType === 'property' ? 'القيمة الكاملة للعقار' : 'القيمة المسجلة', asset.assetType === 'property' ? 'Full property value' : 'Recorded value')), value: currencyFormat(asset.amount, asset.currency, language), tone: 'ink' },
+                ...(asset.assetType === 'property' ? [{ label: text(c('نصيبك من الملكية','Your ownership value')), value: currencyFormat(String(parseFlexibleNumber(asset.amount) * Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100), asset.currency, language), tone: 'bronze' as const }] : []),
                 { label: text(c('الالتزامات المتبقية','Outstanding installments')), value: currencyFormat(String(remaining), asset.currency, language), tone: 'bronze' },
                 { label: text(c('المساحة م²','Area m²')), value: displayArea ? `${displayArea} ${text(c('م²','m²'))}` : '—', tone: 'ink' },
                 { label: text(c('عدد الأقساط المرتبطة','Linked installments')), value: String(linkedRows.length), tone: 'bronze' },
