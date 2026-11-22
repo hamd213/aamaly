@@ -12,7 +12,7 @@ workflows:
       node: 22
     scripts:
       - name: Install JavaScript dependencies
-        script: npm ci
+        script: npm install --no-audit --no-fund
       - name: Build web application
         script: npm run build
       - name: Sync Capacitor iOS project
