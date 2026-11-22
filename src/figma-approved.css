@@ -3136,3 +3136,18 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
 @media (min-width: 721px) {
   .mobile-tabbar .tab-add { display: none !important; }
 }
+
+
+/* Compact mobile navigation so every finance item fits comfortably. */
+@media (max-width: 720px) {
+  .sidebar .brand { margin-bottom: 8px !important; padding-top: calc(env(safe-area-inset-top, 0px) + 9px) !important; padding-bottom: 9px !important; }
+  .sidebar .drawer-welcome { margin-bottom: 8px !important; padding: 8px 11px !important; }
+  .sidebar .workspace-label { padding-bottom: 5px !important; }
+  .sidebar .side-nav { gap: 2px !important; padding-bottom: 7px !important; }
+  .sidebar .side-nav-group { gap: 2px !important; }
+  .sidebar .nav-item { min-height: 39px !important; padding-top: 4px !important; padding-bottom: 4px !important; gap: 9px !important; }
+  .sidebar .nav-item .drawer-icon { flex-basis: 29px !important; width: 29px !important; height: 29px !important; }
+  .sidebar .nav-item .drawer-label { font-size: 10.5px !important; line-height: 1.2 !important; }
+  .sidebar .sidebar-bottom { padding-top: 7px !important; }
+  .sidebar .profile-chip { min-height: 46px !important; }
+}
