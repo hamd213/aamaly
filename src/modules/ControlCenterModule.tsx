@@ -139,11 +139,23 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     const field = sourceFields.find(item => item.id === fieldId); if (!field) return;
     const next = window.prompt(t('اسم الحقل الجديد','New field name'), field.label);
     if (!next?.trim()) return;
-    if (fieldModuleId) {
-      setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: (current.moduleFields[fieldModuleId] || []).map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } }));
-    } else if (selected) {
-      setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } : section) }));
+    let options = field.options;
+    if (field.type === 'select') {
+      const optionsText = window.prompt(t('الاختيارات، كل اختيار في سطر','Options, one per line'), (field.options || []).join('\n'));
+      if (optionsText === null) return;
+      options = optionsText.split('\n').map(option => option.trim()).filter(Boolean);
+      if (!options.length) { setNotice(t('يجب الاحتفاظ باختيار واحد على الأقل.','Keep at least one option.')); return; }
     }
+    if (fieldModuleId) {
+      setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: (current.moduleFields[fieldModuleId] || []).map(item => item.id === fieldId ? { ...item, label: next.trim(), ...(field.type === 'select' ? { options } : {}) } : item) } }));
+    } else if (selected) {
+      setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(item => item.id === fieldId ? { ...item, label: next.trim(), ...(field.type === 'select' ? { options } : {}) } : item) } : section) }));
+    }
+  };
+  const toggleFieldRequired = (fieldId: string) => {
+    const update = (fields: CustomField[]) => fields.map(field => field.id === fieldId ? { ...field, required: !field.required } : field);
+    if (fieldModuleId) setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: update(current.moduleFields[fieldModuleId] || []) } }));
+    else if (selected) setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: update(section.fields) } : section) }));
   };
   const addField = () => {
     if ((!selected && !fieldModuleId) || !fieldName.trim()) return;
@@ -250,7 +262,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
           {fieldType === 'select' && <textarea style={{ ...input, minHeight: 88 }} value={fieldOptions} onChange={e => setFieldOptions(e.target.value)} placeholder={t('اكتب كل اختيار في سطر','Enter one option per line')}/>}
           {fieldType === 'relation' && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{fieldModuleId ? builtIns.filter(([id]) => id !== fieldModuleId).map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>) : config.sections.filter(section => section.id !== selected?.id && !section.archived).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}</select>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}><input type="checkbox" checked={fieldRequired} onChange={e => setFieldRequired(e.target.checked)}/>{t('حقل إلزامي','Required field')}</label><button type="button" style={{ ...button, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addField} disabled={!fieldName.trim()}><Plus size={16}/>{t('إضافة الحقل','Add field')}</button></div></div>
-        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')} · {fieldTargetName}</h3>{targetFields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : targetFields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل اسم الحقل','Rename field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
+        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')} · {fieldTargetName}</h3>{targetFields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : targetFields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل الحقل','Edit field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => toggleFieldRequired(f.id)} aria-label={t('تبديل إلزامي أو اختياري','Toggle required')} title={f.required ? t('إلزامي','Required') : t('اختياري','Optional')}>{f.required ? '*' : '○'}</button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
       </>}
     </div>}
 
