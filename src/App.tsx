@@ -58,6 +58,22 @@ function readPreference<T>(key: string, fallback: T): T {
   }
 }
 
+type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
+const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 };
+function readControlAppearance(): ControlAppearance {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const parsed = raw ? JSON.parse(raw) as { appearance?: Partial<ControlAppearance> } : {};
+    const value = { ...DEFAULT_CONTROL_APPEARANCE, ...(parsed.appearance || {}) };
+    return {
+      fontFamily: typeof value.fontFamily === 'string' ? value.fontFamily : DEFAULT_CONTROL_APPEARANCE.fontFamily,
+      fontSize: Number.isFinite(value.fontSize) ? Math.min(22, Math.max(13, value.fontSize)) : 16,
+      accent: /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent : DEFAULT_CONTROL_APPEARANCE.accent,
+      radius: Number.isFinite(value.radius) ? Math.min(28, Math.max(6, value.radius)) : 16,
+    };
+  } catch { return DEFAULT_CONTROL_APPEARANCE; }
+}
+
 const localDate = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
 
 function writePreference(key: string, value: unknown): void {
@@ -72,6 +88,7 @@ function App() {
   const { syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
+  const [controlAppearance, setControlAppearance] = useState<ControlAppearance>(readControlAppearance);
   // Always start on the home dashboard after a fresh app launch.
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,6 +153,23 @@ function App() {
       localStorage.setItem('aamaly-read-alerts', JSON.stringify(readAlertIds));
     } catch { /* ignore */ }
   }, [readAlertIds]);
+  useEffect(() => {
+    const refreshAppearance = () => setControlAppearance(readControlAppearance());
+    refreshAppearance();
+    window.addEventListener('aamaly-workspace-updated', refreshAppearance);
+    window.addEventListener('aamaly-cloud-data-updated', refreshAppearance);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', refreshAppearance);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshAppearance);
+    };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--aamaly-user-font', controlAppearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : controlAppearance.fontFamily);
+    root.style.setProperty('--aamaly-user-font-size', controlAppearance.fontSize + 'px');
+    root.style.setProperty('--aamaly-user-accent', controlAppearance.accent);
+    root.style.setProperty('--aamaly-user-radius', controlAppearance.radius + 'px');
+  }, [controlAppearance]);
   useEffect(() => {
     const refreshWorkspace = () => {
       try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
