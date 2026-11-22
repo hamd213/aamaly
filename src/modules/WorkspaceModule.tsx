@@ -163,85 +163,6 @@ function readAll(): Record<string, RecordItem[]> {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, RecordItem[]> : {};
   } catch { return {}; }
 }
-const seedBadrApartment = (existing: Record<string, RecordItem[]>): Record<string, RecordItem[]> => {
-  const scheduleId = 'badr-115m-2026';
-  const hasBadrSchedule = (existing.installments ?? []).some(row => row.scheduleId === scheduleId || row.title === 'شقة بدر – 115 م²');
-  const hasBadrAsset = (existing.wealth ?? []).some(row => row.id === 'asset-badr-115m-2026');
-  const assetId = 'asset-badr-115m-2026';
-  const base = {
-    currency: 'EGP', details: 'بيانات مدخلة من كشف حساب شقة بدر', related: 'شقة بدر – 115 م²',
-    scheduleId, scheduleType: 'property' as const, scheduleTotal: '2146518', scheduleCount: 12,
-    scheduleFrequency: 'custom', assetId, area: '115', pricePerMeter: '18300',
-    downPayment: '200000', downPaymentDate: '2026-05-31', downPaymentStatus: 'paid' as const,
-    downPaymentPaymentMethod: '', maintenanceDeposit: '242018', maintenanceDate: '2028-12-14', adminFees: '0'
-  };
-  const entries: RecordItem[] = [
-    { ...base, id: 'badr-advance-150', title: 'مقدم إضافي – شقة بدر', amount: '150000', date: '2027-01-31', status: 'upcoming' },
-    { ...base, id: 'badr-installment-1', title: 'القسط الأول – شقة بدر', amount: '75000', date: '2026-06-14', status: 'paid', paymentMethod: '' },
-    { ...base, id: 'badr-installment-2', title: 'القسط الثاني – شقة بدر', amount: '175000', date: '2026-09-14', status: 'paid', paymentMethod: '' },
-    { ...base, id: 'badr-installment-3', title: 'القسط الثالث – شقة بدر', amount: '75000', date: '2026-12-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-4', title: 'القسط الرابع – شقة بدر', amount: '75000', date: '2027-03-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-5', title: 'القسط الخامس – شقة بدر', amount: '75000', date: '2027-06-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-6', title: 'القسط السادس – شقة بدر', amount: '175000', date: '2027-09-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-7', title: 'القسط السابع – شقة بدر', amount: '75000', date: '2027-12-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-8', title: 'القسط الثامن – شقة بدر', amount: '75000', date: '2028-03-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-9', title: 'القسط التاسع – شقة بدر', amount: '75000', date: '2028-06-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-10', title: 'القسط العاشر – شقة بدر', amount: '175000', date: '2028-09-14', status: 'upcoming' },
-    { ...base, id: 'badr-installment-11', title: 'القسط الحادي عشر – شقة بدر', amount: '704500', date: '2028-12-14', status: 'upcoming' },
-    { ...base, id: 'badr-maintenance-deposit', title: 'وديعة صيانة – شقة بدر', amount: '242018', date: '2028-12-14', status: 'upcoming', rowType: 'maintenance' }
-  ];
-  const asset: RecordItem = {
-    id: assetId, title: 'شقة بدر – 115 م²', amount: '2104500', currency: 'EGP', date: '2026-05-31',
-    status: 'owned', details: 'قيمة الشقة دون وديعة الصيانة', related: 'بدر', assetType: 'property',
-    area: '115', pricePerMeter: '18300', downPayment: '200000', downPaymentDate: '2026-05-31',
-    downPaymentStatus: 'paid', downPaymentPaymentMethod: '', maintenanceDeposit: '242018',
-    maintenanceDate: '2028-12-14', liabilityAmount: '1654500'
-  };
-  const andalusScheduleId = 'andalus-tajamoa-160m-2023';
-  const hasAndalusSchedule = (existing.installments ?? []).some(row => row.scheduleId === andalusScheduleId);
-  const hasAndalusAsset = (existing.wealth ?? []).some(row => row.id === 'asset-andalus-tajamoa-160m');
-  const andalusBase = {
-    currency: 'EGP', details: 'دفعة مسددة بالكامل حسب كشف المدفوعات المقدم', related: 'شقة الأندلس – التجمع · 160 م²',
-    scheduleId: andalusScheduleId, scheduleType: 'property' as const, scheduleTotal: '2150000', scheduleCount: 5,
-    scheduleFrequency: 'custom', assetId: 'asset-andalus-tajamoa-160m', area: '160',
-    downPayment: '0', downPaymentStatus: 'paid' as const, maintenanceDeposit: '0', adminFees: '0'
-  };
-  const andalusPayments: RecordItem[] = [
-    { ...andalusBase, id: 'andalus-payment-1', title: 'دفعة شقة الأندلس الأولى', amount: '1700000', historicalKwdAmount: '10200.00', date: '2023-12-20', paidDate: '2023-12-20', status: 'paid', paymentMethod: 'غير محدد' },
-    { ...andalusBase, id: 'andalus-payment-2', title: 'دفعة شقة الأندلس الثانية', amount: '150000', historicalKwdAmount: '900.00', date: '2023-12-23', paidDate: '2023-12-23', status: 'paid', paymentMethod: 'غير محدد' },
-    { ...andalusBase, id: 'andalus-payment-3', title: 'دفعة شقة الأندلس الثالثة', amount: '100000', historicalKwdAmount: '659.40', date: '2024-01-23', paidDate: '2024-01-23', status: 'paid', paymentMethod: 'غير محدد' },
-    { ...andalusBase, id: 'andalus-payment-4', title: 'دفعة شقة الأندلس الرابعة', amount: '150000', historicalKwdAmount: '989.10', date: '2024-03-13', paidDate: '2024-03-13', status: 'paid', paymentMethod: 'غير محدد' },
-    { ...andalusBase, id: 'andalus-payment-5', title: 'دفعة شقة الأندلس الخامسة', amount: '50000', historicalKwdAmount: '329.70', date: '2024-05-22', paidDate: '2024-05-22', status: 'paid', paymentMethod: 'غير محدد' }
-  ];
-  const andalusAsset: RecordItem = {
-    id: 'asset-andalus-tajamoa-160m', title: 'شقة الأندلس – التجمع · 160 م²', amount: '2150000', currency: 'EGP',
-    date: '2023-12-20', status: 'owned', details: 'مدفوعة بالكامل على خمس دفعات بإجمالي 13,078.20 د.ك حسب القيم التاريخية المقدمة',
-    related: 'التجمع', assetType: 'property', area: '160', pricePerMeter: '13437.5',
-    downPayment: '0', downPaymentStatus: 'paid', maintenanceDeposit: '0', liabilityAmount: '0'
-  };
-  return {
-    ...existing,
-    installments: [...(hasBadrSchedule ? [] : entries), ...(existing.installments ?? []), ...(hasAndalusSchedule ? [] : andalusPayments)],
-    wealth: [...(hasBadrAsset ? [] : [asset]), ...(existing.wealth ?? []), ...(hasAndalusAsset ? [] : [andalusAsset])]
-  };
-};
-const seedKhaymaInvestment = (existing: Record<string, RecordItem[]>): Record<string, RecordItem[]> => {
-  const investmentId = 'investment-khayma-800k-egp';
-  if ((existing.wealth ?? []).some(row => row.id === investmentId)) return existing;
-  const investment: RecordItem = {
-    id: investmentId,
-    title: 'استثمار أرض الخيمة – شراكة حصة عبد الله',
-    amount: '800000',
-    currency: 'EGP',
-    date: today(),
-    status: 'owned',
-    details: 'مساهمة استثمارية مدفوعة بالكامل بقيمة 800,000 جنيه مصري. الشراكة في حصة الطرف الثاني (عبد الله) وليست مباشرة مع شركة نيوالين. نسبة المشاركة التعاقدية غير محددة حتى الآن. مدة الانتفاع حسب إفادة المستخدم 22 سنة، بينما مسودة 31 ديسمبر 2025 تذكر 14 سنة. ميزانية إنشاء حصة الطرف الثاني المقدرة حسب إفادة المستخدم 95,000,000 جنيه، بينما المسودة تذكر 75,000,000 جنيه. المسودة تنص على 600 م² إضافية لأول 3 سنوات من التشغيل. تاريخ السداد الفعلي غير محدد.',
-    related: 'مشروع أرض الخيمة – القاهرة الجديدة',
-    assetType: 'investment',
-    valuationSource: 'مساهمة مدفوعة؛ النسبة والحقوق التعاقدية قيد التوثيق'
-  };
-  return { ...existing, wealth: [investment, ...(existing.wealth ?? [])] };
-};
 const currencyFormat = (amount: string, currency: string, _language: Lang) => {
   const n = parseFlexibleNumber(amount);
   if (!Number.isFinite(n)) return amount;
@@ -338,13 +259,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
   const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
-    let current = readAll();
-    current = Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
-    // After a local clear, restore only the two explicitly requested property records and their installment schedules.
-    current = seedBadrApartment(current);
-    current = seedKhaymaInvestment(current);
-    try { localStorage.setItem('aamaly-badr-apartment-seeded-v1', 'yes'); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); } catch { /* state remains usable for this session */ }
-    return current;
+    const current = readAll();
+    return Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
   });
   const [egpToKwd, setEgpToKwd] = useState<number | null>(() => {
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) ? parsed.rate : null; }
