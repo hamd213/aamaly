@@ -9,9 +9,9 @@ type CustomSection = { id: string; name: string; fields: CustomField[]; createdA
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
 type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
-type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences };
+type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]> };
 const STORAGE_KEY = 'aamaly-control-center-v1';
-const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 }, modules: { hiddenNavigation: [], order: navigationModules.map(module => module.id) } };
+const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 }, modules: { hiddenNavigation: [], order: navigationModules.map(module => module.id) }, moduleFields: {} };
 const navigationModules: NavigationModule[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals' }, { id: 'family', ar: 'العائلة', en: 'Family' },
@@ -50,7 +50,15 @@ function readConfig(): Config {
       hiddenNavigation: Array.isArray(savedModules?.hiddenNavigation) ? savedModules.hiddenNavigation.filter(id => navigationModules.some(module => module.id === id) && id !== 'settings') : [],
       order: Array.isArray(savedModules?.order) ? [...savedModules.order.filter(id => navigationModules.some(module => module.id === id)), ...navigationModules.map(module => module.id).filter(id => !savedModules.order?.includes(id))] : navigationModules.map(module => module.id),
     };
-    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules };
+    const rawModuleFields = (value as Partial<Config>).moduleFields;
+    const moduleFields: Record<string, CustomField[]> = {};
+    if (rawModuleFields && typeof rawModuleFields === 'object' && !Array.isArray(rawModuleFields)) {
+      for (const [moduleId, fields] of Object.entries(rawModuleFields)) {
+        if (!builtIns.some(([id]) => id === moduleId) || !Array.isArray(fields)) continue;
+        moduleFields[moduleId] = fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string').map(field => ({ ...field, options: Array.isArray(field.options) ? field.options : [] }));
+      }
+    }
+    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields };
   } catch { return defaults; }
 }
 
@@ -65,6 +73,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const [newSectionColor, setNewSectionColor] = useState('#1b8f79');
   const [selectedId, setSelectedId] = useState('');
   const [fieldName, setFieldName] = useState('');
+  const [fieldModuleId, setFieldModuleId] = useState('');
   const [fieldType, setFieldType] = useState<FieldType>('text');
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldOptions, setFieldOptions] = useState('');
@@ -79,6 +88,8 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
   const activeFields = selected?.fields.filter(f => !f.archived) || [];
+  const targetFields = (fieldModuleId ? config.moduleFields[fieldModuleId] || [] : selected?.fields || []).filter(field => !field.archived);
+  const fieldTargetName = fieldModuleId ? (builtIns.find(([id]) => id === fieldModuleId)?.[1] || fieldModuleId) : selected?.name || '';
   const orderedNavigationModules = config.modules.order.map(id => navigationModules.find(module => module.id === id)).filter((module): module is NavigationModule => Boolean(module));
 
   useEffect(() => {
@@ -123,27 +134,39 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     return { ...current, sections: rows.map((section, index) => ({ ...section, order: index })) };
   });
   const renameField = (fieldId: string) => {
-    if (!selected) return;
-    const field = selected.fields.find(item => item.id === fieldId); if (!field) return;
+    const sourceFields = fieldModuleId ? config.moduleFields[fieldModuleId] || [] : selected?.fields || [];
+    const field = sourceFields.find(item => item.id === fieldId); if (!field) return;
     const next = window.prompt(t('اسم الحقل الجديد','New field name'), field.label);
     if (!next?.trim()) return;
-    setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } : section) }));
+    if (fieldModuleId) {
+      setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: (current.moduleFields[fieldModuleId] || []).map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } }));
+    } else if (selected) {
+      setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } : section) }));
+    }
   };
   const addField = () => {
-    if (!selected || !fieldName.trim()) return;
+    if ((!selected && !fieldModuleId) || !fieldName.trim()) return;
     const field: CustomField = {
       id: makeId('field'), label: fieldName.trim(), type: fieldType, required: fieldRequired,
       options: fieldType === 'select' ? fieldOptions.split('\n').map(x => x.trim()).filter(Boolean) : [],
       ...(fieldType === 'relation' && relationTo ? { relationTo } : {}),
     };
     if (fieldType === 'select' && field.options.length === 0) { setNotice(t('أضف اختيارًا واحدًا على الأقل.','Add at least one option.')); return; }
-    if (fieldType === 'relation' && !relationTo) { setNotice(t('اختر القسم المرتبط.','Choose the related section.')); return; }
-    setConfig(current => ({ ...current, sections: current.sections.map(s => s.id === selected.id ? { ...s, fields: [...s.fields, field] } : s) }));
+    if (fieldType === 'relation' && (!relationTo || fieldModuleId)) { setNotice(t('الربط المباشر متاح حاليًا بين الأقسام المخصصة فقط.','Direct relations are currently available between custom sections only.')); return; }
+    if (fieldModuleId) {
+      setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: [...(current.moduleFields[fieldModuleId] || []), field] } }));
+    } else if (selected) {
+      setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: [...section.fields, field] } : section) }));
+    }
     setFieldName(''); setFieldRequired(false); setFieldOptions(''); setRelationTo('');
   };
   const archiveField = (fieldId: string) => {
+    if (fieldModuleId) {
+      setConfig(current => ({ ...current, moduleFields: { ...current.moduleFields, [fieldModuleId]: (current.moduleFields[fieldModuleId] || []).map(field => field.id === fieldId ? { ...field, archived: !field.archived } : field) } }));
+      return;
+    }
     if (!selected) return;
-    setConfig(current => ({ ...current, sections: current.sections.map(s => s.id === selected.id ? { ...s, fields: s.fields.map(f => f.id === fieldId ? { ...f, archived: !f.archived } : f) } : s) }));
+    setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(field => field.id === fieldId ? { ...field, archived: !field.archived } : field) } : section) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
   const toggleNavigationModule = (id: string) => {
@@ -220,12 +243,13 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     </div>}
 
     {tab === 'fields' && <div style={{ display: 'grid', gap: 12 }}>
-      {!selected ? <div style={card}>{t('أنشئ أو اختر قسمًا مخصصًا أولًا.','Create or choose a custom section first.')}</div> : <>
-        <div style={card}><h3 style={title}>{t('إضافة حقل','Add a field')} · {selected.name}</h3><div style={{ display: 'grid', gap: 9, marginTop: 12 }}><input style={input} value={fieldName} onChange={e => setFieldName(e.target.value)} placeholder={t('اسم الحقل','Field name')}/><select style={input} value={fieldType} onChange={e => setFieldType(e.target.value as FieldType)}><option value="text">{t('نص','Text')}</option><option value="number">{t('رقم','Number')}</option><option value="date">{t('تاريخ','Date')}</option><option value="select">{t('قائمة اختيارات','Select list')}</option><option value="checkbox">{t('نعم / لا','Yes / No')}</option><option value="relation">{t('ربط بقسم آخر','Relation to another section')}</option></select>
+      <div style={card}><label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('إضافة الحقول إلى','Add fields to')}<select style={input} value={fieldModuleId} onChange={e => setFieldModuleId(e.target.value)}><option value="">{t('قسم مخصص','Custom section')}</option>{builtIns.map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>)}</select></label></div>
+      {(!fieldModuleId && !selected) ? <div style={card}>{t('أنشئ أو اختر قسمًا مخصصًا أولًا.','Create or choose a custom section first.')}</div> : <>
+        <div style={card}><h3 style={title}>{t('إضافة حقل','Add a field')} · {fieldTargetName}</h3><div style={{ display: 'grid', gap: 9, marginTop: 12 }}><input style={input} value={fieldName} onChange={e => setFieldName(e.target.value)} placeholder={t('اسم الحقل','Field name')}/><select style={input} value={fieldType} onChange={e => setFieldType(e.target.value as FieldType)}><option value="text">{t('نص','Text')}</option><option value="number">{t('رقم','Number')}</option><option value="date">{t('تاريخ','Date')}</option><option value="select">{t('قائمة اختيارات','Select list')}</option><option value="checkbox">{t('نعم / لا','Yes / No')}</option><option value="relation">{t('ربط بقسم آخر','Relation to another section')}</option></select>
           {fieldType === 'select' && <textarea style={{ ...input, minHeight: 88 }} value={fieldOptions} onChange={e => setFieldOptions(e.target.value)} placeholder={t('اكتب كل اختيار في سطر','Enter one option per line')}/>}
-          {fieldType === 'relation' && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{config.sections.filter(s => s.id !== selected.id && !s.archived).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+          {fieldType === 'relation' && !fieldModuleId && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{config.sections.filter(s => s.id !== selected.id && !s.archived).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}><input type="checkbox" checked={fieldRequired} onChange={e => setFieldRequired(e.target.checked)}/>{t('حقل إلزامي','Required field')}</label><button type="button" style={{ ...button, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addField} disabled={!fieldName.trim()}><Plus size={16}/>{t('إضافة الحقل','Add field')}</button></div></div>
-        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')}</h3>{selected.fields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : selected.fields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل اسم الحقل','Rename field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
+        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')} · {fieldTargetName}</h3>{targetFields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : targetFields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل اسم الحقل','Rename field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
       </>}
     </div>}
 
