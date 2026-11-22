@@ -7,9 +7,18 @@ type CustomField = { id: string; label: string; type: FieldType; required: boole
 type CustomRecord = { id: string; values: Record<string, string | number | boolean>; createdAt: string; updatedAt: string; deletedAt?: string };
 type CustomSection = { id: string; name: string; fields: CustomField[]; createdAt: string; archived?: boolean; parentId?: string; order?: number; icon?: string; color?: string };
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
-type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance };
+type NavigationModule = { id: string; ar: string; en: string };
+type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
+type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences };
 const STORAGE_KEY = 'aamaly-control-center-v1';
-const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 } };
+const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 }, modules: { hiddenNavigation: [], order: navigationModules.map(module => module.id) } };
+const navigationModules: NavigationModule[] = [
+  { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
+  { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals' }, { id: 'family', ar: 'العائلة', en: 'Family' },
+  { id: 'life', ar: 'الحياة والفواتير', en: 'Life & bills' }, { id: 'documents', ar: 'المستندات', en: 'Documents' },
+  { id: 'reports', ar: 'التقارير', en: 'Reports' }, { id: 'islamic', ar: 'الصلاة والعبادات', en: 'Prayer & worship' },
+  { id: 'assistant', ar: 'المساعد الذكي', en: 'AI assistant' }, { id: 'settings', ar: 'الإعدادات', en: 'Settings' },
+];
 const builtIns = [
   ['finance', 'الإدارة المالية', 'Finance management'], ['money', 'الحسابات والأموال', 'Money & accounts'],
   ['people', 'الأشخاص والجهات', 'People & entities'], ['commitments', 'الالتزامات', 'Commitments'],
@@ -36,7 +45,12 @@ function readConfig(): Config {
       ...s, fields: s.fields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })),
     })) : [];
     const records = value.records && typeof value.records === 'object' && !Array.isArray(value.records) ? value.records : {};
-    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) } };
+    const savedModules = (value as Partial<Config>).modules;
+    const modules: ModulePreferences = {
+      hiddenNavigation: Array.isArray(savedModules?.hiddenNavigation) ? savedModules.hiddenNavigation.filter(id => navigationModules.some(module => module.id === id) && id !== 'settings') : [],
+      order: Array.isArray(savedModules?.order) ? [...savedModules.order.filter(id => navigationModules.some(module => module.id === id)), ...navigationModules.map(module => module.id).filter(id => !savedModules.order?.includes(id))] : navigationModules.map(module => module.id),
+    };
+    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules };
   } catch { return defaults; }
 }
 
@@ -44,7 +58,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const ar = language === 'ar';
   const t = (a: string, e: string) => ar ? a : e;
   const [config, setConfig] = useState<Config>(readConfig);
-  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance'>('sections');
+  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules'>('sections');
   const [newSection, setNewSection] = useState('');
   const [newSectionParent, setNewSectionParent] = useState('');
   const [newSectionIcon, setNewSectionIcon] = useState('boxes');
@@ -65,6 +79,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
   const activeFields = selected?.fields.filter(f => !f.archived) || [];
+  const orderedNavigationModules = config.modules.order.map(id => navigationModules.find(module => module.id === id)).filter((module): module is NavigationModule => Boolean(module));
 
   useEffect(() => {
     try {
@@ -85,6 +100,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     { id: 'records' as const, label: t('السجلات','Records'), icon: FilePlus2 },
     { id: 'fields' as const, label: t('الحقول والربط','Fields & links'), icon: SlidersHorizontal },
     { id: 'appearance' as const, label: t('الشكل والخطوط','Appearance'), icon: Palette },
+    { id: 'modules' as const, label: t('التنقل','Navigation'), icon: Layers3 },
   ], [ar]);
 
   const addSection = () => {
@@ -130,6 +146,20 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     setConfig(current => ({ ...current, sections: current.sections.map(s => s.id === selected.id ? { ...s, fields: s.fields.map(f => f.id === fieldId ? { ...f, archived: !f.archived } : f) } : s) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
+  const toggleNavigationModule = (id: string) => {
+    if (id === 'settings') return;
+    setConfig(current => {
+      const hidden = new Set(current.modules.hiddenNavigation);
+      if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+      return { ...current, modules: { ...current.modules, hiddenNavigation: [...hidden] } };
+    });
+  };
+  const moveNavigationModule = (id: string, offset: -1 | 1) => setConfig(current => {
+    const order = [...current.modules.order]; const from = order.indexOf(id); const to = from + offset;
+    if (from < 0 || to < 0 || to >= order.length) return current;
+    [order[from], order[to]] = [order[to], order[from]];
+    return { ...current, modules: { ...current.modules, order } };
+  });
   const startNewRecord = () => { setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(true); setTab('records'); };
   const saveRecord = () => {
     if (!selected) return;
@@ -172,7 +202,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
       <span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 14%, transparent)', color: 'var(--aamaly-user-accent, #1b8f79)' }}><SlidersHorizontal size={22}/></span>
       <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 11, opacity: .65, letterSpacing: '.08em' }}>AAMALY CONTROL CENTER</div><h2 style={{ ...title, fontSize: 20 }}>{t('مركز التحكم الشامل','Complete Control Center')}</h2><p style={{ margin: '5px 0 0', opacity: .7, fontSize: 13 }}>{t('أنشئ أقسامك وحقولك وسجلاتك واربطها ببعض.','Create sections, fields, records and connect them.')}</p></div>
     </header>
-    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 6 }}>
+    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 6 }}>
       {tabs.map(item => { const Icon = item.icon; return <button key={item.id} type="button" onClick={() => setTab(item.id)} style={{ ...button, justifyContent: 'center', borderColor: tab === item.id ? 'var(--aamaly-user-accent, #1b8f79)' : undefined, background: tab === item.id ? 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 10%, var(--surface, #fff))' : undefined, fontSize: 11, padding: '11px 3px' }}><Icon size={15}/>{item.label}</button>; })}
     </nav>
     <div style={{ ...card, display: 'grid', gap: 8 }}>
@@ -212,6 +242,11 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
       </>}
     </div>}
 
+    {tab === 'modules' && <div style={{ display: 'grid', gap: 12 }}>
+      <div style={card}><h3 style={title}>{t('ترتيب وإظهار الأقسام الأساسية','Arrange and show built-in sections')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يمكنك إخفاء القسم من القائمة الجانبية أو تغيير ترتيبه. هذا لا يحذف القسم أو بياناته، والإعدادات تظل ظاهرة دائمًا.','Hide a section from the sidebar or change its order. This never deletes the section or its data; Settings always remains visible.')}</p>
+        {orderedNavigationModules.map((module, index) => { const hidden = config.modules.hiddenNavigation.includes(module.id); return <div key={module.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 0', borderBottom: '1px solid var(--border, #eee)', opacity: hidden ? .55 : 1 }}><span style={{ flex: 1, fontSize: 13 }}>{t(module.ar,module.en)}{module.id === 'settings' ? ' · ' + t('أساسي','Required') : ''}</span><button type="button" style={button} onClick={() => moveNavigationModule(module.id,-1)} disabled={index === 0} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} onClick={() => moveNavigationModule(module.id,1)} disabled={index === orderedNavigationModules.length-1} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{ ...button, minWidth: 78, justifyContent: 'center' }} onClick={() => toggleNavigationModule(module.id)} disabled={module.id === 'settings'}>{module.id === 'settings' ? t('ظاهر دائمًا','Always shown') : hidden ? t('مخفي','Hidden') : t('ظاهر','Visible')}</button></div>; })}
+      </div>
+    </div>}
     {tab === 'appearance' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}><Type size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('الخطوط والقراءة','Typography')}</h3><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={config.appearance.fontFamily} onChange={e => updateAppearance({ fontFamily: e.target.value })}>{fonts.map(f => <option key={f.value} value={f.value}>{t(f.ar,f.en)}</option>)}</select></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('حجم الخط','Font size')} · {config.appearance.fontSize}px<input type="range" min="13" max="22" value={config.appearance.fontSize} onChange={e => updateAppearance({ fontSize: Number(e.target.value) })}/></label><p style={{ margin: '10px 0 0', fontSize: config.appearance.fontSize, fontFamily: config.appearance.fontFamily === 'system' ? 'inherit' : config.appearance.fontFamily }}>{t('معاينة النص داخل مركز التحكم','Preview text inside Control Center')}</p></div>
       <div style={card}><h3 style={title}><Palette size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('اللون الأساسي','Accent color')}</h3><div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 14 }}>{colors.map(color => <button key={color} type="button" onClick={() => updateAppearance({ accent: color })} aria-label={color} style={{ width: 36, height: 36, borderRadius: '50%', background: color, border: config.appearance.accent === color ? '3px solid var(--text, #111)' : '2px solid transparent' }}/>)}</div></div>
