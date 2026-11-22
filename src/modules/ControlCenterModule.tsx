@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, Plus, Trash2, Pencil, Type, Palette, Layers3, SlidersHorizontal, Save, X, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { Boxes, Plus, Trash2, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck } from 'lucide-react';
 
 type Language = 'ar' | 'en';
 type FieldType = 'text' | 'number' | 'date' | 'select' | 'checkbox';
