@@ -38,6 +38,8 @@ export default function OtaReady({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let active = true;
+    const openUpdatePanel = () => { setDismissed(false); void checkForUpdate(); };
+    window.addEventListener('aamaly-ota-open', openUpdatePanel);
     void (async () => {
       try {
         await OtaKit.notifyAppReady();
@@ -46,7 +48,7 @@ export default function OtaReady({ children }: { children: ReactNode }) {
       }
       if (active) await checkForUpdate();
     })();
-    return () => { active = false; };
+    return () => { active = false; window.removeEventListener('aamaly-ota-open', openUpdatePanel); };
   }, [checkForUpdate]);
 
   const installUpdate = async () => {
