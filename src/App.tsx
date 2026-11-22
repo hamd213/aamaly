@@ -76,7 +76,7 @@ function readPreference<T>(key: string, fallback: T): T {
   }
 }
 
-type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
+type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
 type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCustomSection = { id: string; name: string; archived?: boolean; order?: number; color?: string };
 const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
@@ -96,7 +96,7 @@ function readControlNavigationPreferences(): ControlNavigationPreferences {
     return { hiddenNavigation, order };
   } catch { return { hiddenNavigation: [], order: DEFAULT_NAVIGATION_ORDER }; }
 }
-const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 };
+const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' };
 function readControlAppearance(): ControlAppearance {
   try {
     const raw = localStorage.getItem('aamaly-control-center-v1');
@@ -107,6 +107,8 @@ function readControlAppearance(): ControlAppearance {
       fontSize: Number.isFinite(value.fontSize) ? Math.min(22, Math.max(13, value.fontSize)) : 16,
       accent: /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent : DEFAULT_CONTROL_APPEARANCE.accent,
       radius: Number.isFinite(value.radius) ? Math.min(28, Math.max(6, value.radius)) : 16,
+      fontWeight: [400,500,600,700,800].includes(value.fontWeight) ? value.fontWeight : 400,
+      background: /^#[0-9a-f]{6}$/i.test(value.background) ? value.background : '#FAF7F0',
     };
   } catch { return DEFAULT_CONTROL_APPEARANCE; }
 }
@@ -210,6 +212,8 @@ function App() {
     root.style.setProperty('--aamaly-user-font-size', controlAppearance.fontSize + 'px');
     root.style.setProperty('--aamaly-user-accent', controlAppearance.accent);
     root.style.setProperty('--aamaly-user-radius', controlAppearance.radius + 'px');
+    root.style.setProperty('--aamaly-user-font-weight', String(controlAppearance.fontWeight));
+    root.style.setProperty('--aamaly-user-bg', controlAppearance.background);
   }, [controlAppearance]);
   useEffect(() => {
     const refreshWorkspace = () => {
