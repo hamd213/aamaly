@@ -11,7 +11,7 @@ type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
 type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]> };
 const STORAGE_KEY = 'aamaly-control-center-v1';
-const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: navigationModules.map(module => module.id) }, moduleFields: {} };
+const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {} };
 const navigationModules: NavigationModule[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals' }, { id: 'family', ar: 'العائلة', en: 'Family' },
