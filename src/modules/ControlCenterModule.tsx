@@ -62,7 +62,7 @@ function readConfig(): Config {
   } catch { return defaults; }
 }
 
-export default function ControlCenterModule({ language = 'ar' }: { language?: Language }) {
+export default function ControlCenterModule({ language = 'ar', initialSectionId = '' }: { language?: Language; initialSectionId?: string }) {
   const ar = language === 'ar';
   const t = (a: string, e: string) => ar ? a : e;
   const [config, setConfig] = useState<Config>(readConfig);
@@ -84,6 +84,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const [recordSearch, setRecordSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [editingSectionName, setEditingSectionName] = useState('');
+  useEffect(() => { if (initialSectionId) { setSelectedId(initialSectionId); setTab('records'); } }, [initialSectionId]);
   const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
   const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
