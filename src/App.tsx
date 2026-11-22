@@ -184,7 +184,7 @@ function App() {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
       list.push({
-        id: `inst-${dashboardStats.installmentsCount}`,
+        id: 'active-installments',
         title: t('أقساط مسجلة للمتابعة', 'Active installments'),
         detail: t(`لديك ${dashboardStats.installmentsCount} قسط مسجل في جدولك`, `You have ${dashboardStats.installmentsCount} recorded installments`),
         section: 'installments',
@@ -192,7 +192,7 @@ function App() {
     }
     if (dashboardStats.totalExpense > dashboardStats.totalIncome && dashboardStats.totalExpense > 0) {
       list.push({
-        id: `exp-${dashboardStats.totalExpense}`,
+        id: 'cash-flow-alert',
         title: t('تنبيه التدفق النقدي', 'Cash flow alert'),
         detail: t('المصروفات المسجلة تتجاوز الدخل الحالي', 'Recorded expenses exceed current income'),
         section: 'reports',
@@ -244,6 +244,18 @@ function App() {
     if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData.user) throw new Error(t('سجّل الدخول قبل استعادة النسخة حتى تتزامن بياناتك بأمان.','Sign in before restoring so your data can be synced safely.'));
+    // Preserve the current device state as a separate cloud snapshot before replacing anything.
+    const currentData = collectBackupData();
+    if (Object.keys(currentData).length) {
+      const safetySnapshot = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data: currentData };
+      const { error: safetyError } = await supabase.from('user_backups').insert({
+        user_id: authData.user.id,
+        label: t('نسخة أمان قبل الاستعادة','Safety snapshot before restore'),
+        data: safetySnapshot,
+        byte_size: new Blob([JSON.stringify(safetySnapshot)]).size
+      });
+      if (safetyError) throw new Error(t('تعذر حفظ نسخة أمان من بياناتك الحالية؛ لم تتم الاستعادة.','Could not save a safety snapshot of current data; restore was cancelled.'));
+    }
     const cloudData: Record<string, unknown> = {};
     entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
     const { error: cloudError } = await supabase.from('user_data').upsert({ user_id: authData.user.id, data: cloudData, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
