@@ -54,6 +54,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const [relationTo, setRelationTo] = useState('');
   const [recordValues, setRecordValues] = useState<Record<string, string | number | boolean>>({});
   const [editingRecordId, setEditingRecordId] = useState('');
+  const [recordFormOpen, setRecordFormOpen] = useState(false);
   const [recordSearch, setRecordSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [editingSectionName, setEditingSectionName] = useState('');
@@ -123,7 +124,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     setConfig(current => ({ ...current, sections: current.sections.map(s => s.id === selected.id ? { ...s, fields: s.fields.map(f => f.id === fieldId ? { ...f, archived: !f.archived } : f) } : s) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
-  const startNewRecord = () => { setEditingRecordId(''); setRecordValues({}); setTab('records'); };
+  const startNewRecord = () => { setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(true); setTab('records'); };
   const saveRecord = () => {
     if (!selected) return;
     const missing = activeFields.find(f => f.required && (recordValues[f.id] === undefined || recordValues[f.id] === '' || recordValues[f.id] === false));
@@ -134,9 +135,9 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
       const rows = current.records[selected.id] || [];
       return { ...current, records: { ...current.records, [selected.id]: editingRecordId ? rows.map(r => r.id === editingRecordId ? { ...record, createdAt: r.createdAt } : r) : [...rows, record] } };
     });
-    setEditingRecordId(''); setRecordValues({}); setNotice(t('تم حفظ السجل.','Record saved.'));
+    setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(false); setNotice(t('تم حفظ السجل.','Record saved.'));
   };
-  const editRecord = (record: CustomRecord) => { setEditingRecordId(record.id); setRecordValues({ ...record.values }); setTab('records'); };
+  const editRecord = (record: CustomRecord) => { setEditingRecordId(record.id); setRecordValues({ ...record.values }); setRecordFormOpen(true); setTab('records'); };
   const archiveRecord = (recordId: string) => {
     if (!selected) return;
     const now = new Date().toISOString();
@@ -195,10 +196,10 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     {tab === 'records' && <div style={{ display: 'grid', gap: 12 }}>
       {!selected ? <div style={card}>{t('أنشئ أو اختر قسمًا مخصصًا أولًا.','Create or choose a custom section first.')}</div> : <>
         <div style={card}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><h3 style={title}>{editingRecordId ? t('تعديل سجل','Edit record') : t('سجلات ','Records ') + selected.name}</h3><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={startNewRecord}><Plus size={15}/>{t('سجل جديد','New record')}</button></div>
-          {(editingRecordId || Object.keys(recordValues).length > 0) && <div style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #eee)' }}>
+          {recordFormOpen && <div style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #eee)' }}>
             {activeFields.length === 0 && <p style={{ fontSize: 12, opacity: .65 }}>{t('أضف حقولًا للقسم من تبويب الحقول والربط.','Add fields in the Fields & links tab.')}</p>}
             {activeFields.map(f => <label key={f.id} style={{ display: 'grid', gap: 6, fontSize: 13 }}>{f.label}{f.required ? ' *' : ''}{renderFieldInput(f)}</label>)}
-            <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...button, flex: 1, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={saveRecord}>{t('حفظ السجل','Save record')}</button><button type="button" style={button} onClick={() => { setEditingRecordId(''); setRecordValues({}); }}>{t('إلغاء','Cancel')}</button></div>
+            <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...button, flex: 1, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={saveRecord}>{t('حفظ السجل','Save record')}</button><button type="button" style={button} onClick={() => { setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(false); }}>{t('إلغاء','Cancel')}</button></div>
           </div>}
         </div>
         <div style={card}><input style={input} value={recordSearch} onChange={e => setRecordSearch(e.target.value)} placeholder={t('بحث في السجلات...','Search records...')}/>{visibleRecords.length === 0 ? <p style={{ opacity: .65, fontSize: 13, marginTop: 12 }}>{t('لا توجد سجلات. اضغط سجل جديد للبدء.','No records yet. Tap New record to begin.')}</p> : visibleRecords.map(r => <div key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 0', borderBottom: '1px solid var(--border, #eee)', opacity: r.deletedAt ? .5 : 1 }}><div style={{ flex: 1, minWidth: 0 }}><strong style={{ fontSize: 13 }}>{Object.entries(r.values).map(([id,v]) => activeFields.find(f => f.id === id)?.type === 'checkbox' ? (v ? t('نعم','Yes') : '') : String(v ?? '')).filter(Boolean).join(' · ') || t('سجل بدون بيانات','Empty record')}</strong><small style={{ display: 'block', opacity: .55, marginTop: 4 }}>{new Date(r.updatedAt).toLocaleString(ar ? 'ar' : 'en')}</small></div>{!r.deletedAt && <button type="button" style={button} onClick={() => editRecord(r)}><Pencil size={14}/></button>}<button type="button" style={button} onClick={() => archiveRecord(r.id)}>{r.deletedAt ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
