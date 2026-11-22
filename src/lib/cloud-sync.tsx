@@ -194,6 +194,22 @@ export function mergeCreditCardStores(
   };
 }
 
+/**
+ * Resolve an incoming realtime snapshot without discarding unsynced local edits.
+ * When local data is clean, cloud remains authoritative; local tombstones are still
+ * carried forward so a stale cloud snapshot cannot resurrect locally deleted rows.
+ */
+export function resolveRealtimeData(
+  local: Record<string, unknown>,
+  cloud: Record<string, unknown>,
+  hasPendingLocalChanges: boolean
+): Record<string, unknown> {
+  const localSource = hasPendingLocalChanges
+    ? local
+    : { [DELETED_IDS_KEY]: local[DELETED_IDS_KEY] };
+  return mergeLocalAndCloudData(localSource, cloud);
+}
+
 export function mergeLocalAndCloudData(
   local: Record<string, unknown>,
   cloud: Record<string, unknown>
@@ -375,16 +391,32 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         if (localStorage.getItem('aamaly-local-clear-mode') === '1') return;
         if (!incoming || typeof incoming !== 'object') return;
         const incomingHash = stableStringify(incoming);
-        if (incomingHash === stableStringify(readLocalData())) return;
+        const localData = readLocalData();
+        const localHash = stableStringify(localData);
+        if (incomingHash === localHash) return;
+
+        const hasPendingLocalChanges = localStorage.getItem(DIRTY_KEY) === '1'
+          || (lastPushedHashRef.current !== '' && localHash !== lastPushedHashRef.current);
+        const resolvedData = resolveRealtimeData(localData, incoming, hasPendingLocalChanges);
+        const resolvedHash = stableStringify(resolvedData);
+
         applyingCloudRef.current = true;
-        restoreLocalData(incoming);
-        lastPushedHashRef.current = incomingHash;
+        restoreLocalData(resolvedData);
         window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
-        window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
+        window.setTimeout(() => {
+          applyingCloudRef.current = false;
+          if (resolvedHash !== incomingHash) {
+            // Preserve local-only edits and merged tombstones by pushing the resolved snapshot.
+            try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+            flushSync();
+          } else {
+            lastPushedHashRef.current = incomingHash;
+          }
+        }, 50);
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [ready, user.id]);
+  }, [ready, user.id, flushSync]);
 
   const value = useMemo(() => ({ ready, syncing, offline, syncNow }), [ready, syncing, offline, syncNow]);
   if (!ready) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ تجهيز بيانات أعمالي بأمان…</p></div>;

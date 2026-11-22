@@ -4,6 +4,7 @@ import {
   mergeLocalAndCloudData,
   mergeWorkspaceData,
   mergeCreditCardStores,
+  resolveRealtimeData,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
@@ -69,4 +70,64 @@ describe('cloud-sync helpers', () => {
     expect((cc.cards as Array<{ id: string }>).map(c => c.id)).toEqual(['c1', 'c2']);
     expect((cc.moves as Array<{ id: string }>).map(m => m.id)).toEqual(['m1']);
   });
+  it('preserves unsynced local edits while accepting new cloud rows during realtime updates', () => {
+    const local = {
+      'aamaly-workspace-v1': {
+        money: [{ id: 'acc-1', title: 'Local unsynced edit' }],
+      },
+    };
+    const cloud = {
+      'aamaly-workspace-v1': {
+        money: [
+          { id: 'acc-1', title: 'Older cloud value' },
+          { id: 'acc-2', title: 'Added on another device' },
+        ],
+      },
+    };
+
+    const resolved = resolveRealtimeData(local, cloud, true);
+    const rows = (resolved['aamaly-workspace-v1'] as { money: Array<{ id: string; title: string }> }).money;
+    expect(rows).toEqual([
+      { id: 'acc-1', title: 'Local unsynced edit' },
+      { id: 'acc-2', title: 'Added on another device' },
+    ]);
+  });
+
+  it('uses the cloud snapshot as authoritative when there are no pending local edits', () => {
+    const local = {
+      'aamaly-workspace-v1': {
+        money: [{ id: 'acc-stale', title: 'Stale local-only row' }],
+      },
+    };
+    const cloud = {
+      'aamaly-workspace-v1': {
+        money: [{ id: 'acc-cloud', title: 'Current cloud row' }],
+      },
+    };
+
+    const resolved = resolveRealtimeData(local, cloud, false);
+    const rows = (resolved['aamaly-workspace-v1'] as { money: Array<{ id: string }> }).money;
+    expect(rows.map(row => row.id)).toEqual(['acc-cloud']);
+  });
+
+  it('keeps local deletion tombstones when applying an otherwise authoritative cloud snapshot', () => {
+    const nowIso = new Date().toISOString();
+    const local = {
+      'aamaly-deleted-ids-v1': { 'acc-deleted': nowIso },
+    };
+    const cloud = {
+      'aamaly-workspace-v1': {
+        money: [
+          { id: 'acc-deleted', title: 'Must stay deleted' },
+          { id: 'acc-live', title: 'Keep this row' },
+        ],
+      },
+    };
+
+    const resolved = resolveRealtimeData(local, cloud, false);
+    const rows = (resolved['aamaly-workspace-v1'] as { money: Array<{ id: string }> }).money;
+    expect(rows.map(row => row.id)).toEqual(['acc-live']);
+    expect((resolved['aamaly-deleted-ids-v1'] as Record<string, string>)['acc-deleted']).toBe(nowIso);
+  });
+
 });
