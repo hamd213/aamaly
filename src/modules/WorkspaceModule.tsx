@@ -1137,7 +1137,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const scheduleGroups = useMemo(() => {
     const groups = new Map<string, RecordItem[]>();
     for (const row of records) { const key = row.scheduleId ?? row.id; groups.set(key, [...(groups.get(key) ?? []), row]); }
-    return [...groups.entries()].map(([id, rows]) => ({ id, rows, head: rows[0], paidAmount: rows.reduce((sum,r)=>sum+(r.tranches?.length ? r.tranches.filter(t=>t.status==='collected').reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0) : r.status==='paid' ? parseFlexibleNumber(r.amount||0) : 0),0), totalAmount: rows.reduce((sum,r)=>sum+(r.tranches?.length?r.tranches.reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0):parseFlexibleNumber(r.amount||0)),0) }));
+    return [...groups.entries()].map(([id, rows]) => ({ id, rows, head: rows[0], paidAmount: rows.reduce((sum,r)=>sum+(r.payments?.length ? r.payments.reduce((v,p)=>v+parseFlexibleNumber(p.amount||0),0) : r.tranches?.length ? r.tranches.filter(t=>t.status==='collected').reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0) : r.status==='paid' ? parseFlexibleNumber(r.amount||0) : 0),0), totalAmount: rows.reduce((sum,r)=>sum+(r.tranches?.length?r.tranches.reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0):parseFlexibleNumber(r.amount||0)),0) }));
   }, [records]);
   const selectedGroup = scheduleGroups.find(group => group.id === selectedScheduleId);
   const linkedProperty = selectedGroup?.head.assetId ? (all.wealth ?? []).find(asset => asset.id === selectedGroup.head.assetId) : undefined;
