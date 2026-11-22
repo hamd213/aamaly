@@ -390,7 +390,7 @@ Use these figures only for questions about recorded data and clarify they are ba
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
-  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
@@ -582,7 +582,7 @@ Use these figures only for questions about recorded data and clarify they are ba
             {type:'income',section:'finance' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
             {type:'installment',section:'finance' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
             {type:'association',section:'finance' as Section,ar:'جمعية',en:'Association',icon:Users},
-            {type:'asset',section:'wealth' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
+            {type:'asset',section:'finance' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
             {type:'commitment',section:'finance' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
             {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
             {type:'person',section:'people' as Section,ar:'شخص أو جهة',en:'Person or entity',icon:Users},
