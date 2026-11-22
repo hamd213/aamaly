@@ -214,6 +214,7 @@ function App() {
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
         setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
         setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+        setDashboardOrder(readDashboardOrder());
         setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
         const savedAlerts = localStorage.getItem('aamaly-read-alerts');
         if (savedAlerts) setReadAlertIds(JSON.parse(savedAlerts) as string[]);
