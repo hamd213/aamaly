@@ -482,6 +482,56 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const demoCount = records.filter(r => r.isDemo).length;
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
+  const goalPlanning = useMemo(() => {
+    const month = today().slice(0, 7);
+    const monthly = (row: RecordItem) => {
+      const recurrence = row.recurrence || 'once';
+      const start = (row.startDate || row.date || '').slice(0, 7);
+      const end = (row.endDate || '').slice(0, 7);
+      if (recurrence === 'once') return (row.date || '').slice(0, 7) === month ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
+      if (start && start > month) return 0;
+      if (end && end < month) return 0;
+      const amount = parseFlexibleNumber(row.amount || 0);
+      return recurrence === 'yearly' ? amount / 12 : amount;
+    };
+    const income: Record<string, number> = {};
+    const obligations: Record<string, number> = {};
+    const add = (map: Record<string, number>, row: RecordItem) => {
+      const currency = row.currency || 'KWD';
+      map[currency] = (map[currency] || 0) + monthly(row);
+    };
+    (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income').forEach(row => add(income, row));
+    const commitmentRows = new Map<string, RecordItem>();
+    [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')].filter(row => !row.isDemo).forEach(row => commitmentRows.set(row.id, row));
+    commitmentRows.forEach(row => { if (!['paid','completed','closed'].includes((row.status || '').toLowerCase())) add(obligations, row); });
+    (all.installments || []).filter(row => !row.isDemo && (row.date || '').slice(0, 7) === month && row.status !== 'paid').forEach(row => {
+      const amount = row.tranches?.length
+        ? row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0)
+        : parseFlexibleNumber(row.amount || 0);
+      const currency = row.currency || 'KWD';
+      obligations[currency] = (obligations[currency] || 0) + amount;
+    });
+    const cash: Record<string, number> = {};
+    (all.money || []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash')).forEach(account => {
+      const currency = account.currency || 'KWD';
+      cash[currency] = (cash[currency] || 0) + (availableBalances[account.id] || 0);
+    });
+    const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
+    const counts: Record<string, number> = {};
+    activeGoals.forEach(goal => { const currency = goal.currency || 'KWD'; counts[currency] = (counts[currency] || 0) + 1; });
+    const plans = activeGoals.map(goal => {
+      const currency = goal.currency || 'KWD';
+      const target = parseFlexibleNumber(goal.amount || 0);
+      const saved = parseFlexibleNumber(goal.goalSavedAmount || 0);
+      const remaining = Math.max(0, target - saved);
+      const surplus = Math.max(0, (income[currency] || 0) - (obligations[currency] || 0));
+      const monthlyAmount = counts[currency] ? Math.min(remaining, surplus / counts[currency]) : 0;
+      const months = monthlyAmount > 0 ? Math.ceil(remaining / monthlyAmount) : null;
+      const completion = months ? new Date(new Date(month + '-01T12:00:00').getFullYear(), new Date(month + '-01T12:00:00').getMonth() + months, 1) : null;
+      return { goal, currency, target, saved, remaining, monthlyAmount, months, completion };
+    });
+    return { month, income, obligations, cash, plans };
+  }, [all, availableBalances]);
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
       const month = (record.date || '').slice(0, 7);
@@ -2542,6 +2592,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}
+    {section === 'goals' && <section className="aw-panel aw-goal-plan"><h2>{text(c('المخطط الذكي للأهداف','Smart goal planner'))}</h2><p>{text(c('خطة تقديرية من بيانات الدخل والالتزامات والأرصدة المسجلة. الرصيد الحالي منفصل عن الفائض الشهري حتى لا يُحسب المال مرتين.','An estimate based on recorded income, obligations, and balances. Current cash is shown separately from monthly surplus to avoid double counting.'))}</p><div className="aw-report-list"><div><span>{text(c('الدخل الشهري المتوقع','Expected monthly income'))}</span><strong>{Object.entries(goalPlanning.income).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div><div><span>{text(c('الالتزامات الشهرية المقدرة','Estimated monthly obligations'))}</span><strong>{Object.entries(goalPlanning.obligations).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div><div><span>{text(c('الكاش الحالي','Current cash'))}</span><strong>{Object.entries(goalPlanning.cash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div></div>{goalPlanning.plans.length ? <div className="aw-report-list">{goalPlanning.plans.map(plan=><div key={plan.goal.id}><span><strong>{plan.goal.title}</strong><small>{text(c('المتبقي: ','Remaining: '))}{currencyFormat(String(plan.remaining),plan.currency,language)}{plan.completion ? ' · '+text(c('إنجاز متوقع: ','Estimated completion: '))+plan.completion.toLocaleDateString(rtl?'ar-KW':'en-KW') : ''}{plan.goal.goalDeadline ? ' · '+text(c('الموعد المطلوب: ','Target: '))+plan.goal.goalDeadline : ''}</small></span><strong>{text(c('مقترح شهري: ','Suggested monthly: '))}{currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</strong></div>)}</div> : <p>{text(c('أضف هدفاً مالياً نشطاً لعرض خطة الادخار.','Add an active financial goal to see a savings plan.'))}</p>}<p className="aw-footnote">{text(c('الخطة اقتراح فقط؛ لا يتم تحويل أموال أو تعديل أي سجل تلقائياً. راجع الأرقام وحدّث المدخر حالياً والالتزامات قبل اعتمادها.','This is a proposal only; no money is transferred and no records are changed automatically. Review the figures and update saved amounts and obligations before adopting it.'))}</p></section>}
     {section === 'wealth' && selectedAssetId && (() => {
       const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
       if (!asset) return null;
@@ -3381,6 +3432,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     })() : modal && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if(e.target === e.currentTarget) setModal(false); }}><form className="aw-modal" onSubmit={section === 'installments' && !editing ? createSchedule : save} dir={rtl ? 'rtl' : 'ltr'}><header><div><span className="aw-eyebrow">{text(cfg.item)}</span><h2>{text(editing ? c('تعديل السجل','Edit record') : cfg.action)}</h2></div><button type="button" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
       {section==='money' && <label>{text(c('نوع الحساب','Account type'))}<select value={draft.kind ?? 'bank'} onChange={e=>setDraft({...draft,kind:e.target.value, openingBalance: draft.openingBalance || draft.amount || '0'})}><option value="bank">{text(c('حساب بنكي','Bank account'))}</option><option value="cash">{text(c('محفظة نقدية','Cash wallet'))}</option></select></label>}
       <label>{text(section === 'money' ? (draft.kind === 'bank' ? c('اسم البنك','Bank name') : draft.kind === 'cash' ? c('اسم المحفظة النقدية','Cash wallet name') : draft.kind === 'expense' ? c('بيان المصروف','Expense description') : draft.kind === 'income' ? c('بيان الإيراد','Income description') : draft.kind === 'transfer' ? c('بيان التحويل','Transfer description') : c('اسم الحركة','Transaction name')) : cfg.fields)}<input autoFocus required value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder={text(c('اكتب الاسم هنا','Enter a name'))}/></label>
+      {section === 'goals' && <div className="aw-form-grid"><label>{text(c('المبلغ المدخر حالياً','Already saved'))}<input type="number" min="0" step="0.001" value={draft.goalSavedAmount ?? '0'} onChange={e=>setDraft({...draft,goalSavedAmount:e.target.value})}/></label><label>{text(c('الموعد المستهدف','Target date'))}<input type="date" value={draft.goalDeadline ?? draft.date} onChange={e=>setDraft({...draft,goalDeadline:e.target.value})}/></label></div>}
       {section === 'wealth' && <>
         <div className="aw-form-grid"><label>{text(c('نوع الأصل','Asset type'))}<select value={draft.assetType ?? 'other'} onChange={e=>setDraft({...draft,assetType:e.target.value as RecordItem['assetType']})}><option value="property">{text(c('عقار','Property'))}</option><option value="vehicle">{text(c('سيارة','Vehicle'))}</option><option value="gold">{text(c('ذهب ومجوهرات','Gold & jewellery'))}</option><option value="investment">{text(c('استثمار','Investment'))}</option><option value="other">{text(c('أصل آخر','Other asset'))}</option></select></label><label>{text(c('قيمة الالتزامات المرتبطة','Linked liabilities'))}<input type="number" min="0" step="0.001" value={draft.liabilityAmount ?? ''} onChange={e=>setDraft({...draft,liabilityAmount:e.target.value})} placeholder="0"/></label></div>
         {draft.assetType === 'property' && <div className="aw-form-grid"><label>{text(c('نسبة ملكيتي في العقار (%)','My ownership share (%)'))}<input type="number" min="0.01" max="100" step="0.01" required value={draft.ownershipSharePercent ?? '100'} onChange={e=>setDraft({...draft,ownershipSharePercent:e.target.value})}/></label><label>{text(c('اسم الشريك (اختياري)','Partner name (optional)'))}<input value={draft.partnerName ?? ''} onChange={e=>setDraft({...draft,partnerName:e.target.value})} placeholder={text(c('اسم الشريك','Partner name'))}/></label></div>}
