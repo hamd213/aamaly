@@ -3776,7 +3776,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
   useEffect(() => {
     if (!openCreateSignal) return;
-    const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
+    const target: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
     setTab(target);
   }, [openCreateSignal, quickAddType]);
   const tabs: { id: ModuleSection | 'cards'; ar: string; en: string }[] = [
