@@ -3548,7 +3548,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
           <article
             key={card.id}
             role="listitem"
-            className={`fc-card fc-credit-compact ${idx % 2 === 0 ? 'fc-tone-espresso' : 'fc-tone-plum'}${isSelected ? ' is-selected' : ''}${!isActive ? ' is-card-closed' : ''}`}
+            className={`fc-card fc-credit-compact ${isKfh ? 'fc-kfh-classic' : card.id === 'warba-credit' ? 'fc-warba-world' : (idx % 2 === 0 ? 'fc-tone-espresso' : 'fc-tone-plum')}${isSelected ? ' is-selected' : ''}${!isActive ? ' is-card-closed' : ''}`}
             onClick={() => setSelected(card.id)}
           >
             <LuxuryCardWaveArt idPrefix={`cc-${card.id}`} />
@@ -3558,13 +3558,16 @@ function CreditCardsPanel({ language }: { language: Lang }) {
                 <span className="fc-card-type">{text(isActive ? 'بطاقة ائتمانية · نشطة' : 'بطاقة مغلقة',isActive ? 'Credit card · Active' : 'Card closed')}</span>
               </div>
 
-              <div className="fc-card-chip-row">
+              <div className="fc-card-chip-row fc-credit-brand-row">
+                <div className="fc-credit-wordmark">
+                  {isKfh ? <><strong>KFH</strong><span>{text('التيسير الكلاسيكية','AL TAYSEER CLASSIC')}</span></> : card.id === 'warba-credit' ? <><strong>warba</strong><span>MASTERCARD WORLD</span></> : <><strong>{card.bank}</strong><span>{text('بطاقة ائتمانية','CREDIT CARD')}</span></>}
+                </div>
                 <EmvChipSvg idPrefix={`cc-${card.id}`} />
               </div>
 
-              <div className="fc-card-digits" dir="ltr">
-                <span className="fc-digits-last4">{isKfh ? '0400' : '2000'}</span>
-                <span className="fc-digits-dots" aria-hidden="true">•••• &nbsp; •••• &nbsp; ••••</span>
+              <div className="fc-card-digits fc-card-product-label" dir="ltr">
+                <span>{isKfh ? 'CLASSIC' : card.id === 'warba-credit' ? 'WORLD' : text('بطاقة ائتمانية','CREDIT CARD')}</span>
+                {card.id === 'warba-credit' && <span className="fc-mastercard-mark" aria-label="Mastercard"><i /><i /></span>}
               </div>
 
               <div className="fc-metrics-grid">
