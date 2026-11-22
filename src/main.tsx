@@ -8,6 +8,6 @@ import './figma-approved.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AuthGate><OtaReady><App /></OtaReady></AuthGate>
+    <OtaReady><AuthGate><App /></AuthGate></OtaReady>
   </React.StrictMode>,
 );
