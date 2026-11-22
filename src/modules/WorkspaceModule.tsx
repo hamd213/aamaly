@@ -611,9 +611,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const propertyValue = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
         const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
         const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment : 0;
-        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.tranches?.length
-          ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
-          : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
+        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.payments?.length
+          ? row.payments.reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0)
+          : row.tranches?.length
+            ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
+            : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
         liability = Math.max(0, propertyValue - downPaymentPaid - paidInstallments);
       }
       const currency = asset.currency || 'KWD';
@@ -1894,9 +1896,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
       const scheduled = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
         if (salaryMonthForDueDate(row.date) !== targetMonth) return [];
-        const outstanding = row.tranches?.length
-          ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
-          : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
+        const outstanding = row.payments?.length
+          ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
+          : row.tranches?.length
+            ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
+            : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
         if (outstanding <= 0) return [];
         return [{
           ...row,
@@ -2634,12 +2638,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const propertyValue = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
         const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
         const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment : 0;
-        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.tranches?.length
-          ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
-          : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
+        const paidInstallments = linkedRows.reduce((sum, row) => sum + (row.payments?.length
+          ? row.payments.reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0)
+          : row.tranches?.length
+            ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0)
+            : row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0), 0);
         remaining = propertyValue > 0
           ? Math.max(0, propertyValue - downPaymentPaid - paidInstallments)
-          : linkedRows.reduce((sum, row) => sum + (row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
+          : linkedRows.reduce((sum, row) => sum + (row.payments?.length ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0)) : row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0)), 0);
       }
       const displayArea = asset.area || linkedRows[0]?.area || '';
       const displayPricePerMeter = asset.pricePerMeter || linkedRows[0]?.pricePerMeter || '';
