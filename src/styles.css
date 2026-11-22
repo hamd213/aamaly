@@ -326,3 +326,10 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
     padding-right: max(14px, env(safe-area-inset-right, 0px));
   }
 }
+
+
+/* User-controlled appearance tokens from the Aamaly Control Center. */
+:root{font-family:var(--aamaly-user-font,'Cairo',system-ui,sans-serif);font-size:var(--aamaly-user-font-size,16px)}
+.app-shell{--green:var(--aamaly-user-accent,#047857);--green-deep:color-mix(in srgb,var(--aamaly-user-accent,#047857) 82%,#064e3b);--teal:var(--aamaly-user-accent,#0D9488)}
+.theme-dark.app-shell{--green:var(--aamaly-user-accent,#0D9488);--green-deep:color-mix(in srgb,var(--aamaly-user-accent,#0D9488) 82%,#064e3b);--teal:var(--aamaly-user-accent,#0D9488)}
+.surface-card,.stat-card,.module-card,.submodule-card,.settings-detail{border-radius:var(--aamaly-user-radius,16px)}
