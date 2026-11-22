@@ -37,6 +37,8 @@ export interface FinanceRecord {
   actualAmount?: string;
   occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
+  payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
+  ownershipSharePercent?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
 }
@@ -339,17 +341,22 @@ export function buildFinancialContextForAI(
   const propertySchedules = real('installments').filter(r => r.scheduleType === 'property' && r.assetId);
   for (const asset of assets) {
     const cur = asset.currency || 'KWD';
-    assetsByCur[cur] = (assetsByCur[cur] ?? 0) + parseFlexibleNumber(asset.amount || 0);
+    const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
+    assetsByCur[cur] = (assetsByCur[cur] ?? 0) + parseFlexibleNumber(asset.amount || 0) * share;
     const linked = propertySchedules.filter(r => r.assetId === asset.id);
-    let liab = parseFlexibleNumber(asset.liabilityAmount || 0);
+    let liab = parseFlexibleNumber(asset.liabilityAmount || 0) * share;
     if (linked.length) {
       const head = linked[0];
       const propVal = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
       const maint = parseFlexibleNumber(head.maintenanceDeposit || asset.maintenanceDeposit || 0);
       const dp = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
-      const dpPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? dp : 0;
-      const paidInst = linked.reduce((sum, r) => sum + (r.status === 'paid' ? parseFlexibleNumber(r.amount || 0) : 0), 0);
-      liab = Math.max(0, propVal + maint - dpPaid - paidInst);
+      const dpPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? dp * share : 0;
+      const ownerPaid = linked.reduce((sum, row) => {
+        if (row.payments?.length) return sum + row.payments.filter(payment => payment.payer === 'owner').reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
+        if (row.tranches?.length) return sum + row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) * share;
+        return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * share : 0);
+      }, 0);
+      liab = Math.max(0, (propVal + maint) * share - dpPaid - ownerPaid);
     }
     liabByCur[cur] = (liabByCur[cur] ?? 0) + liab;
   }
