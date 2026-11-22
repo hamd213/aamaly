@@ -7397,3 +7397,13 @@
 .fc-mastercard-mark { display:inline-flex; align-items:center; position:relative; width:34px; height:22px; }
 .fc-mastercard-mark i { display:block; width:20px; height:20px; border-radius:50%; background:#eb001b; }
 .fc-mastercard-mark i + i { margin-left:-7px; background:#f79e1b; mix-blend-mode:screen; }
+
+
+/* Distinct asset ownership cards */
+.aw-asset-record { align-items: flex-start; border-color: var(--aw-accent); background: var(--surface); }
+.aw-asset-record .aw-record-icon { margin-top: 2px; }
+.aw-asset-share-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.aw-asset-share-grid > div { min-width: 0; display: grid; gap: 5px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.aw-asset-share-grid span { color: var(--muted); font-size: 8px; font-weight: 700; }
+.aw-asset-share-grid strong { color: var(--ink); font-size: 11px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media(max-width:720px){.aw-asset-share-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.aw-asset-share-grid>div{padding:8px}}
