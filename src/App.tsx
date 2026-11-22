@@ -70,6 +70,17 @@ function readPreference<T>(key: string, fallback: T): T {
 }
 
 type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
+type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
+const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
+function readControlNavigationPreferences(): ControlNavigationPreferences {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const modules = raw ? (JSON.parse(raw) as { modules?: Partial<ControlNavigationPreferences> }).modules : undefined;
+    const hiddenNavigation = Array.isArray(modules?.hiddenNavigation) ? modules.hiddenNavigation.filter(id => DEFAULT_NAVIGATION_ORDER.includes(id) && id !== 'settings') : [];
+    const order = Array.isArray(modules?.order) ? [...modules.order.filter(id => DEFAULT_NAVIGATION_ORDER.includes(id)), ...DEFAULT_NAVIGATION_ORDER.filter(id => !modules.order?.includes(id))] : DEFAULT_NAVIGATION_ORDER;
+    return { hiddenNavigation, order };
+  } catch { return { hiddenNavigation: [], order: DEFAULT_NAVIGATION_ORDER }; }
+}
 const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 };
 function readControlAppearance(): ControlAppearance {
   try {
@@ -100,6 +111,7 @@ function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [controlAppearance, setControlAppearance] = useState<ControlAppearance>(readControlAppearance);
+  const [controlNavigation, setControlNavigation] = useState<ControlNavigationPreferences>(readControlNavigationPreferences);
   // Always start on the home dashboard after a fresh app launch.
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -165,7 +177,7 @@ function App() {
     } catch { /* ignore */ }
   }, [readAlertIds]);
   useEffect(() => {
-    const refreshAppearance = () => setControlAppearance(readControlAppearance());
+    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlNavigation(readControlNavigationPreferences()); };
     refreshAppearance();
     window.addEventListener('aamaly-workspace-updated', refreshAppearance);
     window.addEventListener('aamaly-cloud-data-updated', refreshAppearance);
@@ -222,13 +234,19 @@ function App() {
     document.body.classList.toggle('aamaly-scroll-locked', locked);
     return () => document.body.classList.remove('aamaly-scroll-locked');
   }, [menuOpen, quickAddOpen, assistantOpen]);
-  const navItems = useMemo(() => [
-    { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
-    { id: 'people' as Section, icon: Users },
-    { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
-    { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
-    { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
-  ], []);
+  const navItems = useMemo(() => {
+    const items = [
+      { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
+      { id: 'people' as Section, icon: Users },
+      { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
+      { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
+      { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
+    ];
+    return items.filter(item => item.id === 'home' || !controlNavigation.hiddenNavigation.includes(item.id)).sort((a, b) => {
+      const ai = controlNavigation.order.indexOf(a.id); const bi = controlNavigation.order.indexOf(b.id);
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+    });
+  }, [controlNavigation]);
   const navGroups = useMemo(() => [
     { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
     { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth','goals'].includes(item.id)) },
