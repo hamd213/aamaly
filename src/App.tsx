@@ -700,15 +700,15 @@ function App() {
         <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
         </button>
-        <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
+        {!controlNavigation.hiddenNavigation.includes('finance') && <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
           <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الإدارة المالية','Financial Management')}</span>
-        </button>
+        </button>}
         <button type="button" className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Add new')} title={t('إضافة جديدة','Add new')}>
           <Plus size={24} strokeWidth={2.2}/>
         </button>
-        <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
+        {!controlNavigation.hiddenNavigation.includes('life') && <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
           <Heart size={20} strokeWidth={1.7}/><span dir="auto">{t('الحياة','Life')}</span>
-        </button>
+        </button>}
         <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
           <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>
         </button>
