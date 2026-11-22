@@ -267,6 +267,8 @@ function App() {
       { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
     ];
     return items.filter(item => item.id === 'home' || !controlNavigation.hiddenNavigation.includes(item.id)).sort((a, b) => {
+      if (a.id === 'home') return b.id === 'home' ? 0 : -1;
+      if (b.id === 'home') return 1;
       const ai = controlNavigation.order.indexOf(a.id); const bi = controlNavigation.order.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
     });
