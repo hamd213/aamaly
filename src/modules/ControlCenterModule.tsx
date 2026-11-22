@@ -71,18 +71,6 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   }, [config, ar]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--aamaly-user-font', config.appearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : config.appearance.fontFamily);
-    root.style.setProperty('--aamaly-user-font-size', config.appearance.fontSize + 'px');
-    root.style.setProperty('--aamaly-user-accent', config.appearance.accent);
-    root.style.setProperty('--aamaly-user-radius', config.appearance.radius + 'px');
-    return () => {
-      root.style.removeProperty('--aamaly-user-font'); root.style.removeProperty('--aamaly-user-font-size');
-      root.style.removeProperty('--aamaly-user-accent'); root.style.removeProperty('--aamaly-user-radius');
-    };
-  }, [config.appearance]);
-
-  useEffect(() => {
     const refresh = () => setConfig(readConfig());
     window.addEventListener('aamaly-cloud-data-updated', refresh);
     return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
