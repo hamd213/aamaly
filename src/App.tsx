@@ -225,7 +225,7 @@ function App() {
         setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
         setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
-        setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+        setHiddenDashboardModules(readDashboardHiddenModules());
         setDashboardOrder(readDashboardOrder());
         setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
         const savedAlerts = localStorage.getItem('aamaly-read-alerts');
