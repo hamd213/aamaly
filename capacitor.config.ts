@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   ios: { contentInset: 'never' },
   plugins: {
     OtaKit: {
-      appId: '6a1893c8-4ab7-478f-b275-882ffb32a774',
+      appId: '0136c4ef-c4cc-4288-ba1e-10fe315f1ca5',
     },
   },
 };
