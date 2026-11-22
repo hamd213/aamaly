@@ -335,7 +335,7 @@ function App() {
       const backup = data?.data as {format?:string;data?:unknown;createdAt?:string} | undefined;
       if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
       const details = `${data.label || t('نسخة احتياطية','Backup')} · ${new Date(data.created_at).toLocaleString(rtl?'ar-KW':'en-KW')} · ${(Number(data.byte_size || 0)/1024).toFixed(1)} KB`;
-      if (!window.confirm(t('سيتم استعادة النسخة التالية بعد حفظ نسخة أمان من بياناتك الحالية:\\n','The following backup will be restored after saving a safety copy of your current data:\\n') + details + '\\n' + t('هل تريد المتابعة؟','Continue?'))) { setBackupBusy(false); return; }
+      if (!window.confirm(t('سيتم استعادة النسخة التالية بعد حفظ نسخة أمان من بياناتك الحالية:\n','The following backup will be restored after saving a safety copy of your current data:\n') + details + '\n' + t('هل تريد المتابعة؟','Continue?'))) { setBackupBusy(false); return; }
       await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذرت استعادة النسخة السحابية.','Could not restore cloud backup.')); setBackupBusy(false); }
   };
