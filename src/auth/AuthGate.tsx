@@ -74,6 +74,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         reason: t('افتح أعمالي للوصول إلى بياناتك المالية','Unlock Aamaly to access your financial data'),
         title: t('تأمين أعمالي','Secure Aamaly'),
         subtitle: t('تحقق من هويتك باستخدام Face ID','Verify your identity with Face ID'),
+        useFallback: true,
+        fallbackTitle: t('استخدام رمز دخول الجهاز','Use Device Passcode'),
       });
       if (biometricVerifiedKey) window.localStorage.setItem(biometricVerifiedKey, String(Date.now()));
       setLocked(false);
