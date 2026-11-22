@@ -71,12 +71,8 @@ function App() {
   const { syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
-  const [active, setActive] = useState<Section>(() => {
-    const saved = readPreference<unknown>('aamaly-last-section', 'home');
-    const valid: Section[] = ['home','finance','money','people','commitments','installments','salary','wealth','goals','family','life','documents','reports','islamic','assistant','settings','account'];
-    return saved === 'wealth' ? 'finance' : typeof saved === 'string' && valid.includes(saved as Section) ? saved as Section : 'home';
-  });
-  useEffect(() => { writePreference('aamaly-last-section', active); }, [active]);
+  // Always start on the home dashboard after a fresh app launch.
+  const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddSignal, setQuickAddSignal] = useState(0);

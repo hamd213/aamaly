@@ -939,7 +939,7 @@ export function buildFinancialContextForAI(
     liabByCur[cur] = (liabByCur[cur] ?? 0) + propFin.ownerLiability;
   }
   const goals = real('goals');
-  lines.push(ar ? '\n[7] الثروة والأصول والأهداف:' : '\n[7] Wealth, Liabilities & Goals:');
+  lines.push(ar ? '\n[7] الأصول والأهداف:' : '\n[7] Assets, Liabilities & Goals:');
   const allWealthCurrencies = Array.from(new Set([...Object.keys(assetsByCur), ...Object.keys(liabByCur)]));
   if (allWealthCurrencies.length) {
     for (const cur of allWealthCurrencies) {
