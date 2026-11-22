@@ -522,7 +522,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
     const weights: Record<string, number> = {};
     activeGoals.forEach(goal => { const currency = goal.currency || 'KWD'; const weight = goal.priority === 'essential' ? 3 : goal.priority === 'important' ? 2 : 1; weights[currency] = (weights[currency] || 0) + weight; });
-    const surplusByCurrency = Object.fromEntries(new Set([...Object.keys(income), ...Object.keys(obligations)]).values().map(currency => [currency, Math.max(0, (income[currency] || 0) - (obligations[currency] || 0))])) as Record<string, number>;
+    const surplusByCurrency = Object.fromEntries(Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(currency => [currency, Math.max(0, (income[currency] || 0) - (obligations[currency] || 0))])) as Record<string, number>;
     const plans = activeGoals.map(goal => {
       const currency = goal.currency || 'KWD';
       const target = parseFlexibleNumber(goal.amount || 0);
