@@ -78,13 +78,13 @@ function readPreference<T>(key: string, fallback: T): T {
 
 type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
 type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
-type HomeCustomSection = { id: string; name: string; archived?: boolean; order?: number; color?: string };
+type HomeCustomSection = { id: string; name: string; archived?: boolean; hiddenHome?: boolean; order?: number; color?: string };
 const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
 function readHomeCustomSections(): HomeCustomSection[] {
   try {
     const raw = localStorage.getItem('aamaly-control-center-v1');
     const sections = raw ? (JSON.parse(raw) as { sections?: HomeCustomSection[] }).sections : [];
-    return Array.isArray(sections) ? sections.filter(section => section && typeof section.id === 'string' && typeof section.name === 'string' && !section.archived).sort((a,b) => (a.order ?? 0) - (b.order ?? 0)) : [];
+    return Array.isArray(sections) ? sections.filter(section => section && typeof section.id === 'string' && typeof section.name === 'string' && !section.archived && !section.hiddenHome).sort((a,b) => (a.order ?? 0) - (b.order ?? 0)) : [];
   } catch { return []; }
 }
 function readControlNavigationPreferences(): ControlNavigationPreferences {
