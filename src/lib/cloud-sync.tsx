@@ -12,6 +12,7 @@ export const STORAGE_KEYS = [
   'aamaly-chat-messages',
   'aamaly-demo-entries',
   'aamaly-workspace-v1',
+  'aamaly-control-center-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
