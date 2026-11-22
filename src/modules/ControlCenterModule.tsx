@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, Boxes, Plus, Trash2, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck, FilePlus2, Link2, RotateCcw } from 'lucide-react';
+import { Archive, Boxes, Plus, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck, FilePlus2, RotateCcw, Wallet, Home, Users, FolderOpen, Target, CalendarDays, Star, ChevronUp, ChevronDown } from 'lucide-react';
 
 type Language = 'ar' | 'en';
 type FieldType = 'text' | 'number' | 'date' | 'select' | 'checkbox' | 'relation';
 type CustomField = { id: string; label: string; type: FieldType; required: boolean; options: string[]; relationTo?: string; archived?: boolean };
 type CustomRecord = { id: string; values: Record<string, string | number | boolean>; createdAt: string; updatedAt: string; deletedAt?: string };
-type CustomSection = { id: string; name: string; fields: CustomField[]; createdAt: string; archived?: boolean };
+type CustomSection = { id: string; name: string; fields: CustomField[]; createdAt: string; archived?: boolean; parentId?: string; order?: number; icon?: string; color?: string };
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number };
-type Config = { version: 2; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance };
+type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance };
 const STORAGE_KEY = 'aamaly-control-center-v1';
-const defaults: Config = { version: 2, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 } };
+const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16 } };
 const builtIns = [
   ['finance', 'الإدارة المالية', 'Finance management'], ['money', 'الحسابات والأموال', 'Money & accounts'],
   ['people', 'الأشخاص والجهات', 'People & entities'], ['commitments', 'الالتزامات', 'Commitments'],
@@ -36,7 +36,7 @@ function readConfig(): Config {
       ...s, fields: s.fields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })),
     })) : [];
     const records = value.records && typeof value.records === 'object' && !Array.isArray(value.records) ? value.records : {};
-    return { version: 2, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) } };
+    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) } };
   } catch { return defaults; }
 }
 
@@ -46,6 +46,9 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const [config, setConfig] = useState<Config>(readConfig);
   const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance'>('sections');
   const [newSection, setNewSection] = useState('');
+  const [newSectionParent, setNewSectionParent] = useState('');
+  const [newSectionIcon, setNewSectionIcon] = useState('boxes');
+  const [newSectionColor, setNewSectionColor] = useState('#1b8f79');
   const [selectedId, setSelectedId] = useState('');
   const [fieldName, setFieldName] = useState('');
   const [fieldType, setFieldType] = useState<FieldType>('text');
@@ -58,7 +61,8 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
   const [recordSearch, setRecordSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [editingSectionName, setEditingSectionName] = useState('');
-  const selected = config.sections.find(s => s.id === selectedId) || config.sections.find(s => !s.archived) || null;
+  const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
+  const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
   const activeFields = selected?.fields.filter(f => !f.archived) || [];
 
@@ -85,9 +89,9 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
 
   const addSection = () => {
     const name = newSection.trim(); if (!name) return;
-    const item: CustomSection = { id: makeId('section'), name, fields: [], createdAt: new Date().toISOString() };
+    const item: CustomSection = { id: makeId('section'), name, fields: [], createdAt: new Date().toISOString(), order: orderedSections.length, icon: newSectionIcon, color: newSectionColor, ...(newSectionParent ? { parentId: newSectionParent } : {}) };
     setConfig(current => ({ ...current, sections: [...current.sections, item], records: { ...current.records, [item.id]: [] } }));
-    setSelectedId(item.id); setNewSection(''); setTab('fields');
+    setSelectedId(item.id); setNewSection(''); setNewSectionParent(''); setNewSectionIcon('boxes'); setNewSectionColor('#1b8f79'); setTab('fields');
   };
   const renameSection = (id: string) => {
     const name = editingSectionName.trim(); if (!name) return;
@@ -95,6 +99,20 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     setEditingSectionName('');
   };
   const archiveSection = (id: string) => setConfig(current => ({ ...current, sections: current.sections.map(s => s.id === id ? { ...s, archived: !s.archived } : s) }));
+  const moveSection = (id: string, offset: -1 | 1) => setConfig(current => {
+    const rows = [...current.sections].sort((a, b) => (a.order ?? current.sections.indexOf(a)) - (b.order ?? current.sections.indexOf(b)));
+    const from = rows.findIndex(s => s.id === id); const to = from + offset;
+    if (from < 0 || to < 0 || to >= rows.length) return current;
+    [rows[from], rows[to]] = [rows[to], rows[from]];
+    return { ...current, sections: rows.map((section, index) => ({ ...section, order: index })) };
+  });
+  const renameField = (fieldId: string) => {
+    if (!selected) return;
+    const field = selected.fields.find(item => item.id === fieldId); if (!field) return;
+    const next = window.prompt(t('اسم الحقل الجديد','New field name'), field.label);
+    if (!next?.trim()) return;
+    setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(item => item.id === fieldId ? { ...item, label: next.trim() } : item) } : section) }));
+  };
   const addField = () => {
     if (!selected || !fieldName.trim()) return;
     const field: CustomField = {
@@ -166,8 +184,8 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
     </div>
 
     {tab === 'sections' && <div style={{ display: 'grid', gap: 12 }}>
-      <div style={card}><h3 style={title}>{t('إنشاء قسم جديد','Create a section')}</h3><div style={{ display: 'flex', gap: 8, marginTop: 12 }}><input style={input} value={newSection} onChange={e => setNewSection(e.target.value)} placeholder={t('اسم القسم الجديد','New section name')} onKeyDown={e => { if (e.key === 'Enter') addSection(); }}/><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addSection} disabled={!newSection.trim()}><Plus size={17}/>{t('إضافة','Add')}</button></div></div>
-      <div style={card}><h3 style={title}>{t('الأقسام المخصصة','Custom sections')}</h3>{config.sections.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('أنشئ أول قسم للبدء.','Create your first section to begin.')}</p> : <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>{config.sections.map(s => <div key={s.id} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr) auto auto', alignItems: 'center', gap: 7, border: '1px solid var(--border, #eee)', borderRadius: 12, padding: 9, opacity: s.archived ? .6 : 1 }}><Boxes size={17}/><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13 }}>{s.name}</strong><small style={{ opacity: .65 }}>{(config.records[s.id] || []).filter(r => !r.deletedAt).length} {t('سجلًا','records')} · {s.fields.filter(f => !f.archived).length} {t('حقول','fields')}</small></div><button type="button" style={button} onClick={() => { setSelectedId(s.id); setEditingSectionName(s.name); }} aria-label={t('إعادة تسمية','Rename')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveSection(s.id)} aria-label={t('أرشفة أو استعادة','Archive or restore')}>{s.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button>{editingSectionName && selectedId === s.id && <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 7 }}><input style={input} value={editingSectionName} onChange={e => setEditingSectionName(e.target.value)}/><button type="button" style={button} onClick={() => renameSection(s.id)}>{t('حفظ الاسم','Save name')}</button></div>}</div>)}</div>}</div>
+      <div style={card}><h3 style={title}>{t('إنشاء قسم جديد','Create a section')}</h3><div style={{ display: 'grid', gap: 8, marginTop: 12 }}><input style={input} value={newSection} onChange={e => setNewSection(e.target.value)} placeholder={t('اسم القسم الجديد','New section name')} onKeyDown={e => { if (e.key === 'Enter') addSection(); }}/><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}><select style={input} value={newSectionParent} onChange={e => setNewSectionParent(e.target.value)}><option value="">{t('قسم رئيسي','Top-level section')}</option>{orderedSections.filter(section => !section.archived && !section.parentId).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}</select><select style={input} value={newSectionIcon} onChange={e => setNewSectionIcon(e.target.value)}><option value="boxes">Boxes</option><option value="wallet">Wallet</option><option value="home">Home</option><option value="users">Users</option><option value="folder">Folder</option><option value="target">Target</option><option value="calendar">Calendar</option><option value="star">Star</option></select></div><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><label style={{ fontSize: 12 }}>{t('لون القسم','Section color')}</label><input type="color" value={newSectionColor} onChange={e => setNewSectionColor(e.target.value)} style={{ width: 42, height: 36, border: 0, background: 'transparent' }}/><button type="button" style={{ ...button, marginInlineStart: 'auto', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addSection} disabled={!newSection.trim()}><Plus size={17}/>{t('إضافة','Add')}</button></div></div></div>
+      <div style={card}><h3 style={title}>{t('الأقسام المخصصة','Custom sections')}</h3>{config.sections.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('أنشئ أول قسم للبدء.','Create your first section to begin.')}</p> : <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>{orderedSections.map((s, index) => { const SectionIcon = ({ boxes: Boxes, wallet: Wallet, home: Home, users: Users, folder: FolderOpen, target: Target, calendar: CalendarDays, star: Star } as const)[(s.icon || 'boxes') as 'boxes' | 'wallet' | 'home' | 'users' | 'folder' | 'target' | 'calendar' | 'star'] || Boxes; return <div key={s.id} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr) auto auto auto', alignItems: 'center', gap: 7, border: '1px solid var(--border, #eee)', borderRadius: 12, padding: 9, marginInlineStart: s.parentId ? 18 : 0, opacity: s.archived ? .6 : 1 }}><SectionIcon size={17} color={s.color || 'currentColor'}/><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13 }}>{s.parentId ? '↳ ' : ''}{s.name}</strong><small style={{ opacity: .65 }}>{(config.records[s.id] || []).filter(r => !r.deletedAt).length} {t('سجلًا','records')} · {s.fields.filter(f => !f.archived).length} {t('حقول','fields')}</small></div><div style={{ display: 'flex', gap: 3 }}><button type="button" style={button} onClick={() => moveSection(s.id, -1)} disabled={index === 0} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} onClick={() => moveSection(s.id, 1)} disabled={index === orderedSections.length - 1} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button></div><button type="button" style={button} onClick={() => { setSelectedId(s.id); setEditingSectionName(s.name); }} aria-label={t('إعادة تسمية','Rename')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveSection(s.id)} aria-label={t('أرشفة أو استعادة','Archive or restore')}>{s.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button>{editingSectionName && selectedId === s.id && <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 7 }}><input style={input} value={editingSectionName} onChange={e => setEditingSectionName(e.target.value)}/><button type="button" style={button} onClick={() => renameSection(s.id)}>{t('حفظ الاسم','Save name')}</button></div>}</div>; })}</div>}</div>
       <div style={card}><h3 style={title}>{t('الأقسام الأساسية','Built-in modules')}</h3><p style={{ margin: '6px 0 10px', opacity: .7, fontSize: 12 }}>{t('الأقسام الأساسية محمية من الحذف أو التعديل المباشر حتى لا تتأثر الحسابات والبيانات المالية.','Built-in modules are protected from direct deletion or editing to preserve financial data and calculations.')}</p>{builtIns.map(([id, a, e]) => <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: '1px solid var(--border, #eee)' }}><Layers3 size={15} opacity={.6}/><span style={{ flex: 1, fontSize: 13 }}>{t(a,e)}</span><small style={{ opacity: .55 }}>{t('أساسي','Built-in')}</small></div>)}</div>
     </div>}
 
@@ -177,7 +195,7 @@ export default function ControlCenterModule({ language = 'ar' }: { language?: La
           {fieldType === 'select' && <textarea style={{ ...input, minHeight: 88 }} value={fieldOptions} onChange={e => setFieldOptions(e.target.value)} placeholder={t('اكتب كل اختيار في سطر','Enter one option per line')}/>}
           {fieldType === 'relation' && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{config.sections.filter(s => s.id !== selected.id && !s.archived).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}><input type="checkbox" checked={fieldRequired} onChange={e => setFieldRequired(e.target.checked)}/>{t('حقل إلزامي','Required field')}</label><button type="button" style={{ ...button, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addField} disabled={!fieldName.trim()}><Plus size={16}/>{t('إضافة الحقل','Add field')}</button></div></div>
-        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')}</h3>{selected.fields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : selected.fields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
+        <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')}</h3>{selected.fields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : selected.fields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل اسم الحقل','Rename field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
       </>}
     </div>}
 
