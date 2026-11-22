@@ -543,7 +543,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const byCurrency = new Map<string, typeof goalRows>();
     goalRows.forEach(row => byCurrency.set(row.currency, [...(byCurrency.get(row.currency) || []), row]));
     const plans = goalRows.map(row => {
-      const peers = byCurrency.get(row.currency) || [];
+      const peers = (byCurrency.get(row.currency) || []).filter(item => item.remaining > 0);
       const totalWeight = peers.reduce((sum, item) => sum + item.allocationWeight, 0);
       const available = surplus[row.currency] || 0;
       const proposed = row.remaining > 0 && totalWeight > 0 ? Math.min(row.remaining, available * row.allocationWeight / totalWeight) : 0;
