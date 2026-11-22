@@ -263,10 +263,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
+  const getCustomRelationOptions = (target?: string) => {
+    try {
+      if (!target) return [] as Array<{ id: string; title: string }>;
+      const raw = localStorage.getItem('aamaly-workspace-v1');
+      const data = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+      const rows = Array.isArray(data[target]) ? data[target] as Array<{ id?: unknown; title?: unknown; isDemo?: boolean }> : [];
+      return rows.filter(row => typeof row.id === 'string' && !row.isDemo).map(row => ({ id: String(row.id), title: typeof row.title === 'string' && row.title.trim() ? row.title : String(row.id) }));
+    } catch { return [] as Array<{ id: string; title: string }>; }
+  };
   const controlModuleFields = (() => {
     try {
       const raw = localStorage.getItem('aamaly-control-center-v1');
-      const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; required?: boolean; options?: string[]; archived?: boolean }>> } : {};
+      const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; required?: boolean; options?: string[]; relationTo?: string; archived?: boolean }>> } : {};
       const fieldSection = (section as string) === 'finance' ? 'money' : section;
       const fields = saved.moduleFields?.[fieldSection] || [];
       return Array.isArray(fields) ? fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string' && !field.archived) : [];
@@ -383,6 +392,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const update = (next: string | number | boolean) => setDraft(current => ({ ...current, customFields: { ...(current.customFields || {}), [field.id]: next } }));
     if (field.type === 'checkbox') return <label key={field.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, marginBlock: 8 }}><input type="checkbox" checked={Boolean(value)} onChange={event => update(event.target.checked)}/>{field.label}{field.required ? ' *' : ''}</label>;
     if (field.type === 'select') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر...','Choose...'))}</option>{(field.options || []).map(option => <option key={option} value={option}>{option}</option>)}</select></label>;
+    if (field.type === 'relation') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر سجلًا مرتبطًا','Choose related record'))}</option>{getCustomRelationOptions(field.relationTo).map(option => <option key={option.id} value={option.id}>{option.title}</option>)}</select></label>;
     const inputType = field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text';
     return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<input type={inputType} value={value === undefined ? '' : String(value)} onChange={event => update(field.type === 'number' ? (event.target.value === '' ? '' : Number(event.target.value)) : event.target.value)}/></label>;
   });
@@ -467,6 +477,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const update = (next: string | number | boolean) => setSalaryDraft(current => ({ ...current, customFields: { ...(current.customFields || {}), [field.id]: next } }));
     if (field.type === 'checkbox') return <label key={field.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, marginBlock: 8 }}><input type="checkbox" checked={Boolean(value)} onChange={event => update(event.target.checked)}/>{field.label}{field.required ? ' *' : ''}</label>;
     if (field.type === 'select') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر...','Choose...'))}</option>{(field.options || []).map(option => <option key={option} value={option}>{option}</option>)}</select></label>;
+    if (field.type === 'relation') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر سجلًا مرتبطًا','Choose related record'))}</option>{getCustomRelationOptions(field.relationTo).map(option => <option key={option.id} value={option.id}>{option.title}</option>)}</select></label>;
     const inputType = field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text';
     return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<input type={inputType} value={value === undefined ? '' : String(value)} onChange={event => update(field.type === 'number' ? (event.target.value === '' ? '' : Number(event.target.value)) : event.target.value)}/></label>;
   });
