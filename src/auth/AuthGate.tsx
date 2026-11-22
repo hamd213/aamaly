@@ -26,7 +26,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [unlocking, setUnlocking] = useState(false);
   const [lockError, setLockError] = useState('');
   const biometricBusy = useRef(false);
+  const backgroundAtRef = useRef<number | null>(null);
   const skipNextAppLockRef = useRef(false);
+  const biometricGraceMs = 2 * 60 * 1000;
+  const biometricVerifiedKey = session?.user.id ? `aamaly-biometric-verified:${session.user.id}` : '';
   const appLockedRef = useRef(false);
   const setLocked = (locked: boolean) => { appLockedRef.current = locked; setAppLocked(locked); };
   const [notice, setNotice] = useState('');
@@ -72,6 +75,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         title: t('تأمين أعمالي','Secure Aamaly'),
         subtitle: t('تحقق من هويتك باستخدام Face ID','Verify your identity with Face ID'),
       });
+      if (biometricVerifiedKey) window.localStorage.setItem(biometricVerifiedKey, String(Date.now()));
       setLocked(false);
       setLockError('');
     } catch {
@@ -94,17 +98,33 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       if (!session) setLocked(false);
       return;
     }
-    setLocked(true);
-    void unlockApp();
+    let lastVerifiedAt = 0;
+    try { lastVerifiedAt = Number(window.localStorage.getItem(biometricVerifiedKey) || 0); } catch { lastVerifiedAt = 0; }
+    const needsVerification = !lastVerifiedAt || Date.now() - lastVerifiedAt >= biometricGraceMs;
+    if (needsVerification) {
+      setLocked(true);
+      void unlockApp();
+    } else {
+      setLocked(false);
+    }
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
+        backgroundAtRef.current = Date.now();
+        return;
+      }
+      const backgroundAt = backgroundAtRef.current;
+      backgroundAtRef.current = null;
+      if (backgroundAt !== null && Date.now() - backgroundAt >= biometricGraceMs) {
         setLocked(true);
-      } else if (appLockedRef.current) {
         void unlockApp();
       }
     };
     const handleFocus = () => {
-      if (document.visibilityState === 'visible' && appLockedRef.current) void unlockApp();
+      if (document.visibilityState !== 'visible' || backgroundAtRef.current === null) return;
+      if (Date.now() - backgroundAtRef.current >= biometricGraceMs && !appLockedRef.current) {
+        setLocked(true);
+        void unlockApp();
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
@@ -112,7 +132,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [session?.user.id, hasSavedBiometric, mode]);
+  }, [session?.user.id, hasSavedBiometric, mode, biometricVerifiedKey]);
 
   const biometricSignIn = async () => {
     setBusy(true); setError(''); setNotice('');
@@ -145,7 +165,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           try {
             const available = await NativeBiometric.isAvailable();
             if (!available.isAvailable) setNotice(t('تم تسجيل الدخول، لكن المصادقة الحيوية غير متاحة على هذا الجهاز.','Signed in, but biometrics are not available on this device.'));
-            else { await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY }); setHasSavedBiometric(true); setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.')); }
+            else { await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY }); if (session?.user.id) window.localStorage.setItem(`aamaly-biometric-verified:${session.user.id}`, String(Date.now())); setHasSavedBiometric(true); setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.')); }
           } catch { setNotice(t('تم تسجيل الدخول، لكن تعذر إعداد Face ID. يمكنك المحاولة لاحقاً من هذا الجهاز.','Signed in, but Face ID could not be configured. You can try again later on this device.')); }
         }
       } else if (mode === 'signup') {
