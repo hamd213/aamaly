@@ -343,21 +343,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const [query, setQuery] = useState('');
   const INSTALLMENT_CREATE_DRAFT_KEY = 'aamaly-installment-create-draft-v1';
+  const SALARY_CREATE_DRAFT_KEY = 'aamaly-salary-create-draft-v1';
+  const CREATE_DRAFT_KEY = section === 'installments' ? INSTALLMENT_CREATE_DRAFT_KEY : `aamaly-${section}-create-draft-v1`;
   type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastPaidDate: string; lastInstallmentAmount: string; trancheCount: string };
   const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' };
-  const readInstallmentCreateDraft = () => {
-    if (section !== 'installments') return null;
+  const readCreateDraft = () => {
+    if (section === 'salary') return null;
     try {
-      const raw = localStorage.getItem(INSTALLMENT_CREATE_DRAFT_KEY);
+      const raw = localStorage.getItem(CREATE_DRAFT_KEY);
       if (!raw) return null;
       const saved = JSON.parse(raw) as { isOpen?: boolean; draft?: Draft; schedule?: ScheduleDraft };
-      return saved && saved.isOpen && saved.draft && saved.schedule ? saved : null;
+      return saved && saved.isOpen && saved.draft ? saved : null;
     } catch { return null; }
   };
-  const [modal, setModal] = useState(() => !!readInstallmentCreateDraft());
+  const readSalaryCreateDraft = () => {
+    if (section !== 'salary') return null;
+    try {
+      const raw = localStorage.getItem(SALARY_CREATE_DRAFT_KEY);
+      if (!raw) return null;
+      const saved = JSON.parse(raw) as { isOpen?: boolean; salaryDraft?: Record<string, unknown> };
+      return saved && saved.isOpen && saved.salaryDraft && typeof saved.salaryDraft === 'object' ? saved.salaryDraft : null;
+    } catch { return null; }
+  };
+  const [modal, setModal] = useState(() => !!readCreateDraft() || !!readSalaryCreateDraft());
   const [editing, setEditing] = useState<RecordItem | null>(null);
-  const [draft, setDraft] = useState<Draft>(() => readInstallmentCreateDraft()?.draft ?? blankDraft());
-  const [schedule, setSchedule] = useState<ScheduleDraft>(() => readInstallmentCreateDraft()?.schedule ?? defaultSchedule);
+  const [draft, setDraft] = useState<Draft>(() => readCreateDraft()?.draft ?? blankDraft());
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => readCreateDraft()?.schedule ?? defaultSchedule);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(() => {
     if (section !== 'installments') return null;
     try { return localStorage.getItem('aamaly-last-open-schedule') || null; } catch { return null; }
@@ -376,15 +387,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
   });
   useEffect(() => {
-    if (section !== 'installments') return;
+    if (section === 'salary') return;
     try {
       if (modal && !editing) {
-        localStorage.setItem(INSTALLMENT_CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, draft, schedule }));
+        localStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, draft, schedule }));
       } else {
-        localStorage.removeItem(INSTALLMENT_CREATE_DRAFT_KEY);
+        localStorage.removeItem(CREATE_DRAFT_KEY);
       }
     } catch { /* keep the in-memory form usable if local storage is unavailable */ }
-  }, [section, modal, editing, draft, schedule]);
+  }, [section, modal, editing, draft, schedule, CREATE_DRAFT_KEY]);
   useEffect(() => {
     try {
       if (section === 'installments') {
@@ -423,7 +434,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     unpaidAmountOverride: string;
   } | null>(null);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
-  const [salaryDraft, setSalaryDraft] = useState({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
+  const [salaryDraft, setSalaryDraft] = useState(() => {
+    const saved = readSalaryCreateDraft();
+    return saved ? { title: String(saved.title ?? ''), amount: String(saved.amount ?? ''), actualAmount: String(saved.actualAmount ?? ''), currency: String(saved.currency ?? 'KWD'), date: String(saved.date ?? today()), plannerType: saved.plannerType === 'income' ? 'income' as const : 'commitment' as const, category: String(saved.category ?? 'سكن'), recurrence: saved.recurrence === 'yearly' || saved.recurrence === 'once' ? saved.recurrence : 'monthly' as const, startDate: String(saved.startDate ?? today()), endDate: String(saved.endDate ?? ''), dueDay: String(saved.dueDay ?? new Date().getDate()), priority: saved.priority === 'important' || saved.priority === 'flexible' ? saved.priority : 'essential' as const, status: String(saved.status ?? 'expected'), paidDate: String(saved.paidDate ?? ''), accountId: String(saved.accountId ?? ''), related: String(saved.related ?? ''), details: String(saved.details ?? '') } : { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
+  });
+  useEffect(() => {
+    if (section !== 'salary') return;
+    try {
+      if (modal && !editing) localStorage.setItem(SALARY_CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, salaryDraft }));
+      else localStorage.removeItem(SALARY_CREATE_DRAFT_KEY);
+    } catch { /* keep the in-memory form usable if local storage is unavailable */ }
+  }, [section, modal, editing, salaryDraft]);
   const defaultCommitmentCategories = ['سكن','قسط سيارة','قسط عقار','جمعية','تحويل لمصر','مرافق','تعليم','أسرة','غذاء','مواصلات','تأمين','ادخار','أخرى'];
   const [commitmentCategories, setCommitmentCategories] = useState<string[]>(() => {
     try {
