@@ -41,3 +41,19 @@ workflows:
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+
+  aamaly-ota:
+    name: Aamaly OTA release (web assets only)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - otakit
+      node: 22
+    scripts:
+      - name: Install JavaScript dependencies
+        script: npm install --no-audit --no-fund
+      - name: Build web assets
+        script: npm run build
+      - name: Upload and release OTA bundle
+        script: npx --yes @otakit/cli@latest upload --release
