@@ -488,13 +488,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const goalPlanning = useMemo(() => {
     const month = today().slice(0, 7);
+    const monthStart = new Date(month + '-01T12:00:00');
     const monthly = (row: RecordItem) => {
       const recurrence = row.recurrence || 'once';
-      const start = (row.startDate || row.date || '').slice(0, 7);
-      const end = (row.endDate || '').slice(0, 7);
+      const startMonth = (row.startDate || row.date || '').slice(0, 7);
+      const endMonth = (row.endDate || '').slice(0, 7);
       if (recurrence === 'once') return (row.date || '').slice(0, 7) === month ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
-      if (start && start > month) return 0;
-      if (end && end < month) return 0;
+      if (startMonth && startMonth > month) return 0;
+      if (endMonth && endMonth < month) return 0;
       const amount = parseFlexibleNumber(row.amount || 0);
       return recurrence === 'yearly' ? amount / 12 : amount;
     };
@@ -522,23 +523,38 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const currency = account.currency || 'KWD';
       cash[currency] = (cash[currency] || 0) + (availableBalances[account.id] || 0);
     });
+    const surplus = Object.fromEntries(Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(currency => [currency, Math.max(0, (income[currency] || 0) - (obligations[currency] || 0))])) as Record<string, number>;
     const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
-    const weights: Record<string, number> = {};
-    activeGoals.forEach(goal => { const currency = goal.currency || 'KWD'; const weight = goal.priority === 'essential' ? 3 : goal.priority === 'important' ? 2 : 1; weights[currency] = (weights[currency] || 0) + weight; });
-    const surplusByCurrency = Object.fromEntries(Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(currency => [currency, Math.max(0, (income[currency] || 0) - (obligations[currency] || 0))])) as Record<string, number>;
-    const plans = activeGoals.map(goal => {
+    const goalRows = activeGoals.map(goal => {
       const currency = goal.currency || 'KWD';
-      const target = parseFlexibleNumber(goal.amount || 0);
-      const saved = parseFlexibleNumber(goal.goalSavedAmount || 0);
+      const target = Math.max(0, parseFlexibleNumber(goal.amount || 0));
+      const saved = Math.max(0, parseFlexibleNumber(goal.goalSavedAmount || 0));
       const remaining = Math.max(0, target - saved);
-      const surplus = surplusByCurrency[currency] || 0;
-      const weight = goal.priority === 'essential' ? 3 : goal.priority === 'important' ? 2 : 1;
-      const monthlyAmount = weights[currency] ? Math.min(remaining, surplus * weight / weights[currency]) : 0;
-      const months = monthlyAmount > 0 ? Math.ceil(remaining / monthlyAmount) : null;
-      const completion = months ? new Date(new Date(month + '-01T12:00:00').getFullYear(), new Date(month + '-01T12:00:00').getMonth() + months, 1) : null;
-      return { goal, currency, target, saved, remaining, monthlyAmount, months, completion };
+      const deadline = goal.goalDeadline || '';
+      const deadlineDate = deadline ? new Date(deadline + 'T12:00:00') : null;
+      const monthsLeft = deadlineDate && Number.isFinite(deadlineDate.getTime())
+        ? Math.max(1, Math.ceil((deadlineDate.getTime() - monthStart.getTime()) / (30.4375 * 86400000)))
+        : null;
+      const requiredMonthly = remaining > 0 && monthsLeft ? remaining / monthsLeft : 0;
+      const priorityWeight = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
+      const urgencyWeight = monthsLeft ? Math.min(3, 1 + 12 / monthsLeft) : 1;
+      return { goal, currency, target, saved, remaining, deadline, monthsLeft, requiredMonthly, priorityWeight, allocationWeight: priorityWeight * urgencyWeight };
     });
-    return { month, income, obligations, cash, surplus: surplusByCurrency, plans };
+    const byCurrency = new Map<string, typeof goalRows>();
+    goalRows.forEach(row => byCurrency.set(row.currency, [...(byCurrency.get(row.currency) || []), row]));
+    const plans = goalRows.map(row => {
+      const peers = byCurrency.get(row.currency) || [];
+      const totalWeight = peers.reduce((sum, item) => sum + item.allocationWeight, 0);
+      const available = surplus[row.currency] || 0;
+      const proposed = row.remaining > 0 && totalWeight > 0 ? Math.min(row.remaining, available * row.allocationWeight / totalWeight) : 0;
+      const months = proposed > 0 ? Math.ceil(row.remaining / proposed) : null;
+      const completion = months ? new Date(monthStart.getFullYear(), monthStart.getMonth() + months, 1) : null;
+      const progressPercent = row.target > 0 ? Math.min(100, row.saved / row.target * 100) : 0;
+      const shortfallMonthly = Math.max(0, row.requiredMonthly - proposed);
+      const deadlineFeasible = !row.monthsLeft || row.remaining === 0 || shortfallMonthly < 0.005;
+      return { ...row, monthlyAmount: proposed, months, completion, progressPercent, shortfallMonthly, deadlineFeasible };
+    });
+    return { month, income, obligations, cash, surplus, plans };
   }, [all, availableBalances]);
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
@@ -2637,7 +2653,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}
-    {section === 'goals' && <section className="aw-panel aw-goal-plan"><h2>{text(c('المخطط الذكي للأهداف','Smart goal planner'))}</h2><p>{text(c('خطة تقديرية من بيانات الدخل والالتزامات والأرصدة المسجلة. الرصيد الحالي منفصل عن الفائض الشهري حتى لا يُحسب المال مرتين.','An estimate based on recorded income, obligations, and balances. Current cash is shown separately from monthly surplus to avoid double counting.'))}</p><div className="aw-report-list"><div><span>{text(c('الدخل الشهري المتوقع','Expected monthly income'))}</span><strong>{Object.entries(goalPlanning.income).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div><div><span>{text(c('الالتزامات الشهرية المقدرة','Estimated monthly obligations'))}</span><strong>{Object.entries(goalPlanning.obligations).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div><div><span>{text(c('الكاش الحالي','Current cash'))}</span><strong>{Object.entries(goalPlanning.cash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div><div><span>{text(c('الفائض الشهري بعد الالتزامات','Monthly surplus after obligations'))}</span><strong>{Object.entries(goalPlanning.surplus).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div></div>{goalPlanning.plans.length ? <div className="aw-report-list">{goalPlanning.plans.map(plan=><div key={plan.goal.id}><span><strong>{plan.goal.title}</strong><small>{text(c('المتبقي: ','Remaining: '))}{currencyFormat(String(plan.remaining),plan.currency,language)} · {text(c('الأولوية: ','Priority: '))}{text(c(plan.goal.priority==='essential'?'أساسي':plan.goal.priority==='flexible'?'مرن':'مهم',plan.goal.priority==='essential'?'Essential':plan.goal.priority==='flexible'?'Flexible':'Important'))}{plan.completion ? ' · '+text(c('إنجاز متوقع: ','Estimated completion: '))+plan.completion.toLocaleDateString(rtl?'ar-KW':'en-KW') : ''}{plan.goal.goalDeadline ? ' · '+text(c('الموعد المطلوب: ','Target: '))+plan.goal.goalDeadline : ''}</small></span><strong>{text(c('مقترح شهري: ','Suggested monthly: '))}{currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</strong></div>)}</div> : <p>{text(c('أضف هدفاً مالياً نشطاً لعرض خطة الادخار.','Add an active financial goal to see a savings plan.'))}</p>}<p className="aw-footnote">{text(c('الخطة اقتراح فقط؛ لا يتم تحويل أموال أو تعديل أي سجل تلقائياً. راجع الأرقام وحدّث المدخر حالياً والالتزامات قبل اعتمادها.','This is a proposal only; no money is transferred and no records are changed automatically. Review the figures and update saved amounts and obligations before adopting it.'))}</p></section>}
+    {section === 'goals' && <section className="aw-panel aw-goal-plan">
+      <h2>{text(c('المخطط الذكي للأهداف','Smart goal planner'))}</h2>
+      <p>{text(c('يوزّع الفائض حسب أولوية كل هدف وقرب موعده، ويقارن المبلغ المقترح بالمبلغ اللازم لتحقيق الموعد. كل عملة تُحسب بشكل مستقل.','Allocates monthly surplus by each goal’s priority and deadline urgency, and compares the proposal with the amount needed to meet the target date. Each currency is planned separately.'))}</p>
+      <div className="aw-report-list">
+        <div><span>{text(c('الدخل الشهري المتوقع','Expected monthly income'))}</span><strong>{Object.entries(goalPlanning.income).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+        <div><span>{text(c('الالتزامات الشهرية المقدرة','Estimated monthly obligations'))}</span><strong>{Object.entries(goalPlanning.obligations).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+        <div><span>{text(c('الفائض القابل للتوزيع شهرياً','Monthly surplus available to allocate'))}</span><strong>{Object.entries(goalPlanning.surplus).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+        <div><span>{text(c('الأرصدة النقدية الحالية (غير مضافة للفائض)','Current cash balances (not added to surplus)'))}</span><strong>{Object.entries(goalPlanning.cash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+      </div>
+      {goalPlanning.plans.length ? <div className="aw-report-list">{goalPlanning.plans.map(plan=><div key={plan.goal.id}>
+        <span><strong>{plan.goal.title}</strong><small>
+          {text(c('الإنجاز','Progress'))}: {plan.progressPercent.toFixed(1)}% · {text(c('المدخر','Saved'))}: {currencyFormat(String(plan.saved),plan.currency,language)} · {text(c('المتبقي','Remaining'))}: {currencyFormat(String(plan.remaining),plan.currency,language)}
+          {' · '}{text(c('الأولوية','Priority'))}: {text(c(plan.goal.priority==='essential'?'أساسي':plan.goal.priority==='flexible'?'مرن':'مهم',plan.goal.priority==='essential'?'Essential':plan.goal.priority==='flexible'?'Flexible':'Important'))}
+          {plan.deadline ? ' · '+text(c('الموعد المطلوب','Target date'))+': '+plan.deadline : ' · '+text(c('لا يوجد موعد مستهدف','No target date'))}
+          {plan.monthsLeft ? ' · '+text(c('المطلوب شهرياً','Required monthly'))+': '+currencyFormat(String(plan.requiredMonthly),plan.currency,language) : ''}
+          {plan.completion ? ' · '+text(c('الإنجاز المتوقع بالمقترح','Projected completion'))+': '+plan.completion.toLocaleDateString(rtl?'ar-KW':'en-KW') : ''}
+        </small>
+        <small>{plan.remaining <= 0 ? text(c('تم الوصول إلى الهدف','Target reached')) : plan.deadline && !plan.deadlineFeasible
+          ? text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))+currencyFormat(String(plan.shortfallMonthly),plan.currency,language)
+          : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}</small></span>
+        <strong>{text(c('المقترح شهرياً','Suggested monthly'))}: {currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</strong>
+      </div>)}</div> : <p>{text(c('أضف هدفاً مالياً نشطاً لعرض خطة الادخار.','Add an active financial goal to see a savings plan.'))}</p>}
+      <p className="aw-footnote">{text(c('الخطة اقتراحية فقط. الرصيد النقدي لا يُضاف للفائض حتى لا يُحتسب مرتين، ولا يتم تحويل أموال أو تعديل السجلات تلقائياً. حدّث خانة المدخر حالياً بعد تسجيل ادخارك الفعلي.','This is a proposal only. Cash balances are kept separate from monthly surplus to avoid double counting. No transfers or records are changed automatically. Update the saved amount after recording actual savings.'))}</p>
+    </section>}
     {section === 'wealth' && selectedAssetId && (() => {
       const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
       if (!asset) return null;
