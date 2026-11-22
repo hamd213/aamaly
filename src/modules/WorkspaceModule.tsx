@@ -508,9 +508,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')].filter(row => !row.isDemo).forEach(row => commitmentRows.set(row.id, row));
     commitmentRows.forEach(row => { if (!['paid','completed','closed'].includes((row.status || '').toLowerCase())) add(obligations, row); });
     (all.installments || []).filter(row => !row.isDemo && (row.date || '').slice(0, 7) === month && row.status !== 'paid').forEach(row => {
-      const amount = row.tranches?.length
-        ? row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0)
-        : parseFlexibleNumber(row.amount || 0);
+      const amount = row.payments?.length
+        ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
+        : row.tranches?.length
+          ? row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0)
+          : parseFlexibleNumber(row.amount || 0);
       const currency = row.currency || 'KWD';
       obligations[currency] = (obligations[currency] || 0) + amount;
     });
