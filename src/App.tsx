@@ -488,7 +488,7 @@ Use these figures only for questions about recorded data and clarify they are ba
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>{t('أهلاً محمد','Welcome back')}</strong></div></div></div>
+<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong style={{ color: '#dc2626' }}>محمد حمدي</strong></div></div></div>
 <div className="top-actions">
 
 <button
