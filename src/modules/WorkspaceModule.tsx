@@ -542,11 +542,29 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
     const byCurrency = new Map<string, typeof goalRows>();
     goalRows.forEach(row => byCurrency.set(row.currency, [...(byCurrency.get(row.currency) || []), row]));
+    const allocationByGoal = new Map<string, number>();
+    byCurrency.forEach((peers, currency) => {
+      let budget = Math.max(0, surplus[currency] || 0);
+      let openGoals = peers.filter(item => item.remaining > 0);
+      while (openGoals.length && budget > 0.0005) {
+        const totalWeight = openGoals.reduce((sum, item) => sum + item.allocationWeight, 0);
+        if (totalWeight <= 0) break;
+        const capped = openGoals.filter(item => budget * item.allocationWeight / totalWeight >= item.remaining - 0.0005);
+        if (capped.length) {
+          capped.forEach(item => {
+            allocationByGoal.set(item.goal.id, item.remaining);
+            budget = Math.max(0, budget - item.remaining);
+          });
+          const cappedIds = new Set(capped.map(item => item.goal.id));
+          openGoals = openGoals.filter(item => !cappedIds.has(item.goal.id));
+        } else {
+          openGoals.forEach(item => allocationByGoal.set(item.goal.id, budget * item.allocationWeight / totalWeight));
+          budget = 0;
+        }
+      }
+    });
     const plans = goalRows.map(row => {
-      const peers = (byCurrency.get(row.currency) || []).filter(item => item.remaining > 0);
-      const totalWeight = peers.reduce((sum, item) => sum + item.allocationWeight, 0);
-      const available = surplus[row.currency] || 0;
-      const proposed = row.remaining > 0 && totalWeight > 0 ? Math.min(row.remaining, available * row.allocationWeight / totalWeight) : 0;
+      const proposed = allocationByGoal.get(row.goal.id) || 0;
       const months = proposed > 0 ? Math.ceil(row.remaining / proposed) : null;
       const completion = months ? new Date(monthStart.getFullYear(), monthStart.getMonth() + months, 1) : null;
       const progressPercent = row.target > 0 ? Math.min(100, row.saved / row.target * 100) : 0;
