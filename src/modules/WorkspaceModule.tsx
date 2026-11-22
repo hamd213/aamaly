@@ -1957,7 +1957,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const cardRaw = localStorage.getItem(CREDIT_CARDS_KEY);
         const cardData = cardRaw ? JSON.parse(cardRaw) as { cards?: CreditCardAccount[]; moves?: CreditCardMove[] } : {};
         const warba = cardData.cards?.find(card => card.id === 'warba-credit');
-        if (warba && warba.active !== false) {
+        if (warba && warba.active !== false && warba.repaymentScheduleCreated === true) {
           const moves = (cardData.moves ?? []).filter(move => move.cardId === 'warba-credit').sort((a,b) => a.date.localeCompare(b.date));
           const currentMonth = today().slice(0,7);
           const targetIsFuture = targetMonth >= currentMonth;
