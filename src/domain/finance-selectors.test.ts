@@ -152,6 +152,29 @@ describe('finance-selectors', () => {
     expect(summary.totalDue).toBeCloseTo(230, 3);
   });
 
+  it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
+    const snapshot = buildFinancialContextForAI({
+      wealth: [{
+        id: 'shared-home', title: 'Shared home', amount: '1000000', currency: 'EGP',
+        ownershipSharePercent: '50', status: 'active',
+      }],
+      installments: [{
+        id: 'home-installment', title: 'Home installment', amount: '50000', currency: 'EGP',
+        date: '2026-12-01', status: 'upcoming', scheduleType: 'property', assetId: 'shared-home',
+        area: '100', pricePerMeter: '10000', maintenanceDeposit: '50000',
+        downPayment: '100000', downPaymentStatus: 'paid',
+        payments: [
+          { id: 'owner-payment', amount: '20000', payer: 'owner', date: '2026-11-01' },
+          { id: 'partner-payment', amount: '30000', payer: 'partner', date: '2026-11-02' },
+        ],
+      }],
+    }, { cards: [], moves: [] }, 'ar');
+
+    expect(snapshot).toContain('500000.00 EGP');
+    // Owner liability: (1,000,000 + 50,000) x 50% - (100,000 x 50%) - 20,000 = 455,000.
+    expect(snapshot).toContain('455000.00 EGP');
+  });
+
   it('builds a grounded, bounded financial snapshot for the AI assistant', () => {
     const workspaceData: Record<string, FinanceRecord[]> = {
       money: [
