@@ -51,11 +51,13 @@ const labels: Record<Section, [string, string]> = {
 };
 const DEFAULT_DASHBOARD_ORDER = ['finance','goals','people','wealth','family','documents'];
 function readDashboardOrder(): string[] {
-  const saved = readPreference<string[]>('aamaly-dashboard-order-v1', DEFAULT_DASHBOARD_ORDER);
+  const raw = readPreference<unknown>('aamaly-dashboard-order-v1', DEFAULT_DASHBOARD_ORDER);
+  const saved = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : DEFAULT_DASHBOARD_ORDER;
   return [...saved.filter(id => DEFAULT_DASHBOARD_ORDER.includes(id)), ...DEFAULT_DASHBOARD_ORDER.filter(id => !saved.includes(id))];
 }
 function readDashboardHiddenModules(): string[] {
-  const saved = readPreference<string[]>('aamaly-dashboard-hidden-cards', []);
+  const raw = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
+  const saved = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
   try {
     if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
       localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
