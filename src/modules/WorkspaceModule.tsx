@@ -267,7 +267,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try {
       const raw = localStorage.getItem('aamaly-control-center-v1');
       const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; required?: boolean; options?: string[]; archived?: boolean }>> } : {};
-      const fields = saved.moduleFields?.[section] || [];
+      const fieldSection = (section as string) === 'finance' ? 'money' : section;
+      const fields = saved.moduleFields?.[fieldSection] || [];
       return Array.isArray(fields) ? fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string' && !field.archived) : [];
     } catch { return []; }
   })();
@@ -787,7 +788,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [all.money]);
   const openSalaryCreate = (plannerType: 'income' | 'commitment' = 'commitment') => {
     setEditing(null);
-    setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
+    setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '', customFields: {} });
     setNotice('');
     setModal(true);
   };
