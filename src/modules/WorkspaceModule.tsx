@@ -3769,14 +3769,14 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
       const saved = localStorage.getItem('aamaly-finance-last-tab');
-      const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary'];
+      const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary','wealth'];
       return saved && valid.includes(saved as ModuleSection | 'cards') ? saved as ModuleSection | 'cards' : 'money';
     } catch { return 'money'; }
   });
   useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
   useEffect(() => {
     if (!openCreateSignal) return;
-    const target: ModuleSection = quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
+    const target: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
     setTab(target);
   }, [openCreateSignal, quickAddType]);
   const tabs: { id: ModuleSection | 'cards'; ar: string; en: string }[] = [
@@ -3784,6 +3784,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     { id: 'cards', ar: 'الفيز', en: 'Credit cards' },
     { id: 'commitments', ar: 'الالتزامات', en: 'Obligations' },
     { id: 'salary', ar: 'الراتب والتخطيط', en: 'Salary & planning' },
+    { id: 'wealth', ar: 'الثروة والأصول', en: 'Wealth & assets' },
   ];
   const obligationsActive = tab === 'commitments' || tab === 'installments';
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
