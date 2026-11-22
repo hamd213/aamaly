@@ -55,6 +55,7 @@ type RecordItem = {
   sourceInstallmentId?: string;
   sourceDownPaymentId?: string;
   sourceInstallmentTrancheId?: string;
+  sourceInstallmentPaymentId?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -888,7 +889,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(prev => ({
         ...prev,
         installments: (prev.installments ?? []).map(row => row.id === editing.id ? record : row),
-        money: (prev.money ?? []).map(row => row.sourceInstallmentId === editing.id && !row.sourceInstallmentTrancheId
+        money: (prev.money ?? []).map(row => row.sourceInstallmentId === editing.id && !row.sourceInstallmentTrancheId && !row.sourceInstallmentPaymentId
           ? { ...row, amount: record.amount, currency: record.currency }
           : row)
       }));
@@ -1519,7 +1520,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const nextRow = { ...current, payments: nextPayments, status: fullyPaid ? 'paid' : 'upcoming', paidDate: fullyPaid ? today() : '', accountId: account?.id, paymentMethod: payer === 'partner' ? (asset?.partnerName || 'Partner') : account?.title, tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) : current.tranches };
       const ledgerEntries: RecordItem[] = nextPayments.filter(item => item.payer === 'owner' && item.accountId).map(item => {
         const funding = (prev.money ?? []).find(row => row.id === item.accountId);
-        return { id: 'installment-payment-ledger-' + item.id, sourceInstallmentId: current.id, sourceInstallmentTrancheId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
+        return { id: 'installment-payment-ledger-' + item.id, sourceInstallmentId: current.id, sourceInstallmentPaymentId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
       });
       return { ...prev, installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
     });
