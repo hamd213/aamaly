@@ -12,7 +12,17 @@ type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCardPreferences = { hiddenCards: string[]; order: string[]; showBalances: boolean };
 type Config = { version: 4; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]>; home: HomeCardPreferences };
 type HistoryEntry = { id: string; at: string; snapshot: string };
+type ControlCenterDraft = { isOpen: true; sectionId: string; editingRecordId: string; values: Record<string, string | number | boolean> };
 const STORAGE_KEY = 'aamaly-control-center-v1';
+const RECORD_DRAFT_KEY = 'aamaly-control-center-record-draft-v1';
+function readControlCenterDraft(): ControlCenterDraft | null {
+  try {
+    const raw = localStorage.getItem(RECORD_DRAFT_KEY);
+    const value = raw ? JSON.parse(raw) as Partial<ControlCenterDraft> : null;
+    if (!value || value.isOpen !== true || typeof value.sectionId !== 'string' || !value.values || typeof value.values !== 'object' || Array.isArray(value.values)) return null;
+    return { isOpen: true, sectionId: value.sectionId, editingRecordId: typeof value.editingRecordId === 'string' ? value.editingRecordId : '', values: value.values as Record<string, string | number | boolean> };
+  } catch { return null; }
+}
 const HISTORY_KEY = 'aamaly-control-center-history-v1';
 const HOME_CARD_ORDER = ['finance','goals','people','wealth','family','documents'];
 const HOME_CARD_LABELS = { finance: ['الإدارة المالية','Finance management'], goals: ['الأهداف المالية','Financial goals'], people: ['الأشخاص والجهات','People & entities'], wealth: ['الأصول والثروة','Assets & wealth'], family: ['العائلة والحياة','Family & life'], documents: ['المستندات والفواتير','Documents & bills'] } as const;
@@ -121,6 +131,8 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const ar = language === 'ar';
   const t = (a: string, e: string) => ar ? a : e;
   const [config, setConfig] = useState<Config>(readConfig);
+  const [restoredRecordDraft] = useState<ControlCenterDraft | null>(readControlCenterDraft);
+  const draftMatchesInitialSection = !initialSectionId || restoredRecordDraft?.sectionId === initialSectionId;
   const lastSavedConfigRef = useRef(JSON.stringify(config));
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(readHistory);
   const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history' | 'home'>('sections');
@@ -129,23 +141,29 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [newSectionIcon, setNewSectionIcon] = useState('boxes');
   const [newSectionColor, setNewSectionColor] = useState('#1b8f79');
   const [newSectionBackground, setNewSectionBackground] = useState('#F2F7F5');
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useState(() => initialSectionId || restoredRecordDraft?.sectionId || '');
   const [fieldName, setFieldName] = useState('');
   const [fieldModuleId, setFieldModuleId] = useState('');
   const [fieldType, setFieldType] = useState<FieldType>('text');
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldOptions, setFieldOptions] = useState('');
   const [relationTo, setRelationTo] = useState('');
-  const [recordValues, setRecordValues] = useState<Record<string, string | number | boolean>>({});
-  const [editingRecordId, setEditingRecordId] = useState('');
-  const [recordFormOpen, setRecordFormOpen] = useState(false);
+  const [recordValues, setRecordValues] = useState<Record<string, string | number | boolean>>(() => draftMatchesInitialSection ? restoredRecordDraft?.values || {} : {});
+  const [editingRecordId, setEditingRecordId] = useState(() => draftMatchesInitialSection ? restoredRecordDraft?.editingRecordId || '' : '');
+  const [recordFormOpen, setRecordFormOpen] = useState(() => draftMatchesInitialSection && Boolean(restoredRecordDraft?.isOpen));
   const [recordSearch, setRecordSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [editingSectionName, setEditingSectionName] = useState('');
   const [editingSectionColor, setEditingSectionColor] = useState('#1b8f79');
   const [editingSectionBackground, setEditingSectionBackground] = useState('#F2F7F5');
   const [editingSectionIcon, setEditingSectionIcon] = useState('boxes');
-  useEffect(() => { if (initialSectionId) { setSelectedId(initialSectionId); setTab('records'); } }, [initialSectionId]);
+  useEffect(() => { if (initialSectionId) { setSelectedId(initialSectionId); setTab('records'); if (restoredRecordDraft && restoredRecordDraft.sectionId !== initialSectionId) { setRecordFormOpen(false); setEditingRecordId(''); setRecordValues({}); } } }, [initialSectionId, restoredRecordDraft]);
+  useEffect(() => {
+    try {
+      if (recordFormOpen && selected) localStorage.setItem(RECORD_DRAFT_KEY, JSON.stringify({ isOpen: true, sectionId: selected.id, editingRecordId, values: recordValues }));
+      else if (!restoredRecordDraft || draftMatchesInitialSection) localStorage.removeItem(RECORD_DRAFT_KEY);
+    } catch { /* Keep the form usable if local storage is unavailable. */ }
+  }, [recordFormOpen, selected?.id, editingRecordId, recordValues, restoredRecordDraft, draftMatchesInitialSection]);
   const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
   const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
