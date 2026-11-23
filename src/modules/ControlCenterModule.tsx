@@ -13,11 +13,23 @@ type Config = { version: 3; sections: CustomSection[]; records: Record<string, C
 type HistoryEntry = { id: string; at: string; snapshot: string };
 const STORAGE_KEY = 'aamaly-control-center-v1';
 const HISTORY_KEY = 'aamaly-control-center-history-v1';
+const MAX_HISTORY_ENTRIES = 8;
+const MAX_HISTORY_CHARS = 600_000;
+function limitHistory(entries: HistoryEntry[]): HistoryEntry[] {
+  let total = 0;
+  const kept: HistoryEntry[] = [];
+  for (let index = entries.length - 1; index >= 0 && kept.length < MAX_HISTORY_ENTRIES; index--) {
+    const entry = entries[index];
+    if (entry.snapshot.length > MAX_HISTORY_CHARS || total + entry.snapshot.length > MAX_HISTORY_CHARS) continue;
+    kept.unshift(entry); total += entry.snapshot.length;
+  }
+  return kept;
+}
 function readHistory(): HistoryEntry[] {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
     const parsed = raw ? JSON.parse(raw) as HistoryEntry[] : [];
-    return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.id === 'string' && typeof item.at === 'string' && typeof item.snapshot === 'string').slice(-30) : [];
+    return Array.isArray(parsed) ? limitHistory(parsed.filter(item => item && typeof item.id === 'string' && typeof item.at === 'string' && typeof item.snapshot === 'string')) : [];
   } catch { return []; }
 }
 const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {} };
@@ -110,13 +122,13 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     const serialized = JSON.stringify(config);
     if (serialized === lastSavedConfigRef.current) return;
     try {
-      const nextHistory = [...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: lastSavedConfigRef.current }].slice(-30);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
       localStorage.setItem(STORAGE_KEY, serialized);
       lastSavedConfigRef.current = serialized;
-      setHistoryEntries(nextHistory);
+      const nextHistory = limitHistory([...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: lastSavedConfigRef.current === serialized ? '' : lastSavedConfigRef.current }].filter(entry => entry.snapshot));
+      let historySaved = false;
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory)); setHistoryEntries(nextHistory); historySaved = true; } catch { /* Keep the primary configuration save successful if history storage is full. */ }
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
-      setNotice(t('تم الحفظ مع الاحتفاظ بنقطة استعادة.','Saved with a restore point.'));
+      setNotice(historySaved ? t('تم الحفظ مع الاحتفاظ بنقطة استعادة.','Saved with a restore point.') : t('تم حفظ الإعدادات، لكن تعذر حفظ نقطة التراجع بسبب مساحة التخزين.','Settings saved, but the undo point could not be stored because storage is full.'));
     } catch { setNotice(t('تعذر الحفظ على هذا الجهاز.','Could not save settings on this device.')); }
   }, [config, ar]);
 
