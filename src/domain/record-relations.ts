@@ -41,3 +41,26 @@ export function collectLinkedRecordDeletionIds(input: {
   }
   return [...ids];
 }
+
+export function findCustomRelationDependents(input: {
+  fieldsByModule: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>;
+  recordsByModule: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>>;
+  targetModuleId: string;
+  targetRecordId: string;
+}): Array<{ moduleId: string; fieldLabel: string; recordTitle: string }> {
+  const normalize = (id: string) => id === 'finance' ? 'money' : id;
+  const targetId = normalize(input.targetModuleId);
+  const dependents: Array<{ moduleId: string; fieldLabel: string; recordTitle: string }> = [];
+  for (const [moduleId, fields] of Object.entries(input.fieldsByModule)) {
+    const sourceId = normalize(moduleId);
+    for (const field of fields || []) {
+      if (field.type !== 'relation' || normalize(field.relationTo || '') !== targetId) continue;
+      for (const row of input.recordsByModule[sourceId] || []) {
+        if (row.customFields?.[field.id] === input.targetRecordId) {
+          dependents.push({ moduleId: sourceId, fieldLabel: field.label, recordTitle: row.title || row.id });
+        }
+      }
+    }
+  }
+  return dependents;
+}
