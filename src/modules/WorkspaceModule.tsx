@@ -23,6 +23,7 @@ import {
   type SmartGoalPlan,
 } from '../domain/finance-selectors';
 import { parseStoredValue, recordDeletedIds } from '../lib/cloud-sync';
+import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import type {
   StyledExcelSheetSpec,
   StyledPdfSummaryMetric,
@@ -541,14 +542,28 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ]
       : all[section] ?? [];
   const didMountWorkspaceRef = useRef(false);
+  const lastAuditSnapshotRef = useRef('');
+  const skipAuditSnapshotRef = useRef('');
   const [cardStoreVersion, setCardStoreVersion] = useState(0);
   useEffect(() => {
+    const serialized = JSON.stringify(all);
     if (!didMountWorkspaceRef.current) {
       didMountWorkspaceRef.current = true;
+      lastAuditSnapshotRef.current = serialized;
       return;
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+      if (skipAuditSnapshotRef.current !== serialized) {
+        let previous: Record<string, unknown> = {};
+        try { previous = JSON.parse(lastAuditSnapshotRef.current || '{}') as Record<string, unknown>; } catch { /* Start a fresh audit baseline if the prior snapshot is malformed. */ }
+        const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
+        if (entries.length) {
+          localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries)));
+        }
+      }
+      skipAuditSnapshotRef.current = '';
+      lastAuditSnapshotRef.current = serialized;
+      localStorage.setItem(STORAGE_KEY, serialized);
       localStorage.setItem('aamaly-demo-seeded-v1', 'yes');
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
     } catch {
@@ -562,6 +577,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setCardStoreVersion(v => v + 1);
     };
     const refreshFromCloud = () => {
+      const incoming = readAll();
+      skipAuditSnapshotRef.current = JSON.stringify(incoming);
       refreshFromLedger();
       try {
         const orderRaw = localStorage.getItem('aamaly-salary-row-order-v1');
