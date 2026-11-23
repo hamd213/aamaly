@@ -137,6 +137,57 @@ function restoreLocalData(data: Record<string, unknown>) {
   }
 }
 
+export function mergeControlCenterData(localValue: unknown, cloudValue: unknown): Record<string, unknown> {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(localValue);
+  const cloud = asObject(cloudValue);
+  const mergeRows = (cloudRows: unknown, localRows: unknown): unknown[] => {
+    const byId = new Map<string, unknown>();
+    const unkeyed: unknown[] = [];
+    for (const row of [...(Array.isArray(cloudRows) ? cloudRows : []), ...(Array.isArray(localRows) ? localRows : [])]) {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      if (id) byId.set(id, row);
+      else unkeyed.push(row);
+    }
+    return [...byId.values(), ...unkeyed];
+  };
+  const sections = mergeRows(cloud.sections, local.sections);
+  const cloudRecords = asObject(cloud.records);
+  const localRecords = asObject(local.records);
+  const records: Record<string, unknown[]> = {};
+  for (const sectionId of new Set([...Object.keys(cloudRecords), ...Object.keys(localRecords)])) records[sectionId] = [];
+  const recordById = new Map<string, { sectionId: string; record: unknown }>();
+  const unkeyedRecords: Array<{ sectionId: string; record: unknown }> = [];
+  const collectRecords = (source: Record<string, unknown>) => {
+    for (const [sectionId, value] of Object.entries(source)) {
+      for (const record of Array.isArray(value) ? value : []) {
+        const id = record && typeof record === 'object' && 'id' in record ? String((record as { id: unknown }).id) : '';
+        if (id) recordById.set(id, { sectionId, record });
+        else unkeyedRecords.push({ sectionId, record });
+      }
+    }
+  };
+  collectRecords(cloudRecords);
+  collectRecords(localRecords);
+  for (const { sectionId, record } of [...recordById.values(), ...unkeyedRecords]) {
+    (records[sectionId] ??= []).push(record);
+  }
+  const cloudFields = asObject(cloud.moduleFields);
+  const localFields = asObject(local.moduleFields);
+  const moduleFields: Record<string, unknown[]> = {};
+  for (const moduleId of new Set([...Object.keys(cloudFields), ...Object.keys(localFields)])) {
+    moduleFields[moduleId] = mergeRows(cloudFields[moduleId], localFields[moduleId]);
+  }
+  return {
+    ...cloud,
+    ...local,
+    sections,
+    records,
+    moduleFields,
+  };
+}
+
 export function mergeWorkspaceData(
   localValue: unknown,
   cloudValue: unknown,
@@ -225,6 +276,9 @@ export function mergeLocalAndCloudData(
   }
   if ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud) {
     merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones);
+  }
+  if ('aamaly-control-center-v1' in local || 'aamaly-control-center-v1' in cloud) {
+    merged['aamaly-control-center-v1'] = mergeControlCenterData(local['aamaly-control-center-v1'], cloud['aamaly-control-center-v1']);
   }
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
     merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
