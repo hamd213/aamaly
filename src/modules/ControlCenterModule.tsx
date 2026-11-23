@@ -269,8 +269,9 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       const restored: Config = { ...defaults, ...parsed, version: 4, home: parsed.home && Array.isArray(parsed.home.hiddenCards) && Array.isArray(parsed.home.order) ? { hiddenCards: parsed.home.hiddenCards, order: parsed.home.order, showBalances: parsed.home.showBalances !== false } : readHomePreferences() };
       const serialized = JSON.stringify(restored);
       localStorage.setItem(STORAGE_KEY, serialized);
-      writeHomePreferences(restored.home);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+      try { writeHomePreferences(restored.home); } catch { /* The restored Control Center data remains the priority. */ }
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory)); }
+      catch { try { localStorage.removeItem(HISTORY_KEY); } catch { /* ignore */ } nextHistory.length = 0; }
       lastSavedConfigRef.current = serialized;
       setHistoryEntries(nextHistory);
       setConfig(restored);
