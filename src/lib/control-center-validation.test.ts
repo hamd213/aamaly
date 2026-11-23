@@ -3,6 +3,7 @@ import {
   isValidControlCenterAppearance,
   isValidControlCenterHomePreferences,
   isValidControlCenterModulePreferences,
+  findInvalidCustomRelationField,
 } from './control-center-validation';
 
 const fieldIsValid = (field: unknown): boolean => {
@@ -47,5 +48,20 @@ describe('Control Center backup validation', () => {
     expect(isValidControlCenterHomePreferences({ hiddenCards: ['wealth'], order: ['finance', 'people'], showBalances: true }, ['finance', 'people', 'wealth'])).toBe(true);
     expect(isValidControlCenterHomePreferences({ hiddenCards: ['wealth', 'wealth'], order: ['finance'], showBalances: true }, ['finance', 'wealth'])).toBe(false);
     expect(isValidControlCenterHomePreferences({ hiddenCards: [], order: ['unknown'], showBalances: true }, ['finance'])).toBe(false);
+  });
+});
+
+describe('built-in module relation integrity', () => {
+  const fields = [{ id: 'person', label: 'Linked person', type: 'relation', relationTo: 'people' }];
+  const available = (target: string, id: string) => target === 'people' && id === 'person-1';
+
+  it('accepts an existing relation and an empty optional relation', () => {
+    expect(findInvalidCustomRelationField(fields, { person: 'person-1' }, available)).toBeNull();
+    expect(findInvalidCustomRelationField(fields, {}, available)).toBeNull();
+  });
+
+  it('rejects references to deleted or unknown related records', () => {
+    expect(findInvalidCustomRelationField(fields, { person: 'deleted-person' }, available)).toBe('Linked person');
+    expect(findInvalidCustomRelationField(fields, { person: 42 }, available)).toBe('Linked person');
   });
 });
