@@ -70,7 +70,7 @@ Deno.serve(async (req: Request) => {
   if (origin && !allowedOrigins.has(origin)) {
     return json({ error: "مصدر الطلب غير مسموح." }, 403);
   }
-  if (req.method === "OPTIONS") return json({}, 204, origin);
+  if (req.method === "OPTIONS") return json({}, 200, origin);
   if (req.method !== "POST") {
     return json({ error: "Method not allowed." }, 405, origin);
   }
