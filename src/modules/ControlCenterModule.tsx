@@ -9,10 +9,11 @@ type CustomField = { id: string; label: string; type: FieldType; required: boole
 type CustomRecord = { id: string; values: Record<string, string | number | boolean>; createdAt: string; updatedAt: string; deletedAt?: string };
 type CustomSection = { id: string; name: string; fields: CustomField[]; createdAt: string; archived?: boolean; parentId?: string; order?: number; icon?: string; color?: string; background?: string; hiddenHome?: boolean };
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
+type ModuleStyle = Partial<Appearance>;
 type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCardPreferences = { hiddenCards: string[]; order: string[]; showBalances: boolean };
-type Config = { version: 4; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]>; home: HomeCardPreferences };
+type Config = { version: 4; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; moduleStyles: Record<string, ModuleStyle>; modules: ModulePreferences; moduleFields: Record<string, CustomField[]>; home: HomeCardPreferences };
 type HistoryEntry = { id: string; at: string; snapshot: string };
 type ControlCenterDraft = { isOpen: true; sectionId: string; editingRecordId: string; values: Record<string, string | number | boolean> };
 const STORAGE_KEY = 'aamaly-control-center-v1';
@@ -76,7 +77,7 @@ function readHistory(): HistoryEntry[] {
     return Array.isArray(parsed) ? limitHistory(parsed.filter(item => item && typeof item.id === 'string' && typeof item.at === 'string' && typeof item.snapshot === 'string')) : [];
   } catch { return []; }
 }
-const defaults: Config = { version: 4, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {}, home: { hiddenCards: ['wealth'], order: HOME_CARD_ORDER, showBalances: true } };
+const defaults: Config = { version: 4, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, moduleStyles: {}, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {}, home: { hiddenCards: ['wealth'], order: HOME_CARD_ORDER, showBalances: true } };
 const navigationModules: NavigationModule[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals' }, { id: 'family', ar: 'العائلة', en: 'Family' },
@@ -125,7 +126,24 @@ function readConfig(): Config {
         moduleFields[targetId] = [...(moduleFields[targetId] || []), ...normalized];
       }
     }
-    return { version: 4, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields, home: readHomePreferences(value.home) };
+    const rawStyles = (value as Partial<Config>).moduleStyles;
+    const moduleStyles: Record<string, ModuleStyle> = {};
+    if (rawStyles && typeof rawStyles === 'object' && !Array.isArray(rawStyles)) {
+      for (const [moduleId, style] of Object.entries(rawStyles)) {
+        if (!builtIns.some(([id]) => id === moduleId) || !style || typeof style !== 'object' || Array.isArray(style)) continue;
+        const candidate = style as Record<string, unknown>;
+        const validColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+        const clean: ModuleStyle = {};
+        if (validColor(candidate.accent)) clean.accent = candidate.accent;
+        if (validColor(candidate.background)) clean.background = candidate.background;
+        if (Number.isInteger(candidate.radius) && Number(candidate.radius) >= 6 && Number(candidate.radius) <= 28) clean.radius = Number(candidate.radius);
+        if (Number.isInteger(candidate.fontSize) && Number(candidate.fontSize) >= 13 && Number(candidate.fontSize) <= 22) clean.fontSize = Number(candidate.fontSize);
+        if (typeof candidate.fontFamily === 'string' && fonts.some(font => font.value === candidate.fontFamily)) clean.fontFamily = candidate.fontFamily;
+        if ([400,500,600,700,800].includes(Number(candidate.fontWeight))) clean.fontWeight = Number(candidate.fontWeight);
+        if (Object.keys(clean).length) moduleStyles[moduleId] = clean;
+      }
+    }
+    return { version: 4, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, moduleStyles, modules, moduleFields, home: readHomePreferences(value.home) };
   } catch { return defaults; }
 }
 
@@ -148,6 +166,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [selectedId, setSelectedId] = useState(() => initialSectionId || (draftSectionExists ? restoredRecordDraft?.sectionId || '' : ''));
   const [fieldName, setFieldName] = useState('');
   const [fieldModuleId, setFieldModuleId] = useState('');
+  const [styleModuleId, setStyleModuleId] = useState('finance');
   const [fieldType, setFieldType] = useState<FieldType>('text');
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldOptions, setFieldOptions] = useState('');
@@ -337,6 +356,8 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(field => field.id === fieldId ? { ...field, archived: !field.archived } : field) } : section) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
+  const updateModuleStyle = (patch: ModuleStyle) => setConfig(current => ({ ...current, moduleStyles: { ...current.moduleStyles, [styleModuleId]: { ...(current.moduleStyles[styleModuleId] || {}), ...patch } } }));
+  const resetModuleStyle = () => setConfig(current => { const moduleStyles = { ...current.moduleStyles }; delete moduleStyles[styleModuleId]; return { ...current, moduleStyles }; });
   const exportControlCenterBackup = () => {
     try {
       const payload = {
@@ -385,7 +406,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
           !Array.isArray(imported.sections) || !imported.records || typeof imported.records !== 'object' || Array.isArray(imported.records) ||
           !imported.appearance || typeof imported.appearance !== 'object' ||
           !imported.modules || typeof imported.modules !== 'object' ||
-          !imported.moduleFields || typeof imported.moduleFields !== 'object' || Array.isArray(imported.moduleFields)) {
+          !imported.moduleFields || typeof imported.moduleFields !== 'object' || Array.isArray(imported.moduleFields) || (imported.moduleStyles !== undefined && (!imported.moduleStyles || typeof imported.moduleStyles !== 'object' || Array.isArray(imported.moduleStyles)))) {
         throw new Error('Invalid Control Center backup');
       }
       const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -448,6 +469,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
           order: Array.isArray(imported.modules.order) ? [...imported.modules.order.filter((id): id is string => typeof id === 'string' && navigationModules.some(module => module.id === id)), ...navigationModules.map(module => module.id).filter(id => !imported.modules?.order?.includes(id))] : defaults.modules.order,
         },
         moduleFields: imported.moduleFields as Record<string, CustomField[]>,
+        moduleStyles: (imported.moduleStyles && typeof imported.moduleStyles === 'object' && !Array.isArray(imported.moduleStyles) ? imported.moduleStyles : {}) as Record<string, ModuleStyle>,
         home: imported.home && Array.isArray(imported.home.hiddenCards) && Array.isArray(imported.home.order)
           ? { hiddenCards: imported.home.hiddenCards, order: imported.home.order, showBalances: imported.home.showBalances !== false }
           : readHomePreferences(defaults.home),
@@ -684,6 +706,22 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       </div>
     </div>}
     {tab === 'appearance' && <div style={{ display: 'grid', gap: 12 }}>
+      <div style={card}>
+        <h3 style={title}><Layers3 size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('تخصيص شكل كل موديول','Independent module appearance')}</h3>
+        <label style={{ display: 'grid', gap: 7, marginTop: 12, fontSize: 13 }}>{t('اختر الموديول','Choose module')}
+          <select style={input} value={styleModuleId} onChange={e => setStyleModuleId(e.target.value)}>{builtIns.map(([id, arName, enName]) => <option key={id} value={id}>{t(arName,enName)}</option>)}</select>
+        </label>
+        {(() => { const style = config.moduleStyles[styleModuleId] || {}; const value = { ...config.appearance, ...style }; return <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('اللون الأساسي للموديول','Module accent')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{colors.map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ accent: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: '50%', background: color, border: value.accent === color ? '3px solid var(--text, #111)' : '2px solid transparent' }}/>)}</div></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('خلفية الموديول','Module background')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{['#FAF7F0','#F2F7F5','#F4F6FB','#F8F3F8','#F7F7F7','#FFF8EA','#FFFFFF','#172033'].map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ background: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: 9, background: color, border: value.background === color ? '3px solid var(--aamaly-user-accent, #1b8f79)' : '1px solid var(--border, #ddd)' }}/>)}</div></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('حجم الخط','Font size')} · {value.fontSize}px<input type="range" min="13" max="22" value={value.fontSize} onChange={e => updateModuleStyle({ fontSize: Number(e.target.value) })}/></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {value.fontWeight}<input type="range" min="400" max="800" step="100" value={value.fontWeight} onChange={e => updateModuleStyle({ fontWeight: Number(e.target.value) })}/></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('استدارة البطاقات','Card radius')} · {value.radius}px<input type="range" min="6" max="28" value={value.radius} onChange={e => updateModuleStyle({ radius: Number(e.target.value) })}/></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={value.fontFamily} onChange={e => updateModuleStyle({ fontFamily: e.target.value })}>{fonts.map(font => <option key={font.value} value={font.value}>{t(font.ar,font.en)}</option>)}</select></label>
+          <div style={{ padding: 16, borderRadius: value.radius, background: value.background, color: value.accent, border: '1px solid var(--border, #ddd)', fontSize: value.fontSize, fontWeight: value.fontWeight, fontFamily: value.fontFamily === 'system' ? 'inherit' : value.fontFamily }}>{t('معاينة مستقلة للموديول','Independent module preview')}</div>
+          <button type="button" style={button} onClick={resetModuleStyle}>{t('إعادة إعدادات الموديول للثيم العام','Reset this module to global theme')}</button>
+        </div>; })()}
+      </div>
       <div style={card}><h3 style={title}><Type size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('الخطوط والقراءة','Typography')}</h3><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={config.appearance.fontFamily} onChange={e => updateAppearance({ fontFamily: e.target.value })}>{fonts.map(f => <option key={f.value} value={f.value}>{t(f.ar,f.en)}</option>)}</select></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('حجم الخط','Font size')} · {config.appearance.fontSize}px<input type="range" min="13" max="22" value={config.appearance.fontSize} onChange={e => updateAppearance({ fontSize: Number(e.target.value) })}/></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {config.appearance.fontWeight}<input type="range" min="400" max="800" step="100" value={config.appearance.fontWeight} onChange={e => updateAppearance({ fontWeight: Number(e.target.value) })}/></label><p style={{ margin: '10px 0 0', fontSize: config.appearance.fontSize, fontWeight: config.appearance.fontWeight, fontFamily: config.appearance.fontFamily === 'system' ? 'inherit' : config.appearance.fontFamily }}>{t('معاينة النص داخل مركز التحكم','Preview text inside Control Center')}</p></div>
       <div style={card}><h3 style={title}><Palette size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('اللون الأساسي','Accent color')}</h3><div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 14 }}>{colors.map(color => <button key={color} type="button" onClick={() => updateAppearance({ accent: color })} aria-label={color} style={{ width: 36, height: 36, borderRadius: '50%', background: color, border: config.appearance.accent === color ? '3px solid var(--text, #111)' : '2px solid transparent' }}/>)}</div><h3 style={{ ...title, marginTop: 18 }}>{t('لون خلفية التطبيق','App background')}</h3><div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>{['#FAF7F0','#F2F7F5','#F4F6FB','#F8F3F8','#F7F7F7','#FFF8EA'].map(color => <button key={color} type="button" onClick={() => updateAppearance({ background: color })} aria-label={color} style={{ width: 36, height: 36, borderRadius: 10, background: color, border: config.appearance.background === color ? '3px solid var(--aamaly-user-accent, #1b8f79)' : '1px solid var(--border, #ddd)' }}/>)}</div></div>
       <div style={card}><h3 style={title}>{t('زوايا البطاقات','Card corners')}</h3><label style={{ display: 'grid', gap: 7, marginTop: 12, fontSize: 13 }}>{config.appearance.radius}px<input type="range" min="6" max="28" value={config.appearance.radius} onChange={e => updateAppearance({ radius: Number(e.target.value) })}/></label><div style={{ marginTop: 12, padding: 16, border: '1px solid var(--border, #ddd)', borderRadius: config.appearance.radius, color: 'var(--aamaly-user-accent, #1b8f79)' }}>{t('معاينة البطاقة','Card preview')}</div></div>
