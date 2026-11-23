@@ -122,9 +122,10 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     const serialized = JSON.stringify(config);
     if (serialized === lastSavedConfigRef.current) return;
     try {
+      const previousSnapshot = lastSavedConfigRef.current;
       localStorage.setItem(STORAGE_KEY, serialized);
       lastSavedConfigRef.current = serialized;
-      const nextHistory = limitHistory([...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: lastSavedConfigRef.current === serialized ? '' : lastSavedConfigRef.current }].filter(entry => entry.snapshot));
+      const nextHistory = limitHistory([...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: previousSnapshot }]);
       let historySaved = false;
       try { localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory)); setHistoryEntries(nextHistory); historySaved = true; } catch { /* Keep the primary configuration save successful if history storage is full. */ }
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
