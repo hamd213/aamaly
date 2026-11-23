@@ -1,6 +1,4 @@
-import ExcelJS from 'exceljs';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
+import type ExcelJS from 'exceljs';
 
 export type BudgetExportLine = {
   label: string;
@@ -95,6 +93,10 @@ const renderHtmlToPdfBlob = async (html: string, rtl: boolean, widthPx: number):
   element.innerHTML = html;
   document.body.appendChild(element);
   try {
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+      import('html2canvas'),
+      import('jspdf'),
+    ]);
     const canvas = await html2canvas(element, {
       scale: 2,
       backgroundColor: '#FAF7F0',
@@ -136,6 +138,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
   rtl: boolean;
 }): Promise<Blob> => {
   const { title, subtitle, itemHeader, months, lines, note, rtl } = opts;
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Aamaly';
   workbook.created = new Date();
@@ -355,6 +358,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
   rtl: boolean;
 }): Promise<Blob> => {
   const { sheets, rtl } = opts;
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Aamaly';
   workbook.created = new Date();
