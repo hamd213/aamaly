@@ -837,9 +837,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       status: salaryDraft.recurrence === 'once' ? salaryDraft.status : 'expected',
       actualAmount: salaryDraft.recurrence === 'once' && hasActualPosting ? actualAmount.toFixed(3) : undefined,
       details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType,
-      plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate,
+      plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence as RecordItem['recurrence'], startDate: salaryDraft.startDate,
       endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)),
-      priority: salaryDraft.priority, customFields: salaryDraft.customFields, paidDate: salaryDraft.recurrence === 'once' ? salaryDraft.paidDate : undefined,
+      priority: salaryDraft.priority as RecordItem['priority'], customFields: salaryDraft.customFields, paidDate: salaryDraft.recurrence === 'once' ? salaryDraft.paidDate : undefined,
       accountId: salaryDraft.recurrence === 'once' && hasActualPosting ? salaryDraft.accountId : undefined,
       occurrences: { ...(editing?.occurrences ?? {}), [occurrenceMonth]: occurrence }
     };
