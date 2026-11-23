@@ -137,6 +137,27 @@ function restoreLocalData(data: Record<string, unknown>) {
   }
 }
 
+export function mergeControlCenterHistory(localValue: unknown, cloudValue: unknown): unknown[] {
+  const byId = new Map<string, { value: unknown; at: string; size: number }>();
+  const unkeyed: unknown[] = [];
+  for (const item of [...(Array.isArray(cloudValue) ? cloudValue : []), ...(Array.isArray(localValue) ? localValue : [])]) {
+    if (!item || typeof item !== 'object') { unkeyed.push(item); continue; }
+    const entry = item as { id?: unknown; at?: unknown; snapshot?: unknown };
+    if (typeof entry.id !== 'string' || typeof entry.at !== 'string' || typeof entry.snapshot !== 'string') { unkeyed.push(item); continue; }
+    byId.set(entry.id, { value: item, at: entry.at, size: entry.snapshot.length });
+  }
+  const sorted = [...byId.values()].sort((a, b) => a.at.localeCompare(b.at));
+  let total = 0;
+  const kept: unknown[] = [];
+  for (let index = sorted.length - 1; index >= 0 && kept.length < 8; index--) {
+    const entry = sorted[index];
+    if (entry.size > 600_000 || total + entry.size > 600_000) continue;
+    kept.unshift(entry.value);
+    total += entry.size;
+  }
+  return [...kept, ...unkeyed];
+}
+
 export function mergeControlCenterData(localValue: unknown, cloudValue: unknown): Record<string, unknown> {
   const asObject = (value: unknown): Record<string, unknown> =>
     value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -279,6 +300,9 @@ export function mergeLocalAndCloudData(
   }
   if ('aamaly-control-center-v1' in local || 'aamaly-control-center-v1' in cloud) {
     merged['aamaly-control-center-v1'] = mergeControlCenterData(local['aamaly-control-center-v1'], cloud['aamaly-control-center-v1']);
+  }
+  if ('aamaly-control-center-history-v1' in local || 'aamaly-control-center-history-v1' in cloud) {
+    merged['aamaly-control-center-history-v1'] = mergeControlCenterHistory(local['aamaly-control-center-history-v1'], cloud['aamaly-control-center-history-v1']);
   }
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
     merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
