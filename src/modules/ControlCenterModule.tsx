@@ -253,6 +253,20 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(false); setNotice(t('تم حفظ السجل.','Record saved.'));
   };
   const editRecord = (record: CustomRecord) => { setEditingRecordId(record.id); setRecordValues({ ...record.values }); setRecordFormOpen(true); setTab('records'); };
+  const moveRecord = (recordId: string, targetSectionId: string) => {
+    if (!selected || targetSectionId === selected.id) return;
+    const target = config.sections.find(section => section.id === targetSectionId && !section.archived);
+    const sourceRecord = selectedRecords.find(record => record.id === recordId && !record.deletedAt);
+    if (!target || !sourceRecord) return;
+    const mappedValues = { ...sourceRecord.values };
+    for (const targetField of target.fields.filter(field => !field.archived)) {
+      const matchingSource = selected.fields.find(field => !field.archived && field.type === targetField.type && field.label.trim().toLocaleLowerCase() === targetField.label.trim().toLocaleLowerCase());
+      if (matchingSource && sourceRecord.values[matchingSource.id] !== undefined) mappedValues[targetField.id] = sourceRecord.values[matchingSource.id];
+    }
+    const moved = { ...sourceRecord, values: mappedValues, updatedAt: new Date().toISOString() };
+    setConfig(current => ({ ...current, records: { ...current.records, [selected.id]: (current.records[selected.id] || []).filter(record => record.id !== recordId), [targetSectionId]: [...(current.records[targetSectionId] || []), moved] } }));
+    setNotice(t('تم نقل السجل مع الاحتفاظ بقيم حقوله.','Record moved while preserving its field values.'));
+  };
   const archiveRecord = (recordId: string) => {
     if (!selected) return;
     const now = new Date().toISOString();
@@ -318,7 +332,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
             <div style={{ display: 'flex', gap: 8 }}><button type="button" style={{ ...button, flex: 1, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={saveRecord}>{t('حفظ السجل','Save record')}</button><button type="button" style={button} onClick={() => { setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(false); }}>{t('إلغاء','Cancel')}</button></div>
           </div>}
         </div>
-        <div style={card}><input style={input} value={recordSearch} onChange={e => setRecordSearch(e.target.value)} placeholder={t('بحث في السجلات...','Search records...')}/>{visibleRecords.length === 0 ? <p style={{ opacity: .65, fontSize: 13, marginTop: 12 }}>{t('لا توجد سجلات. اضغط سجل جديد للبدء.','No records yet. Tap New record to begin.')}</p> : visibleRecords.map(r => <div key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 0', borderBottom: '1px solid var(--border, #eee)', opacity: r.deletedAt ? .5 : 1 }}><div style={{ flex: 1, minWidth: 0 }}><strong style={{ fontSize: 13 }}>{Object.entries(r.values).map(([id,v]) => activeFields.find(f => f.id === id)?.type === 'checkbox' ? (v ? t('نعم','Yes') : '') : String(v ?? '')).filter(Boolean).join(' · ') || t('سجل بدون بيانات','Empty record')}</strong><small style={{ display: 'block', opacity: .55, marginTop: 4 }}>{new Date(r.updatedAt).toLocaleString(ar ? 'ar' : 'en')}</small></div>{!r.deletedAt && <button type="button" style={button} onClick={() => editRecord(r)}><Pencil size={14}/></button>}<button type="button" style={button} onClick={() => archiveRecord(r.id)}>{r.deletedAt ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
+        <div style={card}><input style={input} value={recordSearch} onChange={e => setRecordSearch(e.target.value)} placeholder={t('بحث في السجلات...','Search records...')}/>{visibleRecords.length === 0 ? <p style={{ opacity: .65, fontSize: 13, marginTop: 12 }}>{t('لا توجد سجلات. اضغط سجل جديد للبدء.','No records yet. Tap New record to begin.')}</p> : visibleRecords.map(r => <div key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 0', borderBottom: '1px solid var(--border, #eee)', opacity: r.deletedAt ? .5 : 1 }}><div style={{ flex: 1, minWidth: 0 }}><strong style={{ fontSize: 13 }}>{Object.entries(r.values).map(([id,v]) => activeFields.find(f => f.id === id)?.type === 'checkbox' ? (v ? t('نعم','Yes') : '') : String(v ?? '')).filter(Boolean).join(' · ') || t('سجل بدون بيانات','Empty record')}</strong><small style={{ display: 'block', opacity: .55, marginTop: 4 }}>{new Date(r.updatedAt).toLocaleString(ar ? 'ar' : 'en')}</small></div>{!r.deletedAt && <><button type="button" style={button} onClick={() => editRecord(r)}><Pencil size={14}/></button>{orderedSections.some(section => section.id !== selected.id && !section.archived) && <select aria-label={t('نقل السجل إلى قسم آخر','Move record to another section')} style={{ ...input, width: 118, minWidth: 92, padding: '6px 7px', fontSize: 11 }} value="" onChange={event => { if (event.target.value) moveRecord(r.id, event.target.value); }}><option value="">{t('نقل إلى...','Move to...')}</option>{orderedSections.filter(section => section.id !== selected.id && !section.archived).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}</select>}</>}<button type="button" style={button} onClick={() => archiveRecord(r.id)}>{r.deletedAt ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
       </>}
     </div>}
 
