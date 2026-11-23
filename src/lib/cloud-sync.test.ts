@@ -6,6 +6,7 @@ import {
   mergeCreditCardStores,
   resolveRealtimeData,
   STORAGE_KEYS,
+  mergeControlCenterData,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
@@ -19,6 +20,39 @@ describe('cloud-sync helpers', () => {
     const merged = mergeLocalAndCloudData(local, {});
     expect(merged['aamaly-control-center-v1']).toEqual(local['aamaly-control-center-v1']);
     expect(merged['aamaly-control-center-history-v1']).toEqual(local['aamaly-control-center-history-v1']);
+  });
+
+  it('merges Control Center records across devices and resolves a moved record without duplicates', () => {
+    const merged = mergeControlCenterData(
+      {
+        sections: [{ id: 's1', name: 'Renamed section' }, { id: 's3', name: 'Local section' }],
+        records: {
+          s2: [{ id: 'r1', title: 'Moved locally' }, { id: 'r3', title: 'Local record' }],
+        },
+        moduleFields: { money: [{ id: 'f1', label: 'Updated label' }, { id: 'f2', label: 'New field' }] },
+        home: { hiddenCards: ['wealth'], order: ['people'], showBalances: false },
+      },
+      {
+        sections: [{ id: 's1', name: 'Old section' }, { id: 's2', name: 'Other section' }],
+        records: {
+          s1: [{ id: 'r1', title: 'Old location' }, { id: 'r2', title: 'Cloud record' }],
+        },
+        moduleFields: { money: [{ id: 'f1', label: 'Old label' }] },
+        home: { hiddenCards: [], order: ['finance'], showBalances: true },
+      }
+    );
+
+    const sections = merged.sections as Array<{ id: string; name: string }>;
+    expect(sections.find(section => section.id === 's1')?.name).toBe('Renamed section');
+    expect(sections.map(section => section.id)).toEqual(['s1', 's2', 's3']);
+    const records = merged.records as Record<string, Array<{ id: string; title: string }>>;
+    expect(records.s1.map(record => record.id)).toEqual(['r2']);
+    expect(records.s2.map(record => record.id)).toEqual(['r1']);
+    expect(records.s2[0].title).toBe('Moved locally');
+    const fields = (merged.moduleFields as Record<string, Array<{ id: string; label: string }>>).money;
+    expect(fields.map(field => field.id)).toEqual(['f1', 'f2']);
+    expect(fields.find(field => field.id === 'f1')?.label).toBe('Updated label');
+    expect(merged.home).toEqual({ hiddenCards: ['wealth'], order: ['people'], showBalances: false });
   });
 
   it('parses both JSON-encoded and legacy raw string values for aamaly-finance-last-tab', () => {
