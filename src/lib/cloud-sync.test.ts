@@ -215,6 +215,34 @@ describe('cloud-sync helpers', () => {
     expect(rows.map(row => row.id)).toEqual(['acc-cloud']);
   });
 
+  it('reconciles a concurrent newer record edit without restoring local-only deleted rows', () => {
+    const local = {
+      'aamaly-workspace-v1': {
+        money: [
+          { id: 'acc-shared', title: 'Latest edit on this phone', updatedAt: '2026-11-23T12:00:00.000Z' },
+          { id: 'acc-removed-remotely', title: 'Deleted on tablet', updatedAt: '2026-11-23T09:00:00.000Z' },
+        ],
+      },
+      'aamaly-language': 'en',
+    };
+    const cloud = {
+      'aamaly-workspace-v1': {
+        money: [
+          { id: 'acc-shared', title: 'Older tablet snapshot', updatedAt: '2026-11-23T11:00:00.000Z' },
+          { id: 'acc-new-cloud', title: 'New tablet record', updatedAt: '2026-11-23T11:30:00.000Z' },
+        ],
+      },
+      'aamaly-language': 'ar',
+    };
+    const resolved = resolveRealtimeData(local, cloud, false);
+    const rows = (resolved['aamaly-workspace-v1'] as { money: Array<{ id: string; title: string }> }).money;
+    expect(rows).toEqual([
+      { id: 'acc-shared', title: 'Latest edit on this phone', updatedAt: '2026-11-23T12:00:00.000Z' },
+      { id: 'acc-new-cloud', title: 'New tablet record', updatedAt: '2026-11-23T11:30:00.000Z' },
+    ]);
+    expect(resolved['aamaly-language']).toBe('ar');
+  });
+
   it('keeps local deletion tombstones when applying an otherwise authoritative cloud snapshot', () => {
     const nowIso = new Date().toISOString();
     const local = {
