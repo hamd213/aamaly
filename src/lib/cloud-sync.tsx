@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { mergeAuditLogs } from './audit-log';
 
 export const STORAGE_KEYS = [
   'aamaly-language',
@@ -16,6 +17,7 @@ export const STORAGE_KEYS = [
   'aamaly-workspace-v1',
   'aamaly-control-center-v1',
   'aamaly-control-center-history-v1',
+  'aamaly-audit-log-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
@@ -307,6 +309,9 @@ export function mergeLocalAndCloudData(
   }
   if ('aamaly-control-center-history-v1' in local || 'aamaly-control-center-history-v1' in cloud) {
     merged['aamaly-control-center-history-v1'] = mergeControlCenterHistory(local['aamaly-control-center-history-v1'], cloud['aamaly-control-center-history-v1']);
+  }
+  if ('aamaly-audit-log-v1' in local || 'aamaly-audit-log-v1' in cloud) {
+    merged['aamaly-audit-log-v1'] = mergeAuditLogs(local['aamaly-audit-log-v1'], cloud['aamaly-audit-log-v1']);
   }
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
     merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
