@@ -279,8 +279,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const raw = localStorage.getItem('aamaly-control-center-v1');
       const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; required?: boolean; options?: string[]; relationTo?: string; archived?: boolean }>> } : {};
       const fieldSection = (section as string) === 'finance' ? 'money' : section;
-      const fields = saved.moduleFields?.[fieldSection] || [];
-      return Array.isArray(fields) ? fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string' && !field.archived) : [];
+      const primaryFields = saved.moduleFields?.[fieldSection] || [];
+      const financeAliasFields = fieldSection === 'money' ? saved.moduleFields?.finance || [] : [];
+      const fields = [...primaryFields, ...financeAliasFields];
+      if (!Array.isArray(fields)) return [];
+      const activeFields = fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string' && !field.archived);
+      return [...new Map(activeFields.map(field => [field.id, field])).values()];
     } catch { return []; }
   })();
   const [salaryLineOrder, setSalaryLineOrder] = useState<string[]>(() => { try { const value = localStorage.getItem('aamaly-salary-row-order-v1'); const parsed = value ? JSON.parse(value) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } });
