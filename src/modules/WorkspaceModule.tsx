@@ -313,17 +313,16 @@ function WorkspaceSectionContent({ section, language, openCreateSignal = 0, quic
     }
     setDraggedSalaryLine(null);
   };
-  const moveSalaryLineByDelta = (lineKey: string, delta: -1 | 1) => {
-    const keys = Array.from(document.querySelectorAll<HTMLTableRowElement>('.sp-salary-screen .sp-table tbody tr[data-salary-line-key]'))
-      .filter(row => !row.classList.contains('sp-row-opening') && !row.classList.contains('sp-row-income-total') && !row.classList.contains('sp-row-expense-total') && !row.classList.contains('sp-row-net-total'))
-      .map(row => row.dataset.salaryLineKey)
-      .filter((key): key is string => Boolean(key));
-    const idx = keys.indexOf(lineKey);
-    const targetIdx = idx + delta;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= keys.length) return;
-    keys.splice(idx, 1);
-    keys.splice(targetIdx, 0, lineKey);
-    setSalaryLineOrder(keys);
+  const finishSalaryLineDrag = (clientY: number) => {
+    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('.sp-salary-screen .sp-table tbody tr[data-salary-line-key]'))
+      .filter(row => !row.classList.contains('sp-row-opening') && !row.classList.contains('sp-row-income-total') && !row.classList.contains('sp-row-expense-total') && !row.classList.contains('sp-row-net-total'));
+    const target = rows.find(row => {
+      const rect = row.getBoundingClientRect();
+      return clientY >= rect.top && clientY <= rect.bottom;
+    });
+    const targetKey = target?.dataset.salaryLineKey;
+    if (targetKey) reorderSalaryLine(targetKey);
+    else setDraggedSalaryLine(null);
   };
   useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
   const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
@@ -2552,20 +2551,18 @@ function WorkspaceSectionContent({ section, language, openCreateSignal = 0, quic
                 {orderedProjectionTableLines.map(line => {
                   const fixedTotal = line.kind === 'opening' || line.kind === 'income-total' || line.kind === 'expense-total' || line.kind === 'net-total';
                   return (
-                  <tr key={line.key} data-salary-line-key={line.key} onDragOver={event => { if (draggedSalaryLine && !fixedTotal) event.preventDefault(); }} onDrop={() => { if (!fixedTotal) reorderSalaryLine(line.key); }} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')}>
+                  <tr key={line.key} data-salary-line-key={line.key} className={'sp-row-' + line.kind + (draggedSalaryLine===line.key?' is-dragging':'')}>
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
                         {!fixedTotal && <span className="sp-row-order-wrap">
-                          <button type="button" className="sp-row-order-btn" onClick={() => moveSalaryLineByDelta(line.key, -1)} aria-label={text(c('تحريك للأعلى','Move up'))} title={text(c('تحريك للأعلى','Move up'))}><ChevronUp size={13}/></button>
-                          <button type="button" className="sp-row-order-btn" onClick={() => moveSalaryLineByDelta(line.key, 1)} aria-label={text(c('تحريك للأسفل','Move down'))} title={text(c('تحريك للأسفل','Move down'))}><ChevronDown size={13}/></button>
                           <span
                             className="sp-row-order-tools"
-                            title={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}
-                            aria-label={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}
-                            draggable
-                            onDragStart={event => { event.stopPropagation(); setDraggedSalaryLine(line.key); }}
-                            onDragEnd={() => setDraggedSalaryLine(null)}
+                            title={text(c('اسحب لأعلى أو لأسفل لإعادة الترتيب','Drag up or down to reorder'))}
+                            aria-label={text(c('اسحب لأعلى أو لأسفل لإعادة الترتيب','Drag up or down to reorder'))}
+                            onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setDraggedSalaryLine(line.key); }}
+                            onPointerUp={event => finishSalaryLineDrag(event.clientY)}
+                            onPointerCancel={() => setDraggedSalaryLine(null)}
                           ><GripVertical size={15}/></span>
                         </span>}
                         {line.kind === 'income-total' && <span className="sp-row-badge is-plus" aria-hidden="true">+</span>}
