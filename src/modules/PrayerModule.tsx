@@ -128,18 +128,17 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [adhkarPeriod, setAdhkarPeriod] = useState<'morning' | 'evening'>('morning');
   const [adhkarCounts, setAdhkarCounts] = useState<Record<string, number>>({});
   const qiblaAngle = calculateQiblaAngle(coords.latitude, coords.longitude);
-  const togglePrayer = (key: string) => setCompletedPrayerData(current => {
-    const prayers = current.day === dayKey ? current.prayers : [];
-    const next = prayers.includes(key) ? prayers.filter(item => item !== key) : [...prayers, key];
-    const progress = updatePrayerChecklist(readPrayerProgress(), dayKey, next);
-    savePrayerProgress(progress);
-    return { day: dayKey, prayers: next };
-  });
-  const setTasbihCount = (next: number | ((current: number) => number)) => setTasbihData(current => {
-    const count = typeof next === 'function' ? next(current.day === dayKey ? current.count : 0) : next;
+  const togglePrayer = (key: string) => {
+    const prayers = completedPrayerData.day === dayKey ? completedPrayerData.prayers : [];
+    const updated = prayers.includes(key) ? prayers.filter(item => item !== key) : [...prayers, key];
+    savePrayerProgress(updatePrayerChecklist(readPrayerProgress(), dayKey, updated));
+    setCompletedPrayerData({ day: dayKey, prayers: updated });
+  };
+  const setTasbihCount = (next: number | ((current: number) => number)) => {
+    const count = typeof next === 'function' ? next(tasbihCount) : next;
     savePrayerProgress(updateTasbihCount(readPrayerProgress(), dayKey, count));
-    return { day: dayKey, count };
-  });
+    setTasbihData({ day: dayKey, count });
+  };
   const tapTasbih = () => { setTasbihCount(value => value >= tasbihTarget ? 1 : value + 1); if (typeof navigator !== 'undefined') navigator.vibrate?.(15); };
   useEffect(() => { if (completedPrayerData.day !== dayKey) setCompletedPrayerData({ day: dayKey, prayers: readPrayerProgress().checklists[dayKey] || [] }); }, [dayKey, completedPrayerData.day]);
   useEffect(() => { if (tasbihData.day !== dayKey) setTasbihData({ day: dayKey, count: readPrayerProgress().tasbih[dayKey] || 0 }); }, [dayKey, tasbihData.day]);
