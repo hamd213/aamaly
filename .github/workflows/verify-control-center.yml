@@ -1,0 +1,44 @@
+name: Verify Aamaly development branch
+
+on:
+  push:
+    branches:
+      - feature/control-center-foundation
+    paths:
+      - 'src/**'
+      - 'api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'vite.config.*'
+      - '.github/workflows/verify-control-center.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aamaly-control-center-check
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests, TypeScript, and production bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Run tests
+        run: npm test
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Build production bundle
+        run: npm run build
