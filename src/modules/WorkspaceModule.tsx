@@ -70,7 +70,7 @@ type RecordItem = {
   sourceInstallmentPaymentId?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
-  sourceGoalId?: string; customFields?: Record<string, string | number | boolean>;
+  sourceGoalId?: string; updatedAt?: string; customFields?: Record<string, string | number | boolean>;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -995,7 +995,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       return history;
     })() : draft.valuationHistory;
-    const record: RecordItem = { ...draft, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    const record: RecordItem = { ...draft, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), updatedAt: new Date().toISOString() };
     if (section === 'installments' && editing && draft.status !== editing.status) {
       setNotice(text(c('غيّر حالة القسط من زر السداد في الجدول حتى يتم تحديث الدفتر المالي تلقائياً.','Change installment status using the payment button in the schedule so the ledger stays synchronized.')));
       return;
