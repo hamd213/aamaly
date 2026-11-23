@@ -50,3 +50,19 @@ export function isValidControlCenterHomePreferences(value: unknown, cardIds: rea
     value.order.every((id) => typeof id === 'string' && allowed.has(id)) &&
     new Set(value.order).size === value.order.length;
 }
+
+export function findInvalidCustomRelationField(
+  fields: readonly { id: string; label: string; type: string; relationTo?: string }[],
+  values: Record<string, string | number | boolean> | undefined,
+  isTargetAvailable: (targetId: string, recordId: string) => boolean,
+): string | null {
+  for (const field of fields) {
+    if (field.type !== 'relation') continue;
+    const value = values?.[field.id];
+    if (value === undefined || value === '') continue;
+    if (typeof value !== 'string' || !field.relationTo || !isTargetAvailable(field.relationTo, value)) {
+      return field.label;
+    }
+  }
+  return null;
+}
