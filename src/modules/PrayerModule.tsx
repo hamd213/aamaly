@@ -3,11 +3,42 @@ import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { CalendarDays, Clock3, Compass, MapPin, MoonStar, Navigation, RefreshCw, Sunrise, Sun, Sunset } from 'lucide-react';
 import './prayer.css';
+import { normalizePrayerProgress, PRAYER_PROGRESS_KEY, updatePrayerChecklist, updateTasbihCount } from '../lib/prayer-progress';
 
 type PrayerKey = 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha';
 type PrayerTime = { key: PrayerKey; ar: string; en: string; time: string; icon: typeof Sunrise };
 type TimingsResponse = { data?: { timings?: Record<string, string>; date?: { readable?: string; hijri?: { day?: string; month?: { ar?: string; en?: string }; year?: string } } } };
 type DaySchedule = { prayers: PrayerTime[]; hijri: string };
+
+function readPrayerProgress() {
+  let progress = { checklists: {}, tasbih: {} } as ReturnType<typeof normalizePrayerProgress>;
+  try {
+    const raw = localStorage.getItem(PRAYER_PROGRESS_KEY);
+    progress = normalizePrayerProgress(raw ? JSON.parse(raw) : null);
+    // One-time compatibility migration: fold all prior per-day keys into the aggregate store.
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('aamaly-prayer-checklist-')) {
+        const day = key.slice('aamaly-prayer-checklist-'.length);
+        if (!progress.checklists[day]) {
+          try { const value: unknown = JSON.parse(localStorage.getItem(key) || '[]'); if (Array.isArray(value)) progress = updatePrayerChecklist(progress, day, value.filter((item): item is string => typeof item === 'string')); } catch { /* ignore malformed legacy day */ }
+        }
+      } else if (key.startsWith('aamaly-tasbih-')) {
+        const day = key.slice('aamaly-tasbih-'.length);
+        if (progress.tasbih[day] === undefined) {
+          const value = Number(localStorage.getItem(key));
+          if (Number.isFinite(value) && value >= 0) progress = updateTasbihCount(progress, day, value);
+        }
+      }
+    }
+  } catch { /* Continue with empty progress if local storage is unavailable. */ }
+  return progress;
+}
+function savePrayerProgress(progress: ReturnType<typeof normalizePrayerProgress>) {
+  try {
+    localStorage.setItem(PRAYER_PROGRESS_KEY, JSON.stringify(progress));
+    window.dispatchEvent(new Event('aamaly-workspace-updated'));
+  } catch { /* Prayer tracking remains usable for this session when storage is full. */ }
+}
 
 const prayerMeta: { key: PrayerKey; ar: string; en: string; icon: typeof Sunrise }[] = [
   { key: 'Fajr', ar: 'الفجر', en: 'Fajr', icon: Sunrise },
@@ -88,22 +119,30 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [locating, setLocating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const dayKey = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
-  const [completedPrayerData, setCompletedPrayerData] = useState<{ day: string; prayers: string[] }>(() => { try { return { day: dayKey, prayers: JSON.parse(localStorage.getItem('aamaly-prayer-checklist-' + dayKey) || '[]') as string[] }; } catch { return { day: dayKey, prayers: [] }; } });
+  const [completedPrayerData, setCompletedPrayerData] = useState<{ day: string; prayers: string[] }>(() => ({ day: dayKey, prayers: readPrayerProgress().checklists[dayKey] || [] }));
   const completedPrayers = completedPrayerData.day === dayKey ? completedPrayerData.prayers : [];
   const [tasbihType, setTasbihType] = useState('سبحان الله');
   const [tasbihTarget, setTasbihTarget] = useState(33);
-  const [tasbihData, setTasbihData] = useState<{ day: string; count: number }>(() => { try { return { day: dayKey, count: Number(localStorage.getItem('aamaly-tasbih-' + dayKey) || 0) }; } catch { return { day: dayKey, count: 0 }; } });
+  const [tasbihData, setTasbihData] = useState<{ day: string; count: number }>(() => ({ day: dayKey, count: readPrayerProgress().tasbih[dayKey] || 0 }));
   const tasbihCount = tasbihData.day === dayKey ? tasbihData.count : 0;
   const [adhkarPeriod, setAdhkarPeriod] = useState<'morning' | 'evening'>('morning');
   const [adhkarCounts, setAdhkarCounts] = useState<Record<string, number>>({});
   const qiblaAngle = calculateQiblaAngle(coords.latitude, coords.longitude);
-  const togglePrayer = (key: string) => setCompletedPrayerData(current => { const prayers = current.day === dayKey ? current.prayers : []; return { day: dayKey, prayers: prayers.includes(key) ? prayers.filter(item => item !== key) : [...prayers, key] }; });
-  const setTasbihCount = (next: number | ((current: number) => number)) => setTasbihData(current => ({ day: dayKey, count: typeof next === 'function' ? next(current.day === dayKey ? current.count : 0) : next }));
+  const togglePrayer = (key: string) => setCompletedPrayerData(current => {
+    const prayers = current.day === dayKey ? current.prayers : [];
+    const next = prayers.includes(key) ? prayers.filter(item => item !== key) : [...prayers, key];
+    const progress = updatePrayerChecklist(readPrayerProgress(), dayKey, next);
+    savePrayerProgress(progress);
+    return { day: dayKey, prayers: next };
+  });
+  const setTasbihCount = (next: number | ((current: number) => number)) => setTasbihData(current => {
+    const count = typeof next === 'function' ? next(current.day === dayKey ? current.count : 0) : next;
+    savePrayerProgress(updateTasbihCount(readPrayerProgress(), dayKey, count));
+    return { day: dayKey, count };
+  });
   const tapTasbih = () => { setTasbihCount(value => value >= tasbihTarget ? 1 : value + 1); if (typeof navigator !== 'undefined') navigator.vibrate?.(15); };
-  useEffect(() => { if (completedPrayerData.day === dayKey) { try { localStorage.setItem('aamaly-prayer-checklist-' + dayKey, JSON.stringify(completedPrayerData.prayers)); } catch { /* optional local progress */ } } }, [completedPrayerData, dayKey]);
-  useEffect(() => { if (tasbihData.day === dayKey) { try { localStorage.setItem('aamaly-tasbih-' + dayKey, String(tasbihData.count)); } catch { /* optional counter persistence */ } } }, [tasbihData, dayKey]);
-  useEffect(() => { if (completedPrayerData.day !== dayKey) { try { setCompletedPrayerData({ day: dayKey, prayers: JSON.parse(localStorage.getItem('aamaly-prayer-checklist-' + dayKey) || '[]') as string[] }); } catch { setCompletedPrayerData({ day: dayKey, prayers: [] }); } } }, [dayKey, completedPrayerData.day]);
-  useEffect(() => { if (tasbihData.day !== dayKey) { try { setTasbihData({ day: dayKey, count: Number(localStorage.getItem('aamaly-tasbih-' + dayKey) || 0) }); } catch { setTasbihData({ day: dayKey, count: 0 }); } } }, [dayKey, tasbihData.day]);
+  useEffect(() => { if (completedPrayerData.day !== dayKey) setCompletedPrayerData({ day: dayKey, prayers: readPrayerProgress().checklists[dayKey] || [] }); }, [dayKey, completedPrayerData.day]);
+  useEffect(() => { if (tasbihData.day !== dayKey) setTasbihData({ day: dayKey, count: readPrayerProgress().tasbih[dayKey] || 0 }); }, [dayKey, tasbihData.day]);
 
 
 
