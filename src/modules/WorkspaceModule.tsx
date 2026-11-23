@@ -23,6 +23,7 @@ import {
   type SmartGoalPlan,
 } from '../domain/finance-selectors';
 import { parseStoredValue, recordDeletedIds } from '../lib/cloud-sync';
+import { findInvalidCustomRelationField } from '../lib/control-center-validation';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import type {
   StyledExcelSheetSpec,
@@ -288,6 +289,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return [...new Map(activeFields.map(field => [field.id, field])).values()];
     } catch { return []; }
   })();
+  const validateCustomRelations = (values: Record<string, string | number | boolean> | undefined) =>
+    findInvalidCustomRelationField(
+      controlModuleFields,
+      values,
+      (targetId, recordId) => getCustomRelationOptions(targetId).some(option => option.id === recordId),
+    );
   const [salaryLineOrder, setSalaryLineOrder] = useState<string[]>(() => { try { const value = localStorage.getItem('aamaly-salary-row-order-v1'); const parsed = value ? JSON.parse(value) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } });
   const [draggedSalaryLine, setDraggedSalaryLine] = useState<string | null>(null);
   const reorderSalaryLine = (targetKey: string) => {
@@ -833,6 +840,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const amount = parseFlexibleNumber(salaryDraft.amount);
     const missingSalaryCustomField = controlModuleFields.find(field => field.required && (salaryDraft.customFields?.[field.id] === undefined || salaryDraft.customFields?.[field.id] === '' || (field.type === 'checkbox' && salaryDraft.customFields?.[field.id] !== true)));
     if (missingSalaryCustomField) { setNotice(text(c('الحقل الإلزامي مطلوب: ','Required field: ')) + missingSalaryCustomField.label); return; }
+    const invalidSalaryRelation = validateCustomRelations(salaryDraft.customFields);
+    if (invalidSalaryRelation) { setNotice(text(c('السجل المرتبط غير موجود في الحقل: ','The related record no longer exists for field: ')) + invalidSalaryRelation); return; }
     if (editing?.plannerType && editing.plannerType !== salaryDraft.plannerType) { setNotice(text(c('لا يمكن تغيير نوع البند بعد تسجيله؛ احذف البند وأنشئ النوع الصحيح للحفاظ على سجل الفترات السابقة.','The item type cannot be changed after recording; create a new item of the correct type to preserve period history.'))); return; }
     if (!salaryDraft.title.trim() || !Number.isFinite(amount) || amount <= 0) { setNotice(text(c('أدخل اسماً ومبلغاً صحيحاً أكبر من صفر.','Enter a name and a valid amount greater than zero.'))); return; }
     const duplicate = !editing && [...(all.salary ?? []), ...(all.installments ?? [])].some(row => !row.isDemo && row.currency === salaryDraft.currency && row.title.trim().toLocaleLowerCase() === salaryDraft.title.trim().toLocaleLowerCase() && (row.plannerType ? row.plannerType === salaryDraft.plannerType : (row.scheduleType === 'association' ? 'commitment' : 'commitment') === salaryDraft.plannerType));
@@ -923,6 +932,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!draft.title.trim()) return;
     const missingCustomField = controlModuleFields.find(field => field.required && (draft.customFields?.[field.id] === undefined || draft.customFields?.[field.id] === '' || (field.type === 'checkbox' && draft.customFields?.[field.id] !== true)));
     if (missingCustomField) { setNotice(text(c('الحقل الإلزامي مطلوب: ','Required field: ')) + missingCustomField.label); return; }
+    const invalidCustomRelation = validateCustomRelations(draft.customFields);
+    if (invalidCustomRelation) { setNotice(text(c('السجل المرتبط غير موجود في الحقل: ','The related record no longer exists for field: ')) + invalidCustomRelation); return; }
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
     if (section === 'commitments' && draft.recurrence !== 'once' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
     if (section === 'wealth') {
