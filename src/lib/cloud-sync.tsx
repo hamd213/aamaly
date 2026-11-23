@@ -235,6 +235,38 @@ export function preferWorkspaceRecord(localRecord: unknown, cloudRecord: unknown
   return localRecord;
 }
 
+/**
+ * Applies local edits for records that still exist in the incoming cloud snapshot.
+ * Local-only rows are intentionally not copied: without a tombstone they may have
+ * been deleted on another device. Newer timestamps decide same-record conflicts.
+ */
+export function mergeConcurrentWorkspaceEdits(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {},
+): Record<string, unknown> {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(localValue);
+  const cloud = asObject(cloudValue);
+  const merged: Record<string, unknown> = { ...cloud };
+  for (const section of Object.keys(cloud)) {
+    const cloudRows = Array.isArray(cloud[section]) ? cloud[section] as unknown[] : [];
+    const localRows = Array.isArray(local[section]) ? local[section] as unknown[] : [];
+    const localById = new Map(localRows.filter(row => row && typeof row === 'object' && 'id' in row)
+      .map(row => [String((row as { id: unknown }).id), row]));
+    merged[section] = cloudRows.filter(row => {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      return !id || !deletedTombstones[id];
+    }).map(row => {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      const localRow = id ? localById.get(id) : undefined;
+      return localRow ? preferWorkspaceRecord(localRow, row) : row;
+    });
+  }
+  return merged;
+}
+
 export function mergeWorkspaceData(
   localValue: unknown,
   cloudValue: unknown,
@@ -310,10 +342,16 @@ export function resolveRealtimeData(
 ): Record<string, unknown> {
   const localSource = hasPendingLocalChanges ? local : {
     [DELETED_IDS_KEY]: local[DELETED_IDS_KEY],
-    'aamaly-workspace-v1': local['aamaly-workspace-v1'],
     'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
   };
-  return mergeLocalAndCloudData(localSource, cloud);
+  const resolved = mergeLocalAndCloudData(localSource, cloud);
+  if (!hasPendingLocalChanges && ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud)) {
+    const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
+    resolved['aamaly-workspace-v1'] = mergeConcurrentWorkspaceEdits(
+      local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones,
+    );
+  }
+  return resolved;
 }
 
 export function mergeLocalAndCloudData(
