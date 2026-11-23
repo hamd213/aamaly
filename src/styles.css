@@ -343,3 +343,6 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
 
 :root{font-weight:var(--aamaly-user-font-weight,400)}
 .app-shell{font-weight:var(--aamaly-user-font-weight,400)}
+
+.app-shell{--green:var(--aamaly-user-accent,#047857);--green-deep:color-mix(in srgb,var(--aamaly-user-accent,#047857) 82%,#000);--teal:var(--aamaly-user-accent,#0D9488)}
+.am-module-card{border-radius:var(--aamaly-user-radius,18px)}
