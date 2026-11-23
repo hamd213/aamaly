@@ -132,7 +132,8 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const t = (a: string, e: string) => ar ? a : e;
   const [config, setConfig] = useState<Config>(readConfig);
   const [restoredRecordDraft] = useState<ControlCenterDraft | null>(readControlCenterDraft);
-  const draftMatchesInitialSection = !initialSectionId || restoredRecordDraft?.sectionId === initialSectionId;
+  const draftSectionExists = Boolean(restoredRecordDraft && config.sections.some(section => section.id === restoredRecordDraft.sectionId));
+  const draftMatchesInitialSection = (!restoredRecordDraft || draftSectionExists) && (!initialSectionId || restoredRecordDraft?.sectionId === initialSectionId);
   const lastSavedConfigRef = useRef(JSON.stringify(config));
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(readHistory);
   const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history' | 'home'>('sections');
@@ -141,7 +142,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [newSectionIcon, setNewSectionIcon] = useState('boxes');
   const [newSectionColor, setNewSectionColor] = useState('#1b8f79');
   const [newSectionBackground, setNewSectionBackground] = useState('#F2F7F5');
-  const [selectedId, setSelectedId] = useState(() => initialSectionId || restoredRecordDraft?.sectionId || '');
+  const [selectedId, setSelectedId] = useState(() => initialSectionId || (draftSectionExists ? restoredRecordDraft?.sectionId || '' : ''));
   const [fieldName, setFieldName] = useState('');
   const [fieldModuleId, setFieldModuleId] = useState('');
   const [fieldType, setFieldType] = useState<FieldType>('text');
@@ -163,7 +164,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   useEffect(() => {
     try {
       if (recordFormOpen && selected) localStorage.setItem(RECORD_DRAFT_KEY, JSON.stringify({ isOpen: true, sectionId: selected.id, editingRecordId, values: recordValues }));
-      else if (!restoredRecordDraft || draftMatchesInitialSection) localStorage.removeItem(RECORD_DRAFT_KEY);
+      else if (!restoredRecordDraft || !draftSectionExists || draftMatchesInitialSection) localStorage.removeItem(RECORD_DRAFT_KEY);
     } catch { /* Keep the form usable if local storage is unavailable. */ }
   }, [recordFormOpen, selectedId, editingRecordId, recordValues, restoredRecordDraft, draftMatchesInitialSection]);
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
