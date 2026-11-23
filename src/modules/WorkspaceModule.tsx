@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
@@ -261,7 +261,7 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
   );
 }
 
-function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+function WorkspaceSectionContent({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
@@ -4304,6 +4304,33 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
       </nav>}
       {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
     </div>
+  </div>;
+}
+
+function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+  let globalAppearance: Record<string, unknown> = {};
+  let moduleStyle: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const saved = raw ? JSON.parse(raw) as { appearance?: Record<string, unknown>; moduleStyles?: Record<string, Record<string, unknown>> } : {};
+    globalAppearance = saved.appearance || {};
+    moduleStyle = saved.moduleStyles?.[section] || {};
+  } catch { /* Use the app theme when custom settings are unavailable. */ }
+  const merged = { ...globalAppearance, ...moduleStyle };
+  const validColor = (value: unknown, fallback: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+  const radius = typeof merged.radius === 'number' && Number.isFinite(merged.radius) ? Math.min(28, Math.max(6, merged.radius)) : 16;
+  const fontSize = typeof merged.fontSize === 'number' && Number.isFinite(merged.fontSize) ? Math.min(22, Math.max(13, merged.fontSize)) : 16;
+  const fontWeight = [400,500,600,700,800].includes(Number(merged.fontWeight)) ? Number(merged.fontWeight) : 400;
+  const fontFamily = typeof merged.fontFamily === 'string' && merged.fontFamily ? merged.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : merged.fontFamily : 'inherit';
+  const accent = validColor(merged.accent, '#1b8f79');
+  const background = validColor(merged.background, '#FAF7F0');
+  return <div className="aamaly-module-theme" style={{
+    background, fontFamily, fontSize, fontWeight, borderRadius: radius,
+    ['--aamaly-user-accent' as string]: accent,
+    ['--aamaly-user-radius' as string]: radius + 'px',
+    ['--aamaly-module-bg' as string]: background,
+  } as CSSProperties}>
+    <WorkspaceSectionContent section={section} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>
   </div>;
 }
 
