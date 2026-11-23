@@ -331,6 +331,21 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       setNotice(t('تعذر تصدير النسخة الاحتياطية.','Could not export the backup.'));
     }
   };
+  const exportAuditLog = () => {
+    try {
+      const payload = { format: 'aamaly-activity-log', version: 1, exportedAt: new Date().toISOString(), entries: auditEntries };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `aamaly-activity-log-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(t('تم تصدير سجل النشاط.','Activity log exported.'));
+    } catch { setNotice(t('تعذر تصدير سجل النشاط.','Could not export the activity log.')); }
+  };
   const importControlCenterBackup = async (file?: File) => {
     if (!file) return;
     try {
@@ -576,6 +591,9 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <div style={card}><h3 style={title}>{t('نقاط الاستعادة','Restore points')} · {historyEntries.length}/8</h3>{historyEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر هنا نقاط الاستعادة بعد أول تعديل.','Restore points will appear here after your first change.')}</p> : [...historyEntries].reverse().map((entry,index) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)' }}><span style={{ fontSize: 13 }}>{t('نقطة استعادة','Restore point')} {historyEntries.length-index}</span><small style={{ opacity: .6 }}>{new Date(entry.at).toLocaleString(ar ? 'ar' : 'en')}</small></div>)}</div>
       <div style={card}>
         <h3 style={title}>{t('سجل العمليات والبيانات','Business activity audit log')} · {auditEntries.length}</h3>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" style={button} onClick={exportAuditLog} disabled={!auditEntries.length}><Download size={14}/>{t('تصدير سجل النشاط','Export activity log')}</button>
+        </div>
         <p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يسجل إنشاء السجلات وتعديلها وحذفها في الموديولات، مع أسماء الحقول المتغيرة فقط. لا يخزن قيم الأرصدة أو المبالغ أو الملاحظات داخل سجل التدقيق.','Tracks record creation, updates and deletion across modules, storing changed field names only—not balances, amounts or notes.')}</p>
         {auditEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر العمليات هنا بعد أول تغيير على السجلات.','Activity will appear here after the first record change.')}</p> : [...auditEntries].reverse().slice(0, 50).map(entry => {
           const moduleName = config.sections.find(section => section.id === entry.module)?.name || builtIns.find(([id]) => id === entry.module)?.[1] || navigationModules.find(module => module.id === entry.module)?.ar || entry.module;
