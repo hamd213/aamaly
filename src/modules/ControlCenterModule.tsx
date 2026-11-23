@@ -158,6 +158,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [editingSectionColor, setEditingSectionColor] = useState('#1b8f79');
   const [editingSectionBackground, setEditingSectionBackground] = useState('#F2F7F5');
   const [editingSectionIcon, setEditingSectionIcon] = useState('boxes');
+  const importInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (initialSectionId) { setSelectedId(initialSectionId); setTab('records'); if (restoredRecordDraft && restoredRecordDraft.sectionId !== initialSectionId) { setRecordFormOpen(false); setEditingRecordId(''); setRecordValues({}); } } }, [initialSectionId, restoredRecordDraft]);
   const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
   const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
@@ -278,6 +279,77 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(field => field.id === fieldId ? { ...field, archived: !field.archived } : field) } : section) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
+  const exportControlCenterBackup = () => {
+    try {
+      const payload = {
+        format: 'aamaly-control-center-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        config,
+        history: historyEntries,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `aamaly-control-center-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice(t('تم تصدير إعدادات مركز التحكم وسجلاته المخصصة.','Control Center settings and custom records exported.'));
+    } catch {
+      setNotice(t('تعذر تصدير النسخة الاحتياطية.','Could not export the backup.'));
+    }
+  };
+  const importControlCenterBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Backup file is too large');
+      const payload = JSON.parse(await file.text()) as { format?: unknown; version?: unknown; config?: Partial<Config>; history?: unknown };
+      const imported = payload.config;
+      if (payload.format !== 'aamaly-control-center-backup' || payload.version !== 1 || !imported ||
+          !Array.isArray(imported.sections) || !imported.records || typeof imported.records !== 'object' || Array.isArray(imported.records) ||
+          !imported.appearance || typeof imported.appearance !== 'object' ||
+          !imported.modules || typeof imported.modules !== 'object' ||
+          !imported.moduleFields || typeof imported.moduleFields !== 'object' || Array.isArray(imported.moduleFields)) {
+        throw new Error('Invalid Control Center backup');
+      }
+      if (!imported.sections.every(section => section && typeof section.id === 'string' && typeof section.name === 'string' && Array.isArray(section.fields))) {
+        throw new Error('Invalid sections');
+      }
+      const normalized: Config = {
+        ...defaults,
+        ...imported,
+        version: 4,
+        sections: imported.sections,
+        records: imported.records as Record<string, CustomRecord[]>,
+        appearance: { ...defaults.appearance, ...imported.appearance },
+        modules: {
+          hiddenNavigation: Array.isArray(imported.modules.hiddenNavigation) ? imported.modules.hiddenNavigation.filter(id => navigationModules.some(module => module.id === id) && id !== 'settings') : [],
+          order: Array.isArray(imported.modules.order) ? [...imported.modules.order.filter((id): id is string => typeof id === 'string' && navigationModules.some(module => module.id === id)), ...navigationModules.map(module => module.id).filter(id => !imported.modules?.order?.includes(id))] : defaults.modules.order,
+        },
+        moduleFields: imported.moduleFields as Record<string, CustomField[]>,
+        home: imported.home && Array.isArray(imported.home.hiddenCards) && Array.isArray(imported.home.order)
+          ? { hiddenCards: imported.home.hiddenCards, order: imported.home.order, showBalances: imported.home.showBalances !== false }
+          : readHomePreferences(defaults.home),
+      };
+      if (!window.confirm(t('سيتم استبدال إعدادات مركز التحكم وأقسامه وسجلاته المخصصة فقط. لن تتغير الحسابات أو المعاملات المالية. هل تريد المتابعة؟','This replaces only Control Center settings, sections and custom records. Financial accounts and transactions will not change. Continue?'))) return;
+      const restorePoints = limitHistory([...readHistory(), { id: makeId('import-backup'), at: new Date().toISOString(), snapshot: JSON.stringify(config) }]);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      writeHomePreferences(normalized.home);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(restorePoints));
+      lastSavedConfigRef.current = JSON.stringify(normalized);
+      setHistoryEntries(restorePoints);
+      setConfig(normalized);
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      setNotice(t('تم استيراد الإعدادات. احتفظنا بنقطة استعادة للحالة السابقة.','Backup imported. A restore point for the previous state was saved.'));
+    } catch {
+      setNotice(t('ملف النسخة غير صالح أو تعذر قراءته. لم يتم تغيير البيانات.','The backup file is invalid or could not be read. No data was changed.'));
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = '';
+    }
+  };
   const undoLastChange = () => {
     const nextHistory = readHistory();
     const previous = nextHistory.pop();
@@ -429,6 +501,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <div style={card}><h3 style={title}>{t('ترتيب وإظهار بطاقات الرئيسية','Arrange and show Home cards')}</h3>{config.home.order.map((id,index)=>{const label=HOME_CARD_LABELS[id as keyof typeof HOME_CARD_LABELS];if(!label)return null;const hidden=config.home.hiddenCards.includes(id);return <div key={id} style={{display:'flex',alignItems:'center',gap:8,padding:'9px 0',borderBottom:'1px solid var(--border, #eee)',opacity:hidden ? .55 : 1}}><span style={{flex:1,fontSize:13}}>{t(label[0],label[1])}</span><button type="button" style={button} disabled={index===0} onClick={()=>moveHomeCard(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} disabled={index===config.home.order.length-1} onClick={()=>moveHomeCard(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{...button,minWidth:76,justifyContent:'center'}} onClick={()=>toggleHomeCard(id)}>{hidden?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>})}</div>
     </div>}
     {tab === 'history' && <div style={{ display: 'grid', gap: 12 }}>
+      <div style={card}><h3 style={title}>{t('نسخ إعدادات مركز التحكم','Control Center backup')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('صدّر الأقسام والحقول والسجلات المخصصة والتفضيلات في ملف JSON، أو استورد نسخة سابقة. الاستيراد لا يغيّر الحسابات أو المعاملات المالية.','Export custom sections, fields, records and preferences to JSON, or import a previous backup. Import does not change financial accounts or transactions.')}</p><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={exportControlCenterBackup}><Download size={15}/>{t('تصدير نسخة','Export backup')}</button><button type="button" style={button} onClick={() => importInputRef.current?.click()}><Upload size={15}/>{t('استيراد نسخة','Import backup')}</button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={event => void importControlCenterBackup(event.target.files?.[0])}/></div></div>
       <div style={card}><h3 style={title}>{t('سجل تغييرات مركز التحكم','Control Center change history')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يحتفظ التطبيق بآخر 8 نقاط استعادة لإعدادات وأقسام وحقول مركز التحكم. التراجع يعيد الحالة السابقة دون حذف بيانات الموديولات المالية.','The app keeps the latest 8 restore points for Control Center sections, fields and preferences. Undo restores the previous Control Center state without deleting financial module data.')}</p><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff', opacity: historyEntries.length ? 1 : .5 }} disabled={!historyEntries.length} onClick={undoLastChange}><RotateCcw size={15}/>{t('التراجع عن آخر تغيير','Undo last change')}</button></div>
       <div style={card}><h3 style={title}>{t('نقاط الاستعادة','Restore points')} · {historyEntries.length}/8</h3>{historyEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر هنا نقاط الاستعادة بعد أول تعديل.','Restore points will appear here after your first change.')}</p> : [...historyEntries].reverse().map((entry,index) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)' }}><span style={{ fontSize: 13 }}>{t('نقطة استعادة','Restore point')} {historyEntries.length-index}</span><small style={{ opacity: .6 }}>{new Date(entry.at).toLocaleString(ar ? 'ar' : 'en')}</small></div>)}</div>
     </div>}
