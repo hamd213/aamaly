@@ -8,11 +8,17 @@ workflows:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.aamaly.app"
+        VITE_SUPABASE_URL: "https://lmsgtfyondjafvuqzuvz.supabase.co"
+        VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_5E3Ogf5aeJkBFP89rNAv6g_t6WNnZyJ"
       xcode: latest
       node: 22
     scripts:
       - name: Install JavaScript dependencies
         script: npm install --no-audit --no-fund
+      - name: Verify Supabase build configuration
+        script: |
+          test -n "$VITE_SUPABASE_URL" || { echo "Missing VITE_SUPABASE_URL"; exit 1; }
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "Missing VITE_SUPABASE_PUBLISHABLE_KEY"; exit 1; }
       - name: Build web application
         script: npm run build
       - name: Sync Capacitor iOS project
@@ -49,10 +55,17 @@ workflows:
     environment:
       groups:
         - otakit
+      vars:
+        VITE_SUPABASE_URL: "https://lmsgtfyondjafvuqzuvz.supabase.co"
+        VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_5E3Ogf5aeJkBFP89rNAv6g_t6WNnZyJ"
       node: 22
     scripts:
       - name: Install JavaScript dependencies
         script: npm install --no-audit --no-fund
+      - name: Verify Supabase build configuration
+        script: |
+          test -n "$VITE_SUPABASE_URL" || { echo "Missing VITE_SUPABASE_URL"; exit 1; }
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "Missing VITE_SUPABASE_PUBLISHABLE_KEY"; exit 1; }
       - name: Build web assets
         script: npm run build
       - name: Upload and release OTA bundle
