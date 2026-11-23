@@ -880,7 +880,7 @@ export function buildFinancialContextForAI(
   // De-duplicate salary-plan commitments against the commitments module by record id.
   const uniqueCommitments = Array.from(new Map([
     ...openCommitments,
-    ...salaryRows.filter(r => r.plannerType === 'commitment' && !r.isDemo),
+    ...real('salary').filter(r => r.plannerType === 'commitment'),
   ].map(row => [row.id, row])).values());
   const criticalObligations = [...uniqueCommitments, ...openInstallments]
     .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
