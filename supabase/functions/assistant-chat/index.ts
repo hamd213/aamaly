@@ -178,13 +178,22 @@ Deno.serve(async (req: Request) => {
     });
 
     if (!upstream.ok) {
+      const providerError = await upstream.text().catch(() => "");
+      console.error("[assistant-chat] Groq request failed", {
+        status: upstream.status,
+        model: Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b",
+        body: providerError.slice(0, 1200),
+      });
       if (upstream.status === 401 || upstream.status === 403) {
         return json({ error: "مفتاح Groq غير مقبول. راجع إعدادات Supabase Secrets." }, 502, origin);
       }
       if (upstream.status === 429) {
         return json({ error: "وصلنا إلى حد الاستخدام المؤقت. انتظر قليلًا ثم حاول مجددًا." }, 503, origin);
       }
-      return json({ error: "خدمة الذكاء الاصطناعي لم تستجب بشكل سليم. حاول لاحقًا." }, 502, origin);
+      if (upstream.status >= 500) {
+        return json({ error: "خدمة الذكاء الاصطناعي تواجه ضغطًا مؤقتًا. حاول بعد قليل." }, 503, origin);
+      }
+      return json({ error: "تعذر على خدمة الذكاء الاصطناعي معالجة الطلب. حاول مرة أخرى." }, 502, origin);
     }
 
     const data = await upstream.json();
