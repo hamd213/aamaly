@@ -132,7 +132,7 @@ function readConfig(): Config {
       for (const [moduleId, style] of Object.entries(rawStyles)) {
         if (!builtIns.some(([id]) => id === moduleId) || !style || typeof style !== 'object' || Array.isArray(style)) continue;
         const candidate = style as Record<string, unknown>;
-        const validColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+        const validColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
         const clean: ModuleStyle = {};
         if (validColor(candidate.accent)) clean.accent = candidate.accent;
         if (validColor(candidate.background)) clean.background = candidate.background;
