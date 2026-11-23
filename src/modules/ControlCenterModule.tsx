@@ -158,14 +158,14 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [editingSectionBackground, setEditingSectionBackground] = useState('#F2F7F5');
   const [editingSectionIcon, setEditingSectionIcon] = useState('boxes');
   useEffect(() => { if (initialSectionId) { setSelectedId(initialSectionId); setTab('records'); if (restoredRecordDraft && restoredRecordDraft.sectionId !== initialSectionId) { setRecordFormOpen(false); setEditingRecordId(''); setRecordValues({}); } } }, [initialSectionId, restoredRecordDraft]);
+  const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
+  const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   useEffect(() => {
     try {
       if (recordFormOpen && selected) localStorage.setItem(RECORD_DRAFT_KEY, JSON.stringify({ isOpen: true, sectionId: selected.id, editingRecordId, values: recordValues }));
       else if (!restoredRecordDraft || draftMatchesInitialSection) localStorage.removeItem(RECORD_DRAFT_KEY);
     } catch { /* Keep the form usable if local storage is unavailable. */ }
   }, [recordFormOpen, selectedId, editingRecordId, recordValues, restoredRecordDraft, draftMatchesInitialSection]);
-  const orderedSections = useMemo(() => [...config.sections].sort((a, b) => (a.order ?? config.sections.indexOf(a)) - (b.order ?? config.sections.indexOf(b))), [config.sections]);
-  const selected = config.sections.find(s => s.id === selectedId) || orderedSections.find(s => !s.archived) || null;
   const selectedRecords = selected ? (config.records[selected.id] || []) : [];
   const activeFields = selected?.fields.filter(f => !f.archived) || [];
   const targetFields = (fieldModuleId ? config.moduleFields[fieldModuleId] || [] : selected?.fields || []).filter(field => !field.archived);
