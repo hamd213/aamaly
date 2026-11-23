@@ -9,10 +9,35 @@ type CustomSection = { id: string; name: string; fields: CustomField[]; createdA
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
 type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
-type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]> };
+type HomeCardPreferences = { hiddenCards: string[]; order: string[]; showBalances: boolean };
+type Config = { version: 4; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]>; home: HomeCardPreferences };
 type HistoryEntry = { id: string; at: string; snapshot: string };
 const STORAGE_KEY = 'aamaly-control-center-v1';
 const HISTORY_KEY = 'aamaly-control-center-history-v1';
+const HOME_CARD_ORDER = ['finance','goals','people','wealth','family','documents'];
+const HOME_CARD_LABELS = { finance: ['الإدارة المالية','Finance management'], goals: ['الأهداف المالية','Financial goals'], people: ['الأشخاص والجهات','People & entities'], wealth: ['الأصول والثروة','Assets & wealth'], family: ['العائلة والحياة','Family & life'], documents: ['المستندات والفواتير','Documents & bills'] } as const;
+function readHomePreferences(): HomeCardPreferences {
+  const readArray = (key: string): string[] => {
+    try { const raw = localStorage.getItem(key); const value = raw ? JSON.parse(raw) as unknown : []; return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []; } catch { return []; }
+  };
+  let hiddenCards = readArray('aamaly-dashboard-hidden-cards').filter(id => HOME_CARD_ORDER.includes(id));
+  try {
+    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
+      localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
+      if (!hiddenCards.includes('wealth')) hiddenCards = [...hiddenCards, 'wealth'];
+    }
+  } catch { /* Keep the current visibility preference if storage is unavailable. */ }
+  const savedOrder = readArray('aamaly-dashboard-order-v1').filter(id => HOME_CARD_ORDER.includes(id));
+  let showBalances = true;
+  try { const raw = localStorage.getItem('aamaly-show-balances'); if (raw !== null) showBalances = JSON.parse(raw) !== false; } catch { /* use default */ }
+  return { hiddenCards, order: [...savedOrder, ...HOME_CARD_ORDER.filter(id => !savedOrder.includes(id))], showBalances };
+}
+function writeHomePreferences(home: HomeCardPreferences): void {
+  localStorage.setItem('aamaly-dashboard-hidden-cards', JSON.stringify(home.hiddenCards));
+  localStorage.setItem('aamaly-dashboard-order-v1', JSON.stringify(home.order));
+  localStorage.setItem('aamaly-show-balances', JSON.stringify(home.showBalances));
+  localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
+}
 const MAX_HISTORY_ENTRIES = 8;
 const MAX_HISTORY_CHARS = 600_000;
 function limitHistory(entries: HistoryEntry[]): HistoryEntry[] {
@@ -32,7 +57,7 @@ function readHistory(): HistoryEntry[] {
     return Array.isArray(parsed) ? limitHistory(parsed.filter(item => item && typeof item.id === 'string' && typeof item.at === 'string' && typeof item.snapshot === 'string')) : [];
   } catch { return []; }
 }
-const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {} };
+const defaults: Config = { version: 4, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {}, home: { hiddenCards: ['wealth'], order: HOME_CARD_ORDER, showBalances: true } };
 const navigationModules: NavigationModule[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
   { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals' }, { id: 'family', ar: 'العائلة', en: 'Family' },
@@ -60,7 +85,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now().toString(36) + '-' 
 function readConfig(): Config {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
+    if (!raw) return { ...defaults, home: readHomePreferences() };
     const value = JSON.parse(raw) as Partial<Config> & { sections?: CustomSection[] };
     const sections = Array.isArray(value.sections) ? value.sections.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.fields)).map(s => ({
       ...s, fields: s.fields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })),
@@ -81,7 +106,7 @@ function readConfig(): Config {
         moduleFields[targetId] = [...(moduleFields[targetId] || []), ...normalized];
       }
     }
-    return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields };
+    return { version: 4, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields, home: readHomePreferences() };
   } catch { return defaults; }
 }
 
@@ -91,7 +116,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const [config, setConfig] = useState<Config>(readConfig);
   const lastSavedConfigRef = useRef(JSON.stringify(config));
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(readHistory);
-  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history'>('sections');
+  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history' | 'home'>('sections');
   const [newSection, setNewSection] = useState('');
   const [newSectionParent, setNewSectionParent] = useState('');
   const [newSectionIcon, setNewSectionIcon] = useState('boxes');
@@ -126,6 +151,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     try {
       const previousSnapshot = lastSavedConfigRef.current;
       localStorage.setItem(STORAGE_KEY, serialized);
+      try { writeHomePreferences(config.home); } catch { /* Preserve the main Control Center configuration if a preference key cannot be saved. */ }
       lastSavedConfigRef.current = serialized;
       const nextHistory = limitHistory([...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: previousSnapshot }]);
       let historySaved = false;
@@ -153,6 +179,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     { id: 'appearance' as const, label: t('الشكل والخطوط','Appearance'), icon: Palette },
     { id: 'modules' as const, label: t('التنقل','Navigation'), icon: Layers3 },
     { id: 'history' as const, label: t('السجل والتراجع','History & undo'), icon: RotateCcw },
+    { id: 'home' as const, label: t('الرئيسية','Home'), icon: Home },
   ], [ar]);
 
   const addSection = () => {
@@ -232,6 +259,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       if (!restored || !Array.isArray(restored.sections) || !restored.records || typeof restored.records !== 'object') throw new Error('Invalid restore point');
       const serialized = JSON.stringify(restored);
       localStorage.setItem(STORAGE_KEY, serialized);
+      writeHomePreferences(restored.home || readHomePreferences());
       localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
       lastSavedConfigRef.current = serialized;
       setHistoryEntries(nextHistory);
@@ -240,6 +268,14 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       setNotice(t('تم التراجع عن آخر تغيير.','The last change was undone.'));
     } catch { setNotice(t('تعذر استعادة نقطة التراجع.','Could not restore this undo point.')); }
   };
+  const toggleHomeCard = (id: string) => setConfig(current => ({ ...current, home: { ...current.home, hiddenCards: current.home.hiddenCards.includes(id) ? current.home.hiddenCards.filter(item => item !== id) : [...current.home.hiddenCards, id] } }));
+  const moveHomeCard = (id: string, offset: -1 | 1) => setConfig(current => {
+    const order = [...current.home.order]; const from = order.indexOf(id); const to = from + offset;
+    if (from < 0 || to < 0 || to >= order.length) return current;
+    [order[from], order[to]] = [order[to], order[from]];
+    return { ...current, home: { ...current.home, order } };
+  });
+  const toggleHomeBalances = () => setConfig(current => ({ ...current, home: { ...current.home, showBalances: !current.home.showBalances } }));
   const toggleNavigationModule = (id: string) => {
     if (id === 'settings') return;
     setConfig(current => {
@@ -310,7 +346,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 14%, transparent)', color: 'var(--aamaly-user-accent, #1b8f79)' }}><SlidersHorizontal size={22}/></span>
       <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 11, opacity: .65, letterSpacing: '.08em' }}>AAMALY CONTROL CENTER</div><h2 style={{ ...title, fontSize: 20 }}>{t('مركز التحكم الشامل','Complete Control Center')}</h2><p style={{ margin: '5px 0 0', opacity: .7, fontSize: 13 }}>{t('أنشئ أقسامك وحقولك وسجلاتك واربطها ببعض.','Create sections, fields, records and connect them.')}</p></div>
     </header>
-    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(6,minmax(0,1fr))', gap: 6 }}>
+    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 6 }}>
       {tabs.map(item => { const Icon = item.icon; return <button key={item.id} type="button" onClick={() => setTab(item.id)} style={{ ...button, justifyContent: 'center', borderColor: tab === item.id ? 'var(--aamaly-user-accent, #1b8f79)' : undefined, background: tab === item.id ? 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 10%, var(--surface, #fff))' : undefined, fontSize: 11, padding: '11px 3px' }}><Icon size={15}/>{item.label}</button>; })}
     </nav>
     <div style={{ ...card, display: 'grid', gap: 8 }}>
@@ -355,6 +391,10 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <div style={card}><h3 style={title}>{t('ترتيب وإظهار الأقسام الأساسية','Arrange and show built-in sections')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يمكنك إخفاء القسم من القائمة الجانبية أو تغيير ترتيبه. هذا لا يحذف القسم أو بياناته، والإعدادات تظل ظاهرة دائمًا.','Hide a section from the sidebar or change its order. This never deletes the section or its data; Settings always remains visible.')}</p>
         {orderedNavigationModules.map((module, index) => { const hidden = config.modules.hiddenNavigation.includes(module.id); return <div key={module.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 0', borderBottom: '1px solid var(--border, #eee)', opacity: hidden ? .55 : 1 }}><span style={{ flex: 1, fontSize: 13 }}>{t(module.ar,module.en)}{module.id === 'settings' ? ' · ' + t('أساسي','Required') : ''}</span><button type="button" style={button} onClick={() => moveNavigationModule(module.id,-1)} disabled={index === 0} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} onClick={() => moveNavigationModule(module.id,1)} disabled={index === orderedNavigationModules.length-1} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{ ...button, minWidth: 78, justifyContent: 'center' }} onClick={() => toggleNavigationModule(module.id)} disabled={module.id === 'settings'}>{module.id === 'settings' ? t('ظاهر دائمًا','Always shown') : hidden ? t('مخفي','Hidden') : t('ظاهر','Visible')}</button></div>; })}
       </div>
+    </div>}
+    {tab === 'home' && <div style={{ display: 'grid', gap: 12 }}>
+      <div style={card}><h3 style={title}>{t('تخصيص الصفحة الرئيسية','Customize Home')}</h3><label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 12, fontSize: 13 }}><input type="checkbox" checked={config.home.showBalances} onChange={toggleHomeBalances}/>{t('إظهار الأرصدة والقيم المالية','Show balances and financial amounts')}</label><p style={{ fontSize: 12, opacity: .65, marginBottom: 0 }}>{t('إيقاف هذا الخيار يخفي الأرقام المالية من العرض دون تغيير البيانات أو الحسابات.','Turning this off hides financial amounts from view without changing records or calculations.')}</p></div>
+      <div style={card}><h3 style={title}>{t('ترتيب وإظهار بطاقات الرئيسية','Arrange and show Home cards')}</h3>{config.home.order.map((id,index)=>{const label=HOME_CARD_LABELS[id as keyof typeof HOME_CARD_LABELS];if(!label)return null;const hidden=config.home.hiddenCards.includes(id);return <div key={id} style={{display:'flex',alignItems:'center',gap:8,padding:'9px 0',borderBottom:'1px solid var(--border, #eee)',opacity:hidden?.55:1}}><span style={{flex:1,fontSize:13}}>{t(label[0],label[1])}</span><button type="button" style={button} disabled={index===0} onClick={()=>moveHomeCard(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} disabled={index===config.home.order.length-1} onClick={()=>moveHomeCard(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{...button,minWidth:76,justifyContent:'center'}} onClick={()=>toggleHomeCard(id)}>{hidden?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>})}</div>
     </div>}
     {tab === 'history' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}>{t('سجل تغييرات مركز التحكم','Control Center change history')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يحتفظ التطبيق بآخر 30 نقطة استعادة لإعدادات وأقسام وحقول مركز التحكم. التراجع يعيد الحالة السابقة دون حذف بيانات الموديولات المالية.','The app keeps the latest 30 restore points for Control Center sections, fields and preferences. Undo restores the previous Control Center state without deleting financial module data.')}</p><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff', opacity: historyEntries.length ? 1 : .5 }} disabled={!historyEntries.length} onClick={undoLastChange}><RotateCcw size={15}/>{t('التراجع عن آخر تغيير','Undo last change')}</button></div>
