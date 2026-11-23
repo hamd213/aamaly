@@ -197,7 +197,7 @@ function App() {
     } catch { /* ignore */ }
   }, [readAlertIds]);
   useEffect(() => {
-    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlNavigation(readControlNavigationPreferences()); setHomeCustomSections(readHomeCustomSections()); };
+    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlNavigation(readControlNavigationPreferences()); setHomeCustomSections(readHomeCustomSections()); setShowBalance(readPreference<boolean>('aamaly-show-balances', true)); setHiddenDashboardModules(readDashboardHiddenModules()); setDashboardOrder(readDashboardOrder()); };
     refreshAppearance();
     window.addEventListener('aamaly-workspace-updated', refreshAppearance);
     window.addEventListener('aamaly-cloud-data-updated', refreshAppearance);
