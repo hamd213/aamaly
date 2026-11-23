@@ -8,7 +8,7 @@ import {
   readCreditCardStore,
   type FinanceRecord,
 } from './domain/finance-selectors';
-import { useCloudSync } from './lib/cloud-sync';
+import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
@@ -364,7 +364,7 @@ function App() {
   };
   const collectBackupData = () => {
     const data: Record<string, string> = {};
-    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).sort().forEach(key => {
+    [...STORAGE_KEYS].sort().forEach(key => {
       const value = localStorage.getItem(key);
       if (value !== null) data[key] = value;
     });
@@ -373,10 +373,16 @@ function App() {
   const restoreBackupData = async (data: unknown) => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(t('محتوى النسخة الاحتياطية غير صالح.','Backup contents are invalid.'));
     const entries = Object.entries(data as Record<string, unknown>);
-    if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
+    const allowedKeys = new Set<string>(STORAGE_KEYS);
+    if (!entries.length || entries.some(([key,value]) => !allowedKeys.has(key) || typeof value !== 'string')) {
+      throw new Error(t('ملف النسخة يحتوي على مفاتيح غير معروفة أو بيانات غير صالحة. لم يتم تغيير أي بيانات.','The backup contains unknown keys or invalid values. No data was changed.'));
+    }
+    const totalBytes = entries.reduce((total, [key, value]) => total + new Blob([key, value as string]).size, 0);
+    if (totalBytes > 25 * 1024 * 1024) throw new Error(t('حجم النسخة الاحتياطية أكبر من الحد المسموح (25 ميجابايت).','Backup exceeds the 25 MB safety limit.'));
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData.user) throw new Error(t('سجّل الدخول قبل استعادة النسخة حتى تتزامن بياناتك بأمان.','Sign in before restoring so your data can be synced safely.'));
-    // Preserve the current device state as a separate cloud snapshot before replacing anything.
+
+    // Save an independent cloud safety snapshot before touching either local or cloud data.
     const currentData = collectBackupData();
     if (Object.keys(currentData).length) {
       const safetySnapshot = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data: currentData };
@@ -388,14 +394,31 @@ function App() {
       });
       if (safetyError) throw new Error(t('تعذر حفظ نسخة أمان من بياناتك الحالية؛ لم تتم الاستعادة.','Could not save a safety snapshot of current data; restore was cancelled.'));
     }
+
     const cloudData: Record<string, unknown> = {};
     entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
-    const { error: cloudError } = await supabase.from('user_data').upsert({ user_id: authData.user.id, data: cloudData, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-    if (cloudError) throw cloudError;
-    localStorage.removeItem('aamaly-local-clear-mode');
-    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).forEach(key => localStorage.removeItem(key));
-    entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
-    window.location.reload();
+    const originalData = currentData;
+    try {
+      // Stage the validated snapshot locally first; retain the current owner/session metadata.
+      for (const key of STORAGE_KEYS) localStorage.removeItem(key);
+      entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
+      const { error: cloudError } = await supabase.from('user_data').upsert({
+        user_id: authData.user.id,
+        data: cloudData,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (cloudError) throw cloudError;
+      localStorage.removeItem('aamaly-cloud-dirty-v1');
+      localStorage.removeItem('aamaly-local-clear-mode');
+      window.location.reload();
+    } catch (error) {
+      // If local staging or the cloud write fails, restore this device's prior snapshot.
+      try {
+        for (const key of STORAGE_KEYS) localStorage.removeItem(key);
+        Object.entries(originalData).forEach(([key,value]) => localStorage.setItem(key, value));
+      } catch { /* Best effort rollback; the cloud safety snapshot remains available. */ }
+      throw error;
+    }
   };
   const clearAllLocalData = () => {
     if (!cloudBackupConfirmed) {
