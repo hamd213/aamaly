@@ -4350,6 +4350,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     ['--aamaly-user-accent' as string]: accent,
     ['--aamaly-user-radius' as string]: radius + 'px',
     ['--aamaly-module-bg' as string]: background,
+    ['--surface' as string]: validColor(merged.cardBackground, '#FFFFFF'),
+    ['--line' as string]: validColor(merged.borderColor, '#E2E8F0'),
   } as CSSProperties}>
     <WorkspaceSectionContent section={section} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>
   </div>;
