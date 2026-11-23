@@ -7,6 +7,7 @@ import {
   resolveRealtimeData,
   STORAGE_KEYS,
   mergeControlCenterData,
+  mergeControlCenterHistory,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
@@ -53,6 +54,14 @@ describe('cloud-sync helpers', () => {
     expect(fields.map(field => field.id)).toEqual(['f1', 'f2']);
     expect(fields.find(field => field.id === 'f1')?.label).toBe('Updated label');
     expect(merged.home).toEqual({ hiddenCards: ['wealth'], order: ['people'], showBalances: false });
+  });
+
+  it('merges Control Center restore points from both devices in time order', () => {
+    const merged = mergeControlCenterHistory(
+      [{ id: 'local-change', at: '2026-11-23T10:00:00.000Z', snapshot: '{"local":true}' }],
+      [{ id: 'cloud-change', at: '2026-11-23T09:00:00.000Z', snapshot: '{"cloud":true}' }]
+    ) as Array<{ id: string }>;
+    expect(merged.map(entry => entry.id)).toEqual(['cloud-change', 'local-change']);
   });
 
   it('parses both JSON-encoded and legacy raw string values for aamaly-finance-last-tab', () => {
