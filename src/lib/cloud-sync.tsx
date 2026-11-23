@@ -316,6 +316,8 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   const [offline, setOffline] = useState(false);
   const applyingCloudRef = useRef(false);
   const syncTimerRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
   const lastPushedHashRef = useRef<string>('');
 
   useEffect(() => {
@@ -390,13 +392,20 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
 
   const flushSync = useCallback(() => {
     if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
-    const payload = readLocalData();
-    const payloadHash = stableStringify(payload);
-    if (payloadHash === lastPushedHashRef.current && localStorage.getItem(DIRTY_KEY) !== '1') {
+    if (syncInFlightRef.current) {
+      syncQueuedRef.current = true;
       return;
     }
+
+    const payload = readLocalData();
+    const payloadHash = stableStringify(payload);
+    if (payloadHash === lastPushedHashRef.current && localStorage.getItem(DIRTY_KEY) !== '1') return;
+
+    syncInFlightRef.current = true;
+    syncQueuedRef.current = false;
     try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
     setSyncing(true);
+
     void supabase.from('user_data').upsert({
       user_id: user.id,
       data: payload,
@@ -409,16 +418,30 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         } else {
           lastPushedHashRef.current = payloadHash;
           setOffline(false);
-          try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+          // Clear the dirty marker only if no newer local edit happened during this request.
+          if (stableStringify(readLocalData()) === payloadHash) {
+            try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+          } else {
+            syncQueuedRef.current = true;
+          }
         }
-        setSyncing(false);
       },
       error => {
         console.error('Aamaly cloud sync failed:', error);
         setOffline(true);
-        setSyncing(false);
       },
-    );
+    ).finally(() => {
+      syncInFlightRef.current = false;
+      setSyncing(false);
+      if (syncQueuedRef.current) {
+        syncQueuedRef.current = false;
+        if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = window.setTimeout(() => {
+          syncTimerRef.current = null;
+          flushSync();
+        }, SYNC_DEBOUNCE_MS);
+      }
+    });
   }, [ready, user.id]);
 
   const syncNow = useCallback(() => {
