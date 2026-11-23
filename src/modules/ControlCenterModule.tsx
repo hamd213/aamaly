@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { readAuditLog, type AuditEntry } from '../lib/audit-log';
 import { Archive, Boxes, Plus, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck, FilePlus2, RotateCcw, Wallet, Home, Users, FolderOpen, Target, CalendarDays, Star, Eye, EyeOff, ChevronUp, ChevronDown, Download, Upload } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -136,6 +137,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const draftMatchesInitialSection = (!restoredRecordDraft || draftSectionExists) && (!initialSectionId || restoredRecordDraft?.sectionId === initialSectionId);
   const lastSavedConfigRef = useRef(JSON.stringify(config));
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(readHistory);
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>(readAuditLog);
   const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history' | 'home'>('sections');
   const [newSection, setNewSection] = useState('');
   const [newSectionParent, setNewSectionParent] = useState('');
@@ -197,8 +199,15 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       setConfig(next);
       setHistoryEntries(readHistory());
     };
+    const refreshAudit = () => setAuditEntries(readAuditLog());
     window.addEventListener('aamaly-cloud-data-updated', refresh);
-    return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
+    window.addEventListener('aamaly-workspace-updated', refreshAudit);
+    window.addEventListener('aamaly-cloud-data-updated', refreshAudit);
+    return () => {
+      window.removeEventListener('aamaly-cloud-data-updated', refresh);
+      window.removeEventListener('aamaly-workspace-updated', refreshAudit);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshAudit);
+    };
   }, []);
 
   const tabs = useMemo(() => [
@@ -545,6 +554,22 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <div style={card}><h3 style={title}>{t('نسخ إعدادات مركز التحكم','Control Center backup')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('صدّر الأقسام والحقول والسجلات المخصصة والتفضيلات في ملف JSON، أو استورد نسخة سابقة. الاستيراد لا يغيّر الحسابات أو المعاملات المالية.','Export custom sections, fields, records and preferences to JSON, or import a previous backup. Import does not change financial accounts or transactions.')}</p><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={exportControlCenterBackup}><Download size={15}/>{t('تصدير نسخة','Export backup')}</button><button type="button" style={button} onClick={() => importInputRef.current?.click()}><Upload size={15}/>{t('استيراد نسخة','Import backup')}</button><input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={event => void importControlCenterBackup(event.target.files?.[0])}/></div></div>
       <div style={card}><h3 style={title}>{t('سجل تغييرات مركز التحكم','Control Center change history')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يحتفظ التطبيق بآخر 8 نقاط استعادة لإعدادات وأقسام وحقول مركز التحكم. التراجع يعيد الحالة السابقة دون حذف بيانات الموديولات المالية.','The app keeps the latest 8 restore points for Control Center sections, fields and preferences. Undo restores the previous Control Center state without deleting financial module data.')}</p><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff', opacity: historyEntries.length ? 1 : .5 }} disabled={!historyEntries.length} onClick={undoLastChange}><RotateCcw size={15}/>{t('التراجع عن آخر تغيير','Undo last change')}</button></div>
       <div style={card}><h3 style={title}>{t('نقاط الاستعادة','Restore points')} · {historyEntries.length}/8</h3>{historyEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر هنا نقاط الاستعادة بعد أول تعديل.','Restore points will appear here after your first change.')}</p> : [...historyEntries].reverse().map((entry,index) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)' }}><span style={{ fontSize: 13 }}>{t('نقطة استعادة','Restore point')} {historyEntries.length-index}</span><small style={{ opacity: .6 }}>{new Date(entry.at).toLocaleString(ar ? 'ar' : 'en')}</small></div>)}</div>
+      <div style={card}>
+        <h3 style={title}>{t('سجل العمليات والبيانات','Business activity audit log')} · {auditEntries.length}</h3>
+        <p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يسجل إنشاء السجلات وتعديلها وحذفها في الموديولات، مع أسماء الحقول المتغيرة فقط. لا يخزن قيم الأرصدة أو المبالغ أو الملاحظات داخل سجل التدقيق.','Tracks record creation, updates and deletion across modules, storing changed field names only—not balances, amounts or notes.')}</p>
+        {auditEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر العمليات هنا بعد أول تغيير على السجلات.','Activity will appear here after the first record change.')}</p> : [...auditEntries].reverse().slice(0, 50).map(entry => {
+          const moduleName = config.sections.find(section => section.id === entry.module)?.name || builtIns.find(([id]) => id === entry.module)?.[1] || navigationModules.find(module => module.id === entry.module)?.ar || entry.module;
+          const actionLabel = entry.action === 'created' ? t('إنشاء','Created') : entry.action === 'updated' ? t('تعديل','Updated') : t('حذف','Deleted');
+          return <div key={entry.id} style={{ display: 'grid', gap: 4, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 13 }}>{entry.recordLabel}</strong>
+              <span style={{ fontSize: 11, opacity: .7 }}>{actionLabel} · {moduleName}</span>
+              <small style={{ marginInlineStart: 'auto', opacity: .55 }}>{new Date(entry.at).toLocaleString(ar ? 'ar' : 'en')}</small>
+            </div>
+            {entry.changedFields.length > 0 && <small style={{ opacity: .65 }}>{t('الحقول المتغيرة: ','Changed fields: ')}{entry.changedFields.join('، ')}</small>}
+          </div>;
+        })}
+      </div>
     </div>}
     {tab === 'appearance' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}><Type size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('الخطوط والقراءة','Typography')}</h3><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={config.appearance.fontFamily} onChange={e => updateAppearance({ fontFamily: e.target.value })}>{fonts.map(f => <option key={f.value} value={f.value}>{t(f.ar,f.en)}</option>)}</select></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('حجم الخط','Font size')} · {config.appearance.fontSize}px<input type="range" min="13" max="22" value={config.appearance.fontSize} onChange={e => updateAppearance({ fontSize: Number(e.target.value) })}/></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {config.appearance.fontWeight}<input type="range" min="400" max="800" step="100" value={config.appearance.fontWeight} onChange={e => updateAppearance({ fontWeight: Number(e.target.value) })}/></label><p style={{ margin: '10px 0 0', fontSize: config.appearance.fontSize, fontWeight: config.appearance.fontWeight, fontFamily: config.appearance.fontFamily === 'system' ? 'inherit' : config.appearance.fontFamily }}>{t('معاينة النص داخل مركز التحكم','Preview text inside Control Center')}</p></div>
