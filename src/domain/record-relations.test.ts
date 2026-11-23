@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectLinkedRecordDeletionIds, syncPrimaryInstallmentLedger } from './record-relations';
+import { collectLinkedRecordDeletionIds, findCustomRelationDependents, syncPrimaryInstallmentLedger } from './record-relations';
 
 describe('linked record automation', () => {
   it('updates the primary installment ledger entry when its source installment changes', () => {
@@ -51,8 +51,7 @@ describe('linked record automation', () => {
 });
 
 describe('custom relation deletion safety', () => {
-  it('finds records that still reference a target record across built-in modules', async () => {
-    const { findCustomRelationDependents } = await import('./record-relations');
+  it('finds records that still reference a target record across built-in modules', () => {
     const dependents = findCustomRelationDependents({
       fieldsByModule: {
         commitments: [{ id: 'linked-account', label: 'حساب السداد', type: 'relation', relationTo: 'money' }],
@@ -68,8 +67,7 @@ describe('custom relation deletion safety', () => {
     expect(dependents).toEqual([{ moduleId: 'commitments', fieldLabel: 'حساب السداد', recordTitle: 'Electricity' }]);
   });
 
-  it('returns no dependents after the referencing record is removed or unlinked', async () => {
-    const { findCustomRelationDependents } = await import('./record-relations');
+  it('returns no dependents after the referencing record is removed or unlinked', () => {
     expect(findCustomRelationDependents({
       fieldsByModule: { commitments: [{ id: 'account', label: 'Account', type: 'relation', relationTo: 'money' }] },
       recordsByModule: { commitments: [{ id: 'bill-1', customFields: { account: '' } }] },
