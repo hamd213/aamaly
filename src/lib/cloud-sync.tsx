@@ -216,6 +216,25 @@ export function mergeControlCenterData(localValue: unknown, cloudValue: unknown)
   };
 }
 
+/**
+ * Resolves edits to the same record across devices. Records written by newer
+ * builds carry updatedAt; legacy records without timestamps retain local-wins
+ * behaviour so an upgrade never discards an unsynced local edit.
+ */
+export function preferWorkspaceRecord(localRecord: unknown, cloudRecord: unknown): unknown {
+  const timestamp = (value: unknown): number => {
+    if (!value || typeof value !== 'object') return Number.NaN;
+    const record = value as Record<string, unknown>;
+    const raw = typeof record.updatedAt === 'string' ? record.updatedAt : typeof record.updated_at === 'string' ? record.updated_at : '';
+    return raw ? Date.parse(raw) : Number.NaN;
+  };
+  const localTime = timestamp(localRecord);
+  const cloudTime = timestamp(cloudRecord);
+  if (Number.isFinite(localTime) && Number.isFinite(cloudTime) && cloudTime > localTime) return cloudRecord;
+  if (!Number.isFinite(localTime) && Number.isFinite(cloudTime)) return cloudRecord;
+  return localRecord;
+}
+
 export function mergeWorkspaceData(
   localValue: unknown,
   cloudValue: unknown,
@@ -239,7 +258,8 @@ export function mergeWorkspaceData(
     for (const row of localRows) {
       const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
       if (!id || deletedTombstones[id]) continue;
-      byId.set(id, row);
+      const existing = byId.get(id);
+      if (!existing || preferWorkspaceRecord(row, existing) === row) byId.set(id, row);
     }
     merged[section] = [...byId.values()];
   }
