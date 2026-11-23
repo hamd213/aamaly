@@ -19,7 +19,11 @@ describe('cloud-sync helpers', () => {
       'aamaly-control-center-history-v1': [{ id: 'change-1', snapshot: '{"sections":[]}' }],
     };
     const merged = mergeLocalAndCloudData(local, {});
-    expect(merged['aamaly-control-center-v1']).toEqual(local['aamaly-control-center-v1']);
+    expect(merged['aamaly-control-center-v1']).toEqual({
+      sections: [{ id: 'section-1', name: 'Assets' }],
+      records: {},
+      moduleFields: {},
+    });
     expect(merged['aamaly-control-center-history-v1']).toEqual(local['aamaly-control-center-history-v1']);
   });
 
@@ -48,8 +52,8 @@ describe('cloud-sync helpers', () => {
     expect(sections.map(section => section.id)).toEqual(['s1', 's2', 's3']);
     const records = merged.records as Record<string, Array<{ id: string; title: string }>>;
     expect(records.s1.map(record => record.id)).toEqual(['r2']);
-    expect(records.s2.map(record => record.id)).toEqual(['r1']);
-    expect(records.s2[0].title).toBe('Moved locally');
+    expect(records.s2.map(record => record.id)).toEqual(['r1', 'r3']);
+    expect(records.s2.find(record => record.id === 'r1')?.title).toBe('Moved locally');
     const fields = (merged.moduleFields as Record<string, Array<{ id: string; label: string }>>).money;
     expect(fields.map(field => field.id)).toEqual(['f1', 'f2']);
     expect(fields.find(field => field.id === 'f1')?.label).toBe('Updated label');
