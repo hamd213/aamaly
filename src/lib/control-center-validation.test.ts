@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isValidControlCenterAppearance,
+  isValidControlCenterHomePreferences,
+  isValidControlCenterModulePreferences,
+} from './control-center-validation';
+
+const fieldIsValid = (field: unknown): boolean => {
+  if (!field || typeof field !== 'object') return false;
+  const value = field as Record<string, unknown>;
+  return typeof value.id === 'string' && typeof value.label === 'string' &&
+    typeof value.type === 'string' && typeof value.required === 'boolean' &&
+    Array.isArray(value.options);
+};
+
+describe('Control Center backup validation', () => {
+  it('accepts every font family offered by the appearance settings', () => {
+    const base = { fontSize: 16, radius: 16, fontWeight: 400, accent: '#1b8f79', background: '#FAF7F0' };
+    for (const fontFamily of ['system', 'Arial, sans-serif', '"Tahoma", sans-serif', '"Georgia", serif']) {
+      expect(isValidControlCenterAppearance({ ...base, fontFamily })).toBe(true);
+    }
+    expect(isValidControlCenterAppearance({ ...base, fontFamily: 'url(javascript:alert(1))' })).toBe(false);
+  });
+
+  it('accepts custom fields on built-in modules and valid built-in relations', () => {
+    const field = { id: 'f1', label: 'Linked account', type: 'relation', required: false, options: [], relationTo: 'money' };
+    expect(isValidControlCenterModulePreferences({
+      hiddenNavigation: [],
+      order: ['finance', 'settings'],
+      moduleFields: { commitments: [field] },
+    }, ['finance', 'people', 'settings'], ['money', 'commitments'], new Set(['custom-section']), fieldIsValid)).toBe(true);
+  });
+
+  it('rejects unknown modules, duplicate field ids, duplicate navigation entries and settings hidden state', () => {
+    const args = [['finance', 'settings'], ['money', 'commitments'], new Set<string>(), fieldIsValid] as const;
+    const base = { hiddenNavigation: [], order: ['finance'], moduleFields: {} };
+    expect(isValidControlCenterModulePreferences({ ...base, moduleFields: { unknown: [] } }, ...args)).toBe(false);
+    expect(isValidControlCenterModulePreferences({ ...base, moduleFields: { money: [
+      { id: 'f1', label: 'A', type: 'text', required: false, options: [] },
+      { id: 'f1', label: 'B', type: 'text', required: false, options: [] },
+    ] } }, ...args)).toBe(false);
+    expect(isValidControlCenterModulePreferences({ ...base, order: ['finance', 'finance'] }, ...args)).toBe(false);
+    expect(isValidControlCenterModulePreferences({ ...base, hiddenNavigation: ['settings'] }, ...args)).toBe(false);
+  });
+
+  it('rejects duplicate or unknown Home cards', () => {
+    expect(isValidControlCenterHomePreferences({ hiddenCards: ['wealth'], order: ['finance', 'people'], showBalances: true }, ['finance', 'people', 'wealth'])).toBe(true);
+    expect(isValidControlCenterHomePreferences({ hiddenCards: ['wealth', 'wealth'], order: ['finance'], showBalances: true }, ['finance', 'wealth'])).toBe(false);
+    expect(isValidControlCenterHomePreferences({ hiddenCards: [], order: ['unknown'], showBalances: true }, ['finance'])).toBe(false);
+  });
+});
