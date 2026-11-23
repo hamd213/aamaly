@@ -130,10 +130,14 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-function restoreLocalData(data: Record<string, unknown>) {
+export function restoreLocalData(data: Record<string, unknown>) {
+  // The cloud snapshot is authoritative for synced keys: absence means deletion.
+  // Keep device/session metadata outside STORAGE_KEYS untouched.
   for (const key of STORAGE_KEYS) {
-    if (!(key in data)) continue;
-    try { localStorage.setItem(key, JSON.stringify(data[key])); } catch { /* Keep the cloud copy if local storage is unavailable. */ }
+    try {
+      if (Object.prototype.hasOwnProperty.call(data, key)) localStorage.setItem(key, JSON.stringify(data[key]));
+      else localStorage.removeItem(key);
+    } catch { /* Keep the cloud copy if local storage is unavailable. */ }
   }
 }
 
