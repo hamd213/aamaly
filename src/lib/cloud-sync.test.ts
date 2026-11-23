@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   parseStoredValue,
   mergeLocalAndCloudData,
@@ -8,6 +8,7 @@ import {
   STORAGE_KEYS,
   mergeControlCenterData,
   mergeControlCenterHistory,
+  restoreLocalData,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
@@ -66,6 +67,27 @@ describe('cloud-sync helpers', () => {
       [{ id: 'cloud-change', at: '2026-11-23T09:00:00.000Z', snapshot: '{"cloud":true}' }]
     ) as Array<{ id: string }>;
     expect(merged.map(entry => entry.id)).toEqual(['cloud-change', 'local-change']);
+  });
+
+  it('removes stale synced keys from an authoritative cloud snapshot without touching device metadata', () => {
+    const values = new Map<string, string>([
+      ['aamaly-language', '"en"'],
+      ['aamaly-dashboard-order-v1', '["old"]'],
+      ['aamaly-cloud-owner-id', 'user-1'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, String(value)); },
+      removeItem: (key: string) => { values.delete(key); },
+    });
+    try {
+      restoreLocalData({ 'aamaly-language': 'ar' });
+      expect(values.get('aamaly-language')).toBe('"ar"');
+      expect(values.has('aamaly-dashboard-order-v1')).toBe(false);
+      expect(values.get('aamaly-cloud-owner-id')).toBe('user-1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('parses both JSON-encoded and legacy raw string values for aamaly-finance-last-tab', () => {
