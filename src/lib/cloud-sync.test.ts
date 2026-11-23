@@ -147,6 +147,20 @@ describe('cloud-sync helpers', () => {
     expect(mergedCards.moves.map(m => m.id)).toEqual(['cc-move-1']);
   });
 
+  it('prefers the most recently edited workspace record when two devices changed the same record', () => {
+    const merged = mergeWorkspaceData(
+      { money: [{ id: 'account-1', title: 'Phone edit', updatedAt: '2026-11-23T10:00:00.000Z' }] },
+      { money: [
+        { id: 'account-1', title: 'Tablet newer edit', updatedAt: '2026-11-23T11:00:00.000Z' },
+        { id: 'account-2', title: 'Cloud-only account', updatedAt: '2026-11-23T09:00:00.000Z' },
+      ] },
+    );
+    expect(merged.money).toEqual([
+      { id: 'account-1', title: 'Tablet newer edit', updatedAt: '2026-11-23T11:00:00.000Z' },
+      { id: 'account-2', title: 'Cloud-only account', updatedAt: '2026-11-23T09:00:00.000Z' },
+    ]);
+  });
+
   it('merges workspace and credit card stores cleanly without tombstones', () => {
     const ws = mergeWorkspaceData(
       { goals: [{ id: 'g1', title: 'Goal 1 Updated' }] },
