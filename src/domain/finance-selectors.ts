@@ -876,6 +876,48 @@ export function buildFinancialContextForAI(
     lines.push(`- ${row.date}${tag} | ${row.title}: ${fmtNum(amt, row.currency || 'KWD')}`);
   }
 
+  // Critical forward obligations are placed early so they survive the context size cap.
+  // De-duplicate salary-plan commitments against the commitments module by record id.
+  const uniqueCommitments = Array.from(new Map([
+    ...openCommitments,
+    ...salaryRows.filter(r => r.plannerType === 'commitment' && !r.isDemo),
+  ].map(row => [row.id, row])).values());
+  const criticalObligations = [...uniqueCommitments, ...openInstallments]
+    .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
+    .sort((a, b) => (a.date || a.startDate || '').localeCompare(b.date || b.startDate || ''));
+  lines.push(ar
+    ? '\\n[5A] قائمة الاستحقاقات القادمة — راجعها قبل أي حكم أو توصية:'
+    : '\\n[5A] Upcoming due items — review before any assessment or recommendation:');
+  const dueTotals = new Map<string, number>();
+  for (const row of criticalObligations) {
+    const dueDate = row.date || row.startDate || '';
+    const dueMonth = row.recurrence && row.recurrence !== 'once'
+      ? (row.startDate || dueDate).slice(0, 7)
+      : (row.plannerType === 'commitment' ? (salaryMonthForDueDate(dueDate) || dueDate.slice(0, 7)) : dueDate.slice(0, 7));
+    const cur = row.currency || 'KWD';
+    const key = `${dueMonth}|${cur}`;
+    dueTotals.set(key, (dueTotals.get(key) || 0) + parseFlexibleNumber(row.amount || 0));
+  }
+  for (const [key, total] of dueTotals) {
+    const [month, cur] = key.split('|');
+    lines.push(`- ${ar ? 'إجمالي مسجل' : 'Recorded total'} ${month} (${cur}): ${fmtNum(total, cur)}`);
+  }
+  for (const row of criticalObligations.slice(0, 45)) {
+    const dueDate = row.date || row.startDate || '-';
+    const cur = row.currency || 'KWD';
+    const recurrence = row.recurrence && row.recurrence !== 'once' ? `, ${row.recurrence}` : '';
+    const type = row.scheduleType ? `, ${row.scheduleType}` : '';
+    lines.push(`- ${dueDate} | ${row.title} | ${fmtNum(parseFlexibleNumber(row.amount || 0), cur)} | ${row.status || 'open'}${recurrence}${type}`);
+  }
+  if (criticalObligations.length > 45) {
+    lines.push(ar
+      ? `- تنبيه: عُرض أقرب 45 استحقاقًا من أصل ${criticalObligations.length}؛ لا تعتبر القائمة كاملة.`
+      : `- Warning: first 45 of ${criticalObligations.length} due items shown; list is not complete.`);
+  }
+  if (!criticalObligations.length) {
+    lines.push(ar ? '- لا توجد استحقاقات بتاريخ/بداية مسجلة في البيانات المرسلة.' : '- No dated due items found in the supplied data.');
+  }
+
   // 6. Salary Plan & 3-Month Cash-Flow Projection
   const salaryRows = real('salary');
   const next3Months = [currentMonth, shiftYearMonth(currentMonth, 1), shiftYearMonth(currentMonth, 2)];
