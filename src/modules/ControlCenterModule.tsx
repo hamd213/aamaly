@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readAuditLog, type AuditEntry } from '../lib/audit-log';
-import { isValidControlCenterAppearance, isValidControlCenterHomePreferences, isValidControlCenterModulePreferences } from '../lib/control-center-validation';
+import { isValidControlCenterAppearance, isValidControlCenterHomePreferences, isValidControlCenterModulePreferences, isValidControlCenterModuleStyles } from '../lib/control-center-validation';
 import { Archive, Boxes, Plus, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck, FilePlus2, RotateCcw, Wallet, Home, Users, FolderOpen, Target, CalendarDays, Star, Eye, EyeOff, ChevronUp, ChevronDown, Download, Upload, Trash2 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -456,6 +456,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
         sectionIds,
         validField,
       )) throw new Error('Invalid module preferences');
+      if (imported.moduleStyles !== undefined && !isValidControlCenterModuleStyles(imported.moduleStyles, builtIns.map(([id]) => id))) throw new Error('Invalid module appearance');
       if (!isValidControlCenterHomePreferences(imported.home, HOME_CARD_ORDER)) throw new Error('Invalid Home preferences');
       const normalized: Config = {
         ...defaults,
