@@ -395,8 +395,49 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const startNewRecord = () => { setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(true); setTab('records'); };
   const saveRecord = () => {
     if (!selected) return;
-    const missing = activeFields.find(f => f.required && (recordValues[f.id] === undefined || recordValues[f.id] === '' || recordValues[f.id] === false));
-    if (missing) { setNotice(t('الحقل الإلزامي مطلوب: ','Required field: ') + missing.label); return; }
+    for (const field of activeFields) {
+      const value = recordValues[field.id];
+      const empty = value === undefined || value === null || value === '' || (field.type === 'checkbox' && value === false);
+      if (field.required && empty) {
+        setNotice(t('الحقل الإلزامي مطلوب: ','Required field: ') + field.label);
+        return;
+      }
+      if (empty) continue;
+      if (field.type === 'text' && typeof value !== 'string') {
+        setNotice(t('قيمة الحقل يجب أن تكون نصًا: ','Field value must be text: ') + field.label);
+        return;
+      }
+      if (field.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) {
+        setNotice(t('أدخل رقمًا صحيحًا في الحقل: ','Enter a valid number for: ') + field.label);
+        return;
+      }
+      if (field.type === 'date') {
+        const date = typeof value === 'string' ? new Date(value) : null;
+        if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+          setNotice(t('أدخل تاريخًا صحيحًا في الحقل: ','Enter a valid date for: ') + field.label);
+          return;
+        }
+      }
+      if (field.type === 'select' && (typeof value !== 'string' || !field.options.includes(value))) {
+        setNotice(t('اختر قيمة من القائمة في الحقل: ','Choose a listed option for: ') + field.label);
+        return;
+      }
+      if (field.type === 'relation' && typeof value !== 'string') {
+        setNotice(t('اختيار العلاقة غير صالح في الحقل: ','Invalid relation value for: ') + field.label);
+        return;
+      }
+      if (field.type === 'relation' && config.sections.some(section => section.id === field.relationTo)) {
+        const relatedExists = (config.records[field.relationTo || ''] || []).some(record => record.id === value && !record.deletedAt);
+        if (!relatedExists) {
+          setNotice(t('السجل المرتبط غير موجود أو مؤرشف في الحقل: ','The related record is missing or archived for: ') + field.label);
+          return;
+        }
+      }
+      if (field.type === 'checkbox' && typeof value !== 'boolean') {
+        setNotice(t('قيمة نعم/لا غير صالحة في الحقل: ','Invalid yes/no value for: ') + field.label);
+        return;
+      }
+    }
     const now = new Date().toISOString();
     const record: CustomRecord = { id: editingRecordId || makeId('record'), values: recordValues, createdAt: editingRecordId ? (selectedRecords.find(r => r.id === editingRecordId)?.createdAt || now) : now, updatedAt: now };
     setConfig(current => {
