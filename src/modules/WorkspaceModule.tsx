@@ -24,7 +24,7 @@ import {
 } from '../domain/finance-selectors';
 import { parseStoredValue, recordDeletedIds } from '../lib/cloud-sync';
 import { findInvalidCustomRelationField } from '../lib/control-center-validation';
-import { collectLinkedRecordDeletionIds, syncPrimaryInstallmentLedger } from '../domain/record-relations';
+import { collectLinkedRecordDeletionIds, findCustomRelationDependents, syncPrimaryInstallmentLedger } from '../domain/record-relations';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import type {
   StyledExcelSheetSpec,
@@ -1175,6 +1175,27 @@ function WorkspaceSectionContent({ section, language, openCreateSignal = 0, quic
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    try {
+      const raw = localStorage.getItem('aamaly-control-center-v1');
+      const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>> } : {};
+      const dependents = findCustomRelationDependents({
+        fieldsByModule: saved.moduleFields || {},
+        recordsByModule: all,
+        targetModuleId: section,
+        targetRecordId: record.id,
+      });
+      if (dependents.length) {
+        const first = dependents[0];
+        setNotice(text(c(
+          'لا يمكن حذف السجل قبل فك ارتباطه من «' + first.recordTitle + '» في حقل «' + first.fieldLabel + '».',
+          'This record is still referenced by “' + first.recordTitle + '” through “' + first.fieldLabel + '”. Unlink it before deleting.'
+        )));
+        return;
+      }
+    } catch {
+      setNotice(text(c('تعذر التحقق من السجلات المرتبطة؛ لم يتم الحذف.','Could not verify linked records; deletion was cancelled.')));
+      return;
+    }
     if ((section === 'commitments' || section === 'installments') && record.sourceInstallmentId) {
       setInstallmentDeleteTarget({ kind: 'row', record });
       return;
