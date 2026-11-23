@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
@@ -23,6 +23,9 @@ import {
   type SmartGoalPlan,
 } from '../domain/finance-selectors';
 import { parseStoredValue, recordDeletedIds } from '../lib/cloud-sync';
+import { findInvalidCustomRelationField } from '../lib/control-center-validation';
+import { collectLinkedRecordDeletionIds, findCustomRelationDependents, syncPrimaryInstallmentLedger } from '../domain/record-relations';
+import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import type {
   StyledExcelSheetSpec,
   StyledPdfSummaryMetric,
@@ -69,7 +72,7 @@ type RecordItem = {
   sourceInstallmentPaymentId?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
-  sourceGoalId?: string;
+  sourceGoalId?: string; updatedAt?: string; customFields?: Record<string, string | number | boolean>;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -258,11 +261,41 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
   );
 }
 
-function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+function WorkspaceSectionContent({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
   const Icon = cfg.icon;
+  const getCustomRelationOptions = (target?: string) => {
+    try {
+      if (!target) return [] as Array<{ id: string; title: string }>;
+      const raw = localStorage.getItem('aamaly-workspace-v1');
+      const data = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+      const dataKeyByModule: Record<string, string> = { finance: 'money', money: 'money', people: 'people', commitments: 'commitments', installments: 'installments', salary: 'salary', wealth: 'wealth', goals: 'goals', family: 'family', life: 'life', documents: 'documents', reports: 'reports' };
+      const dataKey = dataKeyByModule[target] || target;
+      const rows = Array.isArray(data[dataKey]) ? data[dataKey] as Array<{ id?: unknown; title?: unknown; name?: unknown; isDemo?: boolean; deletedAt?: string }> : [];
+      return rows.filter(row => typeof row.id === 'string' && !row.isDemo && !row.deletedAt).map(row => ({ id: String(row.id), title: typeof row.title === 'string' && row.title.trim() ? row.title : typeof row.name === 'string' && row.name.trim() ? row.name : String(row.id) }));
+    } catch { return [] as Array<{ id: string; title: string }>; }
+  };
+  const controlModuleFields = (() => {
+    try {
+      const raw = localStorage.getItem('aamaly-control-center-v1');
+      const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; required?: boolean; options?: string[]; relationTo?: string; archived?: boolean }>> } : {};
+      const fieldSection = (section as string) === 'finance' ? 'money' : section;
+      const primaryFields = saved.moduleFields?.[fieldSection] || [];
+      const financeAliasFields = fieldSection === 'money' ? saved.moduleFields?.finance || [] : [];
+      const fields = [...primaryFields, ...financeAliasFields];
+      if (!Array.isArray(fields)) return [];
+      const activeFields = fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string' && !field.archived);
+      return [...new Map(activeFields.map(field => [field.id, field])).values()];
+    } catch { return []; }
+  })();
+  const validateCustomRelations = (values: Record<string, string | number | boolean> | undefined) =>
+    findInvalidCustomRelationField(
+      controlModuleFields,
+      values,
+      (targetId, recordId) => getCustomRelationOptions(targetId).some(option => option.id === recordId),
+    );
   const [salaryLineOrder, setSalaryLineOrder] = useState<string[]>(() => { try { const value = localStorage.getItem('aamaly-salary-row-order-v1'); const parsed = value ? JSON.parse(value) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } });
   const [draggedSalaryLine, setDraggedSalaryLine] = useState<string | null>(null);
   const reorderSalaryLine = (targetKey: string) => {
@@ -343,21 +376,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const [query, setQuery] = useState('');
   const INSTALLMENT_CREATE_DRAFT_KEY = 'aamaly-installment-create-draft-v1';
+  const SALARY_CREATE_DRAFT_KEY = 'aamaly-salary-create-draft-v1';
+  const CREATE_DRAFT_KEY = section === 'installments' ? INSTALLMENT_CREATE_DRAFT_KEY : `aamaly-${section}-create-draft-v1`;
   type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastPaidDate: string; lastInstallmentAmount: string; trancheCount: string };
   const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' };
-  const readInstallmentCreateDraft = () => {
-    if (section !== 'installments') return null;
+  const readCreateDraft = () => {
+    if (section === 'salary') return null;
     try {
-      const raw = localStorage.getItem(INSTALLMENT_CREATE_DRAFT_KEY);
+      const raw = localStorage.getItem(CREATE_DRAFT_KEY);
       if (!raw) return null;
       const saved = JSON.parse(raw) as { isOpen?: boolean; draft?: Draft; schedule?: ScheduleDraft };
-      return saved && saved.isOpen && saved.draft && saved.schedule ? saved : null;
+      return saved && saved.isOpen && saved.draft ? saved : null;
     } catch { return null; }
   };
-  const [modal, setModal] = useState(() => !!readInstallmentCreateDraft());
+  const readSalaryCreateDraft = () => {
+    if (section !== 'salary') return null;
+    try {
+      const raw = localStorage.getItem(SALARY_CREATE_DRAFT_KEY);
+      if (!raw) return null;
+      const saved = JSON.parse(raw) as { isOpen?: boolean; salaryDraft?: Record<string, unknown> };
+      return saved && saved.isOpen && saved.salaryDraft && typeof saved.salaryDraft === 'object' ? saved.salaryDraft : null;
+    } catch { return null; }
+  };
+  const [modal, setModal] = useState(() => !!readCreateDraft() || !!readSalaryCreateDraft());
   const [editing, setEditing] = useState<RecordItem | null>(null);
-  const [draft, setDraft] = useState<Draft>(() => readInstallmentCreateDraft()?.draft ?? blankDraft());
-  const [schedule, setSchedule] = useState<ScheduleDraft>(() => readInstallmentCreateDraft()?.schedule ?? defaultSchedule);
+  const [draft, setDraft] = useState<Draft>(() => readCreateDraft()?.draft ?? blankDraft());
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => readCreateDraft()?.schedule ?? defaultSchedule);
+  const renderCustomFields = () => controlModuleFields.map(field => {
+    const value = draft.customFields?.[field.id];
+    const update = (next: string | number | boolean) => setDraft(current => ({ ...current, customFields: { ...(current.customFields || {}), [field.id]: next } }));
+    if (field.type === 'checkbox') return <label key={field.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, marginBlock: 8 }}><input type="checkbox" checked={Boolean(value)} onChange={event => update(event.target.checked)}/>{field.label}{field.required ? ' *' : ''}</label>;
+    if (field.type === 'select') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر...','Choose...'))}</option>{(field.options || []).map(option => <option key={option} value={option}>{option}</option>)}</select></label>;
+    if (field.type === 'relation') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر سجلًا مرتبطًا','Choose related record'))}</option>{getCustomRelationOptions(field.relationTo).map(option => <option key={option.id} value={option.id}>{option.title}</option>)}</select></label>;
+    const inputType = field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text';
+    return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<input type={inputType} value={value === undefined ? '' : String(value)} onChange={event => update(field.type === 'number' ? (event.target.value === '' ? '' : Number(event.target.value)) : event.target.value)}/></label>;
+  });
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(() => {
     if (section !== 'installments') return null;
     try { return localStorage.getItem('aamaly-last-open-schedule') || null; } catch { return null; }
@@ -376,15 +429,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
   });
   useEffect(() => {
-    if (section !== 'installments') return;
+    if (section === 'salary') return;
     try {
       if (modal && !editing) {
-        localStorage.setItem(INSTALLMENT_CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, draft, schedule }));
+        localStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, draft, schedule }));
       } else {
-        localStorage.removeItem(INSTALLMENT_CREATE_DRAFT_KEY);
+        localStorage.removeItem(CREATE_DRAFT_KEY);
       }
     } catch { /* keep the in-memory form usable if local storage is unavailable */ }
-  }, [section, modal, editing, draft, schedule]);
+  }, [section, modal, editing, draft, schedule, CREATE_DRAFT_KEY]);
   useEffect(() => {
     try {
       if (section === 'installments') {
@@ -423,7 +476,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     unpaidAmountOverride: string;
   } | null>(null);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
-  const [salaryDraft, setSalaryDraft] = useState({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
+  const [salaryDraft, setSalaryDraft] = useState(() => {
+    const saved = readSalaryCreateDraft();
+    return saved ? { title: String(saved.title ?? ''), amount: String(saved.amount ?? ''), actualAmount: String(saved.actualAmount ?? ''), currency: String(saved.currency ?? 'KWD'), date: String(saved.date ?? today()), plannerType: saved.plannerType === 'income' ? 'income' as const : 'commitment' as const, category: String(saved.category ?? 'سكن'), recurrence: saved.recurrence === 'yearly' || saved.recurrence === 'once' ? saved.recurrence : 'monthly' as const, startDate: String(saved.startDate ?? today()), endDate: String(saved.endDate ?? ''), dueDay: String(saved.dueDay ?? new Date().getDate()), priority: saved.priority === 'important' || saved.priority === 'flexible' ? saved.priority : 'essential' as const, status: String(saved.status ?? 'expected'), paidDate: String(saved.paidDate ?? ''), accountId: String(saved.accountId ?? ''), related: String(saved.related ?? ''), details: String(saved.details ?? ''), customFields: saved.customFields && typeof saved.customFields === 'object' ? saved.customFields as Record<string, string | number | boolean> : {} } : { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '', customFields: {} as Record<string, string | number | boolean> };
+  });
+  useEffect(() => {
+    if (section !== 'salary') return;
+    try {
+      if (modal && !editing) localStorage.setItem(SALARY_CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, salaryDraft }));
+      else localStorage.removeItem(SALARY_CREATE_DRAFT_KEY);
+    } catch { /* keep the in-memory form usable if local storage is unavailable */ }
+  }, [section, modal, editing, salaryDraft]);
+  const renderSalaryCustomFields = () => controlModuleFields.map(field => {
+    const value = salaryDraft.customFields?.[field.id];
+    const update = (next: string | number | boolean) => setSalaryDraft(current => ({ ...current, customFields: { ...(current.customFields || {}), [field.id]: next } }));
+    if (field.type === 'checkbox') return <label key={field.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, marginBlock: 8 }}><input type="checkbox" checked={Boolean(value)} onChange={event => update(event.target.checked)}/>{field.label}{field.required ? ' *' : ''}</label>;
+    if (field.type === 'select') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر...','Choose...'))}</option>{(field.options || []).map(option => <option key={option} value={option}>{option}</option>)}</select></label>;
+    if (field.type === 'relation') return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<select value={value === undefined ? '' : String(value)} onChange={event => update(event.target.value)}><option value="">{text(c('اختر سجلًا مرتبطًا','Choose related record'))}</option>{getCustomRelationOptions(field.relationTo).map(option => <option key={option.id} value={option.id}>{option.title}</option>)}</select></label>;
+    const inputType = field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text';
+    return <label key={field.id} style={{ display: 'grid', gap: 6, marginBlock: 8, fontSize: 13 }}>{field.label}{field.required ? ' *' : ''}<input type={inputType} value={value === undefined ? '' : String(value)} onChange={event => update(field.type === 'number' ? (event.target.value === '' ? '' : Number(event.target.value)) : event.target.value)}/></label>;
+  });
   const defaultCommitmentCategories = ['سكن','قسط سيارة','قسط عقار','جمعية','تحويل لمصر','مرافق','تعليم','أسرة','غذاء','مواصلات','تأمين','ادخار','أخرى'];
   const [commitmentCategories, setCommitmentCategories] = useState<string[]>(() => {
     try {
@@ -478,14 +550,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ]
       : all[section] ?? [];
   const didMountWorkspaceRef = useRef(false);
+  const lastAuditSnapshotRef = useRef('');
+  const skipAuditSnapshotRef = useRef('');
   const [cardStoreVersion, setCardStoreVersion] = useState(0);
   useEffect(() => {
+    const serialized = JSON.stringify(all);
     if (!didMountWorkspaceRef.current) {
       didMountWorkspaceRef.current = true;
+      lastAuditSnapshotRef.current = serialized;
       return;
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+      if (skipAuditSnapshotRef.current !== serialized) {
+        let previous: Record<string, unknown> = {};
+        try { previous = JSON.parse(lastAuditSnapshotRef.current || '{}') as Record<string, unknown>; } catch { /* Start a fresh audit baseline if the prior snapshot is malformed. */ }
+        const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
+        if (entries.length) {
+          try {
+            localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries)));
+          } catch { /* Audit logging is best-effort and must never block saving business records. */ }
+        }
+      }
+      skipAuditSnapshotRef.current = '';
+      lastAuditSnapshotRef.current = serialized;
+      localStorage.setItem(STORAGE_KEY, serialized);
       localStorage.setItem('aamaly-demo-seeded-v1', 'yes');
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
     } catch {
@@ -499,6 +587,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setCardStoreVersion(v => v + 1);
     };
     const refreshFromCloud = () => {
+      const incoming = readAll();
+      skipAuditSnapshotRef.current = JSON.stringify(incoming);
       refreshFromLedger();
       try {
         const orderRaw = localStorage.getItem('aamaly-salary-row-order-v1');
@@ -742,13 +832,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [all.money]);
   const openSalaryCreate = (plannerType: 'income' | 'commitment' = 'commitment') => {
     setEditing(null);
-    setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
+    setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '', customFields: {} });
     setNotice('');
     setModal(true);
   };
   const saveSalary = (event: FormEvent) => {
     event.preventDefault();
     const amount = parseFlexibleNumber(salaryDraft.amount);
+    const missingSalaryCustomField = controlModuleFields.find(field => field.required && (salaryDraft.customFields?.[field.id] === undefined || salaryDraft.customFields?.[field.id] === '' || (field.type === 'checkbox' && salaryDraft.customFields?.[field.id] !== true)));
+    if (missingSalaryCustomField) { setNotice(text(c('الحقل الإلزامي مطلوب: ','Required field: ')) + missingSalaryCustomField.label); return; }
+    const invalidSalaryRelation = validateCustomRelations(salaryDraft.customFields);
+    if (invalidSalaryRelation) { setNotice(text(c('السجل المرتبط غير موجود في الحقل: ','The related record no longer exists for field: ')) + invalidSalaryRelation); return; }
     if (editing?.plannerType && editing.plannerType !== salaryDraft.plannerType) { setNotice(text(c('لا يمكن تغيير نوع البند بعد تسجيله؛ احذف البند وأنشئ النوع الصحيح للحفاظ على سجل الفترات السابقة.','The item type cannot be changed after recording; create a new item of the correct type to preserve period history.'))); return; }
     if (!salaryDraft.title.trim() || !Number.isFinite(amount) || amount <= 0) { setNotice(text(c('أدخل اسماً ومبلغاً صحيحاً أكبر من صفر.','Enter a name and a valid amount greater than zero.'))); return; }
     const duplicate = !editing && [...(all.salary ?? []), ...(all.installments ?? [])].some(row => !row.isDemo && row.currency === salaryDraft.currency && row.title.trim().toLocaleLowerCase() === salaryDraft.title.trim().toLocaleLowerCase() && (row.plannerType ? row.plannerType === salaryDraft.plannerType : (row.scheduleType === 'association' ? 'commitment' : 'commitment') === salaryDraft.plannerType));
@@ -767,21 +861,22 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId };
     const record: RecordItem = {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
+      updatedAt: new Date().toISOString(),
       title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency,
       date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate,
       status: salaryDraft.recurrence === 'once' ? salaryDraft.status : 'expected',
       actualAmount: salaryDraft.recurrence === 'once' && hasActualPosting ? actualAmount.toFixed(3) : undefined,
       details: salaryDraft.details, related: salaryDraft.related, plannerType: salaryDraft.plannerType,
-      plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence, startDate: salaryDraft.startDate,
+      plannerCategory: salaryDraft.category, recurrence: salaryDraft.recurrence as RecordItem['recurrence'], startDate: salaryDraft.startDate,
       endDate: salaryDraft.endDate, dueDay: Math.max(1, Math.min(31, Number(salaryDraft.dueDay) || 1)),
-      priority: salaryDraft.priority, paidDate: salaryDraft.recurrence === 'once' ? salaryDraft.paidDate : undefined,
+      priority: salaryDraft.priority as RecordItem['priority'], customFields: salaryDraft.customFields, paidDate: salaryDraft.recurrence === 'once' ? salaryDraft.paidDate : undefined,
       accountId: salaryDraft.recurrence === 'once' && hasActualPosting ? salaryDraft.accountId : undefined,
       occurrences: { ...(editing?.occurrences ?? {}), [occurrenceMonth]: occurrence }
     };
     const linkedAccount = (all.money ?? []).find(item => item.id === salaryDraft.accountId && (item.kind === 'bank' || item.kind === 'cash') && item.currency === record.currency);
     const linkedIncome: RecordItem | null = hasActualPosting && linkedAccount ? {
       id: 'salary-income-' + record.id + '-' + occurrenceMonth, sourceSalaryId: record.id, sourceSalaryMonth: occurrenceMonth,
-      title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
+      updatedAt: new Date().toISOString(), title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
       date: salaryDraft.paidDate || today(), status: 'completed',
       details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
       related: record.title, kind: record.plannerType === 'income' ? 'income' : 'expense',
@@ -836,6 +931,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const save = (event: FormEvent) => {
     event.preventDefault();
     if (!draft.title.trim()) return;
+    const missingCustomField = controlModuleFields.find(field => field.required && (draft.customFields?.[field.id] === undefined || draft.customFields?.[field.id] === '' || (field.type === 'checkbox' && draft.customFields?.[field.id] !== true)));
+    if (missingCustomField) { setNotice(text(c('الحقل الإلزامي مطلوب: ','Required field: ')) + missingCustomField.label); return; }
+    const invalidCustomRelation = validateCustomRelations(draft.customFields);
+    if (invalidCustomRelation) { setNotice(text(c('السجل المرتبط غير موجود في الحقل: ','The related record no longer exists for field: ')) + invalidCustomRelation); return; }
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
     if (section === 'commitments' && draft.recurrence !== 'once' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
     if (section === 'wealth') {
@@ -909,7 +1008,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       return history;
     })() : draft.valuationHistory;
-    const record: RecordItem = { ...draft, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    const record: RecordItem = { ...draft, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), updatedAt: new Date().toISOString() };
     if (section === 'installments' && editing && draft.status !== editing.status) {
       setNotice(text(c('غيّر حالة القسط من زر السداد في الجدول حتى يتم تحديث الدفتر المالي تلقائياً.','Change installment status using the payment button in the schedule so the ledger stays synchronized.')));
       return;
@@ -952,9 +1051,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(prev => ({
         ...prev,
         installments: (prev.installments ?? []).map(row => row.id === editing.id ? record : row),
-        money: (prev.money ?? []).map(row => row.sourceInstallmentId === editing.id && !row.sourceInstallmentTrancheId && !row.sourceInstallmentPaymentId
-          ? { ...row, amount: record.amount, currency: record.currency }
-          : row)
+        money: syncPrimaryInstallmentLedger(prev.money ?? [], record)
       }));
     } else if (section === 'commitments' && editing?.kind === 'expense') {
       setAll(prev => ({ ...prev, money: (prev.money ?? []).map(row => row.id === editing.id ? record : row) }));
@@ -976,6 +1073,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (schedule.accountId && (!scheduleAccount || scheduleAccount.currency !== (schedule.type === 'association' ? 'EGP' : draft.currency))) { setNotice(text(c('الحساب المختار غير صالح أو عملته مختلفة عن عملة الجدول.','The selected account is invalid or uses a different currency from the schedule.'))); return; }
     if (schedule.type === 'property' && (schedule.assetId === 'new' || !(all.wealth ?? []).some(asset => asset.id === schedule.assetId)) && (!schedule.area || parseFlexibleNumber(schedule.area) <= 0 || !schedule.pricePerMeter || parseFlexibleNumber(schedule.pricePerMeter) <= 0)) { setNotice(text(c('أدخل مساحة العقار وسعر المتر بشكل صحيح.','Enter a valid property area and price per square metre.'))); return; }
     const scheduleId = 'schedule-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now());
+    const generatedAt = new Date().toISOString();
     const selectedAsset = (all.wealth ?? []).find(asset => asset.id === schedule.assetId);
     const downPaymentAmount = schedule.type === 'property' ? parseFlexibleNumber(schedule.downPayment || selectedAsset?.downPayment || 0) : 0;
     if (!Number.isFinite(downPaymentAmount) || downPaymentAmount < 0 || (schedule.type === 'property' && downPaymentAmount >= total)) {
@@ -1037,6 +1135,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const tranches = schedule.type === 'association' ? Array.from({length:trancheCount},(_,j)=>({id:scheduleId+'-'+i+'-'+j,amount:String(j===trancheCount-1?Math.round((monthlyAmount-trancheRegular*(trancheCount-1))*1000)/1000:trancheRegular),date:dueDate,status:initiallyPaid ? 'collected' as const : 'expected' as const,actualDate:initiallyPaid ? (dueDate === lastPaidDate ? lastPaidDate : dueDate) : undefined})) : undefined;
       return {
         id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now() + i)),
+        updatedAt: generatedAt,
         title: draft.title.trim(), amount: String(monthlyAmount.toFixed(3)), currency: schedule.type === 'association' ? 'EGP' : draft.currency,
         date: dueDate, status: initiallyPaid ? 'paid' : 'upcoming', paidDate: initiallyPaid ? (dueDate === lastPaidDate ? lastPaidDate : dueDate) : undefined, details: '',
         related: draft.related, scheduleId, scheduleType: schedule.type, scheduleTotal: String(installmentTotal), scheduleCount: count, scheduleFrequency: schedule.frequency, rowType: 'regular', accountId: schedule.accountId || undefined, accountName: scheduleAccount?.title,
@@ -1057,7 +1156,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (schedule.type === 'property') {
       if (assetId === 'new' || !nextWealth.some(asset => asset.id === assetId)) {
         assetId = 'asset-' + scheduleId;
-        const asset: RecordItem = { id: assetId, title: draft.title.trim(), amount: String(Math.round(parseFlexibleNumber(schedule.area) * parseFlexibleNumber(schedule.pricePerMeter) * 1000) / 1000), currency: draft.currency, date: draft.date, status: 'owned', details: text(c('أصل أُنشئ تلقائياً من جدول الأقساط.','Asset created automatically from its installment schedule.')) + ' · ' + schedule.area + ' m² × ' + schedule.pricePerMeter + ' / m²', related: draft.related, area: schedule.area, pricePerMeter: schedule.pricePerMeter, downPayment: schedule.downPayment, adminFees: schedule.adminFees, maintenanceDeposit: schedule.maintenanceDeposit, maintenanceDate: schedule.maintenanceDate, downPaymentDate: schedule.downPaymentDate, downPaymentStatus: 'upcoming', downPaymentNotes: '' };
+        const asset: RecordItem = { id: assetId, updatedAt: generatedAt, title: draft.title.trim(), amount: String(Math.round(parseFlexibleNumber(schedule.area) * parseFlexibleNumber(schedule.pricePerMeter) * 1000) / 1000), currency: draft.currency, date: draft.date, status: 'owned', details: text(c('أصل أُنشئ تلقائياً من جدول الأقساط.','Asset created automatically from its installment schedule.')) + ' · ' + schedule.area + ' m² × ' + schedule.pricePerMeter + ' / m²', related: draft.related, area: schedule.area, pricePerMeter: schedule.pricePerMeter, downPayment: schedule.downPayment, adminFees: schedule.adminFees, maintenanceDeposit: schedule.maintenanceDeposit, maintenanceDate: schedule.maintenanceDate, downPaymentDate: schedule.downPaymentDate, downPaymentStatus: 'upcoming', downPaymentNotes: '' };
         nextWealth = [asset, ...nextWealth];
       }
       rows.forEach(row => { row.assetId = assetId; row.related = draft.title.trim(); });
@@ -1068,14 +1167,35 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     const initialLedgerEntries: RecordItem[] = !scheduleAccount ? [] : rows.filter(row => row.status === 'paid').flatMap(row => {
       const paymentDate = row.paidDate || row.date;
-      if (row.tranches?.length) return row.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + tranche.amount, amount: tranche.amount, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }));
-      return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
+      if (row.tranches?.length) return row.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, updatedAt: generatedAt, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + tranche.amount, amount: tranche.amount, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }));
+      return [{ id: 'installment-ledger-' + row.id, updatedAt: generatedAt, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
     });
     setAll(prev => ({ ...prev, installments: [...rows, ...(prev.installments ?? [])], money: [...(prev.money ?? []), ...initialLedgerEntries], ...(schedule.type === 'property' ? { wealth: nextWealth } : {}) }));
     setModal(false); setSelectedScheduleId(scheduleId);
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    try {
+      const raw = localStorage.getItem('aamaly-control-center-v1');
+      const saved = raw ? JSON.parse(raw) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>> } : {};
+      const dependents = findCustomRelationDependents({
+        fieldsByModule: saved.moduleFields || {},
+        recordsByModule: all,
+        targetModuleId: section,
+        targetRecordId: record.id,
+      });
+      if (dependents.length) {
+        const first = dependents[0];
+        setNotice(text(c(
+          'لا يمكن حذف السجل قبل فك ارتباطه من «' + first.recordTitle + '» في حقل «' + first.fieldLabel + '».',
+          'This record is still referenced by “' + first.recordTitle + '” through “' + first.fieldLabel + '”. Unlink it before deleting.'
+        )));
+        return;
+      }
+    } catch {
+      setNotice(text(c('تعذر التحقق من السجلات المرتبطة؛ لم يتم الحذف.','Could not verify linked records; deletion was cancelled.')));
+      return;
+    }
     if ((section === 'commitments' || section === 'installments') && record.sourceInstallmentId) {
       setInstallmentDeleteTarget({ kind: 'row', record });
       return;
@@ -1148,26 +1268,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!target) return;
     const ids = new Set(target.records.map(r => r.id));
     const installmentIds = new Set(target.records.map(r => r.sourceInstallmentId).filter((id): id is string => Boolean(id)));
-    const linkedMoneyIds = (all.money ?? [])
-      .filter(row =>
-        ids.has(row.id) ||
-        (row.sourceSalaryId && ids.has(row.sourceSalaryId)) ||
-        (row.sourceInstallmentId && installmentIds.has(row.sourceInstallmentId)) ||
-        (row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
-      )
-      .map(row => row.id);
-    recordDeletedIds([...ids, ...installmentIds, ...linkedMoneyIds]);
+    const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], recordIds: [...ids], salaryIds: [...ids], installmentIds: [...installmentIds] });
+    const deletedIdSet = new Set(deletionIds);
+    recordDeletedIds(deletionIds);
     setAll(prev => ({
       ...prev,
       commitments: (prev.commitments ?? []).filter(row => !ids.has(row.id)),
       salary: (prev.salary ?? []).filter(row => !ids.has(row.id)),
       installments: installmentIds.size ? (prev.installments ?? []).filter(row => !installmentIds.has(row.id)) : (prev.installments ?? []),
-      money: (prev.money ?? []).filter(row =>
-        !ids.has(row.id) &&
-        !(row.sourceSalaryId && ids.has(row.sourceSalaryId)) &&
-        !(row.sourceInstallmentId && installmentIds.has(row.sourceInstallmentId)) &&
-        !(row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
-      )
+      money: (prev.money ?? []).filter(row => !deletedIdSet.has(row.id))
     }));
     if (target.groupKey && selectedCommitmentKey === target.groupKey) setSelectedCommitmentKey(null);
     setCommitmentDeleteTarget(null);
@@ -1180,20 +1289,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setDeletingInstallment(true);
     try {
       if (Capacitor.isNativePlatform()) {
-        const availability = await NativeBiometric.isAvailable();
-        if (!availability.isAvailable) throw new Error(text(c('المصادقة الحيوية غير متاحة. لم يتم حذف أي بيانات.','Biometrics are unavailable. Nothing was deleted.')));
-        await NativeBiometric.verifyIdentity({ reason: text(c('أكد هويتك لحذف بيانات من جدول الأقساط','Confirm your identity to delete installment schedule data')), title: text(c('تأكيد حذف القسط','Confirm installment deletion')), subtitle: text(c('استخدم Face ID أو البصمة','Use Face ID or fingerprint')) });
+        await NativeBiometric.verifyIdentity({
+          reason: text(c('أكد هويتك لحذف بيانات من جدول الأقساط','Confirm your identity to delete installment schedule data')),
+          title: text(c('تأكيد حذف القسط','Confirm installment deletion')),
+          subtitle: text(c('استخدم Face ID أو البصمة','Use Face ID or fingerprint')),
+          useFallback: true,
+          fallbackTitle: text(c('استخدم رمز دخول الجهاز','Use device passcode')),
+        });
       }
       if (target.kind === 'row') {
         const sourceId = target.record.sourceInstallmentId || target.record.id;
-        const linkedMoneyIds = (all.money ?? []).filter(row => row.sourceInstallmentId === sourceId || row.sourceDownPaymentId === sourceId).map(row => row.id);
-        recordDeletedIds([sourceId, ...linkedMoneyIds]);
+        const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], installmentIds: [sourceId] });
+        recordDeletedIds(deletionIds);
         setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.id !== sourceId), money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== sourceId && row.sourceDownPaymentId !== sourceId) }));
         setNotice(text(c('تم حذف القسط من جدول الشقة وحذف حركاته المرتبطة.','The installment was deleted from the apartment schedule along with its linked ledger entries.')));
       } else {
         const { group } = target; const rowIds = new Set(group.rows.map(row => row.id));
-        const linkedMoneyIds = (all.money ?? []).filter(row => (row.sourceInstallmentId && rowIds.has(row.sourceInstallmentId)) || (row.sourceDownPaymentId && rowIds.has(row.sourceDownPaymentId))).map(row => row.id);
-        recordDeletedIds([...rowIds, ...linkedMoneyIds]);
+        const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], installmentIds: [...rowIds] });
+        recordDeletedIds(deletionIds);
         setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.scheduleId !== group.id && row.id !== group.id), money: (prev.money ?? []).filter(row => !row.sourceInstallmentId || !rowIds.has(row.sourceInstallmentId)).filter(row => !row.sourceDownPaymentId || !rowIds.has(row.sourceDownPaymentId)) }));
         if (selectedScheduleId === group.id) setSelectedScheduleId(null);
         setNotice(text(c('تم حذف الجدول وأقساطه وحركاته المرتبطة. تم الاحتفاظ بالأصل العقاري في موديول الثروة.','The schedule, its installments, and linked entries were deleted. The property asset remains in Wealth.')));
@@ -1617,10 +1730,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const nextPaid = alreadyPaid + amount;
     const fullyPaid = nextPaid + 0.0005 >= total;
     setAll(prev => {
-      const nextRow = { ...current, payments: nextPayments, status: fullyPaid ? 'paid' : 'upcoming', paidDate: fullyPaid ? today() : '', accountId: account?.id, paymentMethod: payer === 'partner' ? (asset?.partnerName || 'Partner') : account?.title, tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) : current.tranches };
+      const nextRow = { ...current, updatedAt: new Date().toISOString(), payments: nextPayments, status: fullyPaid ? 'paid' : 'upcoming', paidDate: fullyPaid ? today() : '', accountId: account?.id, paymentMethod: payer === 'partner' ? (asset?.partnerName || 'Partner') : account?.title, tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: today() })) : current.tranches };
       const ledgerEntries: RecordItem[] = nextPayments.filter(item => item.payer === 'owner' && item.accountId).map(item => {
         const funding = (prev.money ?? []).find(row => row.id === item.accountId);
-        return { id: 'installment-payment-ledger-' + item.id, sourceInstallmentId: current.id, sourceInstallmentPaymentId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
+        return { id: 'installment-payment-ledger-' + item.id, updatedAt: new Date().toISOString(), sourceInstallmentId: current.id, sourceInstallmentPaymentId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
       });
       return { ...prev, installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id || Boolean(row.sourceInstallmentTrancheId)), ...ledgerEntries] };
     });
@@ -1942,7 +2055,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
       </section>
 
-      {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><form className="aw-modal" onSubmit={save} dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تعديل قسط','EDIT PAYMENT'))}</span><h2>{draft.title}</h2></div><button type="button" onClick={()=>setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header><label>{text(c('اسم الالتزام','Item name'))}<input required value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><div className="aw-form-grid"><label>{text(c('قيمة القسط','Amount'))}<input type="text" inputMode="decimal" value={draft.amount} onChange={e=>setDraft({...draft,amount:e.target.value})}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e=>setDraft({...draft,currency:e.target.value})}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x=><option key={x}>{x}</option>)}</select></label></div><label>{text(c('تاريخ الاستحقاق','Due date'))}<input type="date" value={draft.date} onChange={e=>setDraft({...draft,date:e.target.value})}/></label><div className="aw-form-grid"><label>{text(c('تاريخ الدفع الفعلي','Actual payment date'))}<input type="date" value={draft.paidDate || ''} onChange={e=>setDraft({...draft,paidDate:e.target.value})}/></label><label>{text(c('طريقة الدفع','Payment method'))}<input value={draft.paymentMethod || ''} onChange={e=>setDraft({...draft,paymentMethod:e.target.value})} placeholder={text(c('تحويل بنكي / كاش','Bank transfer / cash'))}/></label></div><label>{text(c('البيان / مرتبط بـ','Description / Related to'))}<input value={draft.related || ''} onChange={e=>setDraft({...draft,related:e.target.value})}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details || ''} onChange={e=>setDraft({...draft,details:e.target.value})}/></label><p className="aw-footnote">{text(c('تغيير حالة السداد يتم من زر الحالة في الجدول حتى تظل الحركات المالية متزامنة.','Change payment status using the table status button to keep ledger entries synchronized.'))}</p><footer>{editing && <button type="button" className="aw-secondary" onClick={()=>{setModal(false);remove(editing);}}><Trash2 size={14}/><span>{text(c('حذف القسط','Delete row'))}</span></button>}<button type="button" className="aw-secondary" onClick={()=>setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer></form></div>}
+      {modal && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><form className="aw-modal" onSubmit={save} dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تعديل قسط','EDIT PAYMENT'))}</span><h2>{draft.title}</h2></div><button type="button" onClick={()=>setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header><label>{text(c('اسم الالتزام','Item name'))}<input required value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><div className="aw-form-grid"><label>{text(c('قيمة القسط','Amount'))}<input type="text" inputMode="decimal" value={draft.amount} onChange={e=>setDraft({...draft,amount:e.target.value})}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e=>setDraft({...draft,currency:e.target.value})}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x=><option key={x}>{x}</option>)}</select></label></div><label>{text(c('تاريخ الاستحقاق','Due date'))}<input type="date" value={draft.date} onChange={e=>setDraft({...draft,date:e.target.value})}/></label><div className="aw-form-grid"><label>{text(c('تاريخ الدفع الفعلي','Actual payment date'))}<input type="date" value={draft.paidDate || ''} onChange={e=>setDraft({...draft,paidDate:e.target.value})}/></label><label>{text(c('طريقة الدفع','Payment method'))}<input value={draft.paymentMethod || ''} onChange={e=>setDraft({...draft,paymentMethod:e.target.value})} placeholder={text(c('تحويل بنكي / كاش','Bank transfer / cash'))}/></label></div><label>{text(c('البيان / مرتبط بـ','Description / Related to'))}<input value={draft.related || ''} onChange={e=>setDraft({...draft,related:e.target.value})}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details || ''} onChange={e=>setDraft({...draft,details:e.target.value})}/></label>{renderCustomFields()}<p className="aw-footnote">{text(c('تغيير حالة السداد يتم من زر الحالة في الجدول حتى تظل الحركات المالية متزامنة.','Change payment status using the table status button to keep ledger entries synchronized.'))}</p><footer>{editing && <button type="button" className="aw-secondary" onClick={()=>{setModal(false);remove(editing);}}><Trash2 size={14}/><span>{text(c('حذف القسط','Delete row'))}</span></button>}<button type="button" className="aw-secondary" onClick={()=>setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer></form></div>}
 
       {editingSchedule && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingSchedule(null);}}><form className="aw-modal" onSubmit={saveScheduleEdit} dir={rtl?'rtl':'ltr'}>
         <header><div><span className="aw-eyebrow">{text(c('تعديل الجدول','EDIT SCHEDULE'))}</span><h2>{editingSchedule.title || text(c('تعديل جدول الأقساط','Edit installment schedule'))}</h2></div><button type="button" onClick={()=>setEditingSchedule(null)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
@@ -2499,6 +2612,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         {((salaryDraft.plannerType==='income' && salaryDraft.status==='received') || (salaryDraft.plannerType==='commitment' && salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'قيمة الدخل المستلمة فعلياً':'قيمة السداد الفعلية',salaryDraft.plannerType==='income'?'Actual amount received':'Actual amount paid'))}<input type="number" min="0" step="0.001" value={salaryDraft.actualAmount} onChange={e=>setSalaryDraft({...salaryDraft,actualAmount:e.target.value})} placeholder={salaryDraft.amount}/></label>}
         {((salaryDraft.plannerType==='income'&&salaryDraft.status==='received')||(salaryDraft.plannerType==='commitment'&&salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'استلام في حساب / كاش':'السداد من حساب / كاش',salaryDraft.plannerType==='income'?'Deposit into bank / cash':'Pay from bank / cash'))}<select required value={salaryDraft.accountId ?? ''} onChange={e=>setSalaryDraft({...salaryDraft,accountId:e.target.value})}><option value="">{text(c('اختر الحساب','Select account'))}</option>{(all.money??[]).filter(item=>(item.kind==='bank'||item.kind==='cash')&&item.currency===salaryDraft.currency).map(item=><option key={item.id} value={item.id}>{item.title} · {item.currency}</option>)}</select></label>}
         <label>{text(c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={salaryDraft.related} onChange={e=>setSalaryDraft({...salaryDraft,related:e.target.value})} placeholder={text(c('اسم العقار أو الجهة أو الحساب','Property, entity, or account'))}/></label><label>{text(c('تفاصيل وملاحظات','Details & notes'))}<textarea rows={3} value={salaryDraft.details} onChange={e=>setSalaryDraft({...salaryDraft,details:e.target.value})}/></label>
+        {renderSalaryCustomFields()}
         {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={()=>{setModal(false);setEditing(null);}}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
       </form></div>}
     </section>;
@@ -3339,6 +3453,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     </div>
                   </div>
 
+                  {record.customFields && Object.entries(record.customFields).filter(([fieldId]) => controlModuleFields.some(field => field.id === fieldId)).length > 0 && <div className="fc-card-meta-line">{Object.entries(record.customFields).map(([fieldId, value]) => { const field = controlModuleFields.find(item => item.id === fieldId); return field ? <span key={fieldId}><strong>{field.label}:</strong> {field.type === 'relation' ? (getCustomRelationOptions(field.relationTo).find(option => option.id === String(value))?.title || String(value)) : String(value)}</span> : null; })}</div>}
                   <div className="fc-card-footer">
                     <p className="fc-card-meta-line">
                       {statusText} · {stats.movements.length} {text(c('حركة مرتبطة','linked moves'))}{record.date ? ` · ${record.date}` : ''}
@@ -3452,7 +3567,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           <button className="aw-primary" onClick={openCreate}><CirclePlus size={17} />{text(cfg.action)}</button>
         </div>
       );
-    })() : visible.length ? <div className="aw-records">{visible.map(record => <article className={'aw-record' + (section === 'wealth' ? ' aw-asset-record' : '')} key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon">{section === 'wealth' ? (record.assetType === 'property' ? <Building2 size={19}/> : record.assetType === 'vehicle' ? <Car size={19}/> : record.assetType === 'gold' ? <Gem size={19}/> : record.assetType === 'investment' ? <Activity size={19}/> : <Wallet size={19}/>) : <Receipt size={19}/>}</div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', section === 'wealth' ? text(c('نسبة ملكيتك: ','Your ownership: ')) + (record.ownershipSharePercent || '100') + '%' : '', record.partnerName ? text(c('الشريك: ','Partner: ')) + record.partnerName : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p>{section === 'wealth' && <div className="aw-asset-share-grid"><div><span>{text(c('القيمة الإجمالية','Full asset value'))}</span><strong>{currencyFormat(record.amount,record.currency,language)}</strong></div><div><span>{text(c('نسبة ملكيتك','Your ownership'))}</span><strong>{record.ownershipSharePercent || '100'}%</strong></div><div><span>{text(c('نصيبك من الأصل','Your share value'))}</span><strong>{currencyFormat(String(parseFlexibleNumber(record.amount || '0') * Math.max(0,Math.min(100,parseFlexibleNumber(record.ownershipSharePercent ?? '100')))/100),record.currency,language)}</strong></div>{record.partnerName && <div><span>{text(c('الشريك','Partner'))}</span><strong>{record.partnerName}</strong></div>}</div>}<div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{section === 'wealth' && <small className="aw-footnote">{text(c('نصيبك: ','Your share: '))}{currencyFormat(String(parseFlexibleNumber(record.amount) * Math.max(0, Math.min(100, parseFlexibleNumber(record.ownershipSharePercent ?? '100'))) / 100), record.currency, language)}</small>}{record.sourceInstallmentId && record.currency==='EGP' ? <>{record.historicalKwdAmount ? <><small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small>{currencyFormat(record.amount, record.currency, language)}</> : egpToKwd ? <><small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small>{currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}</div><div className="aw-record-actions">{<><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
+    })() : visible.length ? <div className="aw-records">{visible.map(record => <article className={'aw-record' + (section === 'wealth' ? ' aw-asset-record' : '')} key={record.id} onClick={section === 'wealth' ? () => setSelectedAssetId(record.id) : undefined} onKeyDown={section === 'wealth' ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedAssetId(record.id); } } : undefined} tabIndex={section === 'wealth' ? 0 : undefined} role={section === 'wealth' ? 'button' : undefined}><div className="aw-record-icon">{section === 'wealth' ? (record.assetType === 'property' ? <Building2 size={19}/> : record.assetType === 'vehicle' ? <Car size={19}/> : record.assetType === 'gold' ? <Gem size={19}/> : record.assetType === 'investment' ? <Activity size={19}/> : <Wallet size={19}/>) : <Receipt size={19}/>}</div><div className="aw-record-main"><div className="aw-record-title"><h3>{record.title}</h3><span className={'aw-status ' + record.status}>{text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status))}</span>{record.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}</div><p>{[record.kind ? text(c(record.kind==='bank'?'حساب بنكي':record.kind==='cash'?'حساب كاش':record.kind==='expense'?'مصروف':record.kind==='income'?'إيراد':record.kind==='transfer'?'تحويل':'حركة أخرى',record.kind==='bank'?'Bank account':record.kind==='cash'?'Cash account':record.kind==='expense'?'Expense':record.kind==='income'?'Income':record.kind==='transfer'?'Transfer':'Transaction')) : '', record.country ? text(c(record.country === 'EG' ? 'مصر' : 'الكويت', record.country === 'EG' ? 'Egypt' : 'Kuwait')) : '', record.accountNumber, record.category, record.paymentMethod, record.accountName, record.fromAccount, record.toAccount, record.related, record.assetType ? text(c(record.assetType==='property'?'عقار':record.assetType==='vehicle'?'سيارة':record.assetType==='gold'?'ذهب ومجوهرات':record.assetType==='investment'?'استثمار':'أصل آخر',record.assetType==='property'?'Property':record.assetType==='vehicle'?'Vehicle':record.assetType==='gold'?'Gold & jewellery':record.assetType==='investment'?'Investment':'Other asset')) : '', record.liabilityAmount && Number(record.liabilityAmount)>0 ? text(c('التزامات مرتبطة: ','Linked liabilities: ')) + currencyFormat(record.liabilityAmount,record.currency,language) : '', record.valuationDate ? text(c('آخر تقييم: ','Last valuation: ')) + record.valuationDate : '', section === 'wealth' ? text(c('نسبة ملكيتك: ','Your ownership: ')) + (record.ownershipSharePercent || '100') + '%' : '', record.partnerName ? text(c('الشريك: ','Partner: ')) + record.partnerName : '', record.related, record.details].filter(Boolean).join(' · ') || text(c('بدون تفاصيل إضافية','No additional details'))}</p>{section === 'wealth' && <div className="aw-asset-share-grid"><div><span>{text(c('القيمة الإجمالية','Full asset value'))}</span><strong>{currencyFormat(record.amount,record.currency,language)}</strong></div><div><span>{text(c('نسبة ملكيتك','Your ownership'))}</span><strong>{record.ownershipSharePercent || '100'}%</strong></div><div><span>{text(c('نصيبك من الأصل','Your share value'))}</span><strong>{currencyFormat(String(parseFlexibleNumber(record.amount || '0') * Math.max(0,Math.min(100,parseFlexibleNumber(record.ownershipSharePercent ?? '100')))/100),record.currency,language)}</strong></div>{record.partnerName && <div><span>{text(c('الشريك','Partner'))}</span><strong>{record.partnerName}</strong></div>}</div>}<div className="aw-record-meta"><span><CalendarDays size={13}/>{record.date || '—'}</span>{record.amount && <strong>{section === 'wealth' && <small className="aw-footnote">{text(c('نصيبك: ','Your share: '))}{currencyFormat(String(parseFlexibleNumber(record.amount) * Math.max(0, Math.min(100, parseFlexibleNumber(record.ownershipSharePercent ?? '100'))) / 100), record.currency, language)}</small>}{record.sourceInstallmentId && record.currency==='EGP' ? <>{record.historicalKwdAmount ? <><small className="aw-footnote">≈ {currencyFormat(record.historicalKwdAmount,'KWD',language)} · سعر تاريخي</small>{currencyFormat(record.amount, record.currency, language)}</> : egpToKwd ? <><small className="aw-footnote">≈ {currencyFormat(String(parseFlexibleNumber(record.amount)*egpToKwd),'KWD',language)}</small>{currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}</> : currencyFormat(record.amount, record.currency, language)}{section==='wealth'&&record.valuationHistory?.length ? <small className="aw-footnote">{text(c('سجل تقييمات: ','Valuation entries: '))}{record.valuationHistory.length}</small> : null}</strong>}</div>{section==='wealth'&&record.valuationHistory?.length ? <div className="aw-record-meta aw-valuation-history">{record.valuationHistory.slice(-5).reverse().map((valuation,index)=><span key={valuation.date+'-'+valuation.value+'-'+index}><CalendarDays size={12}/>{valuation.date} · {currencyFormat(valuation.value,record.currency,language)} · {valuation.source}</span>)}</div> : null}{record.customFields && Object.entries(record.customFields).filter(([fieldId]) => controlModuleFields.some(field => field.id === fieldId)).length > 0 ? <div className="aw-record-meta aw-custom-field-values">{Object.entries(record.customFields).map(([fieldId, value]) => { const field = controlModuleFields.find(item => item.id === fieldId); return field ? <span key={fieldId}><strong>{field.label}:</strong> {field.type === 'relation' ? (getCustomRelationOptions(field.relationTo).find(option => option.id === String(value))?.title || String(value)) : String(value)}</span> : null; })}</div> : null}</div><div className="aw-record-actions">{<><button aria-label={text(c('تعديل','Edit'))} onClick={e => { e.stopPropagation(); openEdit(record); }}><Pencil size={16}/></button><button aria-label={text(c('حذف','Delete'))} onClick={e => { e.stopPropagation(); remove(record); }}><Trash2 size={16}/></button></>}</div></article>)}</div> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{text(cfg.empty)}</h2><p>{text(c('يمكنك إضافة سجل جديد من الزر أعلى الصفحة.','Use the action button above to add a new record.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>}
     {editingSchedule && <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditingSchedule(null);}}><form className="aw-modal" onSubmit={saveScheduleEdit} dir={rtl?'rtl':'ltr'}>
       <header><div><span className="aw-eyebrow">{text(c('تعديل الجدول','EDIT SCHEDULE'))}</span><h2>{editingSchedule.title || text(c('تعديل جدول الأقساط','Edit installment schedule'))}</h2></div><button type="button" onClick={()=>setEditingSchedule(null)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
       <label>{text(c('اسم الجدول / العقار','Schedule / property name'))}<input required value={editingSchedule.title} onChange={e=>setEditingSchedule({...editingSchedule,title:e.target.value})}/></label>
@@ -3620,6 +3735,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </label>
           </div>}
 
+          {renderCustomFields()}
           {notice && <p className="aw-notice cm-modal-notice" role="alert">{notice}</p>}
 
           <footer className="cm-modal-actions">
@@ -3654,6 +3770,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div className="aw-form-grid"><label>{text(c('الدفعة السنوية (اختياري)','Annual payment (optional)'))}<input type="number" min="0" step="0.001" value={schedule.annualAmount} onChange={e=>setSchedule({...schedule,annualAmount:e.target.value})} placeholder="0"/></label><label>{text(c('تاريخ أول دفعة سنوية','First annual payment date'))}<input type="date" value={schedule.annualDate} onChange={e=>setSchedule({...schedule,annualDate:e.target.value})}/></label></div><label>{text(c('تاريخ آخر قسط','Final installment date'))}<input type="date" value={schedule.lastDate || calculatedLastDate} onChange={e=>{const lastDate=e.target.value;setSchedule({...schedule,lastDate});if(lastDate)setDraft(prev=>({...prev,date:calculateFirstInstallmentDate(lastDate,Math.max(1,Number(schedule.count)||1),schedule.frequency)}));}}/></label><label>{text(c('تاريخ آخر قسط تم سداده (اختياري)','Date of last installment already paid (optional)'))}<input type="date" value={schedule.lastPaidDate} min={draft.date} max={schedule.lastDate || calculatedLastDate} onChange={e=>setSchedule({...schedule,lastPaidDate:e.target.value})}/></label><p className="aw-footnote">{text(c('الدفعة السنوية اختيارية وتُضاف بشكل مستقل مرة كل سنة. تاريخ آخر قسط يُطبّق على القسط الدوري الأخير فقط.','Annual payments are optional and added separately once per year. The final date applies only to the last recurring installment.'))}</p></> : section !== 'money' ? <><div className="aw-form-grid"><label>{text(section === 'wealth' ? c('القيمة الحالية للأصل','Current asset value') : c('المبلغ','Amount'))}<input inputMode="decimal" type="number" min="0" step="0.001" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })}/></label><label>{text(c('العملة','Currency'))}<select value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>{['KWD','EGP','USD','SAR','AED','EUR','GBP'].map(x => <option key={x}>{x}</option>)}</select></label></div></> : null}
       <div className="aw-form-grid"><label>{text(c(section === 'installments' && !editing ? 'تاريخ أول قسط' : 'التاريخ / الاستحقاق',section === 'installments' && !editing ? 'First installment date' : 'Date / due date'))}<input type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })}/></label>{!(section === 'installments' && !editing) && <label>{text(c('الحالة','Status'))}<select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>{cfg.status.map((s,i) => <option key={i} value={statusValues[section][i] ?? 'active'}>{text(s)}</option>)}</select></label>}</div>
       <label>{text(section === 'money' && draft.kind === 'expense' ? c('المستفيد / المورد','Payee / vendor') : section === 'money' && draft.kind === 'income' ? c('مصدر الإيراد','Income source') : section === 'money' && draft.kind === 'transfer' ? c('مرجع التحويل (اختياري)','Transfer reference (optional)') : c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={draft.related} onChange={e => setDraft({ ...draft, related: e.target.value })} placeholder={text(c('اكتب التفاصيل هنا','Enter details here'))}/></label><label>{text(c('ملاحظات','Notes'))}<textarea rows={3} value={draft.details} onChange={e => setDraft({ ...draft, details: e.target.value })}/></label>
+      {renderCustomFields()}
       {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={() => setModal(false)}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
     </form></div>}
     </>
@@ -4208,6 +4325,35 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
       </nav>}
       {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
     </div>
+  </div>;
+}
+
+function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+  let globalAppearance: Record<string, unknown> = {};
+  let moduleStyle: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const saved = raw ? JSON.parse(raw) as { appearance?: Record<string, unknown>; moduleStyles?: Record<string, Record<string, unknown>> } : {};
+    globalAppearance = saved.appearance || {};
+    moduleStyle = saved.moduleStyles?.[section] || {};
+  } catch { /* Use the app theme when custom settings are unavailable. */ }
+  const merged = { ...globalAppearance, ...moduleStyle };
+  const validColor = (value: unknown, fallback: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+  const radius = typeof merged.radius === 'number' && Number.isFinite(merged.radius) ? Math.min(28, Math.max(6, merged.radius)) : 16;
+  const fontSize = typeof merged.fontSize === 'number' && Number.isFinite(merged.fontSize) ? Math.min(22, Math.max(13, merged.fontSize)) : 16;
+  const fontWeight = [400,500,600,700,800].includes(Number(merged.fontWeight)) ? Number(merged.fontWeight) : 400;
+  const fontFamily = typeof merged.fontFamily === 'string' && merged.fontFamily ? merged.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : merged.fontFamily : 'inherit';
+  const accent = validColor(merged.accent, '#1b8f79');
+  const background = validColor(merged.background, '#FAF7F0');
+  return <div className="aamaly-module-theme" style={{
+    background, fontFamily, fontSize, fontWeight, borderRadius: radius,
+    ['--aamaly-user-accent' as string]: accent,
+    ['--aamaly-user-radius' as string]: radius + 'px',
+    ['--aamaly-module-bg' as string]: background,
+    ['--surface' as string]: validColor(merged.cardBackground, '#FFFFFF'),
+    ['--line' as string]: validColor(merged.borderColor, '#E2E8F0'),
+  } as CSSProperties}>
+    <WorkspaceSectionContent section={section} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>
   </div>;
 }
 

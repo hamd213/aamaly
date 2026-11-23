@@ -68,8 +68,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         setLocked(false);
         return;
       }
-      const availability = await NativeBiometric.isAvailable();
-      if (!availability.isAvailable) throw new Error(t('المصادقة الحيوية غير متاحة. فعّل Face ID من إعدادات الجهاز.','Biometrics are unavailable. Enable Face ID in device settings.'));
+      // Let the native prompt offer the device passcode fallback even when Face ID is unavailable.
       await NativeBiometric.verifyIdentity({
         reason: t('افتح أعمالي للوصول إلى بياناتك المالية','Unlock Aamaly to access your financial data'),
         title: t('تأمين أعمالي','Secure Aamaly'),
@@ -215,10 +214,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <img src={aamalyMark} alt='شعار أعمالي' />
         <span className='auth-lock-kicker'>AAMALY · PRIVATE FINANCE</span>
         <h1>{t('أعمالي مقفول لحماية بياناتك','Aamaly is locked to protect your data')}</h1>
-        <p>{t('استخدم Face ID للمتابعة إلى مساحتك المالية.','Use Face ID to continue to your financial space.')}</p>
+        <p>{t('استخدم Face ID أو رمز دخول الجهاز للمتابعة إلى مساحتك المالية.','Use Face ID or your device passcode to continue to your financial space.')}</p>
         {lockError && <p className='auth-error' role='alert'>{lockError}</p>}
         <button type='button' className='auth-lock-button' onClick={() => void unlockApp()} disabled={unlocking}>
-          <Fingerprint size={20}/>{unlocking ? t('جارٍ التحقق…','Verifying…') : t('فتح باستخدام Face ID','Unlock with Face ID')}
+          <Fingerprint size={20}/>{unlocking ? t('جارٍ التحقق…','Verifying…') : t('فتح باستخدام Face ID أو رمز الجهاز','Unlock with Face ID or device passcode')}
         </button>
         <span className='auth-lock-note'><ShieldCheck size={15}/>{t('بياناتك تظل محمية على هذا الجهاز','Your data stays protected on this device')}</span>
       </section>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   buildFinancialContextForAI,
@@ -8,19 +8,21 @@ import {
   readCreditCardStore,
   type FinanceRecord,
 } from './domain/finance-selectors';
-import { useCloudSync } from './lib/cloud-sync';
+import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import PrayerModule from './modules/PrayerModule';
-import WorkspaceModule from './modules/WorkspaceModule';
 import {
-  Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
-  ChevronLeft, FileText, Globe2, Heart,
+  Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarDays, CalendarClock, Boxes,
+  ChevronLeft, ChevronUp, ChevronDown, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
-  Users, Eye, EyeOff, LogOut
+  Users, Eye, EyeOff, LogOut, Star
 } from 'lucide-react';
+
+const PrayerModule = lazy(() => import('./modules/PrayerModule'));
+const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
+const ControlCenterModule = lazy(() => import('./modules/ControlCenterModule'));
 
 type Language = 'ar' | 'en';
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -48,6 +50,24 @@ const labels: Record<Section, [string, string]> = {
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'], account: ['مساحتك', 'Your space'],
 };
+const DEFAULT_DASHBOARD_ORDER = ['finance','goals','people','wealth','family','documents'];
+function readDashboardOrder(): string[] {
+  const raw = readPreference<unknown>('aamaly-dashboard-order-v1', DEFAULT_DASHBOARD_ORDER);
+  const saved = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : DEFAULT_DASHBOARD_ORDER;
+  return [...saved.filter(id => DEFAULT_DASHBOARD_ORDER.includes(id)), ...DEFAULT_DASHBOARD_ORDER.filter(id => !saved.includes(id))];
+}
+function readDashboardHiddenModules(): string[] {
+  const raw = readPreference<unknown>('aamaly-dashboard-hidden-cards', []);
+  const saved = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
+  try {
+    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
+      localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
+      return saved.includes('wealth') ? saved : [...saved, 'wealth'];
+    }
+  } catch { /* Keep the current preference when storage is unavailable. */ }
+  return saved;
+}
+
 function readPreference<T>(key: string, fallback: T): T {
   try {
     const stored = window.localStorage.getItem(key);
@@ -55,6 +75,70 @@ function readPreference<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
+type ControlModuleStyle = Partial<ControlAppearance> & { cardBackground?: string; borderColor?: string };
+type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
+type HomeCustomSection = { id: string; name: string; archived?: boolean; hiddenHome?: boolean; order?: number; color?: string; icon?: string; background?: string; parentId?: string };
+const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
+function readHomeCustomSections(): HomeCustomSection[] {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const sections = raw ? (JSON.parse(raw) as { sections?: HomeCustomSection[] }).sections : [];
+    return Array.isArray(sections) ? sections.filter(section => section && typeof section.id === 'string' && typeof section.name === 'string' && !section.archived && !section.hiddenHome).sort((a,b) => (a.order ?? 0) - (b.order ?? 0)) : [];
+  } catch { return []; }
+}
+function readControlNavigationPreferences(): ControlNavigationPreferences {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const modules = raw ? (JSON.parse(raw) as { modules?: Partial<ControlNavigationPreferences> }).modules : undefined;
+    const hiddenNavigation = Array.isArray(modules?.hiddenNavigation) ? modules.hiddenNavigation.filter(id => DEFAULT_NAVIGATION_ORDER.includes(id) && id !== 'settings') : [];
+    const order = Array.isArray(modules?.order) ? [...modules.order.filter(id => DEFAULT_NAVIGATION_ORDER.includes(id)), ...DEFAULT_NAVIGATION_ORDER.filter(id => !modules.order?.includes(id))] : DEFAULT_NAVIGATION_ORDER;
+    return { hiddenNavigation, order };
+  } catch { return { hiddenNavigation: [], order: DEFAULT_NAVIGATION_ORDER }; }
+}
+const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' };
+function readControlModuleStyles(): Record<string, ControlModuleStyle> {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const parsed = raw ? JSON.parse(raw) as { moduleStyles?: Record<string, unknown> } : {};
+    const source = parsed.moduleStyles;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+    const allowed = new Set(['finance','money','people','commitments','installments','salary','wealth','goals','family','life','documents','reports']);
+    const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    const clean: Record<string, ControlModuleStyle> = {};
+    for (const [moduleId, rawStyle] of Object.entries(source)) {
+      if (!allowed.has(moduleId) || !rawStyle || typeof rawStyle !== 'object' || Array.isArray(rawStyle)) continue;
+      const style = rawStyle as Record<string, unknown>;
+      const value: ControlModuleStyle = {};
+      if (validColor(style.accent)) value.accent = style.accent as string;
+      if (validColor(style.background)) value.background = style.background as string;
+      if (validColor(style.cardBackground)) value.cardBackground = style.cardBackground as string;
+      if (validColor(style.borderColor)) value.borderColor = style.borderColor as string;
+      if (Number.isInteger(style.radius) && Number(style.radius) >= 6 && Number(style.radius) <= 28) value.radius = Number(style.radius);
+      if (Number.isInteger(style.fontSize) && Number(style.fontSize) >= 13 && Number(style.fontSize) <= 22) value.fontSize = Number(style.fontSize);
+      if (typeof style.fontFamily === 'string' && ['system','Arial, sans-serif','"Tahoma", sans-serif','"Georgia", serif'].includes(style.fontFamily)) value.fontFamily = style.fontFamily;
+      if ([400,500,600,700,800].includes(Number(style.fontWeight))) value.fontWeight = Number(style.fontWeight);
+      if (Object.keys(value).length) clean[moduleId] = value;
+    }
+    return clean;
+  } catch { return {}; }
+}
+function readControlAppearance(): ControlAppearance {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const parsed = raw ? JSON.parse(raw) as { appearance?: Partial<ControlAppearance> } : {};
+    const value = { ...DEFAULT_CONTROL_APPEARANCE, ...(parsed.appearance || {}) };
+    return {
+      fontFamily: typeof value.fontFamily === 'string' ? value.fontFamily : DEFAULT_CONTROL_APPEARANCE.fontFamily,
+      fontSize: Number.isFinite(value.fontSize) ? Math.min(22, Math.max(13, value.fontSize)) : 16,
+      accent: /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent : DEFAULT_CONTROL_APPEARANCE.accent,
+      radius: Number.isFinite(value.radius) ? Math.min(28, Math.max(6, value.radius)) : 16,
+      fontWeight: [400,500,600,700,800].includes(value.fontWeight) ? value.fontWeight : 400,
+      background: /^#[0-9a-f]{6}$/i.test(value.background) ? value.background : '#FAF7F0',
+    };
+  } catch { return DEFAULT_CONTROL_APPEARANCE; }
 }
 
 const localDate = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
@@ -71,6 +155,11 @@ function App() {
   const { syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
+  const [controlAppearance, setControlAppearance] = useState<ControlAppearance>(readControlAppearance);
+  const [controlModuleStyles, setControlModuleStyles] = useState<Record<string, ControlModuleStyle>>(readControlModuleStyles);
+  const [controlNavigation, setControlNavigation] = useState<ControlNavigationPreferences>(readControlNavigationPreferences);
+  const [homeCustomSections, setHomeCustomSections] = useState<HomeCustomSection[]>(readHomeCustomSections);
+  const [controlSectionToOpen, setControlSectionToOpen] = useState('');
   // Always start on the home dashboard after a fresh app launch.
   const [active, setActive] = useState<Section>('home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -105,7 +194,8 @@ function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [cloudBackupConfirmed, setCloudBackupConfirmed] = useState(false);
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
-  const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+  const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(readDashboardHiddenModules);
+  const [dashboardOrder, setDashboardOrder] = useState<string[]>(readDashboardOrder);
   const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
   const didMountSyncRef = useRef(false);
   const rtl = language === 'ar';
@@ -136,6 +226,28 @@ function App() {
     } catch { /* ignore */ }
   }, [readAlertIds]);
   useEffect(() => {
+    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlModuleStyles(readControlModuleStyles()); setControlNavigation(readControlNavigationPreferences()); setHomeCustomSections(readHomeCustomSections()); setShowBalance(readPreference<boolean>('aamaly-show-balances', true)); setHiddenDashboardModules(readDashboardHiddenModules()); setDashboardOrder(readDashboardOrder()); };
+    refreshAppearance();
+    window.addEventListener('aamaly-workspace-updated', refreshAppearance);
+    window.addEventListener('aamaly-cloud-data-updated', refreshAppearance);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', refreshAppearance);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshAppearance);
+    };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    const moduleStyle = controlModuleStyles[active] || {};
+    const appearance = { ...controlAppearance, ...moduleStyle };
+    root.style.setProperty('--aamaly-user-font', appearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : appearance.fontFamily);
+    root.style.setProperty('--aamaly-user-font-size', appearance.fontSize + 'px');
+    root.style.setProperty('--aamaly-user-accent', appearance.accent);
+    root.style.setProperty('--aamaly-user-radius', appearance.radius + 'px');
+    root.style.setProperty('--aamaly-user-font-weight', String(appearance.fontWeight));
+    root.style.setProperty('--aamaly-user-bg', controlAppearance.background);
+    root.style.setProperty('--aamaly-module-bg', appearance.background);
+  }, [controlAppearance, controlModuleStyles, active]);
+  useEffect(() => {
     const refreshWorkspace = () => {
       try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
     };
@@ -149,7 +261,8 @@ function App() {
         setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
         setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
-        setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+        setHiddenDashboardModules(readDashboardHiddenModules());
+        setDashboardOrder(readDashboardOrder());
         setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
         const savedAlerts = localStorage.getItem('aamaly-read-alerts');
         if (savedAlerts) setReadAlertIds(JSON.parse(savedAlerts) as string[]);
@@ -164,25 +277,34 @@ function App() {
     writePreference('aamaly-dark-theme', dark);
     writePreference('aamaly-show-balances', showBalance);
     writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules);
+    writePreference('aamaly-dashboard-order-v1', dashboardOrder);
     if (!didMountSyncRef.current) {
       didMountSyncRef.current = true;
       return;
     }
     syncNow();
-  }, [entries, language, dark, showBalance, hiddenDashboardModules, syncNow]);
+  }, [entries, language, dark, showBalance, hiddenDashboardModules, dashboardOrder, syncNow]);
   useEffect(() => { try { localStorage.setItem('aamaly-chat-messages', JSON.stringify(chatMessages)); } catch { /* optional local history */ } }, [chatMessages]);
   useEffect(() => {
     const locked = menuOpen || quickAddOpen || assistantOpen;
     document.body.classList.toggle('aamaly-scroll-locked', locked);
     return () => document.body.classList.remove('aamaly-scroll-locked');
   }, [menuOpen, quickAddOpen, assistantOpen]);
-  const navItems = useMemo(() => [
-    { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
-    { id: 'people' as Section, icon: Users },
-    { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
-    { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
-    { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
-  ], []);
+  const navItems = useMemo(() => {
+    const items = [
+      { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
+      { id: 'people' as Section, icon: Users },
+      { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
+      { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
+      { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
+    ];
+    return items.filter(item => item.id === 'home' || !controlNavigation.hiddenNavigation.includes(item.id)).sort((a, b) => {
+      if (a.id === 'home') return b.id === 'home' ? 0 : -1;
+      if (b.id === 'home') return 1;
+      const ai = controlNavigation.order.indexOf(a.id); const bi = controlNavigation.order.indexOf(b.id);
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+    });
+  }, [controlNavigation]);
   const navGroups = useMemo(() => [
     { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
     { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth','goals'].includes(item.id)) },
@@ -249,6 +371,13 @@ function App() {
     [smartAlerts, readAlertIds]
   );
 
+  const moveDashboardModule = (id: string, offset: -1 | 1) => setDashboardOrder(current => {
+    const order = [...current]; const from = order.indexOf(id); const to = from + offset;
+    if (from < 0 || to < 0 || to >= order.length) return current;
+    [order[from], order[to]] = [order[to], order[from]];
+    return order;
+  });
+
   const markAlertRead = (id: string) => {
     setReadAlertIds(prev => (prev.includes(id) ? prev : [...prev, id]));
   };
@@ -267,7 +396,7 @@ function App() {
   };
   const collectBackupData = () => {
     const data: Record<string, string> = {};
-    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).sort().forEach(key => {
+    [...STORAGE_KEYS].sort().forEach(key => {
       const value = localStorage.getItem(key);
       if (value !== null) data[key] = value;
     });
@@ -276,10 +405,16 @@ function App() {
   const restoreBackupData = async (data: unknown) => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(t('محتوى النسخة الاحتياطية غير صالح.','Backup contents are invalid.'));
     const entries = Object.entries(data as Record<string, unknown>);
-    if (!entries.length || entries.some(([key,value]) => !key.startsWith('aamaly-') || typeof value !== 'string')) throw new Error(t('ملف النسخة لا يحتوي على بيانات أعمالي الصحيحة.','The backup does not contain valid Aamaly data.'));
+    const allowedKeys = new Set<string>(STORAGE_KEYS);
+    if (!entries.length || entries.some(([key,value]) => !allowedKeys.has(key) || typeof value !== 'string')) {
+      throw new Error(t('ملف النسخة يحتوي على مفاتيح غير معروفة أو بيانات غير صالحة. لم يتم تغيير أي بيانات.','The backup contains unknown keys or invalid values. No data was changed.'));
+    }
+    const totalBytes = entries.reduce((total, [key, value]) => total + new Blob([key, value as string]).size, 0);
+    if (totalBytes > 25 * 1024 * 1024) throw new Error(t('حجم النسخة الاحتياطية أكبر من الحد المسموح (25 ميجابايت).','Backup exceeds the 25 MB safety limit.'));
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError || !authData.user) throw new Error(t('سجّل الدخول قبل استعادة النسخة حتى تتزامن بياناتك بأمان.','Sign in before restoring so your data can be synced safely.'));
-    // Preserve the current device state as a separate cloud snapshot before replacing anything.
+
+    // Save an independent cloud safety snapshot before touching either local or cloud data.
     const currentData = collectBackupData();
     if (Object.keys(currentData).length) {
       const safetySnapshot = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data: currentData };
@@ -291,14 +426,31 @@ function App() {
       });
       if (safetyError) throw new Error(t('تعذر حفظ نسخة أمان من بياناتك الحالية؛ لم تتم الاستعادة.','Could not save a safety snapshot of current data; restore was cancelled.'));
     }
+
     const cloudData: Record<string, unknown> = {};
     entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
-    const { error: cloudError } = await supabase.from('user_data').upsert({ user_id: authData.user.id, data: cloudData, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-    if (cloudError) throw cloudError;
-    localStorage.removeItem('aamaly-local-clear-mode');
-    Object.keys(localStorage).filter(key => key.startsWith('aamaly-')).forEach(key => localStorage.removeItem(key));
-    entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
-    window.location.reload();
+    const originalData = currentData;
+    try {
+      // Stage the validated snapshot locally first; retain the current owner/session metadata.
+      for (const key of STORAGE_KEYS) localStorage.removeItem(key);
+      entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
+      const { error: cloudError } = await supabase.from('user_data').upsert({
+        user_id: authData.user.id,
+        data: cloudData,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (cloudError) throw cloudError;
+      localStorage.removeItem('aamaly-cloud-dirty-v1');
+      localStorage.removeItem('aamaly-local-clear-mode');
+      window.location.reload();
+    } catch (error) {
+      // If local staging or the cloud write fails, restore this device's prior snapshot.
+      try {
+        for (const key of STORAGE_KEYS) localStorage.removeItem(key);
+        Object.entries(originalData).forEach(([key,value]) => localStorage.setItem(key, value));
+      } catch { /* Best effort rollback; the cloud safety snapshot remains available. */ }
+      throw error;
+    }
   };
   const clearAllLocalData = () => {
     if (!cloudBackupConfirmed) {
@@ -457,9 +609,9 @@ function App() {
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
       { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', metricAr: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} records`, subAr: 'الحسابات والالتزامات والأقساط والرواتب', subEn: 'Accounts, obligations, installments and salary', icon: Wallet, tone: 'mint' },
-      { id: 'wealth', ar: 'الأصول', en: 'Assets', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والاستثمارات والممتلكات', subEn: 'Property, investments and assets', icon: Gem, tone: 'gold' },
       { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', metricAr: `${dashboardStats.goalsCount} هدف`, metricEn: `${dashboardStats.goalsCount} goals`, subAr: 'الادخار ومتابعة الإنجاز', subEn: 'Savings and progress', icon: Target, tone: 'blue' },
       { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', metricAr: `${dashboardStats.counts.people} جهة`, metricEn: `${dashboardStats.counts.people} entities`, subAr: 'ما لك وما عليك مع الآخرين', subEn: 'Receivables and payables', icon: Users, tone: 'gold' },
+      { id: 'wealth', ar: 'الأصول والثروة', en: 'Assets & wealth', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والسيارات والاستثمارات', subEn: 'Properties, vehicles and investments', icon: Gem, tone: 'gold' },
       { id: 'family', ar: 'العائلة والحياة', en: 'Family & life', metricAr: `${dashboardStats.counts.family + dashboardStats.counts.life} بند`, metricEn: `${dashboardStats.counts.family + dashboardStats.counts.life} items`, subAr: 'العائلة والفواتير والتذكيرات', subEn: 'Family, bills and reminders', icon: Heart, tone: 'rose' },
       { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'mint' },
     ];
@@ -487,10 +639,11 @@ function App() {
       </section>
       <div className="am-section-heading am-home-modules-heading"><div><span>{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span><h2>{t('أقسام أعمالي','Aamaly modules')}</h2></div><button className="report-action-chip" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={14}/> {t('التقارير','Reports')}</button></div>
       <div className="am-module-grid am-module-grid-redesign">
-        {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
+        {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).sort((a,b) => dashboardOrder.indexOf(a.id) - dashboardOrder.indexOf(b.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
           <span className="am-medallion"><Icon size={19}/></span><span className="am-module-copy"><span className="am-module-tag">{rtl ? m.metricAr : m.metricEn}</span><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.subAr : m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
         </button>; })}
       </div>
+      {homeCustomSections.length > 0 && <section className="am-custom-sections"><div className="am-section-heading"><div><span>{t('مساحتك الخاصة','YOUR CUSTOM SPACE')}</span><h2>{t('أقسامك المخصصة','Your custom sections')}</h2></div></div><div className="am-module-grid">{homeCustomSections.map(section => <button type="button" key={section.id} className="am-module-card" style={{background:section.background || undefined}} onClick={() => { setControlSectionToOpen(section.id); setSettingsPanel('control-center'); setActive('settings'); window.scrollTo({top:0,behavior:'smooth'}); }}><span className="am-medallion" style={{color:section.color || 'var(--green)'}}>{(() => { const CustomIcon = ({ boxes: Boxes, wallet: Wallet, home: Home, users: Users, folder: FolderOpen, target: Target, calendar: CalendarDays, star: Star } as const)[(section.icon || 'boxes') as 'boxes' | 'wallet' | 'home' | 'users' | 'folder' | 'target' | 'calendar' | 'star'] || Boxes; return <CustomIcon size={19}/>; })()}</span><span className="am-module-copy"><strong>{section.parentId ? '↳ ' : ''}{section.name}</strong><small>{t('افتح سجلات هذا القسم','Open this section’s records')}</small></span><ChevronLeft className="am-module-arrow" size={15}/></button>)}</div></section>}
     </div>;
   };
   const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('يقرأ المساعد ملخصًا ماليًا موثقًا لأرصدتك وتدفقاتك وبطاقاتك والتزاماتك لتقديم تحليل وتقارير دقيقة.','The assistant reads a verified financial summary of your balances, cash flow, cards, and obligations to provide grounded analysis and reports.')}</p></div>{chatMessages.length > 0 && <button type="button" className="settings-choice" onClick={startNewChat} disabled={chatSending}><RefreshCw size={14}/>{t('محادثة جديدة','New chat')}</button>}</div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('يرسل التطبيق ملخصًا ماليًا للقراءة فقط عند طرح سؤالك لتحليل وضعك المالي. لا تُرسل كلمات مرور أو أرقام بطاقات كاملة.','A read-only financial summary is sent when you ask a question to analyze your finances. Passwords and full card numbers are never sent.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('اسأل عن أرصدتك أو مصروفات الشهر أو التزاماتك القادمة وسأجيبك من واقع سجلاتك.','Ask about your balances, monthly spending, or upcoming obligations and I will answer from your recorded data.')}</span><div className="chat-suggestions">{(rtl ? ['كم إجمالي أرصدتي الحالية؟','أعطني ملخص مصروفات هذا الشهر ومقارنته بالشهر السابق','ما هي التزاماتي وأقساطي القادمة؟'] : ['What are my total current balances?','Summarize this month expenses vs last month','What are my upcoming obligations and installments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
@@ -500,23 +653,26 @@ function App() {
     if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return renderAssistant();
     if (['finance', 'money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports'].includes(active)) {
-      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
+      const moduleStyle = controlModuleStyles[active] || {};
+      const moduleAppearance = { ...controlAppearance, ...moduleStyle };
+      return <div className="aamaly-module-theme" style={{ background: moduleAppearance.background, color: 'inherit', fontFamily: moduleAppearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : moduleAppearance.fontFamily, fontSize: moduleAppearance.fontSize, fontWeight: moduleAppearance.fontWeight, borderRadius: moduleAppearance.radius, ['--aamaly-user-accent' as string]: moduleAppearance.accent, ['--aamaly-user-radius' as string]: moduleAppearance.radius + 'px', ['--surface' as string]: moduleAppearance.cardBackground || '#FFFFFF', ['--line' as string]: moduleAppearance.borderColor || '#E2E8F0' } as CSSProperties}><WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/></div>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div>{active !== 'settings' && <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button>}</div>
       {active === 'settings' && <>
         <div className="submodule-grid">{[
-          ['language','اللغة','Language',Globe2],['appearance','المظهر','Appearance',Moon],['privacy','الخصوصية والأمان','Privacy & security',ShieldCheck],['backup','النسخ الاحتياطي','Backup & restore',Download],['currency','العملات وأسعار الصرف','Currencies & rates',Coins],['dashboard','تخصيص لوحة التحكم','Dashboard preferences',SlidersHorizontal]
-        ].map(([key,ar,en,Icon])=>{const I=Icon as typeof Home;return <button type="button" className={'submodule-card'+(settingsPanel===key?' selected':'')} key={String(key)} onClick={()=>{setSettingsPanel(String(key));setSettingsNotice('');if(key==='backup')void loadCloudBackups();}}><I size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>;})}</div>
+          ['language','اللغة','Language',Globe2],['appearance','المظهر','Appearance',Moon],['privacy','الخصوصية والأمان','Privacy & security',ShieldCheck],['backup','النسخ الاحتياطي','Backup & restore',Download],['currency','العملات وأسعار الصرف','Currencies & rates',Coins],['dashboard','تخصيص لوحة التحكم','Dashboard preferences',SlidersHorizontal],['control-center','مركز التحكم الشامل','Complete Control Center',SlidersHorizontal]
+        ].map(([key,ar,en,Icon])=>{const I=Icon as typeof Home;return <button type="button" className={'submodule-card'+(settingsPanel===key?' selected':'')} key={String(key)} onClick={()=>{setSettingsPanel(String(key));setSettingsNotice('');if(key==='control-center')setControlSectionToOpen('');if(key==='backup')void loadCloudBackups();}}><I size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>;})}</div>
         {settingsNotice && <p className="settings-notice" role="status">{settingsNotice}</p>}
         {settingsPanel && <section className="surface-card feature-panel settings-detail">
-          <div className="card-heading"><div><span className="eyebrow">{t('إعدادات أعمالي','AAMALY PREFERENCES')}</span><h3>{({language:t('اللغة','Language'),appearance:t('المظهر','Appearance'),privacy:t('الخصوصية والأمان','Privacy & security'),backup:t('النسخ الاحتياطي والاستعادة','Backup & restore'),currency:t('العملات وأسعار الصرف','Currencies & exchange rates'),dashboard:t('تخصيص لوحة التحكم','Dashboard preferences')} as Record<string,string>)[settingsPanel]}</h3></div><button type="button" className="icon-button" onClick={()=>setSettingsPanel(null)} aria-label={t('إغلاق','Close')}><X size={18}/></button></div>
+          <div className="card-heading"><div><span className="eyebrow">{t('إعدادات أعمالي','AAMALY PREFERENCES')}</span><h3>{({language:t('اللغة','Language'),appearance:t('المظهر','Appearance'),privacy:t('الخصوصية والأمان','Privacy & security'),backup:t('النسخ الاحتياطي والاستعادة','Backup & restore'),currency:t('العملات وأسعار الصرف','Currencies & exchange rates'),dashboard:t('تخصيص لوحة التحكم','Dashboard preferences'),'control-center':t('مركز التحكم الشامل','Complete Control Center')} as Record<string,string>)[settingsPanel]}</h3></div><button type="button" className="icon-button" onClick={()=>setSettingsPanel(null)} aria-label={t('إغلاق','Close')}><X size={18}/></button></div>
           {settingsPanel==='language' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(language==='ar'?' active':'')} onClick={()=>setLanguage('ar')}>العربية</button><button type="button" className={'settings-choice'+(language==='en'?' active':'')} onClick={()=>setLanguage('en')}>English</button></div>}
           {settingsPanel==='appearance' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(!dark?' active':'')} onClick={()=>setDark(false)}><Sun size={17}/>{t('المظهر الفاتح','Light')}</button><button type="button" className={'settings-choice'+(dark?' active':'')} onClick={()=>setDark(true)}><Moon size={17}/>{t('المظهر الداكن','Dark')}</button></div>}
           {settingsPanel==='privacy' && <><div className="settings-option-row"><div><strong>{t('إخفاء الأرصدة في الشاشة الرئيسية','Hide balances on home')}</strong><small>{t('يخفي الأرقام من الشاشة فقط دون تغيير بيانات الحسابات.','Hides figures on screen without changing account data.')}</small></div><button type="button" className={'settings-toggle'+(!showBalance?' active':'')} onClick={()=>setShowBalance(v=>!v)}>{showBalance?t('ظاهرة','Visible'):t('مخفية','Hidden')}</button></div><div className="settings-option-row"><div><strong>{t('جلسة الحساب','Account session')}</strong><small>{t('تسجيل الخروج من هذا الجهاز عند الانتهاء.','Sign out from this device when finished.')}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')}</button></div></>}
           {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupConfirmed || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>void restoreLocalBackup(e.target.files?.[0])}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}</>}
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
-          {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الأصول','Assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
+          {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{dashboardOrder.map((id,index)=>{const item=({finance:['الإدارة المالية','Finance management'],goals:['الأهداف المالية','Financial goals'],people:['الأشخاص والجهات','People & entities'],wealth:['الأصول والثروة','Assets & wealth'],family:['العائلة والحياة','Family & life'],documents:['المستندات والفواتير','Documents & bills']} as Record<string,[string,string]>)[id];if(!item)return null;return <div className="settings-backup-item" key={id}><strong>{t(item[0],item[1])}</strong><div style={{display:'flex',alignItems:'center',gap:5}}><button type="button" className="settings-choice" disabled={index===0} onClick={()=>moveDashboardModule(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" className="settings-choice" disabled={index===dashboardOrder.length-1} onClick={()=>moveDashboardModule(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div></div>})}</div></>}
+           {settingsPanel==='control-center' && <ControlCenterModule language={language} initialSectionId={controlSectionToOpen}/>}
         </section>}
         <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>{ if (Capacitor.isNativePlatform()) { window.dispatchEvent(new Event('aamaly-ota-open')); } else { setSettingsNotice(t(`أنت تستخدم نسخة الويب الحديثة (v${APP_VERSION}). التحديثات الهوائية OTA متاحة داخل تطبيق الآيفون المثبّت.`, `You are running the latest web build (v${APP_VERSION}). OTA updates apply to the installed iOS app.`)); } }}>{t('فحص التحديثات','Check updates')}</button></div>
       </>}
@@ -601,7 +757,7 @@ function App() {
           </div>
         </div>
       )}
-      <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
+      <div className="page-content"><Suspense fallback={<div className="auth-loading" role="status"><span className="auth-spinner"/><p>{t('جارٍ تحميل القسم…','Loading section…')}</p></div>}>{active==='home'?renderHome():renderModule()}</Suspense></div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
@@ -609,15 +765,15 @@ function App() {
         <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
           <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
         </button>
-        <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
+        {!controlNavigation.hiddenNavigation.includes('finance') && <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
           <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الإدارة المالية','Financial Management')}</span>
-        </button>
+        </button>}
         <button type="button" className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Add new')} title={t('إضافة جديدة','Add new')}>
           <Plus size={24} strokeWidth={2.2}/>
         </button>
-        <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
+        {!controlNavigation.hiddenNavigation.includes('life') && <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
           <Heart size={20} strokeWidth={1.7}/><span dir="auto">{t('الحياة','Life')}</span>
-        </button>
+        </button>}
         <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
           <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>
         </button>
