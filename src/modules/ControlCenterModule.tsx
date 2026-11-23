@@ -23,15 +23,21 @@ function readHomePreferences(saved?: Partial<HomeCardPreferences>): HomeCardPref
   const hasSavedHome = Boolean(saved && Array.isArray(saved.hiddenCards) && Array.isArray(saved.order));
   let hiddenCards = readArray('aamaly-dashboard-hidden-cards', Array.isArray(saved?.hiddenCards) ? saved.hiddenCards : []).filter(id => HOME_CARD_ORDER.includes(id));
   try {
-    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1' && !hasSavedHome) {
+    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
       localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
-      if (!hiddenCards.includes('wealth')) hiddenCards = [...hiddenCards, 'wealth'];
+      if (!hasSavedHome && !hiddenCards.includes('wealth')) hiddenCards = [...hiddenCards, 'wealth'];
     }
   } catch { /* Keep the current visibility preference if storage is unavailable. */ }
   const savedOrder = readArray('aamaly-dashboard-order-v1', Array.isArray(saved?.order) ? saved.order : []).filter(id => HOME_CARD_ORDER.includes(id));
   let showBalances = saved?.showBalances !== false;
   try { const raw = localStorage.getItem('aamaly-show-balances'); if (raw !== null) showBalances = JSON.parse(raw) !== false; } catch { /* use default */ }
-  return { hiddenCards, order: [...savedOrder, ...HOME_CARD_ORDER.filter(id => !savedOrder.includes(id))], showBalances };
+  const order = [...savedOrder, ...HOME_CARD_ORDER.filter(id => !savedOrder.includes(id))];
+  try {
+    if (localStorage.getItem('aamaly-dashboard-hidden-cards') === null) localStorage.setItem('aamaly-dashboard-hidden-cards', JSON.stringify(hiddenCards));
+    if (localStorage.getItem('aamaly-dashboard-order-v1') === null) localStorage.setItem('aamaly-dashboard-order-v1', JSON.stringify(order));
+    if (localStorage.getItem('aamaly-show-balances') === null) localStorage.setItem('aamaly-show-balances', JSON.stringify(showBalances));
+  } catch { /* Keep the in-memory preferences when storage is unavailable. */ }
+  return { hiddenCards, order, showBalances };
 }
 function writeHomePreferences(home: HomeCardPreferences): void {
   localStorage.setItem('aamaly-dashboard-hidden-cards', JSON.stringify(home.hiddenCards));
