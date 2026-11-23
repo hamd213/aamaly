@@ -382,7 +382,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     </nav>
     <div style={{ ...card, display: 'grid', gap: 8 }}>
       <label style={{ fontSize: 12, opacity: .7 }}>{t('القسم النشط','Active section')}</label>
-      <select style={input} value={selected?.id || ''} onChange={e => { setSelectedId(e.target.value); setEditingRecordId(''); setRecordValues({}); }}>
+      <select style={input} value={selected?.id || ''} onChange={e => { setSelectedId(e.target.value); setEditingRecordId(''); setRecordValues({}); setRecordFormOpen(false); }}>
         <option value="">{t('اختر قسمًا مخصصًا','Choose a custom section')}</option>
         {config.sections.filter(s => !s.archived).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
