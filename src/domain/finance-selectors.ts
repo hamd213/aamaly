@@ -958,6 +958,67 @@ export function buildFinancialContextForAI(
     lines.push(`  * ${g.title}: ${fmtNum(parseFlexibleNumber(g.amount || 0), g.currency || 'KWD')}${saved > 0 ? ` (${ar ? 'مدخر' : 'saved'}: ${fmtNum(saved, g.currency || 'KWD')})` : ''} (${g.goalDeadline || g.date || '-'})`);
   }
 
-  const fullText = lines.join('\n');
-  return fullText.length > 5500 ? fullText.slice(0, 5450) + '\n...' : fullText;
+  // Detailed, privacy-filtered records for the financial modules.
+  // Free-text notes, account numbers, document contents, family details and settings are excluded.
+  const detailedSections: Array<[string, string]> = [
+    ['money', ar ? 'تفاصيل الحسابات والحركات' : 'Accounts and transactions'],
+    ['people', ar ? 'الأشخاص والجهات والأرصدة' : 'People, entities and balances'],
+    ['commitments', ar ? 'تفاصيل الالتزامات' : 'Commitments'],
+    ['installments', ar ? 'تفاصيل الأقساط' : 'Installments'],
+    ['salary', ar ? 'تفاصيل خطة الراتب' : 'Salary plan'],
+    ['wealth', ar ? 'تفاصيل الأصول' : 'Assets'],
+    ['goals', ar ? 'تفاصيل الأهداف' : 'Goals'],
+  ];
+  let detailedCount = 0;
+  for (const [section, heading] of detailedSections) {
+    const rows = real(section);
+    lines.push(`\\n[${heading}] (${rows.length} ${ar ? 'سجل' : 'records'}):`);
+    for (const row of rows.slice(0, 120)) {
+      const fields = [
+        row.title,
+        row.kind ? `type=${row.kind}` : '',
+        row.category ? `category=${row.category}` : '',
+        row.date ? `date=${row.date}` : '',
+        row.amount ? `amount=${fmtNum(parseFlexibleNumber(row.amount), row.currency || 'KWD')}` : '',
+        row.status ? `status=${row.status}` : '',
+        row.plannerType ? `plan=${row.plannerType}` : '',
+        row.recurrence ? `recurrence=${row.recurrence}` : '',
+        row.priority ? `priority=${row.priority}` : '',
+        row.startDate ? `start=${row.startDate}` : '',
+        row.endDate ? `end=${row.endDate}` : '',
+        row.goalDeadline ? `deadline=${row.goalDeadline}` : '',
+        row.goalSavedAmount ? `saved=${fmtNum(parseFlexibleNumber(row.goalSavedAmount), row.currency || 'KWD')}` : '',
+        row.ownershipSharePercent ? `ownership=${row.ownershipSharePercent}%` : '',
+        row.liabilityAmount ? `liability=${fmtNum(parseFlexibleNumber(row.liabilityAmount), row.currency || 'KWD')}` : '',
+        row.area ? `area=${row.area}` : '',
+      ].filter(Boolean);
+      if (fields.length) {
+        lines.push(`- ${fields.join(' | ')}`);
+        detailedCount += 1;
+      }
+    }
+    if (rows.length > 120) lines.push(ar ? `- تم عرض أول 120 سجلًا فقط من هذا القسم.` : '- First 120 records shown for this section.');
+  }
+
+  // Non-financial personal modules are represented only by counts/status totals.
+  // Their names, notes, document metadata and private details are not sent to the AI provider.
+  const privateSections: Array<[string, string]> = [
+    ['family', ar ? 'السجلات العائلية' : 'Family records'],
+    ['life', ar ? 'الفواتير والمهام المنزلية' : 'Bills and household tasks'],
+    ['documents', ar ? 'فهرس المستندات' : 'Document index'],
+    ['reports', ar ? 'التقارير المحفوظة' : 'Saved reports'],
+  ];
+  lines.push(ar ? '\\n[أقسام شخصية ببيانات إجمالية فقط]' : '\\n[Personal modules: aggregate counts only]');
+  for (const [section, heading] of privateSections) {
+    const rows = real(section);
+    const statuses = new Map<string, number>();
+    for (const row of rows) {
+      const status = row.status || (ar ? 'غير محدد' : 'unspecified');
+      statuses.set(status, (statuses.get(status) || 0) + 1);
+    }
+    lines.push(`- ${heading}: ${rows.length} ${ar ? 'سجل' : 'records'}${statuses.size ? ` (${[...statuses].map(([k,v]) => `${k}: ${v}`).join('، ')})` : ''}`);
+  }
+
+  const fullText = lines.join('\\n');
+  return fullText.length > 18000 ? fullText.slice(0, 17850) + '\\n[تم اختصار السياق للحفاظ على حدود الطلب]' : fullText;
 }
