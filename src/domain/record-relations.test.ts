@@ -49,3 +49,32 @@ describe('linked record automation', () => {
     expect(deleted.sort()).toEqual(['child-1', 'child-2', 'ins-9']);
   });
 });
+
+describe('custom relation deletion safety', () => {
+  it('finds records that still reference a target record across built-in modules', async () => {
+    const { findCustomRelationDependents } = await import('./record-relations');
+    const dependents = findCustomRelationDependents({
+      fieldsByModule: {
+        commitments: [{ id: 'linked-account', label: 'حساب السداد', type: 'relation', relationTo: 'money' }],
+        money: [{ id: 'linked-person', label: 'جهة الاتصال', type: 'relation', relationTo: 'people' }],
+      },
+      recordsByModule: {
+        commitments: [{ id: 'bill-1', title: 'Electricity', customFields: { 'linked-account': 'account-1' } }],
+        money: [{ id: 'expense-1', title: 'Expense', customFields: { 'linked-person': 'person-1' } }],
+      },
+      targetModuleId: 'finance',
+      targetRecordId: 'account-1',
+    });
+    expect(dependents).toEqual([{ moduleId: 'commitments', fieldLabel: 'حساب السداد', recordTitle: 'Electricity' }]);
+  });
+
+  it('returns no dependents after the referencing record is removed or unlinked', async () => {
+    const { findCustomRelationDependents } = await import('./record-relations');
+    expect(findCustomRelationDependents({
+      fieldsByModule: { commitments: [{ id: 'account', label: 'Account', type: 'relation', relationTo: 'money' }] },
+      recordsByModule: { commitments: [{ id: 'bill-1', customFields: { account: '' } }] },
+      targetModuleId: 'money',
+      targetRecordId: 'account-1',
+    })).toEqual([]);
+  });
+});
