@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Boxes, Plus, Pencil, Type, Palette, Layers3, SlidersHorizontal, ShieldCheck, FilePlus2, RotateCcw, Wallet, Home, Users, FolderOpen, Target, CalendarDays, Star, Eye, EyeOff, ChevronUp, ChevronDown } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -10,7 +10,16 @@ type Appearance = { fontFamily: string; fontSize: number; accent: string; radius
 type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
 type Config = { version: 3; sections: CustomSection[]; records: Record<string, CustomRecord[]>; appearance: Appearance; modules: ModulePreferences; moduleFields: Record<string, CustomField[]> };
+type HistoryEntry = { id: string; at: string; snapshot: string };
 const STORAGE_KEY = 'aamaly-control-center-v1';
+const HISTORY_KEY = 'aamaly-control-center-history-v1';
+function readHistory(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) as HistoryEntry[] : [];
+    return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.id === 'string' && typeof item.at === 'string' && typeof item.snapshot === 'string').slice(-30) : [];
+  } catch { return []; }
+}
 const defaults: Config = { version: 3, sections: [], records: {}, appearance: { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' }, modules: { hiddenNavigation: [], order: ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'] }, moduleFields: {} };
 const navigationModules: NavigationModule[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management' }, { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities' },
@@ -66,7 +75,9 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const ar = language === 'ar';
   const t = (a: string, e: string) => ar ? a : e;
   const [config, setConfig] = useState<Config>(readConfig);
-  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules'>('sections');
+  const lastSavedConfigRef = useRef(JSON.stringify(config));
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(readHistory);
+  const [tab, setTab] = useState<'sections' | 'records' | 'fields' | 'appearance' | 'modules' | 'history'>('sections');
   const [newSection, setNewSection] = useState('');
   const [newSectionParent, setNewSectionParent] = useState('');
   const [newSectionIcon, setNewSectionIcon] = useState('boxes');
@@ -96,15 +107,26 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
   const orderedNavigationModules = config.modules.order.map(id => navigationModules.find(module => module.id === id)).filter((module): module is NavigationModule => Boolean(module));
 
   useEffect(() => {
+    const serialized = JSON.stringify(config);
+    if (serialized === lastSavedConfigRef.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      const nextHistory = [...readHistory(), { id: makeId('change'), at: new Date().toISOString(), snapshot: lastSavedConfigRef.current }].slice(-30);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+      localStorage.setItem(STORAGE_KEY, serialized);
+      lastSavedConfigRef.current = serialized;
+      setHistoryEntries(nextHistory);
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
-      setNotice(t('تم الحفظ على الجهاز وإرسال التغيير للمزامنة.','Saved on this device and queued for cloud sync.'));
+      setNotice(t('تم الحفظ مع الاحتفاظ بنقطة استعادة.','Saved with a restore point.'));
     } catch { setNotice(t('تعذر الحفظ على هذا الجهاز.','Could not save settings on this device.')); }
   }, [config, ar]);
 
   useEffect(() => {
-    const refresh = () => setConfig(readConfig());
+    const refresh = () => {
+      const next = readConfig();
+      lastSavedConfigRef.current = JSON.stringify(next);
+      setConfig(next);
+      setHistoryEntries(readHistory());
+    };
     window.addEventListener('aamaly-cloud-data-updated', refresh);
     return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
   }, []);
@@ -115,6 +137,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     { id: 'fields' as const, label: t('الحقول والربط','Fields & links'), icon: SlidersHorizontal },
     { id: 'appearance' as const, label: t('الشكل والخطوط','Appearance'), icon: Palette },
     { id: 'modules' as const, label: t('التنقل','Navigation'), icon: Layers3 },
+    { id: 'history' as const, label: t('السجل والتراجع','History & undo'), icon: RotateCcw },
   ], [ar]);
 
   const addSection = () => {
@@ -185,6 +208,23 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     setConfig(current => ({ ...current, sections: current.sections.map(section => section.id === selected.id ? { ...section, fields: section.fields.map(field => field.id === fieldId ? { ...field, archived: !field.archived } : field) } : section) }));
   };
   const updateAppearance = (patch: Partial<Appearance>) => setConfig(current => ({ ...current, appearance: { ...current.appearance, ...patch } }));
+  const undoLastChange = () => {
+    const nextHistory = readHistory();
+    const previous = nextHistory.pop();
+    if (!previous) return;
+    try {
+      const restored = JSON.parse(previous.snapshot) as Config;
+      if (!restored || !Array.isArray(restored.sections) || !restored.records || typeof restored.records !== 'object') throw new Error('Invalid restore point');
+      const serialized = JSON.stringify(restored);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+      lastSavedConfigRef.current = serialized;
+      setHistoryEntries(nextHistory);
+      setConfig(restored);
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      setNotice(t('تم التراجع عن آخر تغيير.','The last change was undone.'));
+    } catch { setNotice(t('تعذر استعادة نقطة التراجع.','Could not restore this undo point.')); }
+  };
   const toggleNavigationModule = (id: string) => {
     if (id === 'settings') return;
     setConfig(current => {
@@ -241,7 +281,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <span style={{ width: 44, height: 44, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 14%, transparent)', color: 'var(--aamaly-user-accent, #1b8f79)' }}><SlidersHorizontal size={22}/></span>
       <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 11, opacity: .65, letterSpacing: '.08em' }}>AAMALY CONTROL CENTER</div><h2 style={{ ...title, fontSize: 20 }}>{t('مركز التحكم الشامل','Complete Control Center')}</h2><p style={{ margin: '5px 0 0', opacity: .7, fontSize: 13 }}>{t('أنشئ أقسامك وحقولك وسجلاتك واربطها ببعض.','Create sections, fields, records and connect them.')}</p></div>
     </header>
-    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 6 }}>
+    <nav style={{ display: 'grid', gridTemplateColumns: 'repeat(6,minmax(0,1fr))', gap: 6 }}>
       {tabs.map(item => { const Icon = item.icon; return <button key={item.id} type="button" onClick={() => setTab(item.id)} style={{ ...button, justifyContent: 'center', borderColor: tab === item.id ? 'var(--aamaly-user-accent, #1b8f79)' : undefined, background: tab === item.id ? 'color-mix(in srgb, var(--aamaly-user-accent, #1b8f79) 10%, var(--surface, #fff))' : undefined, fontSize: 11, padding: '11px 3px' }}><Icon size={15}/>{item.label}</button>; })}
     </nav>
     <div style={{ ...card, display: 'grid', gap: 8 }}>
@@ -286,6 +326,10 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       <div style={card}><h3 style={title}>{t('ترتيب وإظهار الأقسام الأساسية','Arrange and show built-in sections')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يمكنك إخفاء القسم من القائمة الجانبية أو تغيير ترتيبه. هذا لا يحذف القسم أو بياناته، والإعدادات تظل ظاهرة دائمًا.','Hide a section from the sidebar or change its order. This never deletes the section or its data; Settings always remains visible.')}</p>
         {orderedNavigationModules.map((module, index) => { const hidden = config.modules.hiddenNavigation.includes(module.id); return <div key={module.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 0', borderBottom: '1px solid var(--border, #eee)', opacity: hidden ? .55 : 1 }}><span style={{ flex: 1, fontSize: 13 }}>{t(module.ar,module.en)}{module.id === 'settings' ? ' · ' + t('أساسي','Required') : ''}</span><button type="button" style={button} onClick={() => moveNavigationModule(module.id,-1)} disabled={index === 0} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} onClick={() => moveNavigationModule(module.id,1)} disabled={index === orderedNavigationModules.length-1} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{ ...button, minWidth: 78, justifyContent: 'center' }} onClick={() => toggleNavigationModule(module.id)} disabled={module.id === 'settings'}>{module.id === 'settings' ? t('ظاهر دائمًا','Always shown') : hidden ? t('مخفي','Hidden') : t('ظاهر','Visible')}</button></div>; })}
       </div>
+    </div>}
+    {tab === 'history' && <div style={{ display: 'grid', gap: 12 }}>
+      <div style={card}><h3 style={title}>{t('سجل تغييرات مركز التحكم','Control Center change history')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يحتفظ التطبيق بآخر 30 نقطة استعادة لإعدادات وأقسام وحقول مركز التحكم. التراجع يعيد الحالة السابقة دون حذف بيانات الموديولات المالية.','The app keeps the latest 30 restore points for Control Center sections, fields and preferences. Undo restores the previous Control Center state without deleting financial module data.')}</p><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff', opacity: historyEntries.length ? 1 : .5 }} disabled={!historyEntries.length} onClick={undoLastChange}><RotateCcw size={15}/>{t('التراجع عن آخر تغيير','Undo last change')}</button></div>
+      <div style={card}><h3 style={title}>{t('نقاط الاستعادة','Restore points')} · {historyEntries.length}/30</h3>{historyEntries.length === 0 ? <p style={{ fontSize: 13, opacity: .65 }}>{t('ستظهر هنا نقاط الاستعادة بعد أول تعديل.','Restore points will appear here after your first change.')}</p> : [...historyEntries].reverse().map((entry,index) => <div key={entry.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)' }}><span style={{ fontSize: 13 }}>{t('نقطة استعادة','Restore point')} {historyEntries.length-index}</span><small style={{ opacity: .6 }}>{new Date(entry.at).toLocaleString(ar ? 'ar' : 'en')}</small></div>)}</div>
     </div>}
     {tab === 'appearance' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}><Type size={17} style={{ verticalAlign: 'middle', marginInlineEnd: 7 }}/>{t('الخطوط والقراءة','Typography')}</h3><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={config.appearance.fontFamily} onChange={e => updateAppearance({ fontFamily: e.target.value })}>{fonts.map(f => <option key={f.value} value={f.value}>{t(f.ar,f.en)}</option>)}</select></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('حجم الخط','Font size')} · {config.appearance.fontSize}px<input type="range" min="13" max="22" value={config.appearance.fontSize} onChange={e => updateAppearance({ fontSize: Number(e.target.value) })}/></label><label style={{ display: 'grid', gap: 7, marginTop: 14, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {config.appearance.fontWeight}<input type="range" min="400" max="800" step="100" value={config.appearance.fontWeight} onChange={e => updateAppearance({ fontWeight: Number(e.target.value) })}/></label><p style={{ margin: '10px 0 0', fontSize: config.appearance.fontSize, fontWeight: config.appearance.fontWeight, fontFamily: config.appearance.fontFamily === 'system' ? 'inherit' : config.appearance.fontFamily }}>{t('معاينة النص داخل مركز التحكم','Preview text inside Control Center')}</p></div>
