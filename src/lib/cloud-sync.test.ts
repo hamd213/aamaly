@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { collectLinkedRecordDeletionIds } from '../domain/record-relations';
 import {
   parseStoredValue,
   mergeLocalAndCloudData,
@@ -159,6 +160,29 @@ describe('cloud-sync helpers', () => {
       { id: 'account-1', title: 'Tablet newer edit', updatedAt: '2026-11-23T11:00:00.000Z' },
       { id: 'account-2', title: 'Cloud-only account', updatedAt: '2026-11-23T09:00:00.000Z' },
     ]);
+  });
+
+  it('propagates deletion tombstones for source records and their linked ledger rows', () => {
+    const ledgerRows = [
+      { id: 'salary-ledger-1', sourceSalaryId: 'salary-1' },
+      { id: 'installment-ledger-1', sourceInstallmentId: 'installment-1' },
+      { id: 'downpayment-ledger-1', sourceDownPaymentId: 'installment-1' },
+      { id: 'unrelated-ledger', sourceInstallmentId: 'installment-2' },
+    ];
+    const deletedIds = collectLinkedRecordDeletionIds({
+      ledgerRows,
+      salaryIds: ['salary-1'],
+      installmentIds: ['installment-1'],
+    });
+    const tombstones = Object.fromEntries(deletedIds.map(id => [id, new Date().toISOString()]));
+    const merged = mergeWorkspaceData(
+      { salary: [{ id: 'salary-1' }], installments: [{ id: 'installment-1' }], money: ledgerRows },
+      { salary: [{ id: 'salary-1' }], installments: [{ id: 'installment-1' }], money: ledgerRows },
+      tombstones,
+    );
+    expect(merged.salary).toEqual([]);
+    expect(merged.installments).toEqual([]);
+    expect((merged.money as Array<{ id: string }>).map(row => row.id)).toEqual(['unrelated-ledger']);
   });
 
   it('merges workspace and credit card stores cleanly without tombstones', () => {
