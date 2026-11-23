@@ -1247,27 +1247,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!target) return;
     const ids = new Set(target.records.map(r => r.id));
     const installmentIds = new Set(target.records.map(r => r.sourceInstallmentId).filter((id): id is string => Boolean(id)));
-    const linkedMoneyIds = (all.money ?? [])
-      .filter(row =>
-        ids.has(row.id) ||
-        (row.sourceSalaryId && ids.has(row.sourceSalaryId)) ||
-        (row.sourceInstallmentId && installmentIds.has(row.sourceInstallmentId)) ||
-        (row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
-      )
-      .map(row => row.id);
-    const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], recordIds: [...ids], installmentIds: [...installmentIds] });
+    const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], recordIds: [...ids], salaryIds: [...ids], installmentIds: [...installmentIds] });
+    const deletedIdSet = new Set(deletionIds);
     recordDeletedIds(deletionIds);
     setAll(prev => ({
       ...prev,
       commitments: (prev.commitments ?? []).filter(row => !ids.has(row.id)),
       salary: (prev.salary ?? []).filter(row => !ids.has(row.id)),
       installments: installmentIds.size ? (prev.installments ?? []).filter(row => !installmentIds.has(row.id)) : (prev.installments ?? []),
-      money: (prev.money ?? []).filter(row =>
-        !ids.has(row.id) &&
-        !(row.sourceSalaryId && ids.has(row.sourceSalaryId)) &&
-        !(row.sourceInstallmentId && installmentIds.has(row.sourceInstallmentId)) &&
-        !(row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
-      )
+      money: (prev.money ?? []).filter(row => !deletedIdSet.has(row.id))
     }));
     if (target.groupKey && selectedCommitmentKey === target.groupKey) setSelectedCommitmentKey(null);
     setCommitmentDeleteTarget(null);
