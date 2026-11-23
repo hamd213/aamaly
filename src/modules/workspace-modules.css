@@ -7587,3 +7587,8 @@
   }
 }
 
+
+/* Control Center per-module appearance overrides */
+.aamaly-module-theme .aw-workspace{--aw-accent:var(--aamaly-user-accent)!important;background:var(--aamaly-module-bg);border-radius:var(--aamaly-user-radius)}
+.aamaly-module-theme .aw-hero,.aamaly-module-theme .aw-panel,.aamaly-module-theme .aw-metrics>article,.aamaly-module-theme .aw-modal,.aamaly-module-theme .fc-panel,.aamaly-module-theme .fc-modal{border-radius:var(--aamaly-user-radius)}
+.aamaly-module-theme .aw-primary,.aamaly-module-theme .aw-secondary,.aamaly-module-theme .fc-add-btn,.aamaly-module-theme .fc-panel-edit-btn{border-radius:max(6px,calc(var(--aamaly-user-radius)*.65))}
