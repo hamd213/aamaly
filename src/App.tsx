@@ -78,7 +78,7 @@ function readPreference<T>(key: string, fallback: T): T {
 }
 
 type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
-type ControlModuleStyle = Partial<ControlAppearance>;
+type ControlModuleStyle = Partial<ControlAppearance> & { cardBackground?: string; borderColor?: string };
 type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCustomSection = { id: string; name: string; archived?: boolean; hiddenHome?: boolean; order?: number; color?: string; icon?: string; background?: string; parentId?: string };
 const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
@@ -114,6 +114,8 @@ function readControlModuleStyles(): Record<string, ControlModuleStyle> {
       const value: ControlModuleStyle = {};
       if (validColor(style.accent)) value.accent = style.accent as string;
       if (validColor(style.background)) value.background = style.background as string;
+      if (validColor(style.cardBackground)) value.cardBackground = style.cardBackground as string;
+      if (validColor(style.borderColor)) value.borderColor = style.borderColor as string;
       if (Number.isInteger(style.radius) && Number(style.radius) >= 6 && Number(style.radius) <= 28) value.radius = Number(style.radius);
       if (Number.isInteger(style.fontSize) && Number(style.fontSize) >= 13 && Number(style.fontSize) <= 22) value.fontSize = Number(style.fontSize);
       if (typeof style.fontFamily === 'string' && ['system','Arial, sans-serif','"Tahoma", sans-serif','"Georgia", serif'].includes(style.fontFamily)) value.fontFamily = style.fontFamily;
