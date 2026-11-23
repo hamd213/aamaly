@@ -387,9 +387,61 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
           !imported.moduleFields || typeof imported.moduleFields !== 'object' || Array.isArray(imported.moduleFields)) {
         throw new Error('Invalid Control Center backup');
       }
-      if (!imported.sections.every(section => section && typeof section.id === 'string' && typeof section.name === 'string' && Array.isArray(section.fields))) {
-        throw new Error('Invalid sections');
+      const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+      const validField = (value: unknown): value is CustomField => {
+        if (!isObject(value) || typeof value.id !== 'string' || !value.id || typeof value.label !== 'string' || !value.label.trim() ||
+            !['text','number','date','select','checkbox','relation'].includes(String(value.type)) ||
+            typeof value.required !== 'boolean' || !Array.isArray(value.options) || !value.options.every(option => typeof option === 'string')) return false;
+        if (value.type === 'select' && value.options.length === 0) return false;
+        if (value.type === 'relation' && typeof value.relationTo !== 'string') return false;
+        return value.archived === undefined || typeof value.archived === 'boolean';
+      };
+      const sectionIds = new Set<string>();
+      if (!imported.sections.every(section => {
+        if (!isObject(section) || typeof section.id !== 'string' || !section.id || sectionIds.has(section.id) ||
+            typeof section.name !== 'string' || !section.name.trim() || !Array.isArray(section.fields) ||
+            !section.fields.every(validField) || typeof section.createdAt !== 'string' || !Number.isFinite(Date.parse(section.createdAt))) return false;
+        const fieldIds = section.fields.map(field => field.id);
+        if (new Set(fieldIds).size !== fieldIds.length) return false;
+        sectionIds.add(section.id);
+        return true;
+      })) throw new Error('Invalid sections');
+      for (const section of imported.sections) {
+        if (section.parentId && (!sectionIds.has(section.parentId) || section.parentId === section.id)) throw new Error('Invalid section parent');
+        for (const field of section.fields) if (field.type === 'relation' && !sectionIds.has(field.relationTo || '')) throw new Error('Invalid relation target');
       }
+      if (!isObject(imported.records)) throw new Error('Invalid records');
+      for (const [sectionId, rows] of Object.entries(imported.records)) {
+        if (!sectionIds.has(sectionId) || !Array.isArray(rows)) throw new Error('Unknown record section');
+        const fieldIds = new Set((imported.sections.find(section => section.id === sectionId)?.fields || []).map(field => field.id));
+        const recordIds = new Set<string>();
+        for (const row of rows) {
+          if (!isObject(row) || typeof row.id !== 'string' || !row.id || recordIds.has(row.id) ||
+              !isObject(row.values) || typeof row.createdAt !== 'string' || !Number.isFinite(Date.parse(row.createdAt)) ||
+              typeof row.updatedAt !== 'string' || !Number.isFinite(Date.parse(row.updatedAt)) ||
+              (row.deletedAt !== undefined && (typeof row.deletedAt !== 'string' || !Number.isFinite(Date.parse(row.deletedAt))))) throw new Error('Invalid custom record');
+          recordIds.add(row.id);
+          for (const [fieldId, value] of Object.entries(row.values)) {
+            if (!fieldIds.has(fieldId) || !['string','number','boolean'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value))) throw new Error('Invalid custom field value');
+          }
+        }
+      }
+      const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
+      const appearance = imported.appearance as Record<string, unknown>;
+      if (typeof appearance.fontFamily !== 'string' || !['system','Arial','Tahoma','Georgia'].includes(appearance.fontFamily) ||
+          !Number.isInteger(appearance.fontSize) || Number(appearance.fontSize) < 13 || Number(appearance.fontSize) > 22 ||
+          !Number.isInteger(appearance.radius) || Number(appearance.radius) < 6 || Number(appearance.radius) > 28 ||
+          !Number.isInteger(appearance.fontWeight) || Number(appearance.fontWeight) < 400 || Number(appearance.fontWeight) > 800 ||
+          !validColor(appearance.accent) || !validColor(appearance.background)) throw new Error('Invalid appearance');
+      const validModuleIds = new Set(navigationModules.map(module => module.id));
+      if (!Array.isArray(imported.modules.hiddenNavigation) || !imported.modules.hiddenNavigation.every(id => typeof id === 'string' && validModuleIds.has(id)) ||
+          !Array.isArray(imported.modules.order) || imported.modules.order.some(id => typeof id !== 'string' || !validModuleIds.has(id))) throw new Error('Invalid module preferences');
+      for (const [moduleId, fields] of Object.entries(imported.moduleFields)) {
+        if (!validModuleIds.has(moduleId) || !Array.isArray(fields) || !fields.every(validField)) throw new Error('Invalid built-in fields');
+      }
+      if (!imported.home || !Array.isArray(imported.home.hiddenCards) || !imported.home.hiddenCards.every(id => typeof id === 'string' && HOME_CARD_ORDER.includes(id)) ||
+          !Array.isArray(imported.home.order) || imported.home.order.some(id => typeof id !== 'string' || !HOME_CARD_ORDER.includes(id)) ||
+          typeof imported.home.showBalances !== 'boolean') throw new Error('Invalid Home preferences');
       const normalized: Config = {
         ...defaults,
         ...imported,
