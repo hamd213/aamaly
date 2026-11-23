@@ -145,6 +145,8 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
 
 
 
+  useEffect(() => { savePrayerProgress(readPrayerProgress()); }, []);
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
