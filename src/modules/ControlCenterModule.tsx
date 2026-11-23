@@ -9,7 +9,7 @@ type CustomField = { id: string; label: string; type: FieldType; required: boole
 type CustomRecord = { id: string; values: Record<string, string | number | boolean>; createdAt: string; updatedAt: string; deletedAt?: string };
 type CustomSection = { id: string; name: string; fields: CustomField[]; createdAt: string; archived?: boolean; parentId?: string; order?: number; icon?: string; color?: string; background?: string; hiddenHome?: boolean };
 type Appearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
-type ModuleStyle = Partial<Appearance>;
+type ModuleStyle = Partial<Appearance> & { cardBackground?: string; borderColor?: string };
 type NavigationModule = { id: string; ar: string; en: string };
 type ModulePreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCardPreferences = { hiddenCards: string[]; order: string[]; showBalances: boolean };
@@ -136,6 +136,8 @@ function readConfig(): Config {
         const clean: ModuleStyle = {};
         if (validColor(candidate.accent)) clean.accent = candidate.accent;
         if (validColor(candidate.background)) clean.background = candidate.background;
+        if (validColor(candidate.cardBackground)) clean.cardBackground = candidate.cardBackground;
+        if (validColor(candidate.borderColor)) clean.borderColor = candidate.borderColor;
         if (Number.isInteger(candidate.radius) && Number(candidate.radius) >= 6 && Number(candidate.radius) <= 28) clean.radius = Number(candidate.radius);
         if (Number.isInteger(candidate.fontSize) && Number(candidate.fontSize) >= 13 && Number(candidate.fontSize) <= 22) clean.fontSize = Number(candidate.fontSize);
         if (typeof candidate.fontFamily === 'string' && fonts.some(font => font.value === candidate.fontFamily)) clean.fontFamily = candidate.fontFamily;
@@ -715,6 +717,8 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
         {(() => { const style = config.moduleStyles[styleModuleId] || {}; const value = { ...config.appearance, ...style }; return <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('اللون الأساسي للموديول','Module accent')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{colors.map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ accent: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: '50%', background: color, border: value.accent === color ? '3px solid var(--text, #111)' : '2px solid transparent' }}/>)}</div></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('خلفية الموديول','Module background')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{['#FAF7F0','#F2F7F5','#F4F6FB','#F8F3F8','#F7F7F7','#FFF8EA','#FFFFFF','#172033'].map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ background: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: 9, background: color, border: value.background === color ? '3px solid var(--aamaly-user-accent, #1b8f79)' : '1px solid var(--border, #ddd)' }}/>)}</div></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('خلفية البطاقات','Card background')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{['#FFFFFF','#F8FAFC','#F1F5F9','#FFFDF8','#172033'].map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ cardBackground: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: 9, background: color, border: value.cardBackground === color ? '3px solid var(--aamaly-user-accent, #1b8f79)' : '1px solid var(--border, #ddd)' }}/>)}</div></label>
+          <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('لون الحدود','Border color')}<div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{['#E2E8F0','#CBD5E1','#D6CFC2','#334155'].map(color => <button key={color} type="button" onClick={() => updateModuleStyle({ borderColor: color })} aria-label={color} style={{ width: 32, height: 32, borderRadius: 9, background: color, border: value.borderColor === color ? '3px solid var(--aamaly-user-accent, #1b8f79)' : '1px solid var(--border, #ddd)' }}/>)}</div></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('حجم الخط','Font size')} · {value.fontSize}px<input type="range" min="13" max="22" value={value.fontSize} onChange={e => updateModuleStyle({ fontSize: Number(e.target.value) })}/></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {value.fontWeight}<input type="range" min="400" max="800" step="100" value={value.fontWeight} onChange={e => updateModuleStyle({ fontWeight: Number(e.target.value) })}/></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('استدارة البطاقات','Card radius')} · {value.radius}px<input type="range" min="6" max="28" value={value.radius} onChange={e => updateModuleStyle({ radius: Number(e.target.value) })}/></label>
