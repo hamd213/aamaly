@@ -41,7 +41,7 @@ const navigationModules: NavigationModule[] = [
   { id: 'assistant', ar: 'المساعد الذكي', en: 'AI assistant' }, { id: 'settings', ar: 'الإعدادات', en: 'Settings' },
 ];
 const builtIns = [
-  ['money', 'الحسابات والأموال', 'Money & accounts'],
+  ['finance', 'الإدارة المالية', 'Finance management'], ['money', 'الحسابات والأموال', 'Money & accounts'],
   ['people', 'الأشخاص والجهات', 'People & entities'], ['commitments', 'الالتزامات', 'Commitments'],
   ['installments', 'الأقساط', 'Installments'], ['salary', 'الراتب والتخطيط', 'Salary & planning'],
   ['wealth', 'الأصول', 'Assets'], ['goals', 'الأهداف المالية', 'Financial goals'],
@@ -76,7 +76,9 @@ function readConfig(): Config {
     if (rawModuleFields && typeof rawModuleFields === 'object' && !Array.isArray(rawModuleFields)) {
       for (const [moduleId, fields] of Object.entries(rawModuleFields)) {
         if (!builtIns.some(([id]) => id === moduleId) || !Array.isArray(fields)) continue;
-        moduleFields[moduleId] = fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string').map(field => ({ ...field, options: Array.isArray(field.options) ? field.options : [] }));
+        const targetId = moduleId === 'finance' ? 'money' : moduleId;
+        const normalized = fields.filter(field => field && typeof field.id === 'string' && typeof field.label === 'string').map(field => ({ ...field, options: Array.isArray(field.options) ? field.options : [] }));
+        moduleFields[targetId] = [...(moduleFields[targetId] || []), ...normalized];
       }
     }
     return { version: 3, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields };
@@ -326,11 +328,11 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     </div>}
 
     {tab === 'fields' && <div style={{ display: 'grid', gap: 12 }}>
-      <div style={card}><label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('إضافة الحقول إلى','Add fields to')}<select style={input} value={fieldModuleId} onChange={e => { setFieldModuleId(e.target.value); setRelationTo(''); }}><option value="">{t('قسم مخصص','Custom section')}</option>{builtIns.map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>)}</select></label></div>
+      <div style={card}><label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('إضافة الحقول إلى','Add fields to')}<select style={input} value={fieldModuleId} onChange={e => { setFieldModuleId(e.target.value); setRelationTo(''); }}><option value="">{t('قسم مخصص','Custom section')}</option>{builtIns.filter(([id]) => id !== 'finance').map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>)}</select></label></div>
       {(!fieldModuleId && !selected) ? <div style={card}>{t('أنشئ أو اختر قسمًا مخصصًا أولًا.','Create or choose a custom section first.')}</div> : <>
         <div style={card}><h3 style={title}>{t('إضافة حقل','Add a field')} · {fieldTargetName}</h3><div style={{ display: 'grid', gap: 9, marginTop: 12 }}><input style={input} value={fieldName} onChange={e => setFieldName(e.target.value)} placeholder={t('اسم الحقل','Field name')}/><select style={input} value={fieldType} onChange={e => setFieldType(e.target.value as FieldType)}><option value="text">{t('نص','Text')}</option><option value="number">{t('رقم','Number')}</option><option value="date">{t('تاريخ','Date')}</option><option value="select">{t('قائمة اختيارات','Select list')}</option><option value="checkbox">{t('نعم / لا','Yes / No')}</option><option value="relation">{t('ربط بقسم آخر','Relation to another section')}</option></select>
           {fieldType === 'select' && <textarea style={{ ...input, minHeight: 88 }} value={fieldOptions} onChange={e => setFieldOptions(e.target.value)} placeholder={t('اكتب كل اختيار في سطر','Enter one option per line')}/>}
-          {fieldType === 'relation' && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{fieldModuleId ? builtIns.filter(([id]) => id !== fieldModuleId).map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>) : config.sections.filter(section => section.id !== selected?.id && !section.archived).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}</select>}
+          {fieldType === 'relation' && <select style={input} value={relationTo} onChange={e => setRelationTo(e.target.value)}><option value="">{t('اختر القسم المرتبط','Choose related section')}</option>{fieldModuleId ? builtIns.filter(([id]) => id !== fieldModuleId && id !== 'finance').map(([id, ar, en]) => <option key={id} value={id}>{t(ar,en)}</option>) : config.sections.filter(section => section.id !== selected?.id && !section.archived).map(section => <option key={section.id} value={section.id}>{section.name}</option>)}</select>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}><input type="checkbox" checked={fieldRequired} onChange={e => setFieldRequired(e.target.checked)}/>{t('حقل إلزامي','Required field')}</label><button type="button" style={{ ...button, justifyContent: 'center', background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff' }} onClick={addField} disabled={!fieldName.trim()}><Plus size={16}/>{t('إضافة الحقل','Add field')}</button></div></div>
         <div style={card}><h3 style={title}>{t('حقول القسم','Section fields')} · {fieldTargetName}</h3>{targetFields.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>{t('لا توجد حقول بعد.','No fields yet.')}</p> : targetFields.map(f => <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border, #eee)', opacity: f.archived ? .55 : 1 }}><Type size={16}/><span style={{ flex: 1, fontSize: 13 }}>{f.label}{f.required ? ' · *' : ''}<small style={{ display: 'block', opacity: .6 }}>{f.type === 'relation' ? t('مرتبط بـ: ','Related to: ') + (config.sections.find(s => s.id === f.relationTo)?.name || builtIns.find(([id]) => id === f.relationTo)?.[1] || f.relationTo || '') : f.type === 'select' ? f.options.join('، ') : f.type}</small></span><button type="button" style={button} onClick={() => renameField(f.id)} aria-label={t('تعديل الحقل','Edit field')}><Pencil size={14}/></button><button type="button" style={button} onClick={() => toggleFieldRequired(f.id)} aria-label={t('تبديل إلزامي أو اختياري','Toggle required')} title={f.required ? t('إلزامي','Required') : t('اختياري','Optional')}>{f.required ? '*' : '○'}</button><button type="button" style={button} onClick={() => archiveField(f.id)}>{f.archived ? <RotateCcw size={14}/> : <Archive size={14}/>}</button></div>)}</div>
       </>}
