@@ -16,19 +16,20 @@ const STORAGE_KEY = 'aamaly-control-center-v1';
 const HISTORY_KEY = 'aamaly-control-center-history-v1';
 const HOME_CARD_ORDER = ['finance','goals','people','wealth','family','documents'];
 const HOME_CARD_LABELS = { finance: ['الإدارة المالية','Finance management'], goals: ['الأهداف المالية','Financial goals'], people: ['الأشخاص والجهات','People & entities'], wealth: ['الأصول والثروة','Assets & wealth'], family: ['العائلة والحياة','Family & life'], documents: ['المستندات والفواتير','Documents & bills'] } as const;
-function readHomePreferences(): HomeCardPreferences {
-  const readArray = (key: string): string[] => {
-    try { const raw = localStorage.getItem(key); const value = raw ? JSON.parse(raw) as unknown : []; return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []; } catch { return []; }
+function readHomePreferences(saved?: Partial<HomeCardPreferences>): HomeCardPreferences {
+  const readArray = (key: string, fallback: string[]): string[] => {
+    try { const raw = localStorage.getItem(key); if (raw === null) return fallback; const value = JSON.parse(raw) as unknown; return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : fallback; } catch { return fallback; }
   };
-  let hiddenCards = readArray('aamaly-dashboard-hidden-cards').filter(id => HOME_CARD_ORDER.includes(id));
+  const hasSavedHome = Boolean(saved && Array.isArray(saved.hiddenCards) && Array.isArray(saved.order));
+  let hiddenCards = readArray('aamaly-dashboard-hidden-cards', Array.isArray(saved?.hiddenCards) ? saved.hiddenCards : []).filter(id => HOME_CARD_ORDER.includes(id));
   try {
-    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
+    if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1' && !hasSavedHome) {
       localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
       if (!hiddenCards.includes('wealth')) hiddenCards = [...hiddenCards, 'wealth'];
     }
   } catch { /* Keep the current visibility preference if storage is unavailable. */ }
-  const savedOrder = readArray('aamaly-dashboard-order-v1').filter(id => HOME_CARD_ORDER.includes(id));
-  let showBalances = true;
+  const savedOrder = readArray('aamaly-dashboard-order-v1', Array.isArray(saved?.order) ? saved.order : []).filter(id => HOME_CARD_ORDER.includes(id));
+  let showBalances = saved?.showBalances !== false;
   try { const raw = localStorage.getItem('aamaly-show-balances'); if (raw !== null) showBalances = JSON.parse(raw) !== false; } catch { /* use default */ }
   return { hiddenCards, order: [...savedOrder, ...HOME_CARD_ORDER.filter(id => !savedOrder.includes(id))], showBalances };
 }
@@ -85,7 +86,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now().toString(36) + '-' 
 function readConfig(): Config {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...defaults, home: readHomePreferences() };
+    if (!raw) return { ...defaults, home: readHomePreferences(value.home) };
     const value = JSON.parse(raw) as Partial<Config> & { sections?: CustomSection[] };
     const sections = Array.isArray(value.sections) ? value.sections.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.fields)).map(s => ({
       ...s, fields: s.fields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })),
@@ -394,7 +395,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
     </div>}
     {tab === 'home' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}>{t('تخصيص الصفحة الرئيسية','Customize Home')}</h3><label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 12, fontSize: 13 }}><input type="checkbox" checked={config.home.showBalances} onChange={toggleHomeBalances}/>{t('إظهار الأرصدة والقيم المالية','Show balances and financial amounts')}</label><p style={{ fontSize: 12, opacity: .65, marginBottom: 0 }}>{t('إيقاف هذا الخيار يخفي الأرقام المالية من العرض دون تغيير البيانات أو الحسابات.','Turning this off hides financial amounts from view without changing records or calculations.')}</p></div>
-      <div style={card}><h3 style={title}>{t('ترتيب وإظهار بطاقات الرئيسية','Arrange and show Home cards')}</h3>{config.home.order.map((id,index)=>{const label=HOME_CARD_LABELS[id as keyof typeof HOME_CARD_LABELS];if(!label)return null;const hidden=config.home.hiddenCards.includes(id);return <div key={id} style={{display:'flex',alignItems:'center',gap:8,padding:'9px 0',borderBottom:'1px solid var(--border, #eee)',opacity:hidden?.55:1}}><span style={{flex:1,fontSize:13}}>{t(label[0],label[1])}</span><button type="button" style={button} disabled={index===0} onClick={()=>moveHomeCard(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} disabled={index===config.home.order.length-1} onClick={()=>moveHomeCard(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{...button,minWidth:76,justifyContent:'center'}} onClick={()=>toggleHomeCard(id)}>{hidden?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>})}</div>
+      <div style={card}><h3 style={title}>{t('ترتيب وإظهار بطاقات الرئيسية','Arrange and show Home cards')}</h3>{config.home.order.map((id,index)=>{const label=HOME_CARD_LABELS[id as keyof typeof HOME_CARD_LABELS];if(!label)return null;const hidden=config.home.hiddenCards.includes(id);return <div key={id} style={{display:'flex',alignItems:'center',gap:8,padding:'9px 0',borderBottom:'1px solid var(--border, #eee)',opacity:hidden ? .55 : 1}}><span style={{flex:1,fontSize:13}}>{t(label[0],label[1])}</span><button type="button" style={button} disabled={index===0} onClick={()=>moveHomeCard(id,-1)} aria-label={t('تحريك لأعلى','Move up')}><ChevronUp size={14}/></button><button type="button" style={button} disabled={index===config.home.order.length-1} onClick={()=>moveHomeCard(id,1)} aria-label={t('تحريك لأسفل','Move down')}><ChevronDown size={14}/></button><button type="button" style={{...button,minWidth:76,justifyContent:'center'}} onClick={()=>toggleHomeCard(id)}>{hidden?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>})}</div>
     </div>}
     {tab === 'history' && <div style={{ display: 'grid', gap: 12 }}>
       <div style={card}><h3 style={title}>{t('سجل تغييرات مركز التحكم','Control Center change history')}</h3><p style={{ fontSize: 12, opacity: .7, lineHeight: 1.7 }}>{t('يحتفظ التطبيق بآخر 30 نقطة استعادة لإعدادات وأقسام وحقول مركز التحكم. التراجع يعيد الحالة السابقة دون حذف بيانات الموديولات المالية.','The app keeps the latest 30 restore points for Control Center sections, fields and preferences. Undo restores the previous Control Center state without deleting financial module data.')}</p><button type="button" style={{ ...button, background: 'var(--aamaly-user-accent, #1b8f79)', color: '#fff', opacity: historyEntries.length ? 1 : .5 }} disabled={!historyEntries.length} onClick={undoLastChange}><RotateCcw size={15}/>{t('التراجع عن آخر تغيير','Undo last change')}</button></div>
