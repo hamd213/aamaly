@@ -851,6 +851,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId };
     const record: RecordItem = {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
+      updatedAt: new Date().toISOString(),
       title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency,
       date: salaryDraft.recurrence === 'once' ? salaryDraft.date : salaryDraft.startDate,
       status: salaryDraft.recurrence === 'once' ? salaryDraft.status : 'expected',
@@ -865,7 +866,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const linkedAccount = (all.money ?? []).find(item => item.id === salaryDraft.accountId && (item.kind === 'bank' || item.kind === 'cash') && item.currency === record.currency);
     const linkedIncome: RecordItem | null = hasActualPosting && linkedAccount ? {
       id: 'salary-income-' + record.id + '-' + occurrenceMonth, sourceSalaryId: record.id, sourceSalaryMonth: occurrenceMonth,
-      title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
+      updatedAt: new Date().toISOString(), title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
       date: salaryDraft.paidDate || today(), status: 'completed',
       details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
       related: record.title, kind: record.plannerType === 'income' ? 'income' : 'expense',
