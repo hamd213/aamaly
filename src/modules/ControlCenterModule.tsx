@@ -138,6 +138,8 @@ function readConfig(): Config {
         if (validColor(candidate.background)) clean.background = candidate.background;
         if (validColor(candidate.cardBackground)) clean.cardBackground = candidate.cardBackground;
         if (validColor(candidate.borderColor)) clean.borderColor = candidate.borderColor;
+        if (validColor(candidate.cardBackground)) clean.cardBackground = candidate.cardBackground;
+        if (validColor(candidate.borderColor)) clean.borderColor = candidate.borderColor;
         if (Number.isInteger(candidate.radius) && Number(candidate.radius) >= 6 && Number(candidate.radius) <= 28) clean.radius = Number(candidate.radius);
         if (Number.isInteger(candidate.fontSize) && Number(candidate.fontSize) >= 13 && Number(candidate.fontSize) <= 22) clean.fontSize = Number(candidate.fontSize);
         if (typeof candidate.fontFamily === 'string' && fonts.some(font => font.value === candidate.fontFamily)) clean.fontFamily = candidate.fontFamily;
@@ -723,7 +725,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('سُمك الخط','Font weight')} · {value.fontWeight}<input type="range" min="400" max="800" step="100" value={value.fontWeight} onChange={e => updateModuleStyle({ fontWeight: Number(e.target.value) })}/></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('استدارة البطاقات','Card radius')} · {value.radius}px<input type="range" min="6" max="28" value={value.radius} onChange={e => updateModuleStyle({ radius: Number(e.target.value) })}/></label>
           <label style={{ display: 'grid', gap: 7, fontSize: 13 }}>{t('نوع الخط','Font family')}<select style={input} value={value.fontFamily} onChange={e => updateModuleStyle({ fontFamily: e.target.value })}>{fonts.map(font => <option key={font.value} value={font.value}>{t(font.ar,font.en)}</option>)}</select></label>
-          <div style={{ padding: 16, borderRadius: value.radius, background: value.background, color: value.accent, border: '1px solid var(--border, #ddd)', fontSize: value.fontSize, fontWeight: value.fontWeight, fontFamily: value.fontFamily === 'system' ? 'inherit' : value.fontFamily }}>{t('معاينة مستقلة للموديول','Independent module preview')}</div>
+          <div style={{ padding: 16, borderRadius: value.radius, background: value.cardBackground || value.background, color: value.accent, border: '1px solid ' + (value.borderColor || 'var(--border, #ddd)'), fontSize: value.fontSize, fontWeight: value.fontWeight, fontFamily: value.fontFamily === 'system' ? 'inherit' : value.fontFamily }}>{t('معاينة مستقلة للموديول','Independent module preview')}</div>
           <button type="button" style={button} onClick={resetModuleStyle}>{t('إعادة إعدادات الموديول للثيم العام','Reset this module to global theme')}</button>
         </div>; })()}
       </div>
