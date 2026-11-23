@@ -298,18 +298,21 @@ export function mergeCreditCardStores(
 }
 
 /**
- * Resolve an incoming realtime snapshot without discarding unsynced local edits.
- * When local data is clean, cloud remains authoritative; local tombstones are still
- * carried forward so a stale cloud snapshot cannot resurrect locally deleted rows.
+ * Resolve an incoming realtime snapshot without losing edits from another device.
+ * Even after a successful local upload, retain local entity rows for timestamp-based
+ * conflict resolution: two devices can upload snapshots before receiving each
+ * other's realtime event. Cloud remains authoritative for ordinary preferences.
  */
 export function resolveRealtimeData(
   local: Record<string, unknown>,
   cloud: Record<string, unknown>,
   hasPendingLocalChanges: boolean
 ): Record<string, unknown> {
-  const localSource = hasPendingLocalChanges
-    ? local
-    : { [DELETED_IDS_KEY]: local[DELETED_IDS_KEY] };
+  const localSource = hasPendingLocalChanges ? local : {
+    [DELETED_IDS_KEY]: local[DELETED_IDS_KEY],
+    'aamaly-workspace-v1': local['aamaly-workspace-v1'],
+    'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
+  };
   return mergeLocalAndCloudData(localSource, cloud);
 }
 
