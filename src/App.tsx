@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   buildFinancialContextForAI,
@@ -78,6 +78,7 @@ function readPreference<T>(key: string, fallback: T): T {
 }
 
 type ControlAppearance = { fontFamily: string; fontSize: number; accent: string; radius: number; fontWeight: number; background: string };
+type ControlModuleStyle = Partial<ControlAppearance>;
 type ControlNavigationPreferences = { hiddenNavigation: string[]; order: string[] };
 type HomeCustomSection = { id: string; name: string; archived?: boolean; hiddenHome?: boolean; order?: number; color?: string; icon?: string; background?: string; parentId?: string };
 const DEFAULT_NAVIGATION_ORDER = ['finance','people','goals','family','life','documents','reports','islamic','assistant','settings'];
@@ -98,6 +99,13 @@ function readControlNavigationPreferences(): ControlNavigationPreferences {
   } catch { return { hiddenNavigation: [], order: DEFAULT_NAVIGATION_ORDER }; }
 }
 const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fontSize: 16, accent: '#1b8f79', radius: 16, fontWeight: 400, background: '#FAF7F0' };
+function readControlModuleStyles(): Record<string, ControlModuleStyle> {
+  try {
+    const raw = localStorage.getItem('aamaly-control-center-v1');
+    const parsed = raw ? JSON.parse(raw) as { moduleStyles?: Record<string, ControlModuleStyle> } : {};
+    return parsed.moduleStyles && typeof parsed.moduleStyles === 'object' && !Array.isArray(parsed.moduleStyles) ? parsed.moduleStyles : {};
+  } catch { return {}; }
+}
 function readControlAppearance(): ControlAppearance {
   try {
     const raw = localStorage.getItem('aamaly-control-center-v1');
@@ -129,6 +137,7 @@ function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [controlAppearance, setControlAppearance] = useState<ControlAppearance>(readControlAppearance);
+  const [controlModuleStyles, setControlModuleStyles] = useState<Record<string, ControlModuleStyle>>(readControlModuleStyles);
   const [controlNavigation, setControlNavigation] = useState<ControlNavigationPreferences>(readControlNavigationPreferences);
   const [homeCustomSections, setHomeCustomSections] = useState<HomeCustomSection[]>(readHomeCustomSections);
   const [controlSectionToOpen, setControlSectionToOpen] = useState('');
@@ -198,7 +207,7 @@ function App() {
     } catch { /* ignore */ }
   }, [readAlertIds]);
   useEffect(() => {
-    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlNavigation(readControlNavigationPreferences()); setHomeCustomSections(readHomeCustomSections()); setShowBalance(readPreference<boolean>('aamaly-show-balances', true)); setHiddenDashboardModules(readDashboardHiddenModules()); setDashboardOrder(readDashboardOrder()); };
+    const refreshAppearance = () => { setControlAppearance(readControlAppearance()); setControlModuleStyles(readControlModuleStyles()); setControlNavigation(readControlNavigationPreferences()); setHomeCustomSections(readHomeCustomSections()); setShowBalance(readPreference<boolean>('aamaly-show-balances', true)); setHiddenDashboardModules(readDashboardHiddenModules()); setDashboardOrder(readDashboardOrder()); };
     refreshAppearance();
     window.addEventListener('aamaly-workspace-updated', refreshAppearance);
     window.addEventListener('aamaly-cloud-data-updated', refreshAppearance);
@@ -209,13 +218,16 @@ function App() {
   }, []);
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--aamaly-user-font', controlAppearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : controlAppearance.fontFamily);
-    root.style.setProperty('--aamaly-user-font-size', controlAppearance.fontSize + 'px');
-    root.style.setProperty('--aamaly-user-accent', controlAppearance.accent);
-    root.style.setProperty('--aamaly-user-radius', controlAppearance.radius + 'px');
-    root.style.setProperty('--aamaly-user-font-weight', String(controlAppearance.fontWeight));
+    const moduleStyle = controlModuleStyles[active] || {};
+    const appearance = { ...controlAppearance, ...moduleStyle };
+    root.style.setProperty('--aamaly-user-font', appearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : appearance.fontFamily);
+    root.style.setProperty('--aamaly-user-font-size', appearance.fontSize + 'px');
+    root.style.setProperty('--aamaly-user-accent', appearance.accent);
+    root.style.setProperty('--aamaly-user-radius', appearance.radius + 'px');
+    root.style.setProperty('--aamaly-user-font-weight', String(appearance.fontWeight));
     root.style.setProperty('--aamaly-user-bg', controlAppearance.background);
-  }, [controlAppearance]);
+    root.style.setProperty('--aamaly-module-bg', appearance.background);
+  }, [controlAppearance, controlModuleStyles, active]);
   useEffect(() => {
     const refreshWorkspace = () => {
       try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
@@ -622,7 +634,9 @@ function App() {
     if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return renderAssistant();
     if (['finance', 'money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports'].includes(active)) {
-      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/>;
+      const moduleStyle = controlModuleStyles[active] || {};
+      const moduleAppearance = { ...controlAppearance, ...moduleStyle };
+      return <div className="aamaly-module-theme" style={{ background: moduleAppearance.background, color: 'inherit', fontFamily: moduleAppearance.fontFamily === 'system' ? 'Cairo, system-ui, sans-serif' : moduleAppearance.fontFamily, fontSize: moduleAppearance.fontSize, fontWeight: moduleAppearance.fontWeight, borderRadius: moduleAppearance.radius, ['--aamaly-user-accent' as string]: moduleAppearance.accent, ['--aamaly-user-radius' as string]: moduleAppearance.radius + 'px' } as CSSProperties}><WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType}/></div>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div>{active !== 'settings' && <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button>}</div>
