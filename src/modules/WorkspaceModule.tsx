@@ -268,9 +268,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!target) return [] as Array<{ id: string; title: string }>;
       const raw = localStorage.getItem('aamaly-workspace-v1');
       const data = raw ? JSON.parse(raw) as Record<string, unknown> : {};
-      const dataKey = target === 'finance' ? 'money' : target;
-      const rows = Array.isArray(data[dataKey]) ? data[dataKey] as Array<{ id?: unknown; title?: unknown; isDemo?: boolean }> : [];
-      return rows.filter(row => typeof row.id === 'string' && !row.isDemo).map(row => ({ id: String(row.id), title: typeof row.title === 'string' && row.title.trim() ? row.title : String(row.id) }));
+      const dataKeyByModule: Record<string, string> = { finance: 'money', money: 'money', people: 'people', commitments: 'commitments', installments: 'installments', salary: 'salary', wealth: 'wealth', goals: 'goals', family: 'family', life: 'life', documents: 'documents', reports: 'reports' };
+      const dataKey = dataKeyByModule[target] || target;
+      const rows = Array.isArray(data[dataKey]) ? data[dataKey] as Array<{ id?: unknown; title?: unknown; name?: unknown; isDemo?: boolean; deletedAt?: string }> : [];
+      return rows.filter(row => typeof row.id === 'string' && !row.isDemo && !row.deletedAt).map(row => ({ id: String(row.id), title: typeof row.title === 'string' && row.title.trim() ? row.title : typeof row.name === 'string' && row.name.trim() ? row.name : String(row.id) }));
     } catch { return [] as Array<{ id: string; title: string }>; }
   };
   const controlModuleFields = (() => {
