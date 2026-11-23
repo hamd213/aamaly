@@ -1280,9 +1280,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setDeletingInstallment(true);
     try {
       if (Capacitor.isNativePlatform()) {
-        const availability = await NativeBiometric.isAvailable();
-        if (!availability.isAvailable) throw new Error(text(c('المصادقة الحيوية غير متاحة. لم يتم حذف أي بيانات.','Biometrics are unavailable. Nothing was deleted.')));
-        await NativeBiometric.verifyIdentity({ reason: text(c('أكد هويتك لحذف بيانات من جدول الأقساط','Confirm your identity to delete installment schedule data')), title: text(c('تأكيد حذف القسط','Confirm installment deletion')), subtitle: text(c('استخدم Face ID أو البصمة','Use Face ID or fingerprint')) });
+        await NativeBiometric.verifyIdentity({
+          reason: text(c('أكد هويتك لحذف بيانات من جدول الأقساط','Confirm your identity to delete installment schedule data')),
+          title: text(c('تأكيد حذف القسط','Confirm installment deletion')),
+          subtitle: text(c('استخدم Face ID أو البصمة','Use Face ID or fingerprint')),
+          useFallback: true,
+          fallbackTitle: text(c('استخدم رمز دخول الجهاز','Use device passcode')),
+        });
       }
       if (target.kind === 'row') {
         const sourceId = target.record.sourceInstallmentId || target.record.id;
