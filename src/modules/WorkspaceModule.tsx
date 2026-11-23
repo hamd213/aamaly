@@ -3403,6 +3403,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     </div>
                   </div>
 
+                  {record.customFields && Object.entries(record.customFields).filter(([fieldId]) => controlModuleFields.some(field => field.id === fieldId)).length > 0 && <div className="fc-card-meta-line">{Object.entries(record.customFields).map(([fieldId, value]) => { const field = controlModuleFields.find(item => item.id === fieldId); return field ? <span key={fieldId}><strong>{field.label}:</strong> {field.type === 'relation' ? (getCustomRelationOptions(field.relationTo).find(option => option.id === String(value))?.title || String(value)) : String(value)}</span> : null; })}</div>}
                   <div className="fc-card-footer">
                     <p className="fc-card-meta-line">
                       {statusText} · {stats.movements.length} {text(c('حركة مرتبطة','linked moves'))}{record.date ? ` · ${record.date}` : ''}
