@@ -102,7 +102,7 @@ const makeId = (prefix: string) => prefix + '-' + Date.now().toString(36) + '-' 
 function readConfig(): Config {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...defaults, home: readHomePreferences(value.home) };
+    if (!raw) return { ...defaults, home: readHomePreferences(defaults.home) };
     const value = JSON.parse(raw) as Partial<Config> & { sections?: CustomSection[] };
     const sections = Array.isArray(value.sections) ? value.sections.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.fields)).map(s => ({
       ...s, fields: s.fields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })),
@@ -123,7 +123,7 @@ function readConfig(): Config {
         moduleFields[targetId] = [...(moduleFields[targetId] || []), ...normalized];
       }
     }
-    return { version: 4, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields, home: readHomePreferences() };
+    return { version: 4, sections, records, appearance: { ...defaults.appearance, ...(value.appearance || {}) }, modules, moduleFields, home: readHomePreferences(value.home) };
   } catch { return defaults; }
 }
 
