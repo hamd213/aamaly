@@ -75,6 +75,8 @@ export function isValidControlCenterModuleStyles(value: unknown, builtInIds: rea
     if (!allowed.has(moduleId) || !isObject(style)) return false;
     if (style.accent !== undefined && !validColor(style.accent)) return false;
     if (style.background !== undefined && !validColor(style.background)) return false;
+    if (style.cardBackground !== undefined && !validColor(style.cardBackground)) return false;
+    if (style.borderColor !== undefined && !validColor(style.borderColor)) return false;
     if (style.fontFamily !== undefined && !['system', 'Arial, sans-serif', '"Tahoma", sans-serif', '"Georgia", serif'].includes(String(style.fontFamily))) return false;
     if (style.fontSize !== undefined && (!Number.isInteger(style.fontSize) || Number(style.fontSize) < 13 || Number(style.fontSize) > 22)) return false;
     if (style.radius !== undefined && (!Number.isInteger(style.radius) || Number(style.radius) < 6 || Number(style.radius) > 28)) return false;
