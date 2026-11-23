@@ -71,12 +71,13 @@ describe('independent module appearance validation', () => {
   const ids = ['money', 'people', 'wealth'];
   it('accepts valid partial overrides and empty style maps', () => {
     expect(isValidControlCenterModuleStyles({}, ids)).toBe(true);
-    expect(isValidControlCenterModuleStyles({ money: { accent: '#2563eb', radius: 20, fontSize: 18 } }, ids)).toBe(true);
+    expect(isValidControlCenterModuleStyles({ money: { accent: '#2563eb', radius: 20, fontSize: 18, cardBackground: '#FFFFFF', borderColor: '#E2E8F0' } }, ids)).toBe(true);
   });
   it('rejects unknown modules, unsafe colors and out-of-range values', () => {
     expect(isValidControlCenterModuleStyles({ unknown: { accent: '#2563eb' } }, ids)).toBe(false);
     expect(isValidControlCenterModuleStyles({ money: { accent: 'url(javascript:alert(1))' } }, ids)).toBe(false);
     expect(isValidControlCenterModuleStyles({ people: { radius: 99 } }, ids)).toBe(false);
+    expect(isValidControlCenterModuleStyles({ people: { cardBackground: 'transparent' } }, ids)).toBe(false);
     expect(isValidControlCenterModuleStyles({ wealth: { fontSize: 12 } }, ids)).toBe(false);
   });
 });
