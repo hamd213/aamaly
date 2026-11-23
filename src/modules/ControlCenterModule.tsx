@@ -408,7 +408,7 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       })) throw new Error('Invalid sections');
       for (const section of imported.sections) {
         if (section.parentId && (!sectionIds.has(section.parentId) || section.parentId === section.id)) throw new Error('Invalid section parent');
-        for (const field of section.fields) if (field.type === 'relation' && !sectionIds.has(field.relationTo || '')) throw new Error('Invalid relation target');
+        for (const field of section.fields) if (field.type === 'relation' && !sectionIds.has(field.relationTo || '') && !builtIns.some(([id]) => id === field.relationTo)) throw new Error('Invalid relation target');
       }
       if (!isObject(imported.records)) throw new Error('Invalid records');
       for (const [sectionId, rows] of Object.entries(imported.records)) {
@@ -428,19 +428,25 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       }
       const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
       const appearance = imported.appearance as Record<string, unknown>;
-      if (typeof appearance.fontFamily !== 'string' || !['system','Arial','Tahoma','Georgia'].includes(appearance.fontFamily) ||
+      if (typeof appearance.fontFamily !== 'string' || !['system','Arial, sans-serif','\"Tahoma\", sans-serif','\"Georgia\", serif'].includes(appearance.fontFamily) ||
           !Number.isInteger(appearance.fontSize) || Number(appearance.fontSize) < 13 || Number(appearance.fontSize) > 22 ||
           !Number.isInteger(appearance.radius) || Number(appearance.radius) < 6 || Number(appearance.radius) > 28 ||
           !Number.isInteger(appearance.fontWeight) || Number(appearance.fontWeight) < 400 || Number(appearance.fontWeight) > 800 ||
           !validColor(appearance.accent) || !validColor(appearance.background)) throw new Error('Invalid appearance');
-      const validModuleIds = new Set(navigationModules.map(module => module.id));
-      if (!Array.isArray(imported.modules.hiddenNavigation) || !imported.modules.hiddenNavigation.every(id => typeof id === 'string' && validModuleIds.has(id)) ||
-          !Array.isArray(imported.modules.order) || imported.modules.order.some(id => typeof id !== 'string' || !validModuleIds.has(id))) throw new Error('Invalid module preferences');
+      const validNavigationIds = new Set(navigationModules.map(module => module.id));
+      const validBuiltInIds = new Set(builtIns.map(([id]) => id));
+      if (!Array.isArray(imported.modules.hiddenNavigation) || !imported.modules.hiddenNavigation.every(id => typeof id === 'string' && validNavigationIds.has(id) && id !== 'settings') ||
+          new Set(imported.modules.hiddenNavigation).size !== imported.modules.hiddenNavigation.length ||
+          !Array.isArray(imported.modules.order) || imported.modules.order.some(id => typeof id !== 'string' || !validNavigationIds.has(id)) ||
+          new Set(imported.modules.order).size !== imported.modules.order.length) throw new Error('Invalid module preferences');
       for (const [moduleId, fields] of Object.entries(imported.moduleFields)) {
-        if (!validModuleIds.has(moduleId) || !Array.isArray(fields) || !fields.every(validField)) throw new Error('Invalid built-in fields');
+        if (!validBuiltInIds.has(moduleId) || !Array.isArray(fields) || !fields.every(validField) || new Set(fields.map(field => field.id)).size !== fields.length) throw new Error('Invalid built-in fields');
+        for (const field of fields) if (field.type === 'relation' && !validBuiltInIds.has(field.relationTo || '') && !sectionIds.has(field.relationTo || '')) throw new Error('Invalid built-in relation target');
       }
       if (!imported.home || !Array.isArray(imported.home.hiddenCards) || !imported.home.hiddenCards.every(id => typeof id === 'string' && HOME_CARD_ORDER.includes(id)) ||
+          new Set(imported.home.hiddenCards).size !== imported.home.hiddenCards.length ||
           !Array.isArray(imported.home.order) || imported.home.order.some(id => typeof id !== 'string' || !HOME_CARD_ORDER.includes(id)) ||
+          new Set(imported.home.order).size !== imported.home.order.length ||
           typeof imported.home.showBalances !== 'boolean') throw new Error('Invalid Home preferences');
       const normalized: Config = {
         ...defaults,
