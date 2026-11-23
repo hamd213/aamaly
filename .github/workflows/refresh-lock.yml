@@ -22,7 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Resolve and write package lock
-        run: npm install
+        run: rm package-lock.json && npm install
       - name: Commit resolved lockfile to the development branch
         run: |
           if git diff --quiet -- package-lock.json; then
