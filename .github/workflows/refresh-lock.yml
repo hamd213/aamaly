@@ -6,6 +6,7 @@ on:
       - feature/control-center-foundation
     paths:
       - 'package.json'
+      - '.github/workflows/refresh-lock.yml'
 
 permissions:
   contents: read
