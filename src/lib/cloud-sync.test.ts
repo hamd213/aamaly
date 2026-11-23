@@ -5,9 +5,22 @@ import {
   mergeWorkspaceData,
   mergeCreditCardStores,
   resolveRealtimeData,
+  STORAGE_KEYS,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
+  it('includes Control Center configuration and undo history in cloud sync', () => {
+    expect(STORAGE_KEYS).toContain('aamaly-control-center-v1');
+    expect(STORAGE_KEYS).toContain('aamaly-control-center-history-v1');
+    const local = {
+      'aamaly-control-center-v1': { sections: [{ id: 'section-1', name: 'Assets' }] },
+      'aamaly-control-center-history-v1': [{ id: 'change-1', snapshot: '{"sections":[]}' }],
+    };
+    const merged = mergeLocalAndCloudData(local, {});
+    expect(merged['aamaly-control-center-v1']).toEqual(local['aamaly-control-center-v1']);
+    expect(merged['aamaly-control-center-history-v1']).toEqual(local['aamaly-control-center-history-v1']);
+  });
+
   it('parses both JSON-encoded and legacy raw string values for aamaly-finance-last-tab', () => {
     expect(parseStoredValue('aamaly-finance-last-tab', '"money"')).toBe('money');
     expect(parseStoredValue('aamaly-finance-last-tab', 'money')).toBe('money');
