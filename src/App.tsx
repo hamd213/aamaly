@@ -102,8 +102,25 @@ const DEFAULT_CONTROL_APPEARANCE: ControlAppearance = { fontFamily: 'system', fo
 function readControlModuleStyles(): Record<string, ControlModuleStyle> {
   try {
     const raw = localStorage.getItem('aamaly-control-center-v1');
-    const parsed = raw ? JSON.parse(raw) as { moduleStyles?: Record<string, ControlModuleStyle> } : {};
-    return parsed.moduleStyles && typeof parsed.moduleStyles === 'object' && !Array.isArray(parsed.moduleStyles) ? parsed.moduleStyles : {};
+    const parsed = raw ? JSON.parse(raw) as { moduleStyles?: Record<string, unknown> } : {};
+    const source = parsed.moduleStyles;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+    const allowed = new Set(['finance','money','people','commitments','installments','salary','wealth','goals','family','life','documents','reports']);
+    const validColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    const clean: Record<string, ControlModuleStyle> = {};
+    for (const [moduleId, rawStyle] of Object.entries(source)) {
+      if (!allowed.has(moduleId) || !rawStyle || typeof rawStyle !== 'object' || Array.isArray(rawStyle)) continue;
+      const style = rawStyle as Record<string, unknown>;
+      const value: ControlModuleStyle = {};
+      if (validColor(style.accent)) value.accent = style.accent as string;
+      if (validColor(style.background)) value.background = style.background as string;
+      if (Number.isInteger(style.radius) && Number(style.radius) >= 6 && Number(style.radius) <= 28) value.radius = Number(style.radius);
+      if (Number.isInteger(style.fontSize) && Number(style.fontSize) >= 13 && Number(style.fontSize) <= 22) value.fontSize = Number(style.fontSize);
+      if (typeof style.fontFamily === 'string' && ['system','Arial, sans-serif','"Tahoma", sans-serif','"Georgia", serif'].includes(style.fontFamily)) value.fontFamily = style.fontFamily;
+      if ([400,500,600,700,800].includes(Number(style.fontWeight))) value.fontWeight = Number(style.fontWeight);
+      if (Object.keys(value).length) clean[moduleId] = value;
+    }
+    return clean;
   } catch { return {}; }
 }
 function readControlAppearance(): ControlAppearance {
