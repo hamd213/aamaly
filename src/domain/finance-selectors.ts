@@ -969,10 +969,9 @@ export function buildFinancialContextForAI(
     ['wealth', ar ? 'تفاصيل الأصول' : 'Assets'],
     ['goals', ar ? 'تفاصيل الأهداف' : 'Goals'],
   ];
-  let detailedCount = 0;
   for (const [section, heading] of detailedSections) {
     const rows = real(section);
-    lines.push(`\\n[${heading}] (${rows.length} ${ar ? 'سجل' : 'records'}):`);
+    lines.push(`\n[${heading}] (${rows.length} ${ar ? 'سجل' : 'records'}):`);
     for (const row of rows.slice(0, 120)) {
       const fields = [
         row.title,
@@ -994,7 +993,6 @@ export function buildFinancialContextForAI(
       ].filter(Boolean);
       if (fields.length) {
         lines.push(`- ${fields.join(' | ')}`);
-        detailedCount += 1;
       }
     }
     if (rows.length > 120) lines.push(ar ? `- تم عرض أول 120 سجلًا فقط من هذا القسم.` : '- First 120 records shown for this section.');
@@ -1008,7 +1006,7 @@ export function buildFinancialContextForAI(
     ['documents', ar ? 'فهرس المستندات' : 'Document index'],
     ['reports', ar ? 'التقارير المحفوظة' : 'Saved reports'],
   ];
-  lines.push(ar ? '\\n[أقسام شخصية ببيانات إجمالية فقط]' : '\\n[Personal modules: aggregate counts only]');
+  lines.push(ar ? '\n[أقسام شخصية ببيانات إجمالية فقط]' : '\n[Personal modules: aggregate counts only]');
   for (const [section, heading] of privateSections) {
     const rows = real(section);
     const statuses = new Map<string, number>();
@@ -1019,6 +1017,6 @@ export function buildFinancialContextForAI(
     lines.push(`- ${heading}: ${rows.length} ${ar ? 'سجل' : 'records'}${statuses.size ? ` (${[...statuses].map(([k,v]) => `${k}: ${v}`).join('، ')})` : ''}`);
   }
 
-  const fullText = lines.join('\\n');
-  return fullText.length > 18000 ? fullText.slice(0, 17850) + '\\n[تم اختصار السياق للحفاظ على حدود الطلب]' : fullText;
+  const fullText = lines.join('\n');
+  return fullText.length > 18000 ? fullText.slice(0, 17850) + '\n[تم اختصار السياق للحفاظ على حدود الطلب]' : fullText;
 }
