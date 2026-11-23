@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   buildFinancialContextForAI,
@@ -10,9 +10,6 @@ import {
 } from './domain/finance-selectors';
 import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import PrayerModule from './modules/PrayerModule';
-import WorkspaceModule from './modules/WorkspaceModule';
-import ControlCenterModule from './modules/ControlCenterModule';
 import {
   Activity, ArrowDownLeft, ArrowUpLeft, Bell, CalendarDays, CalendarClock, Boxes,
   ChevronLeft, ChevronUp, ChevronDown, FileText, Globe2, Heart,
@@ -22,6 +19,10 @@ import {
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
   Users, Eye, EyeOff, LogOut, Star
 } from 'lucide-react';
+
+const PrayerModule = lazy(() => import('./modules/PrayerModule'));
+const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
+const ControlCenterModule = lazy(() => import('./modules/ControlCenterModule'));
 
 type Language = 'ar' | 'en';
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -723,7 +724,7 @@ function App() {
           </div>
         </div>
       )}
-      <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
+      <div className="page-content"><Suspense fallback={<div className="auth-loading" role="status"><span className="auth-spinner"/><p>{t('جارٍ تحميل القسم…','Loading section…')}</p></div>}>{active==='home'?renderHome():renderModule()}</Suspense></div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
