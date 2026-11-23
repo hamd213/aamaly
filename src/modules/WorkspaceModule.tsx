@@ -558,7 +558,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         try { previous = JSON.parse(lastAuditSnapshotRef.current || '{}') as Record<string, unknown>; } catch { /* Start a fresh audit baseline if the prior snapshot is malformed. */ }
         const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
         if (entries.length) {
-          localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries)));
+          try {
+            localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries)));
+          } catch { /* Audit logging is best-effort and must never block saving business records. */ }
         }
       }
       skipAuditSnapshotRef.current = '';
