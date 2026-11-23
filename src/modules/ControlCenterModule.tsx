@@ -41,7 +41,7 @@ const navigationModules: NavigationModule[] = [
   { id: 'assistant', ar: 'المساعد الذكي', en: 'AI assistant' }, { id: 'settings', ar: 'الإعدادات', en: 'Settings' },
 ];
 const builtIns = [
-  ['finance', 'الإدارة المالية', 'Finance management'], ['money', 'الحسابات والأموال', 'Money & accounts'],
+  ['money', 'الحسابات والأموال', 'Money & accounts'],
   ['people', 'الأشخاص والجهات', 'People & entities'], ['commitments', 'الالتزامات', 'Commitments'],
   ['installments', 'الأقساط', 'Installments'], ['salary', 'الراتب والتخطيط', 'Salary & planning'],
   ['wealth', 'الأصول', 'Assets'], ['goals', 'الأهداف المالية', 'Financial goals'],
