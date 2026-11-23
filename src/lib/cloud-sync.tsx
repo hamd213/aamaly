@@ -406,12 +406,13 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
     setSyncing(true);
 
-    void supabase.from('user_data').upsert({
-      user_id: user.id,
-      data: payload,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' }).then(
-      ({ error }) => {
+    void (async () => {
+      try {
+        const { error } = await supabase.from('user_data').upsert({
+          user_id: user.id,
+          data: payload,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
         if (error) {
           console.error('Aamaly cloud sync failed:', error);
           setOffline(true);
@@ -425,23 +426,22 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
             syncQueuedRef.current = true;
           }
         }
-      },
-      error => {
+      } catch (error) {
         console.error('Aamaly cloud sync failed:', error);
         setOffline(true);
-      },
-    ).finally(() => {
-      syncInFlightRef.current = false;
-      setSyncing(false);
-      if (syncQueuedRef.current) {
-        syncQueuedRef.current = false;
-        if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = window.setTimeout(() => {
-          syncTimerRef.current = null;
-          flushSync();
-        }, SYNC_DEBOUNCE_MS);
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncing(false);
+        if (syncQueuedRef.current) {
+          syncQueuedRef.current = false;
+          if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = window.setTimeout(() => {
+            syncTimerRef.current = null;
+            flushSync();
+          }, SYNC_DEBOUNCE_MS);
+        }
       }
-    });
+    })();
   }, [ready, user.id]);
 
   const syncNow = useCallback(() => {
