@@ -325,6 +325,8 @@ export default function ControlCenterModule({ language = 'ar', initialSectionId 
       const matchingSource = selected.fields.find(field => !field.archived && field.type === targetField.type && field.label.trim().toLocaleLowerCase() === targetField.label.trim().toLocaleLowerCase());
       if (matchingSource && sourceRecord.values[matchingSource.id] !== undefined) mappedValues[targetField.id] = sourceRecord.values[matchingSource.id];
     }
+    const missingRequired = target.fields.find(field => !field.archived && field.required && (mappedValues[field.id] === undefined || mappedValues[field.id] === '' || (field.type === 'checkbox' && mappedValues[field.id] !== true)));
+    if (missingRequired) { setNotice(t('لا يمكن النقل؛ الحقل الإلزامي غير متوفر في السجل: ','Cannot move; the record is missing required field: ') + missingRequired.label); return; }
     const moved = { ...sourceRecord, values: mappedValues, updatedAt: new Date().toISOString() };
     setConfig(current => ({ ...current, records: { ...current.records, [selected.id]: (current.records[selected.id] || []).filter(record => record.id !== recordId), [targetSectionId]: [...(current.records[targetSectionId] || []), moved] } }));
     setNotice(t('تم نقل السجل مع الاحتفاظ بقيم حقوله.','Record moved while preserving its field values.'));
