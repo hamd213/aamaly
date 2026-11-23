@@ -581,23 +581,29 @@ function App() {
     const outgoingMessages = nextMessages.slice(-10);
     setChatMessages(nextMessages); setChatDraft(''); setChatError(''); setChatSending(true);
     const financialContext = buildFinancialContextForAI(workspaceData, readCreditCardStore(), language, localDate());
-    const chatApiUrl = (import.meta.env.VITE_CHAT_API_URL as string | undefined)?.trim() || 'https://aamaly.vercel.app/api/chat';
     try {
       if (!isSupabaseConfigured) {
-        throw new Error(t('المساعد السحابي غير مفعّل في الوضع المحلي. أضف إعدادات Supabase وخدمة المحادثة لتفعيله.', 'The cloud assistant is unavailable in local mode. Configure Supabase and the chat API to enable it.'));
+        throw new Error(t('إعدادات Supabase غير موجودة في نسخة التطبيق. أعد بناء التطبيق بإعدادات Supabase ثم جرّب مرة أخرى.', 'Supabase is not configured in this app build. Rebuild the app with Supabase settings and try again.'));
       }
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
-      const response = await fetch(chatApiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ context: financialContext, messages: outgoingMessages }),
+      const { data, error } = await supabase.functions.invoke<{ reply?: unknown; error?: unknown }>('assistant-chat', {
+        body: { context: financialContext, messages: outgoingMessages },
       });
-      const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
-      if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
-      setChatMessages(current => [...current, { role: 'assistant', content: (data.reply as string).trim() }]);
+      if (error) {
+        let message = error.message || t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.');
+        const responseContext = (error as { context?: unknown }).context;
+        if (responseContext instanceof Response) {
+          const payload = await responseContext.clone().json().catch(() => ({})) as { error?: unknown };
+          if (typeof payload.error === 'string') message = payload.error;
+        }
+        throw new Error(message);
+      }
+      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
+        throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
+      }
+      setChatMessages(current => [...current, { role: 'assistant', content: data.reply.trim() }]);
     } catch (error) {
       setChatMessages(previousMessages);
       setChatDraft(message);
