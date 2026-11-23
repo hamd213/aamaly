@@ -4,6 +4,7 @@ import {
   isValidControlCenterHomePreferences,
   isValidControlCenterModulePreferences,
   findInvalidCustomRelationField,
+  isValidControlCenterModuleStyles,
 } from './control-center-validation';
 
 const fieldIsValid = (field: unknown): boolean => {
@@ -63,5 +64,19 @@ describe('built-in module relation integrity', () => {
   it('rejects references to deleted or unknown related records', () => {
     expect(findInvalidCustomRelationField(fields, { person: 'deleted-person' }, available)).toBe('Linked person');
     expect(findInvalidCustomRelationField(fields, { person: 42 }, available)).toBe('Linked person');
+  });
+});
+
+describe('independent module appearance validation', () => {
+  const ids = ['money', 'people', 'wealth'];
+  it('accepts valid partial overrides and empty style maps', () => {
+    expect(isValidControlCenterModuleStyles({}, ids)).toBe(true);
+    expect(isValidControlCenterModuleStyles({ money: { accent: '#2563eb', radius: 20, fontSize: 18 } }, ids)).toBe(true);
+  });
+  it('rejects unknown modules, unsafe colors and out-of-range values', () => {
+    expect(isValidControlCenterModuleStyles({ unknown: { accent: '#2563eb' } }, ids)).toBe(false);
+    expect(isValidControlCenterModuleStyles({ money: { accent: 'url(javascript:alert(1))' } }, ids)).toBe(false);
+    expect(isValidControlCenterModuleStyles({ people: { radius: 99 } }, ids)).toBe(false);
+    expect(isValidControlCenterModuleStyles({ wealth: { fontSize: 12 } }, ids)).toBe(false);
   });
 });
