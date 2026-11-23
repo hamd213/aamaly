@@ -14,6 +14,7 @@ import {
 describe('cloud-sync helpers', () => {
   it('syncs and merges the audit log across devices without duplicate events', () => {
     expect(STORAGE_KEYS).toContain('aamaly-audit-log-v1');
+    expect(STORAGE_KEYS).toContain('aamaly-prayer-data-v1');
     const local = { 'aamaly-audit-log-v1': [{ id: 'local', at: '2026-11-23T10:00:00.000Z', module: 'money', recordId: 'a1', recordLabel: 'Account', action: 'updated', changedFields: ['amount'] }] };
     const cloud = { 'aamaly-audit-log-v1': [{ id: 'cloud', at: '2026-11-23T09:00:00.000Z', module: 'people', recordId: 'p1', recordLabel: 'Supplier', action: 'created', changedFields: [] }] };
     const merged = mergeLocalAndCloudData(local, cloud);
