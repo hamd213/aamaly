@@ -21,7 +21,7 @@ function readHomePreferences(saved?: Partial<HomeCardPreferences>): HomeCardPref
     try { const raw = localStorage.getItem(key); if (raw === null) return fallback; const value = JSON.parse(raw) as unknown; return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : fallback; } catch { return fallback; }
   };
   const hasSavedHome = Boolean(saved && Array.isArray(saved.hiddenCards) && Array.isArray(saved.order));
-  let hiddenCards = readArray('aamaly-dashboard-hidden-cards', Array.isArray(saved?.hiddenCards) ? saved.hiddenCards : []).filter(id => HOME_CARD_ORDER.includes(id));
+  let hiddenCards = readArray('aamaly-dashboard-hidden-cards', Array.isArray(saved?.hiddenCards) ? saved.hiddenCards : ['wealth']).filter(id => HOME_CARD_ORDER.includes(id));
   try {
     if (localStorage.getItem('aamaly-wealth-home-hidden-v1') !== '1') {
       localStorage.setItem('aamaly-wealth-home-hidden-v1', '1');
