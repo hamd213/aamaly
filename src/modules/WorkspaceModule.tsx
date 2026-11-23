@@ -24,6 +24,7 @@ import {
 } from '../domain/finance-selectors';
 import { parseStoredValue, recordDeletedIds } from '../lib/cloud-sync';
 import { findInvalidCustomRelationField } from '../lib/control-center-validation';
+import { collectLinkedRecordDeletionIds, syncPrimaryInstallmentLedger } from '../domain/record-relations';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import type {
   StyledExcelSheetSpec,
@@ -1050,9 +1051,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(prev => ({
         ...prev,
         installments: (prev.installments ?? []).map(row => row.id === editing.id ? record : row),
-        money: (prev.money ?? []).map(row => row.sourceInstallmentId === editing.id && !row.sourceInstallmentTrancheId && !row.sourceInstallmentPaymentId
-          ? { ...row, amount: record.amount, currency: record.currency }
-          : row)
+        money: syncPrimaryInstallmentLedger(prev.money ?? [], record)
       }));
     } else if (section === 'commitments' && editing?.kind === 'expense') {
       setAll(prev => ({ ...prev, money: (prev.money ?? []).map(row => row.id === editing.id ? record : row) }));
@@ -1256,7 +1255,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         (row.sourceDownPaymentId && installmentIds.has(row.sourceDownPaymentId))
       )
       .map(row => row.id);
-    recordDeletedIds([...ids, ...installmentIds, ...linkedMoneyIds]);
+    const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], recordIds: [...ids], installmentIds: [...installmentIds] });
+    recordDeletedIds(deletionIds);
     setAll(prev => ({
       ...prev,
       commitments: (prev.commitments ?? []).filter(row => !ids.has(row.id)),
@@ -1290,14 +1290,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       if (target.kind === 'row') {
         const sourceId = target.record.sourceInstallmentId || target.record.id;
-        const linkedMoneyIds = (all.money ?? []).filter(row => row.sourceInstallmentId === sourceId || row.sourceDownPaymentId === sourceId).map(row => row.id);
-        recordDeletedIds([sourceId, ...linkedMoneyIds]);
+        const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], installmentIds: [sourceId] });
+        recordDeletedIds(deletionIds);
         setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.id !== sourceId), money: (prev.money ?? []).filter(row => row.sourceInstallmentId !== sourceId && row.sourceDownPaymentId !== sourceId) }));
         setNotice(text(c('تم حذف القسط من جدول الشقة وحذف حركاته المرتبطة.','The installment was deleted from the apartment schedule along with its linked ledger entries.')));
       } else {
         const { group } = target; const rowIds = new Set(group.rows.map(row => row.id));
-        const linkedMoneyIds = (all.money ?? []).filter(row => (row.sourceInstallmentId && rowIds.has(row.sourceInstallmentId)) || (row.sourceDownPaymentId && rowIds.has(row.sourceDownPaymentId))).map(row => row.id);
-        recordDeletedIds([...rowIds, ...linkedMoneyIds]);
+        const deletionIds = collectLinkedRecordDeletionIds({ ledgerRows: all.money ?? [], installmentIds: [...rowIds] });
+        recordDeletedIds(deletionIds);
         setAll(prev => ({ ...prev, installments: (prev.installments ?? []).filter(row => row.scheduleId !== group.id && row.id !== group.id), money: (prev.money ?? []).filter(row => !row.sourceInstallmentId || !rowIds.has(row.sourceInstallmentId)).filter(row => !row.sourceDownPaymentId || !rowIds.has(row.sourceDownPaymentId)) }));
         if (selectedScheduleId === group.id) setSelectedScheduleId(null);
         setNotice(text(c('تم حذف الجدول وأقساطه وحركاته المرتبطة. تم الاحتفاظ بالأصل العقاري في موديول الثروة.','The schedule, its installments, and linked entries were deleted. The property asset remains in Wealth.')));
