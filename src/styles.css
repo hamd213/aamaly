@@ -340,3 +340,6 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
 .app-shell .surface-card,.app-shell .stat-card,.app-shell .am-module-card,.app-shell .am-wealth-card,.app-shell .am-next-due{border-radius:var(--aamaly-user-radius,17px)}
 
 .app-shell.theme-light{--bg:var(--aamaly-user-bg,#FAF7F0)}
+
+:root{font-weight:var(--aamaly-user-font-weight,400)}
+.app-shell{font-weight:var(--aamaly-user-font-weight,400)}
