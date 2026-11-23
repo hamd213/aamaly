@@ -600,10 +600,11 @@ function App() {
         }
         throw new Error(message);
       }
-      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
+      const reply = data?.reply;
+      if (typeof reply !== 'string' || !reply.trim()) {
         throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
       }
-      setChatMessages(current => [...current, { role: 'assistant', content: data.reply.trim() }]);
+      setChatMessages(current => [...current, { role: 'assistant', content: reply.trim() }]);
     } catch (error) {
       setChatMessages(previousMessages);
       setChatDraft(message);
