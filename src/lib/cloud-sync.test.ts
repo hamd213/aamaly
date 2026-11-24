@@ -5,6 +5,7 @@ import {
   mergeLocalAndCloudData,
   mergeWorkspaceData,
   mergeCreditCardStores,
+  mergeControlCenterData,
   resolveRealtimeData,
   STORAGE_KEYS,
   mergePrayerProgress,
@@ -12,6 +13,24 @@ import {
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
+  it('prefers the newest control-center record and custom field across devices', () => {
+    const merged = mergeControlCenterData(
+      {
+        records: { people: [{ id: 'person-1', title: 'Local older', updatedAt: '2026-11-24T09:00:00.000Z' }] },
+        moduleFields: { people: [{ id: 'field-1', label: 'Local older', updatedAt: '2026-11-24T09:00:00.000Z' }] },
+      },
+      {
+        records: { people: [{ id: 'person-1', title: 'Cloud newer', updatedAt: '2026-11-24T10:00:00.000Z' }] },
+        moduleFields: { people: [{ id: 'field-1', label: 'Cloud newer', updatedAt: '2026-11-24T10:00:00.000Z' }] },
+      },
+    );
+
+    const records = merged.records as Record<string, Array<{ title: string }>>;
+    const fields = merged.moduleFields as Record<string, Array<{ label: string }>>;
+    expect(records.people[0].title).toBe('Cloud newer');
+    expect(fields.people[0].label).toBe('Cloud newer');
+  });
+
   it('syncs and merges the audit log across devices without duplicate events', () => {
     expect(STORAGE_KEYS).toContain('aamaly-audit-log-v1');
     expect(STORAGE_KEYS).toContain('aamaly-prayer-data-v1');
