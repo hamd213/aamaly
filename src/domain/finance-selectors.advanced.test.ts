@@ -1,0 +1,187 @@
+import { describe, it, expect } from 'vitest';
+import {
+  computeSalaryMonthKpis,
+  computePropertyFinancials,
+  allocateKfhCardPayment,
+  reverseCreditCardMove,
+  salaryMonthForDueDate,
+  computeAccountBalances,
+  computeSmartGoalPlans,
+  type FinanceRecord,
+} from './finance-selectors';
+
+describe('selected financial regression coverage', () => {
+  it('maps salary cycle months consistently (due day <= 25 shifts to previous month)', () => {
+    expect(salaryMonthForDueDate('2026-12-01')).toBe('2026-11');
+    expect(salaryMonthForDueDate('2026-12-25')).toBe('2026-11');
+    expect(salaryMonthForDueDate('2026-12-26')).toBe('2026-12');
+    expect(salaryMonthForDueDate('2027-01-10')).toBe('2026-12');
+  });
+
+
+  it('prevents double counting of received salary and paid commitments in Salary KPIs', () => {
+    // Bank balance ALREADY reflects received 1000 KWD salary and paid 200 KWD rent -> openingBalance = 1800 KWD
+    const items: FinanceRecord[] = [
+      { id: 's1', title: 'راتب أساسي', plannerType: 'income', amount: '1000', actualAmount: '1000', currency: 'KWD', date: '2026-11-28', status: 'received', accountId: 'bank-1' },
+      { id: 's2', title: 'مكافأة متوقعة', plannerType: 'income', amount: '200', currency: 'KWD', date: '2026-11-29', status: 'expected' },
+      { id: 'c1', title: 'إيجار مدفوع', plannerType: 'commitment', amount: '200', actualAmount: '200', currency: 'KWD', date: '2026-11-01', status: 'paid', accountId: 'bank-1' },
+      { id: 'c2', title: 'قسط قادم', plannerType: 'commitment', amount: '350', currency: 'KWD', date: '2026-11-15', status: 'expected' },
+    ];
+
+    const kpis = computeSalaryMonthKpis(1800, items, 'KWD');
+    // Total expected available = 1800 (current bank) + 200 (unreceived bonus) = 2000 (NOT 1800 + 1200!)
+    expect(kpis.totalExpectedAvailable).toBeCloseTo(2000, 3);
+    // Expected remaining = 2000 - 350 = 1650 (NOT double deducting paid rent!)
+    expect(kpis.expectedRemaining).toBeCloseTo(1650, 3);
+    // Actual remaining = 1800 (NOT 1800 + 1000 - 200 = 2600!)
+    expect(kpis.actualRemaining).toBeCloseTo(1800, 3);
+    expect(kpis.receivedIncome).toBeCloseTo(1000, 3);
+    expect(kpis.paidCommitments).toBeCloseTo(200, 3);
+  });
+
+
+  it('allocates KFH credit card payments chronologically and atomically reverses ledger & commitments on delete', () => {
+    const commitments: FinanceRecord[] = [
+      { id: 'kfh-2', title: 'بيت التمويل - أصل 2/3', amount: '100.000', currency: 'KWD', date: '2026-12-15', status: 'active', related: 'credit-card-obligation:kfh-credit:plan1' },
+      { id: 'kfh-1', title: 'بيت التمويل - أصل 1/3', amount: '100.000', currency: 'KWD', date: '2026-11-15', status: 'active', related: 'credit-card-obligation:kfh-credit:plan1' },
+      { id: 'other-1', title: 'إيجار', amount: '300.000', currency: 'KWD', date: '2026-11-01', status: 'active', related: '' },
+    ];
+
+    const { nextCommitments, allocations } = allocateKfhCardPayment(
+      commitments,
+      'credit-card-obligation:kfh-credit:',
+      140,
+      '2026-11-10',
+      'bank-1'
+    );
+
+    // kfh-1 (earlier date 2026-11-15) must be paid first, then 40 applied to kfh-2 leaving 60.000
+    const row1 = nextCommitments.find(r => r.id === 'kfh-1')!;
+    const row2 = nextCommitments.find(r => r.id === 'kfh-2')!;
+    expect(row1.status).toBe('paid');
+    expect(row2.status).toBe('active');
+    expect(row2.amount).toBe('60.000');
+    expect(allocations).toHaveLength(2);
+
+    const moves: CreditCardMoveLite[] = [
+      { id: 'cc-pay-1', cardId: 'kfh-credit', kind: 'payment', amount: 140, date: '2026-11-10', accountId: 'bank-1', kfhAllocations: allocations },
+    ];
+    const workspace: Record<string, FinanceRecord[]> = {
+      money: [
+        { id: 'bank-1', title: 'بيتك', kind: 'bank', openingBalance: '500', amount: '500', currency: 'KWD', date: '2026-01-01' },
+        { id: 'card-payment-cc-pay-1', sourceCardMoveId: 'cc-pay-1', sourceCardId: 'kfh-credit', title: 'سداد بيت التمويل', kind: 'expense', amount: '140.000', currency: 'KWD', date: '2026-11-10', accountId: 'bank-1' },
+      ],
+      commitments: nextCommitments,
+    };
+
+    // Before reversal: bank balance is 500 - 140 = 360
+    expect(computeAccountBalances(workspace.money)['bank-1']).toBeCloseTo(360, 3);
+
+    // Reverse move
+    const reversed = reverseCreditCardMove(moves, workspace, 'cc-pay-1');
+    expect(reversed.nextMoves).toHaveLength(0);
+    expect(reversed.reversedLedger).toBe(true);
+    expect(reversed.restoredCommitments).toBe(2);
+    // Bank balance restored to 500
+    expect(computeAccountBalances(reversed.nextWorkspaceData.money)['bank-1']).toBeCloseTo(500, 3);
+    // Commitments restored to original amounts & statuses
+    const restored1 = reversed.nextWorkspaceData.commitments.find(r => r.id === 'kfh-1')!;
+    const restored2 = reversed.nextWorkspaceData.commitments.find(r => r.id === 'kfh-2')!;
+    expect(restored1.status).toBe('active');
+    expect(restored1.amount).toBe('100.000');
+    expect(restored2.status).toBe('active');
+    expect(restored2.amount).toBe('100.000');
+  });
+
+
+  it('reconciles shared property ownership, maintenance deposit, down payment, and partial owner/partner payments consistently', () => {
+    const asset: FinanceRecord = {
+      id: 'prop-1',
+      title: 'شقة الأندلس',
+      amount: '1000000',
+      currency: 'EGP',
+      date: '2025-01-01',
+      ownershipSharePercent: '50',
+      area: '100',
+      pricePerMeter: '10000',
+      downPayment: '200000',
+      downPaymentStatus: 'paid',
+      maintenanceDeposit: '100000',
+      maintenanceDepositStatus: 'upcoming',
+    };
+    const installments: FinanceRecord[] = [
+      {
+        id: 'inst-1',
+        title: 'قسط 1',
+        amount: '100000',
+        currency: 'EGP',
+        date: '2026-01-01',
+        status: 'upcoming',
+        scheduleType: 'property',
+        assetId: 'prop-1',
+        payments: [
+          { id: 'p1', amount: '50000', payer: 'owner', date: '2026-01-01', accountId: 'acc-egp' },
+          { id: 'p2', amount: '20000', payer: 'partner', date: '2026-01-02' },
+        ],
+      },
+      {
+        id: 'inst-2',
+        title: 'قسط 2',
+        amount: '100000',
+        currency: 'EGP',
+        date: '2026-06-01',
+        status: 'upcoming',
+        scheduleType: 'property',
+        assetId: 'prop-1',
+      },
+    ];
+
+    const summary = computePropertyFinancials(asset, installments);
+    // Total property cost = 1,000,000 + 100,000 maintenance = 1,100,000
+    expect(summary.totalCost).toBeCloseTo(1100000, 2);
+    // Total paid = 200,000 DP + 70,000 partial installments = 270,000
+    expect(summary.totalPaid).toBeCloseTo(270000, 2);
+    expect(summary.totalRemaining).toBeCloseTo(830000, 2);
+    // Owner 50% share: totalCost = 550,000; owner paid = 100,000 DP + 50,000 owner payment = 150,000
+    expect(summary.ownerTotalCost).toBeCloseTo(550000, 2);
+    expect(summary.ownerTotalPaid).toBeCloseTo(150000, 2);
+    expect(summary.ownerLiability).toBeCloseTo(400000, 2);
+  });
+
+
+  it('computes smart financial goal plans with Comfortable, Balanced, and Cash-Boosted tiers', () => {
+    const workspace: Record<string, FinanceRecord[]> = {
+      money: [
+        { id: 'b1', title: 'بيتك', kind: 'bank', openingBalance: '2000', amount: '2000', currency: 'KWD', date: '2026-01-01' },
+      ],
+      salary: [
+        { id: 's1', title: 'راتب', plannerType: 'income', recurrence: 'monthly', amount: '1200', currency: 'KWD', date: '2026-01-28', startDate: '2026-01-28' },
+      ],
+      commitments: [
+        { id: 'c1', title: 'إيجار', plannerType: 'commitment', recurrence: 'monthly', amount: '400', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'due' },
+      ],
+      installments: [],
+      goals: [
+        { id: 'g1', title: 'سيارة جديدة', amount: '3000', goalSavedAmount: '600', currency: 'KWD', date: '2026-11-01', status: 'active', priority: 'essential' },
+      ],
+    };
+    const balances = computeAccountBalances(workspace.money);
+    const result = computeSmartGoalPlans(workspace, balances, { cards: [], moves: [] }, '2026-11-22');
+
+    expect(result.surplus.KWD).toBeCloseTo(800, 3);
+    // Cash = 2000, buffer = max(25% of 2000 = 500, monthly obligations = 400) = 500 -> deployable = 1500
+    expect(result.deployableCash.KWD).toBeCloseTo(1500, 3);
+    expect(result.plans).toHaveLength(1);
+    const plan = result.plans[0];
+    expect(plan.remaining).toBeCloseTo(2400, 3);
+    expect(plan.options).toHaveLength(3);
+    const [comfortable, balanced, boosted] = plan.options;
+    expect(balanced.monthlyContribution).toBeCloseTo(800, 3);
+    expect(balanced.months).toBe(3);
+    expect(comfortable.monthlyContribution).toBeCloseTo(520, 3);
+    expect(boosted.upfrontFromCash).toBeCloseTo(1200, 3); // capped at 50% of remaining 2400
+    expect(boosted.months).toBeLessThan(balanced.months!);
+  });
+
+
+});
