@@ -201,12 +201,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         if (password !== confirmPassword) throw new Error(t('كلمتا المرور غير متطابقتين.','Passwords do not match.'));
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
-        clearUserLocalStorage();
+        const localDataPreserved = !clearUserLocalStorage();
         if (Capacitor.isNativePlatform()) await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
         setHasSavedBiometric(false);
         await supabase.auth.signOut();
         setMode('signin'); setPassword(''); setConfirmPassword('');
-        setNotice(t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
+        setNotice(localDataPreserved
+          ? t('تم تحديث كلمة المرور. توجد تغييرات غير متزامنة محفوظة على هذا الجهاز؛ سجّل الدخول بالحساب نفسه عند توفر الإنترنت لمزامنتها.','Password updated. Unsynced changes were kept on this device; sign in with the same account when online to sync them.')
+          : t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
     } catch (caught) {
@@ -216,14 +218,17 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleSignOut = () => {
-      clearUserLocalStorage();
+      const localDataPreserved = !clearUserLocalStorage();
+      if (localDataPreserved) {
+        setNotice(t('توجد تغييرات غير متزامنة محفوظة على هذا الجهاز. سجّل الدخول بالحساب نفسه عند توفر الإنترنت لمزامنتها.','Unsynced changes were kept on this device. Sign in with the same account when online to sync them.'));
+      }
       setHasSavedBiometric(false);
       if (Capacitor.isNativePlatform()) void NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
       void supabase.auth.signOut();
     };
     window.addEventListener('aamaly:signout', handleSignOut);
     return () => window.removeEventListener('aamaly:signout', handleSignOut);
-  }, [biometricServer]);
+  }, [biometricServer, language]);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
 
