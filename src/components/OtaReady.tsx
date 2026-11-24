@@ -18,13 +18,17 @@ export default function OtaReady({ children }: { children: ReactNode }) {
     setError('');
     try {
       const result = await OtaKit.check();
-      const state = await OtaKit.getState();
       if (result.kind === 'update_available') {
         setVersion(result.latest.version);
         setUpdateState('available');
-      } else if (state.staged || result.kind === 'already_staged') {
-        setVersion(state.staged?.version || result.latest.version);
-        setUpdateState('staged');
+      } else if (result.kind === 'already_staged') {
+        const state = await OtaKit.getState();
+        if (state.staged) {
+          setVersion(state.staged.version);
+          setUpdateState('staged');
+        } else {
+          setUpdateState('none');
+        }
       } else {
         setUpdateState('none');
       }
@@ -67,17 +71,19 @@ export default function OtaReady({ children }: { children: ReactNode }) {
         setBusy(false);
         return;
       }
-      const state = await OtaKit.getState();
-      if (state.staged) {
-        setVersion(state.staged.version);
-        await OtaKit.apply();
-      } else if (check.kind === 'already_staged') {
+      if (check.kind === 'already_staged') {
+        const state = await OtaKit.getState();
+        if (state.staged) {
+          setVersion(state.staged.version);
+          await OtaKit.apply();
+          return;
+        }
         await checkForUpdate();
         setBusy(false);
-      } else {
-        setUpdateState('none');
-        setBusy(false);
+        return;
       }
+      setUpdateState('none');
+      setBusy(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Update failed');
       setBusy(false);
