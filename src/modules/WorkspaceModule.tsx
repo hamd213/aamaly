@@ -10,6 +10,7 @@ import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
+import { recordDeletedIds } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -59,6 +60,7 @@ type RecordItem = {
   sourceInstallmentTrancheId?: string;
   sourceInstallmentPaymentId?: string;
   sourceGoalId?: string;
+  updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -267,10 +269,36 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setDraggedSalaryLine(null);
   };
   useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
-  const [all, setAll] = useState<Record<string, RecordItem[]>>(() => {
+  const [all, setAllState] = useState<Record<string, RecordItem[]>>(() => {
     const current = readAll();
     return Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
   });
+  const skipMutationMetadataRef = useRef(false);
+  const setAll = (update: Record<string, RecordItem[]> | ((previous: Record<string, RecordItem[]>) => Record<string, RecordItem[]>)) => {
+    setAllState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      if (skipMutationMetadataRef.current) {
+        skipMutationMetadataRef.current = false;
+        return next;
+      }
+      const beforeIds = new Set(Object.values(previous).flatMap(rows => rows.map(row => row.id)));
+      const afterIds = new Set(Object.values(next).flatMap(rows => rows.map(row => row.id)));
+      const deletedIds = [...beforeIds].filter(id => !afterIds.has(id));
+      if (deletedIds.length) recordDeletedIds(deletedIds);
+      const now = new Date().toISOString();
+      const timestamped = Object.fromEntries(Object.entries(next).map(([section, rows]) => {
+        const oldById = new Map((previous[section] ?? []).map(row => [row.id, row]));
+        return [section, rows.map(row => {
+          const old = oldById.get(row.id);
+          if (!old) return { ...row, updatedAt: row.updatedAt || now };
+          const { updatedAt: _oldTimestamp, ...oldData } = old;
+          const { updatedAt: _newTimestamp, ...newData } = row;
+          return JSON.stringify(oldData) === JSON.stringify(newData) ? row : { ...row, updatedAt: now };
+        })];
+      })) as Record<string, RecordItem[]>;
+      return timestamped;
+    });
+  };
   const [egpToKwd, setEgpToKwd] = useState<number | null>(() => {
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) ? parsed.rate : null; }
     catch { return null; }
@@ -488,7 +516,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const refreshFromCloud = () => {
       const incoming = readAll();
       skipAuditSnapshotRef.current = JSON.stringify(incoming);
-      refreshFromLedger();
+      skipMutationMetadataRef.current = true;
+      setAll(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
     };
     window.addEventListener('aamaly-workspace-updated', refreshFromLedger);
     window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
