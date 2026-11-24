@@ -1145,7 +1145,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           return;
         }
       }
-    } catch { /* Ignore malformed legacy relation metadata and continue with normal safeguards. */ }
+    } catch { setNotice(text(c('تعذر التحقق من العلاقات المخصصة. لم يتم حذف السجل.','Could not validate custom relations. The record was not deleted.'))); return; }
     if (record.sourceCardFeeType) { setNotice(text(c('هذه الرسوم محسوبة تلقائيًا من إعدادات البطاقة. عدّل الرسوم من البطاقة نفسها.','This fee is generated from the card settings. Change it from the card itself.'))); return; }
     if ((section === 'commitments' || section === 'installments') && record.sourceInstallmentId) {
       setInstallmentDeleteTarget({ kind: 'row', record });
