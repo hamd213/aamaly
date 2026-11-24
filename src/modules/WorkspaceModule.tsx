@@ -61,6 +61,8 @@ type RecordItem = {
   sourceSalaryId?: string;
   sourceInstallmentId?: string;
   sourceDownPaymentId?: string;
+  sourcePropertyChargeId?: string;
+  sourcePropertyChargeType?: 'downPayment' | 'adminFees' | 'insurance' | 'maintenanceDeposit';
   sourceInstallmentTrancheId?: string;
   sourceInstallmentPaymentId?: string;
   sourceGoalId?: string;
@@ -353,8 +355,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const INSTALLMENT_CREATE_DRAFT_KEY = 'aamaly-installment-create-draft-v1';
   const SALARY_CREATE_DRAFT_KEY = 'aamaly-salary-create-draft-v1';
   const CREATE_DRAFT_KEY = section === 'installments' ? INSTALLMENT_CREATE_DRAFT_KEY : 'aamaly-' + section + '-create-draft-v1';
-  type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; adminFees: string; adminFeesDate: string; adminFeesStatus: 'paid' | 'upcoming'; insuranceFee: string; insuranceDate: string; insuranceStatus: 'paid' | 'upcoming'; maintenanceDeposit: string; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastPaidDate: string; lastInstallmentAmount: string; trancheCount: string };
-  const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', adminFeesDate: '', adminFeesStatus: 'upcoming', insuranceFee: '', insuranceDate: '', insuranceStatus: 'upcoming', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' };
+  type ScheduleDraft = { total: string; count: string; frequency: string; type: 'property' | 'association' | 'other'; assetId: string; accountId: string; area: string; pricePerMeter: string; downPayment: string; downPaymentStatus: 'paid' | 'upcoming'; adminFees: string; adminFeesDate: string; adminFeesStatus: 'paid' | 'upcoming'; insuranceFee: string; insuranceDate: string; insuranceStatus: 'paid' | 'upcoming'; maintenanceDeposit: string; maintenanceDepositStatus: 'paid' | 'upcoming'; maintenanceDate: string; downPaymentDate: string; annualAmount: string; annualDate: string; lastDate: string; lastPaidDate: string; lastInstallmentAmount: string; trancheCount: string };
+  const defaultSchedule: ScheduleDraft = { total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', downPaymentStatus: 'upcoming', adminFees: '', adminFeesDate: '', adminFeesStatus: 'upcoming', insuranceFee: '', insuranceDate: '', insuranceStatus: 'upcoming', maintenanceDeposit: '', maintenanceDepositStatus: 'upcoming', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' };
   const readCreateDraft = () => {
     if (section === 'salary') return null;
     try {
@@ -431,6 +433,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     downPayment: string;
     downPaymentDate: string;
     downPaymentStatus: 'paid' | 'upcoming';
+    adminFees: string;
+    adminFeesDate: string;
+    adminFeesStatus: 'paid' | 'upcoming';
+    insuranceFee: string;
+    insuranceDate: string;
+    insuranceStatus: 'paid' | 'upcoming';
     downPaymentPaymentMethod: string;
     downPaymentNotes: string;
     maintenanceDeposit: string;
