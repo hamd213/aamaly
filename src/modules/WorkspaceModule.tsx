@@ -275,12 +275,13 @@ type EmploymentProfile = {
   leaveBalance: string;
   leaveBalanceDate: string;
   vacationStart: string;
+  vacationEnd: string;
   vacationDays: string;
 };
 const EMPLOYMENT_PROFILE_KEY = 'aamaly-employment-decision-profile-v1';
 const defaultEmploymentProfile = (): EmploymentProfile => ({
   scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
-  terminationReason: 'resignation', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: today(), vacationDays: '0'
+  terminationReason: 'resignation', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: today(), vacationEnd: today(), vacationDays: '0'
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -375,13 +376,13 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     for (const row of (all.installments || []).filter(item => !item.isDemo && item.status !== 'paid' && item.status !== 'completed')) {
       const amount = parseFlexibleNumber(row.amount || 0);
       addCurrency(outstandingInstallments, row.currency || 'KWD', amount);
-      if (row.date && row.date >= todayDate && row.date <= end) addCurrency(dueInstallments, row.currency || 'KWD', amount);
+      if (row.date && row.date <= end) addCurrency(dueInstallments, row.currency || 'KWD', amount);
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, dueInstallments, outstandingInstallments };
   }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart, cardSummary.totalDue, cardSummary.totalOutstanding]);
-  const employmentEndDate = profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate;
+  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart) : profile.travelDate;
   const serviceDays = dateDaysBetween(profile.serviceStartDate, employmentEndDate);
   const serviceYears = serviceDays / 365.25;
   const dailyWage = wage / 26;
@@ -391,7 +392,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
   const indemnityReviewRequired = profile.contractType === 'fixed' && profile.terminationReason === 'resignation';
   const indemnity = indemnityReviewRequired ? 0 : grossIndemnity * indemnityFactor;
   const leaveDaysAccrued = Math.max(0, parseFlexibleNumber(profile.leaveBalance || 0) + dateDaysBetween(profile.leaveBalanceDate, employmentEndDate) * 30 / 365.25);
-  const leaveDaysUsed = profile.scenario === 'leave' ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
+  const leaveDaysUsed = profile.vacationStart && profile.vacationStart <= employmentEndDate ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
   const remainingLeave = Math.max(0, leaveDaysAccrued - leaveDaysUsed);
   const leaveCash = profile.scenario === 'termination' ? remainingLeave * dailyWage : 0;
   const projectedCash: Record<string, number> = { ...cash };
@@ -416,13 +417,13 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
       <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
       <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
-      {profile.scenario === 'leave' && <label>{text('عدد أيام الإجازة','Leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>}
+      <label>{text('بداية الإجازة السنوية المخططة','Planned annual leave start')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>\n      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>\n      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
     </div>
     <div className="aw-report-list">
       <div><span>{text('مدة الخدمة حتى تاريخ الإنهاء','Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
       <div><span>{text('رصيد الإجازات المتوقع','Projected annual leave balance')}</span><strong>{remainingLeave.toFixed(2)} {text('يوم','days')}</strong></div>
       {profile.scenario === 'leave' ? <>
-        <div><span>{text('الراتب المتوقع في شهر الإجازة','Expected salary in leave month')}</span><strong>{format(vacationMonthSalary, 'KWD')}</strong></div>
+        <div><span>{text('الراتب المتوقع في شهر الإجازة (للمراجعة، لا يُضاف مرتين)','Expected salary in leave month (reference; not double-counted)')}</span><strong>{format(vacationMonthSalary, 'KWD')}</strong></div>
         <div><span>{text('مكافأة نهاية الخدمة','End-of-service indemnity')}</span><strong>{text('لا تُحتسب؛ الخدمة مستمرة','Not included; employment continues')}</strong></div>
       </> : <>
         <div><span>{text('مكافأة نهاية الخدمة التقديرية','Estimated end-of-service indemnity')}</span><strong>{indemnityReviewRequired ? text('تحتاج مراجعة العقد (المادة 47)','Contract review required (Article 47)') : format(indemnity, 'KWD')}</strong></div>
