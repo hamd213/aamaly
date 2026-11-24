@@ -435,7 +435,14 @@ function App() {
         workspaceData as unknown as Record<string, FinanceRecord[]>,
         readCreditCardStore(),
         language,
-        localDate()
+        localDate(),
+        (() => {
+          try {
+            const raw = localStorage.getItem('aamaly-salary-day-v1');
+            const value = raw ? Number(JSON.parse(raw)) : 25;
+            return Number.isInteger(value) && value >= 1 && value <= 31 ? value : 25;
+          } catch { return 25; }
+        })()
       );
       const outgoingMessages = nextMessages.slice(-10).map(item => ({
         role: item.role,
