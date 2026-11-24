@@ -107,7 +107,10 @@ function App() {
   const [cloudBackupConfirmed, setCloudBackupConfirmed] = useState(false);
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
-  const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null));
+  const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => {
+    const saved = readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null);
+    return saved && Number.isFinite(saved.rate) && saved.rate > 0 ? saved : null;
+  });
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
   useEffect(() => {
@@ -133,7 +136,8 @@ function App() {
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
         setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
         setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
-        setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string}|null>('aamaly-fx-egp-kwd-v1', null));
+        const syncedFx = readPreference<{rate:number;updatedAt:string;provider?:string}|null>('aamaly-fx-egp-kwd-v1', null);
+        setFxInfo(syncedFx && Number.isFinite(syncedFx.rate) && syncedFx.rate > 0 ? syncedFx : null);
         const alerts = localStorage.getItem('aamaly-read-alerts');
         const parsedAlerts: unknown = alerts ? JSON.parse(alerts) : [];
         setReadAlertIds(Array.isArray(parsedAlerts) ? parsedAlerts.filter((id): id is string => typeof id === 'string') : []);
