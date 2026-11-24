@@ -877,6 +877,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   useEffect(() => {
     if (!openCreateSignal) return;
+    if (section === 'salary') {
+      openSalaryCreate(quickAddType === 'income' ? 'income' : 'commitment');
+      return;
+    }
     openCreate();
     if (quickAddType === 'association') {
       setSchedule(prev => ({ ...prev, type: 'association' }));
