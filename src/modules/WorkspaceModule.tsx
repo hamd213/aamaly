@@ -12,6 +12,7 @@ import { allocateKfhCardPayment, computePropertyFinancials, computeSmartGoalPlan
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
+import { findInvalidCustomRelationField } from '../lib/control-center-validation';
 import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
@@ -66,6 +67,7 @@ type RecordItem = {
   sourceCardMoveId?: string;
   sourceCardId?: string;
   sourceCardFeeType?: 'monthly+annual';
+  customFields?: Record<string, unknown>;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -3716,7 +3718,28 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
       if (amount <= 0) continue;
       for (let offset = 0; offset < 12; offset++) {
         const month = shiftYearMonth(currentMonth, offset);
-        const id = 'card-fee:' + card.id + ':' + month;
+        try {
+      const rawConfig = localStorage.getItem('aamaly-control-center-v1');
+      const relationConfig = rawConfig ? JSON.parse(rawConfig) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
+      const fields = relationConfig?.moduleFields?.[section] || [];
+      const invalidField = findInvalidCustomRelationField(
+        fields,
+        draft.customFields as Record<string, string | number | boolean> | undefined,
+        (targetModuleId, targetRecordId) => {
+          const normalizedModule = targetModuleId === 'finance' ? 'money' : targetModuleId;
+          const records = [...(all[normalizedModule] || []), ...(relationConfig?.records?.[normalizedModule] || [])];
+          return records.some(item => item.id === targetRecordId);
+        }
+      );
+      if (invalidField) {
+        setNotice(text(c('العلاقة في الحقل «' + invalidField + '» غير صحيحة أو تشير إلى سجل غير موجود.','The relation in field "' + invalidField + '" is invalid or points to a missing record.')));
+        return;
+      }
+    } catch {
+      setNotice(text(c('تعذر التحقق من العلاقات المخصصة. لم يتم حفظ السجل.','Could not validate custom relations. The record was not saved.')));
+      return;
+    }
+    const id = 'card-fee:' + card.id + ':' + month;
         const previous = existingById.get(id);
         generated.push({
           id,
