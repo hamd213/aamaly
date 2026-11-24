@@ -446,6 +446,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     maintenanceDepositStatus: 'paid' | 'upcoming';
     unpaidAmountOverride: string;
   } | null>(null);
+  const [salaryDay, setSalaryDay] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('aamaly-salary-day-v1');
+      const value = raw ? Number(JSON.parse(raw)) : 25;
+      return Number.isInteger(value) && value >= 1 && value <= 31 ? value : 25;
+    } catch { return 25; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('aamaly-salary-day-v1', JSON.stringify(salaryDay)); } catch { /* Keep the selected day in memory if storage is unavailable. */ }
+    window.dispatchEvent(new Event('aamaly-workspace-updated'));
+  }, [salaryDay]);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
   const [salaryDraft, setSalaryDraft] = useState(() => ({ ...defaultSalaryDraft, ...((readSalaryCreateDraft() ?? {}) as Partial<typeof defaultSalaryDraft>) }));
@@ -811,7 +822,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const savedDraft = readSalaryCreateDraft();
     setSalaryDraft(savedDraft
       ? { ...defaultSalaryDraft, ...(savedDraft as Partial<typeof defaultSalaryDraft>) }
-      : { ...defaultSalaryDraft, plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', startDate: planningMonth + '-01', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()) });
+      : { ...defaultSalaryDraft, plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', startDate: planningMonth + '-01', dueDay: plannerType === 'income' ? String(salaryDay) : String(new Date().getDate()) });
     setNotice('');
     setModal(true);
   };
@@ -2209,7 +2220,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
-      const target = new Date(year, month - 1 - (day <= 25 ? 1 : 0), 1);
+      const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
       return target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0');
     };
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
@@ -2340,7 +2351,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const start = r.startDate || r.date;
       const end = r.endDate || '9999-12-31';
       const isCommitment = r.plannerType === 'commitment';
-      const dueMonth = isCommitment && Number(r.dueDay || 1) <= 25 ? nextMonth(targetMonth) : targetMonth;
+      const dueMonth = isCommitment && Number(r.dueDay || 1) <= salaryDay ? nextMonth(targetMonth) : targetMonth;
       const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
       const dueDate = dueMonth + '-' + String(Math.min(Number(r.dueDay || 1), dueMonthEnd)).padStart(2, '0');
       if (r.recurrence === 'once') return isCommitment ? salaryMonthForDueDate(r.date || start) === targetMonth : (r.date || start).slice(0, 7) === targetMonth;
@@ -2584,6 +2595,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             onChange={e=>setPlanningMonth(e.target.value)}
             aria-label={text(c('شهر التخطيط','Planning month'))}
           />
+        </label>
+        <label className="sp-month-card">
+          <span className="sp-month-label">{text(c('يوم نزول الراتب','Salary day'))}</span>
+          <input type="number" min="1" max="31" value={salaryDay} onChange={e=>setSalaryDay(Math.max(1,Math.min(31,Number(e.target.value)||25)))} aria-label={text(c('يوم نزول الراتب','Salary day'))}/>
         </label>
         <p className="sp-fx-caption">
           {egpToKwd
