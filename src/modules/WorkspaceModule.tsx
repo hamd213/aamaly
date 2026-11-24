@@ -11,6 +11,7 @@ import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
+import { findCustomRelationDependents } from '../domain/record-relations';
 import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
@@ -1126,6 +1127,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    try {
+      const rawRelations = localStorage.getItem('aamaly-control-center-v1');
+      const relationConfig = rawRelations ? JSON.parse(rawRelations) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
+      if (relationConfig?.moduleFields) {
+        const dependents = findCustomRelationDependents({
+          fieldsByModule: relationConfig.moduleFields,
+          recordsByModule: { ...(all as Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>>), ...(relationConfig.records || {}) },
+          targetModuleId: section,
+          targetRecordId: record.id,
+        });
+        if (dependents.length) {
+          const names = dependents.slice(0, 3).map(item => item.recordTitle + ' (' + item.fieldLabel + ')').join('، ');
+          setNotice(text(c('لا يمكن حذف السجل لوجود سجلات مرتبطة به: ','Cannot delete this record while linked records exist: ')) + names);
+          return;
+        }
+      }
+    } catch { /* Ignore malformed legacy relation metadata and continue with normal safeguards. */ }
     if (record.sourceCardFeeType) { setNotice(text(c('هذه الرسوم محسوبة تلقائيًا من إعدادات البطاقة. عدّل الرسوم من البطاقة نفسها.','This fee is generated from the card settings. Change it from the card itself.'))); return; }
     if ((section === 'commitments' || section === 'installments') && record.sourceInstallmentId) {
       setInstallmentDeleteTarget({ kind: 'row', record });
