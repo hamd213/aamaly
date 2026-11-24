@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeAccountBalances,
+  computeAccountBalanceList,
   computeSmartGoalPlans,
   computeCurrencyTotals,
   computeMonthlyCashFlow,
@@ -11,6 +12,22 @@ import {
 } from './finance-selectors';
 
 describe('finance-selectors', () => {
+  it('uses the legacy account amount as the opening balance when openingBalance is blank', () => {
+    const accounts: FinanceRecord[] = [{
+      id: 'legacy-bank',
+      title: 'Legacy bank',
+      kind: 'bank',
+      amount: '500.250',
+      openingBalance: '',
+      currency: 'KWD',
+      date: '2026-01-01',
+    }];
+
+    const [account] = computeAccountBalanceList(accounts);
+    expect(account.opening).toBe(500.25);
+    expect(account.balance).toBe(500.25);
+  });
+
   it('computes accurate bank/cash balances with openingBalance, income, expenses, Arabic numerals, and transfers', () => {
     const moneyRows: FinanceRecord[] = [
       {
