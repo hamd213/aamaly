@@ -262,7 +262,7 @@ function toMilliUnits(value: string | number): bigint {
 
 /**
  * Single source of truth for bank and cash account balances.
- * Includes openingBalance ?? amount, income (+), expense (-), and same-currency transfers (-source / +destination),
+ * Includes openingBalance ?? amount, posted income (+), expenses (-), and transfers using source and received amounts in their own currencies,
  * matching by accountId / fromAccountId / toAccountId with case-insensitive accountName / related fallback.
  */
 export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<string, number> {
@@ -285,7 +285,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
         const amount = toMilliUnits(row.amount || 0);
         delta += row.kind === 'income' ? amount : -amount;
       } else if (row.kind === 'transfer') {
-        if (row.status === 'pending') continue;
+        if (row.status === 'pending' || (row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount)) continue;
         const isSource = row.fromAccountId
           ? row.fromAccountId === account.id
           : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
