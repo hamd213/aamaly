@@ -914,6 +914,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
+    if (editing?.sourcePropertyChargeId) {
+      setNotice(text(c('عدّل رسوم العقار من تفاصيل جدول العقار حتى لا ينفصل القيد المالي عن حالة السداد.','Edit property charges from the property schedule to keep the ledger entry linked to its payment status.')));
+      return;
+    }
     if (!draft.title.trim()) return;
     if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
     if (section === 'commitments' && draft.recurrence !== 'once' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
@@ -1219,6 +1223,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
   const remove = (record: RecordItem) => {
+    if (record.sourcePropertyChargeId) {
+      setNotice(text(c('عدّل أو ألغِ سداد رسوم العقار من تفاصيل جدول العقار حتى يظل الرصيد متزامناً.','Edit or reverse this property payment from its property schedule so the ledger and property status stay synchronized.')));
+      return;
+    }
     try {
       const rawRelations = localStorage.getItem('aamaly-control-center-v1');
       const relationConfig = rawRelations ? JSON.parse(rawRelations) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string; options?: string[] }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
