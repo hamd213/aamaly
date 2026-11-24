@@ -3804,7 +3804,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
   const [cards, setCards] = useState<CreditCardAccount[]>(() => {
-    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) && parsed.cards.length ? (parsed.cards as CreditCardAccount[]).map(card => card.id === 'warba-credit' ? { ...card, monthlyFee: 0, annualFee: 100, active: card.active !== false } : { ...card, active: card.active !== false }) : defaultCreditCards; }
+    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) && parsed.cards.length ? (parsed.cards as CreditCardAccount[]).map(card => { const fallback = defaultCreditCards.find(item => item.id === card.id); return { ...card, monthlyCap: card.monthlyCap ?? fallback?.monthlyCap ?? 0, monthlyFee: card.monthlyFee ?? fallback?.monthlyFee ?? 0, annualFee: card.annualFee ?? fallback?.annualFee ?? 0, annualFeeMonth: card.annualFeeMonth ?? fallback?.annualFeeMonth ?? 0, active: card.active !== false }; }) : defaultCreditCards; }
     catch { return defaultCreditCards; }
   });
   const [moves, setMoves] = useState<CreditCardMove[]>(() => {
@@ -3935,7 +3935,9 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       const purchases=activity.filter(move=>move.kind==='purchase').reduce((sum,move)=>sum+move.amount,0);
       const paid=activity.filter(move=>move.kind==='payment').reduce((sum,move)=>sum+move.amount,0);
       const opening=balance;
-      const due=Math.min(Math.max(0,opening+purchases),166.667);
+      const card = cards.find(item => item.id === 'warba-credit');
+      const monthlyCap = Math.max(0, Number(card?.monthlyCap) || 0);
+      const due=Math.min(Math.max(0,opening+purchases),monthlyCap);
       const remaining=Math.max(0,due-paid);
       const projectedPayment = key === monthKey ? paid : Math.max(paid, due);
       balance=Math.max(0,opening+purchases-projectedPayment);
@@ -4105,7 +4107,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         </div>
         <div className="fc-rule-item">
           <strong>{text('بنك وربة','Warba Bank')}</strong>
-          <p>{text('لا يوجد جدول أقساط ثابت: المطلوب شهريًا هو الأقل من الرصيد القائم و166.667 د.ك. أي سداد فعلي أكبر من المطلوب يخفض الرصيد ويعيد حساب الشهور التالية تلقائيًا، ويظهر السداد الفعلي والمتبقي في جدول الراتب. رسم البطاقة السنوي 100 د.ك يُوزع محاسبيًا على 12 شهرًا (8.33333 د.ك شهريًا) طوال تفعيلها، حتى دون استخدام.','There is no fixed installment schedule: the monthly amount due is the lower of the outstanding balance and KWD 166.667. Any actual payment above that amount reduces the balance and automatically recalculates later months; actual payments and remaining dues appear in the salary table. The KWD 100 annual card fee is allocated across 12 months (KWD 8.33333 monthly) while active, regardless of usage.')}</p>
+          <p>{text('لا يوجد جدول أقساط ثابت: المطلوب شهريًا هو الأقل من الرصيد القائم والحد الشهري المسجل للبطاقة. أي سداد فعلي أكبر من المطلوب يخفض الرصيد ويعيد حساب الشهور التالية تلقائيًا، ويظهر السداد الفعلي والمتبقي في جدول الراتب. رسم البطاقة السنوي 100 د.ك يُوزع محاسبيًا على 12 شهرًا (8.33333 د.ك شهريًا) طوال تفعيلها، حتى دون استخدام.','There is no fixed installment schedule: the monthly amount due is the lower of the outstanding balance and the card's configured monthly cap. Any actual payment above that amount reduces the balance and automatically recalculates later months; actual payments and remaining dues appear in the salary table. The KWD 100 annual card fee is allocated across 12 months (KWD 8.33333 monthly) while active, regardless of usage.')}</p>
         </div>
       </aside>
     </div>
@@ -4135,7 +4137,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     {selected === 'warba-credit' && cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated && (
       <div className="fc-panel fc-rules-panel fc-warba-schedule">
         <h2>{text('جدول سداد فيزا وربة المرن','Warba flexible repayment schedule')}</h2>
-        <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من 166.667 د.ك.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above KWD 166.667 automatically reduce the next months’ balance.')}</p>
+        <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من الحد الشهري المسجل للبطاقة.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above the card's configured monthly cap automatically reduce the next months’ balance.')}</p>
         <div className="fc-table-wrap">
           <table>
             <thead><tr>
