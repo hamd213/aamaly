@@ -10,10 +10,26 @@ import {
   resolveRealtimeData,
   STORAGE_KEYS,
   mergePrayerProgress,
+  readDeletedTombstones,
   restoreLocalData,
 } from './cloud-sync';
 
 describe('cloud-sync helpers', () => {
+  it('keeps deletion tombstones older than 30 days to prevent long-offline record resurrection', () => {
+    const deletedAt = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    expect(readDeletedTombstones({ 'deleted-record': deletedAt })).toEqual({ 'deleted-record': deletedAt });
+  });
+
+  it('keeps custom records with the same ID in different modules separate', () => {
+    const merged = mergeControlCenterData(
+      { records: { people: [{ id: 'shared-id', title: 'Person' }] } },
+      { records: { suppliers: [{ id: 'shared-id', title: 'Supplier' }] } },
+    );
+    const records = merged.records as Record<string, Array<{ id: string; title: string }>>;
+    expect(records.people).toEqual([{ id: 'shared-id', title: 'Person' }]);
+    expect(records.suppliers).toEqual([{ id: 'shared-id', title: 'Supplier' }]);
+  });
+
   it('prefers the newest control-center record and custom field across devices', () => {
     const merged = mergeControlCenterData(
       {
