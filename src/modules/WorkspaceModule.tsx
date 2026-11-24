@@ -2403,9 +2403,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
       return target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0');
     };
+    const isDueInPlanningMonthOrOverdue = (date: string, targetMonth: string) => {
+      const dueMonth = salaryMonthForDueDate(date);
+      return dueMonth === targetMonth || (targetMonth === planningMonth && Boolean(dueMonth) && dueMonth < planningMonth);
+    };
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
       const scheduled = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
-        if (salaryMonthForDueDate(row.date) !== targetMonth) return [];
+        if (!isDueInPlanningMonthOrOverdue(row.date, targetMonth)) return [];
         const outstanding = row.payments?.length
           ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
           : row.tranches?.length
@@ -2428,7 +2432,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const downPayments: RecordItem[] = getPropertyScheduleHeads(all.installments ?? []).filter(row => row.scheduleId).flatMap(row => {
         const date = row.downPaymentDate || row.date;
         const amount = parseFlexibleNumber(row.downPayment || 0);
-        if (!date || salaryMonthForDueDate(date) !== targetMonth || amount <= 0 || (row.downPaymentStatus === 'paid' && row.accountId)) return [];
+        if (!date || !isDueInPlanningMonthOrOverdue(date, targetMonth) || amount <= 0 || (row.downPaymentStatus === 'paid' && row.accountId)) return [];
         return [{
           ...row,
           related: row.related || row.title,
@@ -2448,7 +2452,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       });
       const propertyChargeItems: RecordItem[] = getUpcomingPropertyCharges(all.installments ?? [])
         .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
-          Boolean(row.scheduleId) && salaryMonthForDueDate(row.date || '') === targetMonth)
+          Boolean(row.scheduleId) && isDueInPlanningMonthOrOverdue(row.date || '', targetMonth))
         .map((row): RecordItem => ({
           ...row,
           related: row.related || row.title,
@@ -2521,7 +2525,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const dueMonth = isCommitment && Number(r.dueDay || 1) <= salaryDay ? nextMonth(targetMonth) : targetMonth;
       const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
       const dueDate = dueMonth + '-' + String(Math.min(Number(r.dueDay || 1), dueMonthEnd)).padStart(2, '0');
-      if (r.recurrence === 'once') return isCommitment ? salaryMonthForDueDate(r.date || start) === targetMonth : (r.date || start).slice(0, 7) === targetMonth;
+      if (r.recurrence === 'once') return isCommitment ? (r.status !== 'paid' && isDueInPlanningMonthOrOverdue(r.date || start, targetMonth)) || salaryMonthForDueDate(r.date || start) === targetMonth : (r.date || start).slice(0, 7) === targetMonth;
       if (dueDate < start || dueDate > end) return false;
       if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
       return true;
