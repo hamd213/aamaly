@@ -153,7 +153,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         skipNextAppLockRef.current = false;
         if ((authError as { code?: string }).code === 'invalid_credentials' || /invalid login credentials/i.test(authError.message)) {
           await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
-          if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
+          try { if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey); } catch { /* ignore unavailable storage */ }
           setHasSavedBiometric(false);
         }
         throw authError;
