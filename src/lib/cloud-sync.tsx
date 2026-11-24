@@ -609,9 +609,6 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       }
 
       if (active) { setOffline(false); setReady(true); }
-      if (syncQueuedRef.current) {
-        window.setTimeout(() => flushSync(), 0);
-      }
     };
 
     initialise().catch(error => {
@@ -676,6 +673,11 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       }
     })();
   }, [ready, user.id]);
+
+  useEffect(() => {
+    if (!ready || localStorage.getItem(DIRTY_KEY) !== '1') return;
+    flushSync();
+  }, [ready, flushSync]);
 
   const syncNow = useCallback(() => {
     if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
