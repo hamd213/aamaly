@@ -165,8 +165,8 @@ function App() {
     const moneyRows = realRows('money') as unknown as FinanceRecord[];
     const balanceRows = moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash');
     const accountBalances = computeAccountBalances(moneyRows);
-    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + (accountBalances[row.id] ?? 0), 0);
-    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + (accountBalances[row.id] ?? 0), 0);
+    const kwdBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'KWD').map(row => accountBalances[row.id] ?? 0));
+    const egpBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'EGP').map(row => accountBalances[row.id] ?? 0));
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
     const activeInstallments = realRows('installments').filter(isOpen);
@@ -183,9 +183,9 @@ function App() {
       const share = Math.max(0, Math.min(100, parseVal(asset.ownershipSharePercent ?? '100'))) / 100;
       const linked = installmentRows.filter(row => row.assetId === asset.id || (row.scheduleType === 'property' && (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
       const property = computePropertyFinancials(asset, linked);
-      const ownedValue = parseVal(asset.amount || '0') * share;
-      wealthGrossByCurrency[currency] = (wealthGrossByCurrency[currency] || 0) + ownedValue;
-      wealthNetByCurrency[currency] = (wealthNetByCurrency[currency] || 0) + ownedValue - property.ownerLiability;
+      const ownedValue = sumMoneyValues([parseVal(asset.amount || '0') * share]);
+      wealthGrossByCurrency[currency] = sumMoneyValues([wealthGrossByCurrency[currency] || 0, ownedValue]);
+      wealthNetByCurrency[currency] = sumMoneyValues([wealthNetByCurrency[currency] || 0, ownedValue, -property.ownerLiability]);
     }
     const cashFlowByCurrency: Record<string, { income: string[]; expense: string[] }> = {};
     for (const row of moneyRows) {
