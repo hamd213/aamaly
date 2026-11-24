@@ -438,12 +438,16 @@ export function computePropertyFinancials(
   const insuranceFee = parseFlexibleNumber(head?.insuranceFee || asset?.insuranceFee || 0);
   const insurancePaid = (head?.insuranceStatus === 'paid' || asset?.insuranceStatus === 'paid') ? insuranceFee : 0;
   const baseLiability = parseFlexibleNumber(asset?.liabilityAmount || 0);
+  const unpaidDownPayment = Math.max(0, sumMoneyValues([downPayment, -downPaymentPaid]));
   const unpaidMaintenance = Math.max(0, sumMoneyValues([maintenanceDeposit, -maintenancePaid]));
   const unpaidAdminFees = Math.max(0, sumMoneyValues([adminFees, -adminFeesPaid]));
   const unpaidInsurance = Math.max(0, sumMoneyValues([insuranceFee, -insurancePaid]));
+  // When there is no linked schedule, liabilityAmount is the authoritative remaining
+  // principal. If it is absent, retain an unpaid standalone down payment as a liability.
+  const standalonePrincipalLiability = baseLiability > 0 ? baseLiability : unpaidDownPayment;
   const totalCost = linkedRows.length > 0
     ? sumMoneyValues([propertyValue, maintenanceDeposit, adminFees, insuranceFee])
-    : sumMoneyValues([baseLiability, unpaidMaintenance, unpaidAdminFees, unpaidInsurance]);
+    : sumMoneyValues([standalonePrincipalLiability, unpaidMaintenance, unpaidAdminFees, unpaidInsurance]);
   const totalPaid = sumMoneyValues([downPaymentPaid, maintenancePaid, installmentsPaidTotal, adminFeesPaid, insurancePaid]);
   const totalRemaining = linkedRows.length > 0
     ? Math.max(0, sumMoneyValues([totalCost, -totalPaid]))
@@ -465,7 +469,7 @@ export function computePropertyFinancials(
   ]);
   const ownerLiability = linkedRows.length > 0
     ? Math.max(0, sumMoneyValues([ownerTotalCost, -ownerTotalPaid]))
-    : Math.max(0, sumMoneyValues([(baseLiability + unpaidMaintenance + unpaidAdminFees + unpaidInsurance) * ownerShare]));
+    : Math.max(0, sumMoneyValues([(standalonePrincipalLiability + unpaidMaintenance + unpaidAdminFees + unpaidInsurance) * ownerShare]));
 
   return {
     propertyValue,
