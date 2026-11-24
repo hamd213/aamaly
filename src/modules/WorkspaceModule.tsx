@@ -3829,6 +3829,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
   const skipCardStoreWriteRef = useRef(false);
+  const previousCardStoreRef = useRef({ cards, moves });
   useEffect(() => {
     const refreshFromCloud = () => {
       const latest = readCreditCardStore();
@@ -3840,9 +3841,21 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     return () => window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
   }, []);
   useEffect(() => {
-    if (skipCardStoreWriteRef.current) { skipCardStoreWriteRef.current = false; return; }
-    try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); window.dispatchEvent(new Event('aamaly-workspace-updated')); }
-    catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); }
+    if (skipCardStoreWriteRef.current) {
+      skipCardStoreWriteRef.current = false;
+      previousCardStoreRef.current = { cards, moves };
+      return;
+    }
+    try {
+      const auditEntries = buildWorkspaceAuditEntries(
+        { cards: previousCardStoreRef.current.cards, moves: previousCardStoreRef.current.moves },
+        { cards, moves } as unknown as Record<string, unknown>
+      );
+      if (auditEntries.length) localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), auditEntries)));
+      previousCardStoreRef.current = { cards, moves };
+      localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves }));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); }
   }, [cards, moves]);
   useEffect(() => { syncCardFeeCommitments(cards); }, [cards]);
   useEffect(() => {
