@@ -390,7 +390,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (section === 'salary') return;
     try {
       if (modal && !editing) localStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify({ isOpen: true, draft, schedule }));
-      else localStorage.removeItem(CREATE_DRAFT_KEY);
     } catch { /* keep the in-memory form usable if local storage is unavailable */ }
   }, [section, modal, editing, draft, schedule, CREATE_DRAFT_KEY]);
   useEffect(() => {
@@ -791,7 +790,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [all.money]);
   const openSalaryCreate = (plannerType: 'income' | 'commitment' = 'commitment') => {
     setEditing(null);
-    setSalaryDraft({ title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', recurrence: 'monthly', startDate: planningMonth + '-01', endDate: '', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()), priority: 'essential', status: 'expected', paidDate: '', accountId: '', related: '', details: '' });
+    const savedDraft = readSalaryCreateDraft();
+    setSalaryDraft(savedDraft
+      ? { ...defaultSalaryDraft, ...(savedDraft as Partial<typeof defaultSalaryDraft>) }
+      : { ...defaultSalaryDraft, plannerType, category: plannerType === 'income' ? 'راتب' : 'سكن', startDate: planningMonth + '-01', dueDay: plannerType === 'income' ? '28' : String(new Date().getDate()) });
     setNotice('');
     setModal(true);
   };
@@ -842,11 +844,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       commitments: editing && (prev.commitments ?? []).some(item => item.id === editing.id) ? (prev.commitments ?? []).map(item => item.id === editing.id ? { ...item, ...record } : item) : (prev.commitments ?? []),
       money: [...(prev.money ?? []).filter(item => item.sourceSalaryId !== record.id || (item.sourceSalaryMonth ? item.sourceSalaryMonth !== occurrenceMonth : (item.date || '').slice(0, 7) !== occurrenceMonth)), ...(linkedIncome ? [linkedIncome] : [])]
     }));
+    if (!editing) localStorage.removeItem(SALARY_CREATE_DRAFT_KEY);
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
   };
   const openCreate = () => {
-    setEditing(null); setDraft(section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' } : blankDraft());
-    setSchedule({ total: '', count: '12', frequency: 'monthly', type: 'other', assetId: 'new', accountId: '', area: '', pricePerMeter: '', downPayment: '', adminFees: '', adminFeesDate: '', adminFeesStatus: 'upcoming', insuranceFee: '', insuranceDate: '', insuranceStatus: 'upcoming', maintenanceDeposit: '', maintenanceDate: '', downPaymentDate: '', annualAmount: '', annualDate: '', lastDate: '', lastPaidDate: '', lastInstallmentAmount: '', trancheCount: '1' });
+    const savedDraft = readCreateDraft();
+    setEditing(null);
+    setDraft(savedDraft?.draft ?? (section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' } : blankDraft()));
+    setSchedule({ ...defaultSchedule, ...(savedDraft?.schedule ?? {}) });
     setCommitmentFormExtraOpen(false);
     setNotice(''); setModal(true);
   };
@@ -1006,6 +1011,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     } else {
       updateRecords(editing ? (all[section] ?? []).map(r => r.id === editing.id ? record : r) : [record, ...(all[section] ?? [])]);
     }
+    if (!editing) localStorage.removeItem(CREATE_DRAFT_KEY);
     setModal(false); setNotice('');
   };
   const createSchedule = (event: FormEvent) => {
@@ -1111,6 +1117,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
     });
     setAll(prev => ({ ...prev, installments: [...rows, ...(prev.installments ?? [])], money: [...(prev.money ?? []), ...initialLedgerEntries], ...(schedule.type === 'property' ? { wealth: nextWealth } : {}) }));
+    localStorage.removeItem(CREATE_DRAFT_KEY);
     setModal(false); setSelectedScheduleId(scheduleId);
     setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
   };
