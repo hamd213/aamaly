@@ -304,6 +304,10 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
   const text = (ar: string, en: string) => rtl ? ar : en;
   const [profile, setProfile] = useState<EmploymentProfile>(readEmploymentProfile);
   const [saved, setSaved] = useState(false);
+  const [coreEditing, setCoreEditing] = useState(() => {
+    const initial = readEmploymentProfile();
+    return !(initial.serviceStartDate && initial.wage);
+  });
   useEffect(() => {
     try { localStorage.setItem(EMPLOYMENT_PROFILE_KEY, JSON.stringify(profile)); setSaved(true); }
     catch { setSaved(false); }
@@ -468,11 +472,19 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
   const currencies = Array.from(new Set([...Object.keys(cash), ...Object.keys(projection.income), ...Object.keys(projection.dueCommitments), ...Object.keys(projection.dueInstallments), ...Object.keys(projection.futureCommitments), 'KWD']));
   return <section className="aw-panel aw-employment-planner">
     <div className="aw-panel-heading"><div><h2>{text('حاسبة السفر والإجازات ونهاية الخدمة','Travel, leave & end-of-service planner')}</h2><p>{text('قارن بين إجازة والعودة للكويت أو إنهاء الخدمة نهائياً. الحساب تقديري ويعتمد على البيانات التي تدخلها والسجلات المسجلة في أعمالي.','Compare annual leave with returning to Kuwait or permanently ending employment. Estimates use your inputs and records in Aamaly.')}</p></div><span className="aw-footnote">{saved ? text('الإعدادات محفوظة على هذا الجهاز','Settings saved on this device') : text('تعذر حفظ الإعدادات','Could not save settings')}</span></div>
-    <div className="aw-employment-core aw-form-grid">
-      <label>{text('السيناريو','Scenario')}<select value={profile.scenario} onChange={e=>update('scenario',e.target.value as EmploymentScenario)}><option value="termination">{text('إنهاء خدمة نهائي','Permanent termination')}</option><option value="leave">{text('إجازة سنوية والعودة للكويت','Annual leave and return')}</option></select></label>
-      <label>{text('تاريخ السفر / الإنهاء','Travel / termination date')}<input type="date" value={profile.travelDate} onChange={e=>update('travelDate',e.target.value)}/></label>
-      <label>{text('تاريخ بداية العمل','Employment start date')}<input type="date" value={profile.serviceStartDate} onChange={e=>update('serviceStartDate',e.target.value)}/></label>
-      <label>{text('آخر راتب شهري شامل للعناصر الثابتة','Last monthly wage incl. regular components')}<input inputMode="decimal" value={profile.wage} onChange={e=>update('wage',e.target.value)} placeholder="0.000"/></label>
+    <div className="aw-employment-core-card">
+      <div className="aw-employment-detail-heading aw-employment-core-heading">
+        <div><h3>{text('بيانات العقد والراتب','Contract & salary details')}</h3><p>{text('تُحفظ البيانات وتظل ثابتة، ولا يمكن تغييرها إلا بعد الضغط على تعديل.','These details are saved and locked until you choose to edit them.')}</p></div>
+        {coreEditing
+          ? <button type="button" className="aw-primary-button" onClick={()=>setCoreEditing(false)}>{text('حفظ البيانات','Save details')}</button>
+          : <button type="button" className="aw-secondary-button" onClick={()=>setCoreEditing(true)}>{text('تعديل','Edit')}</button>}
+      </div>
+      <div className="aw-employment-core aw-form-grid">
+        <label>{text('السيناريو','Scenario')}<select value={profile.scenario} onChange={e=>update('scenario',e.target.value as EmploymentScenario)}><option value="termination">{text('إنهاء خدمة نهائي','Permanent termination')}</option><option value="leave">{text('إجازة سنوية والعودة للكويت','Annual leave and return')}</option></select></label>
+        <label>{text('تاريخ السفر / الإنهاء','Travel / termination date')}<input type="date" value={profile.travelDate} onChange={e=>update('travelDate',e.target.value)}/></label>
+        <label>{text('تاريخ بداية العمل','Employment start date')}<input type="date" disabled={!coreEditing} value={profile.serviceStartDate} onChange={e=>update('serviceStartDate',e.target.value)}/></label>
+        <label>{text('آخر راتب شهري شامل للعناصر الثابتة','Last monthly wage incl. regular components')}<input inputMode="decimal" disabled={!coreEditing} value={profile.wage} onChange={e=>update('wage',e.target.value)} placeholder="0.000"/></label>
+      </div>
     </div>
     <div className="aw-employment-detail-grid">
       <section className="aw-employment-detail-card">
@@ -488,7 +500,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       <section className="aw-employment-detail-card">
         <div className="aw-employment-detail-heading"><h3>{text('نهاية الخدمة','End of service')}</h3><p>{text('بيانات العقد والإخطار اللازمة لتقدير مكافأة نهاية الخدمة.','Contract and notice details used to estimate end-of-service indemnity.')}</p></div>
         <div className="aw-form-grid">
-          <label>{text('نوع العقد','Contract type')}<select value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
+          <label>{text('نوع العقد','Contract type')}<select disabled={!coreEditing} value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
           {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
           {profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' && <label>{text('مدة الإخطار المستوفاة (بالشهور)','Notice period served (months)')}<input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e=>update('noticeMonthsServed',e.target.value)}/></label>}
         </div>
