@@ -273,7 +273,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
 
     for (const row of rows) {
       if (row.kind === 'income' || row.kind === 'expense') {
-        if (row.currency !== account.currency) continue;
+        if (row.status === 'pending' || row.currency !== account.currency) continue;
         const matches = row.accountId
           ? row.accountId === account.id
           : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
@@ -281,6 +281,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
         const amount = toMilliUnits(row.amount || 0);
         delta += row.kind === 'income' ? amount : -amount;
       } else if (row.kind === 'transfer') {
+        if (row.status === 'pending') continue;
         const isSource = row.fromAccountId
           ? row.fromAccountId === account.id
           : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
@@ -329,7 +330,7 @@ export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?:
   const expenseByCategory: Record<string, Record<string, number>> = {};
 
   for (const row of moneyRows ?? []) {
-    if (row.isDemo) continue;
+    if (row.isDemo || row.status === 'pending') continue;
     if (row.kind !== 'income' && row.kind !== 'expense') continue;
     if ((row.date ?? '').slice(0, 7) !== month) continue;
     const amt = parseFlexibleNumber(row.amount || 0);
