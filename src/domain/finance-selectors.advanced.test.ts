@@ -7,6 +7,7 @@ import {
   salaryMonthForDueDate,
   computeAccountBalances,
   computeSmartGoalPlans,
+  getUpcomingPropertyCharges,
   type FinanceRecord,
   type CreditCardMoveLite,
 } from './finance-selectors';
@@ -30,6 +31,44 @@ describe('selected financial regression coverage', () => {
     expect(salaryMonthForDueDate('2026-12-31', 32)).toBe('');
   });
 
+
+  it('derives unpaid property fees as one-time obligations and excludes paid fees', () => {
+    const propertyRows: FinanceRecord[] = [{
+      id: 'property-installment-1',
+      title: 'Apartment',
+      amount: '500.000',
+      currency: 'KWD',
+      date: '2026-11-28',
+      status: 'upcoming',
+      scheduleId: 'property-schedule-1',
+      scheduleType: 'property',
+      downPayment: '100.000',
+      downPaymentDate: '2026-11-28',
+      downPaymentStatus: 'upcoming',
+      adminFees: '50.000',
+      adminFeesDate: '2026-11-28',
+      adminFeesStatus: 'upcoming',
+      insuranceFee: '25.000',
+      insuranceDate: '2026-11-28',
+      insuranceStatus: 'paid',
+      maintenanceDeposit: '30.000',
+      maintenanceDate: '2026-11-28',
+      maintenanceDepositStatus: 'upcoming',
+    }];
+    const charges = getUpcomingPropertyCharges(propertyRows);
+    expect(charges.map(row => row.plannerCategory)).toEqual([
+      'مقدم عقار',
+      'مصاريف إدارية للعقار',
+      'وديعة صيانة',
+    ]);
+
+    const plans = computeSmartGoalPlans({
+      money: [{ id: 'cash-1', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' }],
+      installments: propertyRows,
+      goals: [{ id: 'goal-1', title: 'Goal', amount: '1000.000', currency: 'KWD', status: 'active' }],
+    }, { 'cash-1': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
+    expect(plans.deployableCash.KWD).toBe(320);
+  });
 
   it('prevents double counting of received salary and paid commitments in Salary KPIs', () => {
     // Bank balance ALREADY reflects received 1000 KWD salary and paid 200 KWD rent -> openingBalance = 1800 KWD
