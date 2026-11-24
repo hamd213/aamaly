@@ -451,6 +451,23 @@ describe('selected financial regression coverage', () => {
 
 
 
+  it('includes an unpaid standalone property down payment when no explicit liability is recorded', () => {
+    const summary = computePropertyFinancials({
+      id: 'asset-down-payment',
+      title: 'Property without schedule',
+      amount: '1000.000',
+      currency: 'KWD',
+      date: '2026-01-01',
+      status: 'owned',
+      ownershipSharePercent: '50',
+      downPayment: '200.000',
+      downPaymentStatus: 'upcoming',
+    }, []);
+
+    expect(summary.totalRemaining).toBe(200);
+    expect(summary.ownerLiability).toBe(100);
+  });
+
   it('includes unpaid admin fees and insurance in shared-property liability', () => {
     const summary = computePropertyFinancials({
       id: 'asset-fees', title: 'Shared property', amount: '1000', currency: 'KWD',
