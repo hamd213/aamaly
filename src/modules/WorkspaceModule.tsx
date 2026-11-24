@@ -908,8 +908,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('هذا القسط مرتبط بجدول العقار. افتح موديول جدول الأقساط لتعديل حالته أو بياناته.','This installment belongs to a property schedule. Open Installment Schedules to edit its details or status.')));
       return;
     }
-    if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId || record.sourceCardFeeType) {
-      setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط أو البطاقة. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary, installment, or card entry. Edit its source item to keep the ledger synchronized.')));
+    if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourcePropertyChargeId || record.sourceCardMoveId || record.sourceCardFeeType) {
+      setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط أو رسوم العقار أو البطاقة. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary, installment, property-charge, or card entry. Edit its source item to keep the ledger synchronized.')));
       return;
     }
     setCommitmentFormExtraOpen(Boolean((record.details || '').trim() || (record.related || '').trim()));
