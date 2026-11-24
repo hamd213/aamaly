@@ -593,8 +593,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
     ...prev,
     [section]: next,
-    ...(section === 'money' ? { money: [...next, ...(prev.money ?? []).filter(row => row.kind !== 'bank' && row.kind !==   const availableBalances = useMemo(
-    () => computeAccountBalances((all.money ?? []) as unknown as FinanceRecord[]),
+    ...(section === 'money' ? { money: [...next, ...(prev.money ?? []).filter(row => row.kind !== 'bank' && row.kind !== 'cash')] } : {})
+  }));
+  const availableBalances = useMemo(
+    () => computeAccountBalances(((all.money ?? []).filter(row => !row.isDemo)) as unknown as FinanceRecord[]),
     [all.money],
   );
   const demoCount = records.filter(r => r.isDemo).length;
