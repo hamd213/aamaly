@@ -598,6 +598,26 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       skipAuditSnapshotRef.current = JSON.stringify(incoming);
       skipMutationMetadataRef.current = true;
       setAll(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
+      try {
+        const savedSalaryDay = localStorage.getItem('aamaly-salary-day-v1');
+        const parsedSalaryDay = savedSalaryDay ? Number(JSON.parse(savedSalaryDay)) : 25;
+        setSalaryDay(Number.isInteger(parsedSalaryDay) && parsedSalaryDay >= 1 && parsedSalaryDay <= 31 ? parsedSalaryDay : 25);
+
+        const savedOrder = localStorage.getItem('aamaly-salary-row-order-v1');
+        const parsedOrder: unknown = savedOrder ? JSON.parse(savedOrder) : [];
+        setSalaryLineOrder(Array.isArray(parsedOrder) ? parsedOrder.filter((key): key is string => typeof key === 'string') : []);
+
+        const savedCategories = localStorage.getItem('aamaly-manual-commitment-categories-v1');
+        const parsedCategories: unknown = savedCategories ? JSON.parse(savedCategories) : null;
+        setCommitmentCategories(Array.isArray(parsedCategories) && parsedCategories.every(item => typeof item === 'string') && parsedCategories.length
+          ? parsedCategories as string[]
+          : defaultCommitmentCategories);
+
+        const savedRate = localStorage.getItem('aamaly-fx-egp-kwd-v1');
+        const parsedRate = savedRate ? JSON.parse(savedRate) as { rate?: number; updatedAt?: string } : null;
+        setEgpToKwd(parsedRate?.rate && Number.isFinite(parsedRate.rate) ? parsedRate.rate : null);
+        setFxUpdatedAt(parsedRate?.updatedAt || '');
+      } catch { /* Keep the current planner preferences if remote values are malformed. */ }
     };
     window.addEventListener('aamaly-workspace-updated', refreshFromLedger);
     window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
@@ -4523,6 +4543,17 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
       }
     } catch { /* optional navigation preference */ }
   }, [tab, syncNow]);
+  useEffect(() => {
+    const refreshTabFromCloud = () => {
+      try {
+        const saved = localStorage.getItem('aamaly-finance-last-tab');
+        const valid: (ModuleSection | 'cards')[] = ['money','cards','commitments','installments','salary','wealth'];
+        if (saved && valid.includes(saved as ModuleSection | 'cards')) setTab(saved as ModuleSection | 'cards');
+      } catch { /* Keep the current tab if the synced preference is malformed. */ }
+    };
+    window.addEventListener('aamaly-cloud-data-updated', refreshTabFromCloud);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refreshTabFromCloud);
+  }, []);
   const targetTab: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
   const [pendingCreateSignal, setPendingCreateSignal] = useState(0);
   useEffect(() => {
