@@ -879,7 +879,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId) {
-      setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary or installment entry. Edit its source item to keep the ledger synchronized.')));
+      setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط أو البطاقة. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary, installment, or card entry. Edit its source item to keep the ledger synchronized.')));
       return;
     }
     setCommitmentFormExtraOpen(Boolean((record.details || '').trim() || (record.related || '').trim()));
@@ -1133,7 +1133,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId)) {
-      setNotice(text(c('لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط. ألغِ الاستلام أو السداد من البند الأصلي.','This entry cannot be deleted directly because it is linked to salary or installments. Reverse the receipt or payment from its source item.')));
+      setNotice(text(c('لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط أو سداد بطاقة. ألغِها من البند الأصلي.','This entry cannot be deleted directly because it is linked to salary, installments, or a card payment. Reverse it from its source item.')));
       return;
     }
     if (section === 'money' && (record.kind === 'bank' || record.kind === 'cash')) {
