@@ -109,7 +109,7 @@ type PropertyImportRow = { date: string; amount: number; status: 'paid' | 'upcom
 function parsePropertyImportRows(raw: string): PropertyImportRow[] {
   const lines = raw.replace(/\r/g, '').split('\n').map(line => line.split('\t'));
   const normalize = (value: string) => value.trim().toLocaleLowerCase()
-    .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
+    .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
   const dateHeader = (value: string) => /تاريخ.*(?:قسط|استحقاق)?|موعد.*(?:قسط|سداد)|installment date|due date|payment date|^date$/.test(value);
   const amountHeader = (value: string) => /مبلغ.*(?:قسط|الاقساط)?|قيمه.*(?:قسط|الاقساط)?|installment amount|amount due|payment amount|^amount$/.test(value);
   const statusHeader = (value: string) => /الحاله|حاله السداد|status|payment status/.test(value);
