@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, computeAccountBalances, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -593,36 +593,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
     ...prev,
     [section]: next,
-    ...(section === 'money' ? { money: [...next, ...(prev.money ?? []).filter(row => row.kind !== 'bank' && row.kind !== 'cash')] } : {})
-  }));
-  const availableBalances = useMemo(() => {
-    const rows = all.money ?? [];
-    const accounts = rows.filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
-    const result: Record<string, number> = {};
-    for (const account of accounts) {
-      const accountName = account.title.trim().toLocaleLowerCase();
-      const opening = parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0);
-      const movements = rows.filter(row => {
-        if (row.isDemo || row.currency !== account.currency) return false;
-        if (row.kind === 'income' || row.kind === 'expense') {
-          return row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
-        }
-        return row.kind === 'transfer' && (
-          (row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName) ||
-          (row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName)
-        );
-      });
-      result[account.id] = opening + movements.reduce((sum, row) => {
-        if (row.kind === 'transfer') {
-          const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
-          const isDestination = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
-          return sum + (isSource ? -1 : isDestination ? 1 : 0) * parseFlexibleNumber(row.amount || 0);
-        }
-        return sum + (row.kind === 'income' ? 1 : -1) * parseFlexibleNumber(row.amount || 0);
-      }, 0);
-    }
-    return result;
-  }, [all]);
+    ...(section === 'money' ? { money: [...next, ...(prev.money ?? []).filter(row => row.kind !== 'bank' && row.kind !==   const availableBalances = useMemo(
+    () => computeAccountBalances((all.money ?? []) as unknown as FinanceRecord[]),
+    [all.money],
+  );
   const demoCount = records.filter(r => r.isDemo).length;
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
