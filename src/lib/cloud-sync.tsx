@@ -1,27 +1,34 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { mergeAuditLogs } from './audit-log';
 
-const STORAGE_KEYS = [
+export const STORAGE_KEYS = [
   'aamaly-language',
   'aamaly-dark-theme',
   'aamaly-dashboard-hidden-cards',
+  'aamaly-dashboard-order-v1',
+  'aamaly-wealth-home-hidden-v1',
   'aamaly-show-balances',
   'aamaly-fx-egp-kwd-v1',
   'aamaly-read-alerts',
   'aamaly-chat-messages',
   'aamaly-demo-entries',
   'aamaly-workspace-v1',
-  'aamaly-prayer-data-v1',
   'aamaly-audit-log-v1',
+  'aamaly-prayer-data-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
   'aamaly-finance-last-tab',
+  'aamaly-deleted-ids-v1',
 ] as const;
 
 const OWNER_KEY = 'aamaly-cloud-owner-id';
 const DIRTY_KEY = 'aamaly-cloud-dirty-v1';
+const DELETED_IDS_KEY = 'aamaly-deleted-ids-v1';
+const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SYNC_DEBOUNCE_MS = 250;
 
 type CloudContextValue = {
   ready: boolean;
@@ -45,17 +52,77 @@ export function clearUserLocalStorage() {
   } catch { /* ignore storage errors */ }
 }
 
+/**
+ * Safely parses a storage value, falling back to raw string for legacy unquoted string keys
+ * such as `aamaly-finance-last-tab` ('money').
+ */
+export function parseStoredValue(key: string, raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    if (key === 'aamaly-finance-last-tab') {
+      return raw.trim();
+    }
+    return undefined;
+  }
+}
+
+export function readDeletedTombstones(rawSource?: unknown): Record<string, string> {
+  const now = Date.now();
+  let parsed: unknown = rawSource;
+  if (parsed === undefined && typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(DELETED_IDS_KEY);
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch {
+      parsed = {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const cleaned: Record<string, string> = {};
+  for (const [id, ts] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof ts !== 'string') continue;
+    const ms = Date.parse(ts);
+    if (!Number.isFinite(ms) || now - ms > TOMBSTONE_TTL_MS) continue;
+    cleaned[id] = ts;
+  }
+  return cleaned;
+}
+
+export function recordDeletedIds(ids: string[]): void {
+  if (!ids.length || typeof localStorage === 'undefined') return;
+  try {
+    const existing = readDeletedTombstones();
+    const nowIso = new Date().toISOString();
+    for (const id of ids) {
+      if (id) existing[id] = nowIso;
+    }
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(existing));
+  } catch { /* ignore storage errors */ }
+}
+
+export function mergeTombstones(localValue: unknown, cloudValue: unknown): Record<string, string> {
+  const local = readDeletedTombstones(localValue);
+  const cloud = readDeletedTombstones(cloudValue);
+  const merged: Record<string, string> = { ...cloud };
+  for (const [id, ts] of Object.entries(local)) {
+    if (!merged[id] || ts > merged[id]) merged[id] = ts;
+  }
+  return merged;
+}
+
 function readLocalData(): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   for (const key of STORAGE_KEYS) {
     const raw = localStorage.getItem(key);
     if (raw === null) continue;
-    try { data[key] = JSON.parse(raw); } catch { /* Ignore malformed local preferences. */ }
+    const parsed = parseStoredValue(key, raw);
+    if (parsed !== undefined) data[key] = parsed;
   }
   return data;
 }
 
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>;
@@ -64,14 +131,145 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-function restoreLocalData(data: Record<string, unknown>) {
+export function restoreLocalData(data: Record<string, unknown>) {
+  // The cloud snapshot is authoritative for synced keys: absence means deletion.
+  // Keep device/session metadata outside STORAGE_KEYS untouched.
   for (const key of STORAGE_KEYS) {
-    if (!(key in data)) continue;
-    try { localStorage.setItem(key, JSON.stringify(data[key])); } catch { /* Keep the cloud copy if local storage is unavailable. */ }
+    try {
+      if (Object.prototype.hasOwnProperty.call(data, key)) localStorage.setItem(key, JSON.stringify(data[key]));
+      else localStorage.removeItem(key);
+    } catch { /* Keep the cloud copy if local storage is unavailable. */ }
   }
 }
 
-function mergeWorkspaceData(localValue: unknown, cloudValue: unknown): unknown {
+export function mergeControlCenterHistory(localValue: unknown, cloudValue: unknown): unknown[] {
+  const byId = new Map<string, { value: unknown; at: string; size: number }>();
+  const unkeyed: unknown[] = [];
+  for (const item of [...(Array.isArray(cloudValue) ? cloudValue : []), ...(Array.isArray(localValue) ? localValue : [])]) {
+    if (!item || typeof item !== 'object') { unkeyed.push(item); continue; }
+    const entry = item as { id?: unknown; at?: unknown; snapshot?: unknown };
+    if (typeof entry.id !== 'string' || typeof entry.at !== 'string' || typeof entry.snapshot !== 'string') { unkeyed.push(item); continue; }
+    byId.set(entry.id, { value: item, at: entry.at, size: entry.snapshot.length });
+  }
+  const sorted = [...byId.values()].sort((a, b) => a.at.localeCompare(b.at));
+  let total = 0;
+  const kept: unknown[] = [];
+  for (let index = sorted.length - 1; index >= 0 && kept.length < 8; index--) {
+    const entry = sorted[index];
+    if (entry.size > 600_000 || total + entry.size > 600_000) continue;
+    kept.unshift(entry.value);
+    total += entry.size;
+  }
+  return [...kept, ...unkeyed];
+}
+
+export function mergeControlCenterData(localValue: unknown, cloudValue: unknown): Record<string, unknown> {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(localValue);
+  const cloud = asObject(cloudValue);
+  const mergeRows = (cloudRows: unknown, localRows: unknown): unknown[] => {
+    const byId = new Map<string, unknown>();
+    const unkeyed: unknown[] = [];
+    for (const row of [...(Array.isArray(cloudRows) ? cloudRows : []), ...(Array.isArray(localRows) ? localRows : [])]) {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      if (id) byId.set(id, row);
+      else unkeyed.push(row);
+    }
+    return [...byId.values(), ...unkeyed];
+  };
+  const sections = mergeRows(cloud.sections, local.sections);
+  const cloudRecords = asObject(cloud.records);
+  const localRecords = asObject(local.records);
+  const records: Record<string, unknown[]> = {};
+  for (const sectionId of new Set([...Object.keys(cloudRecords), ...Object.keys(localRecords)])) records[sectionId] = [];
+  const recordById = new Map<string, { sectionId: string; record: unknown }>();
+  const unkeyedRecords: Array<{ sectionId: string; record: unknown }> = [];
+  const collectRecords = (source: Record<string, unknown>) => {
+    for (const [sectionId, value] of Object.entries(source)) {
+      for (const record of Array.isArray(value) ? value : []) {
+        const id = record && typeof record === 'object' && 'id' in record ? String((record as { id: unknown }).id) : '';
+        if (id) recordById.set(id, { sectionId, record });
+        else unkeyedRecords.push({ sectionId, record });
+      }
+    }
+  };
+  collectRecords(cloudRecords);
+  collectRecords(localRecords);
+  for (const { sectionId, record } of [...recordById.values(), ...unkeyedRecords]) {
+    (records[sectionId] ??= []).push(record);
+  }
+  const cloudFields = asObject(cloud.moduleFields);
+  const localFields = asObject(local.moduleFields);
+  const moduleFields: Record<string, unknown[]> = {};
+  for (const moduleId of new Set([...Object.keys(cloudFields), ...Object.keys(localFields)])) {
+    moduleFields[moduleId] = mergeRows(cloudFields[moduleId], localFields[moduleId]);
+  }
+  return {
+    ...cloud,
+    ...local,
+    sections,
+    records,
+    moduleFields,
+  };
+}
+
+/**
+ * Resolves edits to the same record across devices. Records written by newer
+ * builds carry updatedAt; legacy records without timestamps retain local-wins
+ * behaviour so an upgrade never discards an unsynced local edit.
+ */
+export function preferWorkspaceRecord(localRecord: unknown, cloudRecord: unknown): unknown {
+  const timestamp = (value: unknown): number => {
+    if (!value || typeof value !== 'object') return Number.NaN;
+    const record = value as Record<string, unknown>;
+    const raw = typeof record.updatedAt === 'string' ? record.updatedAt : typeof record.updated_at === 'string' ? record.updated_at : '';
+    return raw ? Date.parse(raw) : Number.NaN;
+  };
+  const localTime = timestamp(localRecord);
+  const cloudTime = timestamp(cloudRecord);
+  if (Number.isFinite(localTime) && Number.isFinite(cloudTime) && cloudTime > localTime) return cloudRecord;
+  if (!Number.isFinite(localTime) && Number.isFinite(cloudTime)) return cloudRecord;
+  return localRecord;
+}
+
+/**
+ * Applies local edits for records that still exist in the incoming cloud snapshot.
+ * Local-only rows are intentionally not copied: without a tombstone they may have
+ * been deleted on another device. Newer timestamps decide same-record conflicts.
+ */
+export function mergeConcurrentWorkspaceEdits(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {},
+): Record<string, unknown> {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(localValue);
+  const cloud = asObject(cloudValue);
+  const merged: Record<string, unknown> = { ...cloud };
+  for (const section of Object.keys(cloud)) {
+    const cloudRows = Array.isArray(cloud[section]) ? cloud[section] as unknown[] : [];
+    const localRows = Array.isArray(local[section]) ? local[section] as unknown[] : [];
+    const localById = new Map(localRows.filter(row => row && typeof row === 'object' && 'id' in row)
+      .map(row => [String((row as { id: unknown }).id), row]));
+    merged[section] = cloudRows.filter(row => {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      return !id || !deletedTombstones[id];
+    }).map(row => {
+      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
+      const localRow = id ? localById.get(id) : undefined;
+      return localRow ? preferWorkspaceRecord(localRow, row) : row;
+    });
+  }
+  return merged;
+}
+
+export function mergeWorkspaceData(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {}
+): Record<string, unknown> {
   const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
     ? localValue as Record<string, unknown> : {};
   const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
@@ -84,21 +282,126 @@ function mergeWorkspaceData(localValue: unknown, cloudValue: unknown): unknown {
     const byId = new Map<string, unknown>();
     for (const row of cloudRows) {
       const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      if (id) byId.set(id, row);
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, row);
     }
     for (const row of localRows) {
       const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      if (id) byId.set(id, row);
+      if (!id || deletedTombstones[id]) continue;
+      const existing = byId.get(id);
+      if (!existing || preferWorkspaceRecord(row, existing) === row) byId.set(id, row);
     }
     merged[section] = [...byId.values()];
   }
   return merged;
 }
 
-function mergeLocalAndCloudData(local: Record<string, unknown>, cloud: Record<string, unknown>): Record<string, unknown> {
-  const merged = { ...cloud, ...local };
+export function mergePrayerProgress(localValue: unknown, cloudValue: unknown): { checklists: Record<string, string[]>; tasbih: Record<string, number> } {
+  const asObject = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(localValue);
+  const cloud = asObject(cloudValue);
+  const localChecks = asObject(local.checklists);
+  const cloudChecks = asObject(cloud.checklists);
+  const checklists: Record<string, string[]> = {};
+  for (const day of new Set([...Object.keys(localChecks), ...Object.keys(cloudChecks)])) {
+    const values = [...(Array.isArray(localChecks[day]) ? localChecks[day] as unknown[] : []), ...(Array.isArray(cloudChecks[day]) ? cloudChecks[day] as unknown[] : [])];
+    checklists[day] = [...new Set(values.filter((item): item is string => typeof item === 'string'))];
+  }
+  const localTasbih = asObject(local.tasbih);
+  const cloudTasbih = asObject(cloud.tasbih);
+  const tasbih: Record<string, number> = {};
+  for (const day of new Set([...Object.keys(localTasbih), ...Object.keys(cloudTasbih)])) {
+    const left = Number(localTasbih[day] ?? 0);
+    const right = Number(cloudTasbih[day] ?? 0);
+    tasbih[day] = Math.max(Number.isFinite(left) ? left : 0, Number.isFinite(right) ? right : 0);
+  }
+  return { checklists, tasbih };
+}
+
+export function mergeCreditCardStores(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {}
+): { cards: unknown[]; moves: unknown[] } {
+  const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
+    ? localValue as { cards?: unknown[]; moves?: unknown[] } : {};
+  const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
+    ? cloudValue as { cards?: unknown[]; moves?: unknown[] } : {};
+
+  const mergeList = (cloudList: unknown[] = [], localList: unknown[] = []) => {
+    const byId = new Map<string, unknown>();
+    for (const item of cloudList) {
+      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, item);
+    }
+    for (const item of localList) {
+      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      byId.set(id, item);
+    }
+    return [...byId.values()];
+  };
+
+  return {
+    cards: mergeList(Array.isArray(cloud.cards) ? cloud.cards : [], Array.isArray(local.cards) ? local.cards : []),
+    moves: mergeList(Array.isArray(cloud.moves) ? cloud.moves : [], Array.isArray(local.moves) ? local.moves : []),
+  };
+}
+
+/**
+ * Resolve an incoming realtime snapshot without losing edits from another device.
+ * Even after a successful local upload, retain local entity rows for timestamp-based
+ * conflict resolution: two devices can upload snapshots before receiving each
+ * other's realtime event. Cloud remains authoritative for ordinary preferences.
+ */
+export function resolveRealtimeData(
+  local: Record<string, unknown>,
+  cloud: Record<string, unknown>,
+  hasPendingLocalChanges: boolean
+): Record<string, unknown> {
+  const localSource = hasPendingLocalChanges ? local : {
+    [DELETED_IDS_KEY]: local[DELETED_IDS_KEY],
+    'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
+    'aamaly-prayer-data-v1': local['aamaly-prayer-data-v1'],
+  };
+  const resolved = mergeLocalAndCloudData(localSource, cloud);
+  if (!hasPendingLocalChanges && ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud)) {
+    const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
+    resolved['aamaly-workspace-v1'] = mergeConcurrentWorkspaceEdits(
+      local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones,
+    );
+  }
+  return resolved;
+}
+
+export function mergeLocalAndCloudData(
+  local: Record<string, unknown>,
+  cloud: Record<string, unknown>
+): Record<string, unknown> {
+  const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
+  const merged: Record<string, unknown> = { ...cloud, ...local };
+  if (Object.keys(tombstones).length > 0) {
+    merged[DELETED_IDS_KEY] = tombstones;
+  }
   if ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud) {
-    merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1']);
+    merged['aamaly-workspace-v1'] = mergeWorkspaceData(local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones);
+  }
+  if ('aamaly-control-center-v1' in local || 'aamaly-control-center-v1' in cloud) {
+    merged['aamaly-control-center-v1'] = mergeControlCenterData(local['aamaly-control-center-v1'], cloud['aamaly-control-center-v1']);
+  }
+  if ('aamaly-control-center-history-v1' in local || 'aamaly-control-center-history-v1' in cloud) {
+    merged['aamaly-control-center-history-v1'] = mergeControlCenterHistory(local['aamaly-control-center-history-v1'], cloud['aamaly-control-center-history-v1']);
+  }
+  if ('aamaly-audit-log-v1' in local || 'aamaly-audit-log-v1' in cloud) {
+    merged['aamaly-audit-log-v1'] = mergeAuditLogs(local['aamaly-audit-log-v1'], cloud['aamaly-audit-log-v1']);
+  }
+  if ('aamaly-prayer-data-v1' in local || 'aamaly-prayer-data-v1' in cloud) {
+    merged['aamaly-prayer-data-v1'] = mergePrayerProgress(local['aamaly-prayer-data-v1'], cloud['aamaly-prayer-data-v1']);
+  }
+
+  if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
+    merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
   }
   return merged;
 }
@@ -108,6 +411,10 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(false);
   const applyingCloudRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const lastPushedHashRef = useRef<string>('');
 
   useEffect(() => {
     let active = true;
@@ -153,6 +460,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
 
       applyingCloudRef.current = true;
       restoreLocalData(resolvedData);
+      lastPushedHashRef.current = stableStringify(resolvedData);
       window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
       window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
 
@@ -178,46 +486,98 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     return () => { active = false; };
   }, [user.id]);
 
-  const syncNow = useCallback(() => {
+  const flushSync = useCallback(() => {
     if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
+    if (syncInFlightRef.current) {
+      syncQueuedRef.current = true;
+      return;
+    }
+
+    const payload = readLocalData();
+    const payloadHash = stableStringify(payload);
+    if (payloadHash === lastPushedHashRef.current && localStorage.getItem(DIRTY_KEY) !== '1') return;
+
+    syncInFlightRef.current = true;
+    syncQueuedRef.current = false;
     try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
     setSyncing(true);
-    void supabase.from('user_data').upsert({
-      user_id: user.id,
-      data: readLocalData(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' }).then(
-      ({ error }) => {
+
+    void (async () => {
+      try {
+        const { error } = await supabase.from('user_data').upsert({
+          user_id: user.id,
+          data: payload,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
         if (error) {
           console.error('Aamaly cloud sync failed:', error);
           setOffline(true);
         } else {
+          lastPushedHashRef.current = payloadHash;
           setOffline(false);
-          try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+          // Clear the dirty marker only if no newer local edit happened during this request.
+          if (stableStringify(readLocalData()) === payloadHash) {
+            try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+          } else {
+            syncQueuedRef.current = true;
+          }
         }
-        setSyncing(false);
-      },
-      error => {
+      } catch (error) {
         console.error('Aamaly cloud sync failed:', error);
         setOffline(true);
+      } finally {
+        syncInFlightRef.current = false;
         setSyncing(false);
-      },
-    );
+        if (syncQueuedRef.current) {
+          syncQueuedRef.current = false;
+          if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = window.setTimeout(() => {
+            syncTimerRef.current = null;
+            flushSync();
+          }, SYNC_DEBOUNCE_MS);
+        }
+      }
+    })();
   }, [ready, user.id]);
+
+  const syncNow = useCallback(() => {
+    if (!ready || applyingCloudRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
+    try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      flushSync();
+    }, SYNC_DEBOUNCE_MS);
+  }, [ready, flushSync]);
 
   useEffect(() => {
     if (!ready) return;
     const handleWorkspaceUpdate = () => syncNow();
     const handleOnline = () => {
-      if (offline || localStorage.getItem(DIRTY_KEY) === '1') syncNow();
+      if (offline || localStorage.getItem(DIRTY_KEY) === '1') flushSync();
+    };
+    const handlePageHide = () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+        flushSync();
+      }
     };
     window.addEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       window.removeEventListener('aamaly-workspace-updated', handleWorkspaceUpdate);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [ready, offline, syncNow]);
+  }, [ready, offline, syncNow, flushSync]);
 
   useEffect(() => {
     if (!ready) return;
@@ -231,15 +591,33 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
         if (localStorage.getItem('aamaly-local-clear-mode') === '1') return;
         if (!incoming || typeof incoming !== 'object') return;
-        if (stableStringify(incoming) === stableStringify(readLocalData())) return;
+        const incomingHash = stableStringify(incoming);
+        const localData = readLocalData();
+        const localHash = stableStringify(localData);
+        if (incomingHash === localHash) return;
+
+        const hasPendingLocalChanges = localStorage.getItem(DIRTY_KEY) === '1'
+          || (lastPushedHashRef.current !== '' && localHash !== lastPushedHashRef.current);
+        const resolvedData = resolveRealtimeData(localData, incoming, hasPendingLocalChanges);
+        const resolvedHash = stableStringify(resolvedData);
+
         applyingCloudRef.current = true;
-        restoreLocalData(incoming);
+        restoreLocalData(resolvedData);
         window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
-        window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
+        window.setTimeout(() => {
+          applyingCloudRef.current = false;
+          if (resolvedHash !== incomingHash) {
+            // Preserve local-only edits and merged tombstones by pushing the resolved snapshot.
+            try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+            flushSync();
+          } else {
+            lastPushedHashRef.current = incomingHash;
+          }
+        }, 50);
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [ready, user.id]);
+  }, [ready, user.id, flushSync]);
 
   const value = useMemo(() => ({ ready, syncing, offline, syncNow }), [ready, syncing, offline, syncNow]);
   if (!ready) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ تجهيز بيانات أعمالي بأمان…</p></div>;
