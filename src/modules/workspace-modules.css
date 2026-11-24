@@ -6422,6 +6422,8 @@
 /* Luxury Metallic Card Carousel */
 .fc-carousel {
   display: flex;
+  flex-flow: row nowrap;
+  align-items: stretch;
   gap: 16px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -6436,7 +6438,8 @@
 }
 
 .fc-card.fc-credit-compact {
-  flex-basis: min(72%, 310px);
+  flex: 0 0 min(86vw, 364px);
+  min-width: 0;
   border-radius: 18px;
 }
 .fc-credit-compact .fc-card-inner { padding: 15px 17px; gap: 9px; }
@@ -7065,7 +7068,7 @@
 @media (min-width: 780px) {
   .fc-carousel {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
     overflow-x: visible;
     padding: 4px 0 8px;
     margin-inline: 0;
