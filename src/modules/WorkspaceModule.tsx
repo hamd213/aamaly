@@ -349,7 +349,11 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
         addCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
-    const commitmentRows = (all.commitments || []).filter(row => !row.isDemo && !row.sourceSalaryId);
+    const commitmentRows = [...new Map([
+      ...(all.commitments || []),
+      ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
+      ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
+    ].filter(row => !row.isDemo).map(row => [row.id, row] as const)).values()];
     for (const row of commitmentRows) {
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
