@@ -2848,10 +2848,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             aria-label={text(c('شهر التخطيط','Planning month'))}
           />
         </label>
-        <label className="sp-month-card">
-          <span className="sp-month-label">{text(c('يوم نزول الراتب','Salary day'))}</span>
-          <input type="number" min="1" max="31" value={salaryDay} onChange={e=>setSalaryDay(Math.max(1,Math.min(31,Number(e.target.value)||25)))} aria-label={text(c('يوم نزول الراتب','Salary day'))}/>
-        </label>
         <p className="sp-fx-caption">
           {egpToKwd
             ? text(c('سعر الصرف: 1 جنيه = ','Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
