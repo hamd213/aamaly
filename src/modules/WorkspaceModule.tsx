@@ -2356,8 +2356,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const propertyChargeItems = getUpcomingPropertyCharges(all.installments ?? [])
         .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
           Boolean(row.scheduleId) && salaryMonthForDueDate(row.date || '') === targetMonth)
-        .map(row => ({
+        .map((row): RecordItem => ({
           ...row,
+          related: row.related || row.title,
           status: 'expected',
           details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
         }));
