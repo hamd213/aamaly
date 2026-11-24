@@ -49,12 +49,18 @@ const CloudContext = createContext<CloudContextValue>({
   syncNow: () => undefined,
 });
 
-export function clearUserLocalStorage() {
+export function clearUserLocalStorage(force = false): boolean {
   try {
+    // Keep unsynced local changes for the same account; a different account
+    // always clears them to prevent cross-user data exposure.
+    if (!force && localStorage.getItem(DIRTY_KEY) === '1') return false;
     Object.keys(localStorage)
       .filter(key => key.startsWith('aamaly-'))
       .forEach(key => localStorage.removeItem(key));
-  } catch { /* ignore storage errors */ }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -468,7 +474,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     try {
       const previousOwner = localStorage.getItem(OWNER_KEY);
       if (previousOwner && previousOwner !== user.id) {
-        clearUserLocalStorage();
+        clearUserLocalStorage(true);
       }
       localStorage.setItem(OWNER_KEY, user.id);
     } catch { /* ignore */ }
