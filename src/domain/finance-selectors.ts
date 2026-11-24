@@ -191,6 +191,25 @@ export function shiftYearMonth(ym: string, deltaMonths: number): string {
 }
 
 /**
+ * Convert a decimal amount to thousandths using decimal text, avoiding repeated
+ * IEEE-754 additions in account balance calculations. The app stores monetary
+ * values to at most three fractional digits across supported currencies.
+ */
+function toMilliUnits(value: string | number): bigint {
+  const raw = String(value ?? 0).trim()
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[،,٬]/g, '')
+    .replace(/٫/g, '.');
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(raw);
+  if (!match) return BigInt(Math.round(parseFlexibleNumber(value) * 1000));
+  const [, sign, whole, fraction = ''] = match;
+  let units = BigInt(whole) * 1000n + BigInt((fraction + '000').slice(0, 3));
+  if (fraction.length > 3 && Number(fraction[3]) >= 5) units += 1n;
+  return sign === '-' ? -units : units;
+}
+
+/**
  * Single source of truth for bank and cash account balances.
  * Includes openingBalance ?? amount, income (+), expense (-), and same-currency transfers (-source / +destination),
  * matching by accountId / fromAccountId / toAccountId with case-insensitive accountName / related fallback.
@@ -202,8 +221,8 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
 
   for (const account of accounts) {
     const accountName = (account.title ?? '').trim().toLocaleLowerCase();
-    const opening = parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0);
-    let delta = 0;
+    const opening = toMilliUnits(account.openingBalance ?? account.amount ?? 0);
+    let delta = 0n;
 
     for (const row of rows) {
       if (row.currency !== account.currency) continue;
@@ -212,9 +231,8 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
           ? row.accountId === account.id
           : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
         if (!matches) continue;
-        const amt = parseFlexibleNumber(row.amount || 0);
-        if (!Number.isFinite(amt)) continue;
-        delta += row.kind === 'income' ? amt : -amt;
+        const amount = toMilliUnits(row.amount || 0);
+        delta += row.kind === 'income' ? amount : -amount;
       } else if (row.kind === 'transfer') {
         const isSource = row.fromAccountId
           ? row.fromAccountId === account.id
@@ -223,13 +241,12 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
           ? row.toAccountId === account.id
           : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
         if (isSource === isDest) continue;
-        const amt = parseFlexibleNumber(row.amount || 0);
-        if (!Number.isFinite(amt)) continue;
-        delta += isSource ? -amt : amt;
+        const amount = toMilliUnits(row.amount || 0);
+        delta += isSource ? -amount : amount;
       }
     }
 
-    result[account.id] = opening + delta;
+    result[account.id] = Number(opening + delta) / 1000;
   }
 
   return result;
