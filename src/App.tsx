@@ -3,18 +3,19 @@ import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { parseFlexibleNumber } from './domain/money';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
-  ChevronLeft, CreditCard, FileText, Globe2, Heart,
+  ChevronLeft, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
-  Banknote, Car, ChartNoAxesCombined, Coins, Download, FolderOpen,
-  HandCoins, Landmark, PiggyBank, Plane, Receipt, RefreshCw, SlidersHorizontal,
-  Users, BadgeDollarSign, House, Eye, EyeOff, LogOut
+  Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
+  Landmark, Receipt, RefreshCw, SlidersHorizontal,
+  Users, Eye, EyeOff, LogOut
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -187,7 +188,6 @@ function App() {
     { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
   ], [navItems]);
   const dashboardStats = useMemo(() => {
-    const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
     const moneyRows = realRows('money') as unknown as FinanceRecord[];
     const balanceRows = moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash');
@@ -195,10 +195,9 @@ function App() {
     const kwdBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'KWD').map(row => accountBalances[row.id] ?? 0));
     const egpBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'EGP').map(row => accountBalances[row.id] ?? 0));
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
-    const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
-    const activeInstallments = realRows('installments').filter(isOpen);
-    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
-    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
+    const activeInstallments = realRows('installments').filter(isRecordOpen);
+    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
+    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isRecordOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
     const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
     const assetRows = realRows('wealth').filter(row => row.status !== 'disposed') as unknown as FinanceRecord[];
@@ -207,7 +206,7 @@ function App() {
     const wealthNetByCurrency: Record<string, number> = {};
     for (const asset of assetRows) {
       const currency = asset.currency || 'KWD';
-      const share = Math.max(0, Math.min(100, parseVal(asset.ownershipSharePercent ?? '100'))) / 100;
+      const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
       const linked = installmentRows.filter(row => row.scheduleType === 'property' && (row.assetId === asset.id || (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
       const property = computePropertyFinancials(asset, linked);
       const ownedValue = sumMoneyValues([property.propertyValue * share]);
@@ -238,7 +237,10 @@ function App() {
     }
     if (dashboardStats.cashFlowAlerts.length > 0) {
       const currencies = dashboardStats.cashFlowAlerts
-        .map(item => item.currency + ': ' + item.expense.toFixed(3) + ' > ' + item.income.toFixed(3))
+        .map(item => {
+          const decimals = item.currency === 'KWD' ? 3 : 2;
+          return item.currency + ': ' + item.expense.toFixed(decimals) + ' > ' + item.income.toFixed(decimals);
+        })
         .join(' · ');
       list.push({
         id: 'cash-flow-alert',
@@ -271,7 +273,7 @@ function App() {
     setReadAlertIds(prev => Array.from(new Set([...prev, ...smartAlerts.map(a => a.id)])));
   };
 
-  const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: new Date().toISOString().slice(0, 10), category: 'مصروف' }); setModal('add'); };
+  const openAdd = () => { setEditing(null); setForm({ title: '', amount: '', date: localDate(), category: 'مصروف' }); setModal('add'); };
   const saveEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.amount.trim()) return;
@@ -358,10 +360,10 @@ function App() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      window.alert(t('تم تجهيز النسخة الاحتياطية. احفظ الملف في تطبيق الملفات أو iCloud Drive.','Backup file created. Save it to Files or iCloud Drive.'));
+      setSettingsNotice(t('تم تجهيز النسخة الاحتياطية. احفظ الملف في تطبيق الملفات أو iCloud Drive.','Backup file created. Save it to Files or iCloud Drive.'));
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      window.alert(t('تعذر إنشاء النسخة الاحتياطية. حاول مرة أخرى.','Could not create the backup. Please try again.'));
+      setSettingsNotice(t('تعذر إنشاء النسخة الاحتياطية. حاول مرة أخرى.','Could not create the backup. Please try again.'));
     }
   };
   const undoWorkspaceChange = (entry: ReturnType<typeof readUndoHistory>[number]) => {
@@ -390,7 +392,9 @@ function App() {
   const loadCloudBackups = async () => {
     setBackupBusy(true);
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').order('created_at', { ascending: false }).limit(100);
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error(t('سجّل الدخول أولاً لعرض النسخ السحابية.','Sign in first to load cloud backups.'));
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size').eq('user_id', userData.user.id).order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
       setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
@@ -416,7 +420,9 @@ function App() {
   const restoreCloudBackup = async (id: string) => {
     setBackupBusy(true); setSettingsNotice('');
     try {
-      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).single();
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error(t('سجّل الدخول أولاً لاستعادة النسخة السحابية.','Sign in first to restore a cloud backup.'));
+      const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).eq('user_id', userData.user.id).single();
       if (error) throw error;
       const backup = data?.data as {format?:string;version?:number;data?:unknown;createdAt?:string} | undefined;
       if (!backup || backup.format !== 'aamaly-backup' || backup.version !== 1) throw new Error(t('النسخة السحابية غير صالحة أو إصدارها غير مدعوم.','Cloud backup is invalid or uses an unsupported version.'));
@@ -555,15 +561,6 @@ function App() {
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div>{active !== 'settings' && <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button>}</div>
-      {active === 'salary' && <div className="submodule-grid">{[['الراتب والدخل','Salary & income',Banknote],['إدارة الإجازات','Leave management',CalendarDays],['المصروفات المتوقعة','Expected expenses',Receipt],['التخطيط النقدي','Cash-flow planning',ChartNoAxesCombined],['نهاية الخدمة','End of service',BadgeDollarSign],['سيناريو مغادرة الكويت','Kuwait departure plan',Plane]].map(([ar,en,Icon])=><button type="button" className="submodule-card" key={String(ar)} onClick={() => { if (String(ar) === 'النسخ الاحتياطي') void exportBackup(); }}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'installments' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('إدارة الجداول','SCHEDULE BUILDER')}</span><h3>{t('إنشاء جدول أقساط','Create an installment schedule')}</h3></div><CalendarDays size={20}/></div><p>{t('إنشاء تلقائي للأقساط الشهرية أو الربع سنوية أو السنوية، مع إمكانية تعديل قيمة وتاريخ كل قسط والقسط الأخير المختلف.','Generate monthly, quarterly, or annual installments, then edit each amount and due date — including a different final installment.')}</p><div className="feature-pills"><span>{t('معاينة قبل الحفظ','Preview before saving')}</span><span>{t('ربط بالعقار أو الالتزام','Link to property or commitment')}</span><span>{t('منع التكرار','Duplicate protection')}</span></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إنشاء جدول جديد','Create schedule')}</button></div>}
-      {active === 'family' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('مساحة الأسرة','FAMILY SPACE')}</span><h3>{t('كل ما يخص عائلتك','Everything about your family')}</h3></div><Users size={20}/></div><div className="family-feature-grid">{[[Heart,'أفراد الأسرة','Family members'],[CalendarDays,'المناسبات والتواريخ','Events & dates'],[HandCoins,'المصروفات العائلية','Family expenses'],[FileText,'السجلات والمستندات','Family records']].map(([Icon,ar,en])=><div className="family-feature" key={String(ar)}><Icon size={21}/><strong>{t(String(ar),String(en))}</strong></div>)}</div><p>{t('مساحة منظمة لأفراد الأسرة والبيانات والمناسبات والمصروفات المرتبطة بهم، مع تحكم كامل في الخصوصية.','A dedicated space for family members, records, events, and related expenses, with privacy controls.')}</p></div>}
-      {active === 'reports' && <div className="submodule-grid">{[['ملخص شهري','Monthly summary',CalendarDays],['مقارنة سنوية','Yearly comparison',ChartNoAxesCombined],['فعلي مقابل مخطط','Actual vs forecast',Activity],['الادخار التراكمي','Cumulative savings',PiggyBank],['تصدير البيانات','Export data',Download],['تقرير مخصص','Custom report',SlidersHorizontal]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'money' && <div className="submodule-grid">{[['الحسابات البنكية','Bank accounts',Landmark],['المحافظ النقدية','Cash wallets',Wallet],['الدخل والمصروفات','Income & expenses',ArrowLeftRight],['التحويلات','Transfers',RefreshCw],['الأشخاص والجهات','People & entities',Users],['الميزانيات','Budgets',SlidersHorizontal]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'wealth' && <div className="submodule-grid">{[['العقارات','Real estate',House],['السيارات','Vehicles',Car],['الذهب والاستثمارات','Gold & investments',Coins],['تقييم الأصول','Asset valuation',Gem]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'commitments' && <div className="submodule-grid">{[['الديون','Debts',CreditCard],['المستحقات للغير','Payables',ArrowUpLeft],['المبالغ لدى الغير','Receivables',ArrowDownLeft],['الدفعات المتكررة','Recurring payments',RefreshCw]].map(([ar,en,Icon])=><button className="submodule-card" key={String(ar)}><Icon size={20}/><strong>{t(String(ar),String(en))}</strong><ChevronLeft size={16}/></button>)}</div>}
-      {active === 'goals' && <div className="surface-card feature-panel"><div className="card-heading"><div><span className="eyebrow">{t('خطط للمستقبل','PLAN AHEAD')}</span><h3>{t('أهدافك تبدأ بخطوة','Every goal starts with a step')}</h3></div><Target size={20}/></div><p>{t('حدد قيمة الهدف والعملة والموعد المستهدف، وتابع المساهمات ونسبة الإنجاز.','Set a target amount, currency, and date, then track contributions and progress.')}</p><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة هدف','Add a goal')}</button></div>}
-      {active === 'documents' && <div className="surface-card feature-panel"><div className="empty-row"><FolderOpen size={25}/><strong>{t('مكتبة مستنداتك','Your document library')}</strong><span>{t('العقود والفواتير والإيصالات والملفات المرتبطة بأصولك والتزاماتك.','Contracts, invoices, receipts, and files linked to assets and commitments.')}</span></div><button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة مستند','Add document')}</button></div>}
       {active === 'settings' && <>
         <div className="submodule-grid">{[
           ['language','اللغة','Language',Globe2],['appearance','المظهر','Appearance',Moon],['privacy','الخصوصية والأمان','Privacy & security',ShieldCheck],['backup','النسخ الاحتياطي','Backup & restore',Download],['currency','العملات وأسعار الصرف','Currencies & rates',Coins],['dashboard','تخصيص لوحة التحكم','Dashboard preferences',SlidersHorizontal]
@@ -574,7 +571,7 @@ function App() {
           {settingsPanel==='language' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(language==='ar'?' active':'')} onClick={()=>setLanguage('ar')}>العربية</button><button type="button" className={'settings-choice'+(language==='en'?' active':'')} onClick={()=>setLanguage('en')}>English</button></div>}
           {settingsPanel==='appearance' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(!dark?' active':'')} onClick={()=>setDark(false)}><Sun size={17}/>{t('المظهر الفاتح','Light')}</button><button type="button" className={'settings-choice'+(dark?' active':'')} onClick={()=>setDark(true)}><Moon size={17}/>{t('المظهر الداكن','Dark')}</button></div>}
           {settingsPanel==='privacy' && <><div className="settings-option-row"><div><strong>{t('إخفاء الأرصدة في الشاشة الرئيسية','Hide balances on home')}</strong><small>{t('يخفي الأرقام من الشاشة فقط دون تغيير بيانات الحسابات.','Hides figures on screen without changing account data.')}</small></div><button type="button" className={'settings-toggle'+(!showBalance?' active':'')} onClick={()=>setShowBalance(v=>!v)}>{showBalance?t('ظاهرة','Visible'):t('مخفية','Hidden')}</button></div><div className="settings-option-row"><div><strong>{t('جلسة الحساب','Account session')}</strong><small>{t('تسجيل الخروج من هذا الجهاز عند الانتهاء.','Sign out from this device when finished.')}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')}</button></div></>}
-          {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupSnapshotHash || JSON.stringify(collectBackupData()) !== cloudBackupSnapshotHash || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>void restoreLocalBackup(e.target.files?.[0])}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}<div className="settings-backups-heading"><strong>{t('سجل التعديلات','Change history')}</strong><button type="button" className="settings-choice" onClick={()=>setAuditRefresh(v=>v+1)}>{t('تحديث السجل','Refresh log')}</button></div>{auditEntries.length ? <div className="settings-backup-list">{auditEntries.slice(0,30).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.recordLabel}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {t(entry.action==='created'?'إضافة':entry.action==='updated'?'تعديل':'حذف',entry.action)} · {entry.changedFields.join('، ')}</small></div></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات مسجلة بعد.','No changes have been recorded yet.')}</p>}<div className="settings-backups-heading"><strong>{t('سجل التراجع عن التعديلات','Undo history')}</strong></div>{undoEntries.length ? <div className="settings-backup-list">{undoEntries.slice(0,20).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {entry.changes.length} {t('سجل متأثر','records affected')}</small></div><button type="button" className="settings-choice" onClick={()=>undoWorkspaceChange(entry)}>{t('تراجع','Undo')}</button></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات قابلة للتراجع حالياً.','No undoable changes are available yet.')}</p>}</>}
+          {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupSnapshotHash || JSON.stringify(collectBackupData()) !== cloudBackupSnapshotHash || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>{const file=e.target.files?.[0];e.target.value='';void restoreLocalBackup(file);}}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}<div className="settings-backups-heading"><strong>{t('سجل التعديلات','Change history')}</strong><button type="button" className="settings-choice" onClick={()=>setAuditRefresh(v=>v+1)}>{t('تحديث السجل','Refresh log')}</button></div>{auditEntries.length ? <div className="settings-backup-list">{auditEntries.slice(0,30).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.recordLabel}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {t(entry.action==='created'?'إضافة':entry.action==='updated'?'تعديل':'حذف',entry.action)} · {entry.changedFields.join('، ')}</small></div></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات مسجلة بعد.','No changes have been recorded yet.')}</p>}<div className="settings-backups-heading"><strong>{t('سجل التراجع عن التعديلات','Undo history')}</strong></div>{undoEntries.length ? <div className="settings-backup-list">{undoEntries.slice(0,20).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {entry.changes.length} {t('سجل متأثر','records affected')}</small></div><button type="button" className="settings-choice" onClick={()=>undoWorkspaceChange(entry)}>{t('تراجع','Undo')}</button></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات قابلة للتراجع حالياً.','No undoable changes are available yet.')}</p>}</>}
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
           {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الأصول','Assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
         </section>}
@@ -662,7 +659,7 @@ function App() {
         </div>
       )}
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
-      <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v0.2 · Experience foundation</span></footer>
+      <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
     <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
       <div className="mobile-tabbar-items" dir="rtl">

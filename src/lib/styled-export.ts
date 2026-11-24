@@ -64,6 +64,21 @@ const escapeHtml = (value: unknown) =>
     "'": '&#39;',
   }[char] || char));
 
+/**
+ * Neutralize spreadsheet formula injection on string cells exported to Excel/CSV.
+ * Numeric values and empty/dash placeholders remain untouched.
+ */
+export const sanitizeExcelCellValue = (value: string | number | null | undefined): string | number => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  const text = String(value);
+  if (!text || text === '—') return text;
+  if (/^[\t\r\n]*[=+\-@]/.test(text) || /^[\t\r]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
+};
+
 const thinBorder = (color: string = PALETTE.border): Partial<ExcelJS.Borders> => ({
   top: { style: 'thin', color: { argb: color } },
   bottom: { style: 'thin', color: { argb: color } },
@@ -102,9 +117,12 @@ const renderHtmlToPdfBlob = async (html: string, rtl: boolean, widthPx: number):
       windowWidth: element.scrollWidth,
     });
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    if (canvas.width <= 0 || canvas.height <= 0) {
+      return pdf.output('blob');
+    }
     const pageWidth = pdf.internal.pageSize.getWidth() - 14;
     const pageHeight = pdf.internal.pageSize.getHeight() - 14;
-    const sliceHeight = Math.floor((canvas.width * pageHeight) / pageWidth);
+    const sliceHeight = Math.max(1, Math.floor((canvas.width * pageHeight) / pageWidth));
     for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
       if (page > 0) pdf.addPage();
       const slice = document.createElement('canvas');
@@ -152,7 +170,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
   // Title banner
   sheet.mergeCells(`A1:${lastColLetter}1`);
   const titleCell = sheet.getCell('A1');
-  titleCell.value = title;
+  titleCell.value = sanitizeExcelCellValue(title);
   titleCell.font = { name: 'Cairo', size: 15, bold: true, color: { argb: PALETTE.white } };
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: PALETTE.plum } };
   titleCell.alignment = { vertical: 'middle', horizontal: rtl ? 'right' : 'left', indent: 1 };
@@ -161,7 +179,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
   // Subtitle banner
   sheet.mergeCells(`A2:${lastColLetter}2`);
   const subCell = sheet.getCell('A2');
-  subCell.value = `AAMALY - YOUR LIFE IN BALANCE  ·  ${subtitle}`;
+  subCell.value = sanitizeExcelCellValue(`AAMALY - YOUR LIFE IN BALANCE  ·  ${subtitle}`);
   subCell.font = { name: 'Cairo', size: 10, bold: true, color: { argb: PALETTE.bronzeAccent } };
   subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: PALETTE.subtitleBg } };
   subCell.alignment = { vertical: 'middle', horizontal: rtl ? 'right' : 'left', indent: 1 };
@@ -170,7 +188,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
   sheet.getRow(3).height = 8;
 
   // Table header row (row 4)
-  const headerRow = sheet.addRow([itemHeader, ...months]);
+  const headerRow = sheet.addRow([sanitizeExcelCellValue(itemHeader), ...months.map(m => sanitizeExcelCellValue(m))]);
   headerRow.height = 28;
   headerRow.eachCell((cell, colNumber) => {
     cell.font = { name: 'Cairo', size: 11, bold: true, color: { argb: PALETTE.plumText } };
@@ -191,7 +209,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
       : line.kind === 'expense-total' ? `${line.label}  (−)`
       : line.label;
 
-    const rowValues = [labelWithMarker, ...line.values.map(v => (v === null ? '—' : Number(v.toFixed(3))))];
+    const rowValues = [sanitizeExcelCellValue(labelWithMarker), ...line.values.map(v => (v === null ? '—' : Number(v.toFixed(3))))];
     const row = sheet.addRow(rowValues);
     const isTotal = line.kind === 'income-total' || line.kind === 'expense-total';
     const isNet = line.kind === 'net-total';
@@ -241,7 +259,7 @@ export const buildBudgetPlanExcelBlob = async (opts: {
 
   // Footer note
   sheet.addRow([]);
-  const noteRow = sheet.addRow([note]);
+  const noteRow = sheet.addRow([sanitizeExcelCellValue(note)]);
   const noteRowIdx = noteRow.number;
   sheet.mergeCells(`A${noteRowIdx}:${lastColLetter}${noteRowIdx}`);
   noteRow.height = 24;
@@ -372,7 +390,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
     // Banner row 1
     sheet.mergeCells(`A1:${lastColLetter}1`);
     const titleCell = sheet.getCell('A1');
-    titleCell.value = spec.title;
+    titleCell.value = sanitizeExcelCellValue(spec.title);
     titleCell.font = { name: 'Cairo', size: 14, bold: true, color: { argb: PALETTE.white } };
     titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: PALETTE.plum } };
     titleCell.alignment = { vertical: 'middle', horizontal: rtl ? 'right' : 'left', indent: 1 };
@@ -381,7 +399,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
     // Subtitle row 2
     sheet.mergeCells(`A2:${lastColLetter}2`);
     const subCell = sheet.getCell('A2');
-    subCell.value = `AAMALY - YOUR LIFE IN BALANCE${spec.subtitle ? '  ·  ' + spec.subtitle : ''}`;
+    subCell.value = sanitizeExcelCellValue(`AAMALY - YOUR LIFE IN BALANCE${spec.subtitle ? '  ·  ' + spec.subtitle : ''}`);
     subCell.font = { name: 'Cairo', size: 9.5, bold: true, color: { argb: PALETTE.bronzeAccent } };
     subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: PALETTE.subtitleBg } };
     subCell.alignment = { vertical: 'middle', horizontal: rtl ? 'right' : 'left', indent: 1 };
@@ -390,7 +408,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
     sheet.getRow(3).height = 7;
 
     // Header row 4
-    const headerRow = sheet.addRow(spec.headers);
+    const headerRow = sheet.addRow(spec.headers.map(h => sanitizeExcelCellValue(h)));
     headerRow.height = 27;
     headerRow.eachCell((cell, colNumber) => {
       cell.font = { name: 'Cairo', size: 10.5, bold: true, color: { argb: PALETTE.plumText } };
@@ -406,7 +424,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
 
     // Data rows
     spec.rows.forEach((rawRow, idx) => {
-      const row = sheet.addRow(rawRow.map(v => (v === null || v === undefined ? '' : v)));
+      const row = sheet.addRow(rawRow.map(v => sanitizeExcelCellValue(v)));
       row.height = 23;
       const baseFill = idx % 2 === 0 ? PALETTE.rowOdd : PALETTE.rowEven;
       row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
@@ -436,7 +454,7 @@ export const buildStyledSheetsExcelBlob = async (opts: {
 
     // Optional Bronze Totals Footer Row
     if (spec.totalsRow) {
-      const totalRow = sheet.addRow(spec.totalsRow.map(v => (v === null || v === undefined ? '' : v)));
+      const totalRow = sheet.addRow(spec.totalsRow.map(v => sanitizeExcelCellValue(v)));
       totalRow.height = 28;
       totalRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
         cell.font = { name: 'Cairo', size: 10.5, bold: true, color: { argb: PALETTE.white } };

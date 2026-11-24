@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { CalendarDays, Clock3, Compass, MapPin, MoonStar, Navigation, RefreshCw, Sunrise, Sun, Sunset } from 'lucide-react';
 import './prayer.css';
 import { normalizePrayerProgress, PRAYER_PROGRESS_KEY, updatePrayerChecklist, updateTasbihCount } from '../lib/prayer-progress';
@@ -8,8 +10,9 @@ type PrayerTime = { key: PrayerKey; ar: string; en: string; time: string; icon: 
 type TimingsResponse = { data?: { timings?: Record<string, string>; date?: { readable?: string; hijri?: { day?: string; month?: { ar?: string; en?: string }; year?: string } } } };
 type DaySchedule = { prayers: PrayerTime[]; hijri: string };
 
-function readPrayerProgress() {
+function readPrayerProgressWithStatus() {
   let progress = normalizePrayerProgress(null);
+  let migrated = false;
   try {
     const raw = localStorage.getItem(PRAYER_PROGRESS_KEY);
     progress = normalizePrayerProgress(raw ? JSON.parse(raw) : null);
@@ -17,18 +20,30 @@ function readPrayerProgress() {
       if (key.startsWith('aamaly-prayer-checklist-')) {
         const day = key.slice('aamaly-prayer-checklist-'.length);
         if (!progress.checklists[day]) {
-          try { const value: unknown = JSON.parse(localStorage.getItem(key) || '[]'); if (Array.isArray(value)) progress = updatePrayerChecklist(progress, day, value.filter((item): item is string => typeof item === 'string')); } catch { /* ignore malformed legacy day */ }
+          try {
+            const value: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+            if (Array.isArray(value)) {
+              progress = updatePrayerChecklist(progress, day, value.filter((item): item is string => typeof item === 'string'));
+              migrated = true;
+            }
+          } catch { /* ignore malformed legacy day */ }
         }
       } else if (key.startsWith('aamaly-tasbih-')) {
         const day = key.slice('aamaly-tasbih-'.length);
         if (progress.tasbih[day] === undefined) {
           const value = Number(localStorage.getItem(key));
-          if (Number.isFinite(value) && value >= 0) progress = updateTasbihCount(progress, day, value);
+          if (Number.isFinite(value) && value >= 0) {
+            progress = updateTasbihCount(progress, day, value);
+            migrated = true;
+          }
         }
       }
     }
   } catch { /* Continue with empty progress if local storage is unavailable. */ }
-  return progress;
+  return { progress, migrated };
+}
+function readPrayerProgress() {
+  return readPrayerProgressWithStatus().progress;
 }
 function savePrayerProgress(progress: ReturnType<typeof normalizePrayerProgress>) {
   try { localStorage.setItem(PRAYER_PROGRESS_KEY, JSON.stringify(progress)); window.dispatchEvent(new Event('aamaly-workspace-updated')); }
@@ -89,7 +104,14 @@ async function loadDay(date: Date, latitude: number, longitude: number): Promise
   url.searchParams.set('latitude', String(latitude));
   url.searchParams.set('longitude', String(longitude));
   url.searchParams.set('method', '9');
-  const response = await fetch(url.toString());
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 12000);
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timeout);
+  }
   if (!response.ok) throw new Error('Prayer times service unavailable');
   const payload = await response.json() as TimingsResponse;
   const timings = payload.data?.timings;
@@ -145,7 +167,10 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const tapTasbih = () => { setTasbihCount(value => value >= tasbihTarget ? 1 : value + 1); if (typeof navigator !== 'undefined') navigator.vibrate?.(15); };
   useEffect(() => { if (completedPrayerData.day !== dayKey) setCompletedPrayerData({ day: dayKey, prayers: readPrayerProgress().checklists[dayKey] || [] }); }, [dayKey, completedPrayerData.day]);
   useEffect(() => { if (tasbihData.day !== dayKey) setTasbihData({ day: dayKey, count: readPrayerProgress().tasbih[dayKey] || 0 }); }, [dayKey, tasbihData.day]);
-  useEffect(() => { savePrayerProgress(readPrayerProgress()); }, []);
+  useEffect(() => {
+    const { progress, migrated } = readPrayerProgressWithStatus();
+    if (migrated) savePrayerProgress(progress);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -179,9 +204,30 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   }, [today, tomorrow, now]);
 
   const remaining = nextPrayer ? countdown(nextPrayer.target, now) : ['--', '--', '--'];
-  const locate = () => {
-    if (!navigator.geolocation) { setError(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.')); return; }
+  const locate = async () => {
     setLocating(true);
+    setError('');
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const perm = await Geolocation.requestPermissions();
+        if (perm.location === 'denied' && perm.coarseLocation === 'denied') {
+          throw new Error('Location denied');
+        }
+        const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+        setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+        setCityMode('current');
+      } catch {
+        setError(t('لم نتمكن من تحديد موقعك. يمكنك الاستمرار بمواقيت حولي الافتراضية.', 'Location permission was not granted. Hawally defaults remain active.'));
+      } finally {
+        setLocating(false);
+      }
+      return;
+    }
+    if (!navigator.geolocation) {
+      setError(t('الموقع الجغرافي غير مدعوم على هذا الجهاز.', 'Location is not supported on this device.'));
+      setLocating(false);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(position => {
       setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       setCityMode('current');

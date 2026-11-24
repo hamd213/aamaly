@@ -51,7 +51,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setChecking(false); }
     }).catch(() => { if (active) setChecking(false); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      setSession(nextSession);
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('update');
+        setError('');
+        setNotice('');
+      }
+    });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
@@ -186,6 +193,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           } catch { setNotice(t('تم تسجيل الدخول، لكن تعذر إعداد Face ID. يمكنك المحاولة لاحقاً من هذا الجهاز.','Signed in, but Face ID could not be configured. You can try again later on this device.')); }
         }
       } else if (mode === 'signup') {
+        if (password.length < 8) throw new Error(t('كلمة المرور يجب ألا تقل عن 8 أحرف.','Password must be at least 8 characters.'));
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -290,8 +298,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         </form>
         {mode === 'signin' && hasSavedBiometric && Capacitor.isNativePlatform() && <button type="button" className="auth-biometric-button" onClick={biometricSignIn} disabled={busy}><Fingerprint size={19}/>{t('الدخول بالبصمة أو Face ID','Sign in with Face ID / biometrics')}</button>}
         <div className="auth-links">
-          {mode !== 'signin' && <button onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>{t('العودة لتسجيل الدخول','Back to sign in')}</button>}
-          {mode === 'signin' && <><button onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>{t('إنشاء حساب جديد','Create a new account')}</button><button onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>{t('نسيت كلمة المرور؟','Forgot password?')}</button></>}
+          {mode !== 'signin' && <button type="button" onClick={() => { setMode('signin'); setPassword(''); setConfirmPassword(''); setError(''); setNotice(''); }}>{t('العودة لتسجيل الدخول','Back to sign in')}</button>}
+          {mode === 'signin' && <><button type="button" onClick={() => { setMode('signup'); setPassword(''); setConfirmPassword(''); setError(''); setNotice(''); }}>{t('إنشاء حساب جديد','Create a new account')}</button><button type="button" onClick={() => { setMode('forgot'); setPassword(''); setConfirmPassword(''); setError(''); setNotice(''); }}>{t('نسيت كلمة المرور؟','Forgot password?')}</button></>}
         </div>
         <p className="auth-privacy">{t('كل حساب يرى بياناته فقط. لا يمكن لأي مستخدم آخر الوصول إلى سجلاتك.','Each account can only access its own records. Other users cannot see your data.')}</p>
       </div>

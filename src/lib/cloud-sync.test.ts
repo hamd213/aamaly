@@ -373,4 +373,42 @@ describe('cloud-sync helpers', () => {
     expect((resolved['aamaly-deleted-ids-v1'] as Record<string, string>)['acc-deleted']).toBe(nowIso);
   });
 
+  it('syncs and merges the employment decision profile preferring the newest updatedAt', () => {
+    expect(STORAGE_KEYS).toContain('aamaly-employment-decision-profile-v1');
+    const merged = mergeLocalAndCloudData(
+      {
+        'aamaly-employment-decision-profile-v1': {
+          scenario: 'termination',
+          wage: '1200',
+          updatedAt: '2026-11-24T09:00:00.000Z',
+        },
+      },
+      {
+        'aamaly-employment-decision-profile-v1': {
+          scenario: 'leave',
+          wage: '1350',
+          updatedAt: '2026-11-24T12:00:00.000Z',
+        },
+      },
+    );
+    expect(merged['aamaly-employment-decision-profile-v1']).toEqual({
+      scenario: 'leave',
+      wage: '1350',
+      updatedAt: '2026-11-24T12:00:00.000Z',
+    });
+  });
+
+  it('bounds deletion tombstones to the 2000 most recent entries to prevent unbounded storage growth', () => {
+    const raw: Record<string, string> = {};
+    const baseMs = Date.parse('2026-01-01T00:00:00.000Z');
+    for (let i = 0; i < 2150; i += 1) {
+      raw[`rec-${i}`] = new Date(baseMs + i * 60_000).toISOString();
+    }
+    const bounded = readDeletedTombstones(raw);
+    expect(Object.keys(bounded)).toHaveLength(2000);
+    expect(bounded['rec-2149']).toBeDefined();
+    expect(bounded['rec-0']).toBeUndefined();
+  });
+
 });
+

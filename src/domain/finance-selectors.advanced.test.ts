@@ -555,4 +555,30 @@ describe('selected financial regression coverage', () => {
     expect(summary.insurancePaid).toBe(200);
   });
 
+  it('computes KFH partial allocations without floating-point drift on thousandths', () => {
+    const commitments: FinanceRecord[] = [
+      { id: 'kfh-dec-1', title: 'KFH 1', amount: '0.300', principalAmount: '0.200', feeAmount: '0.100', currency: 'KWD', date: '2026-12-01', status: 'active', related: 'credit-card-obligation:kfh-credit:plan-dec' },
+    ];
+    const allocated = allocateKfhCardPayment(commitments, 'credit-card-obligation:kfh-credit:', 0.1, '2026-11-24', 'bank-1');
+    expect(allocated.nextCommitments[0].amount).toBe('0.200');
+  });
+
+  it('formats AI financial context with real newlines and matches untagged property schedules by title fallback', () => {
+    const context = buildFinancialContextForAI({
+      wealth: [
+        { id: 'asset-legacy', title: 'شقة النرجس', amount: '1000000', currency: 'EGP', date: '2025-01-01', status: 'owned', ownershipSharePercent: '100' },
+      ],
+      installments: [
+        { id: 'inst-legacy-paid', title: 'قسط 1', related: 'شقة النرجس', amount: '800000', currency: 'EGP', date: '2026-01-01', status: 'paid', scheduleType: 'property' },
+        { id: 'inst-legacy-due', title: 'قسط 2', related: 'شقة النرجس', amount: '200000', currency: 'EGP', date: '2026-12-01', status: 'upcoming', scheduleType: 'property' },
+      ],
+      money: [],
+    }, { cards: [], moves: [] }, 'en', '2026-11-24', 25);
+
+    expect(context).not.toContain('\\n[5A]');
+    expect(context).toContain('\n[5A]');
+    expect(context).toContain('Property Liabilities 200000.00 EGP | Net Assets 800000.00 EGP');
+  });
+
 });
+

@@ -1,0 +1,495 @@
+import { parseFlexibleNumber } from './money';
+import {
+  getUpcomingPropertyCharges,
+  salaryMonthForDueDate,
+  sumMoneyValues,
+  type FinanceRecord,
+} from './finance-selectors';
+
+export type ContractType = 'unlimited' | 'fixed';
+export type SeparationType = 'resignation' | 'employer_termination' | 'contract_expiry';
+
+export interface EmploymentProfile {
+  serviceStartDate: string;
+  contractType: ContractType;
+  separationType: SeparationType;
+  monthlyWage: string;
+  basicSalary: string;
+  fixedAllowances: string;
+  annualLeaveBalance: string;
+  leaveBalanceDate: string;
+  vacationStart: string;
+  vacationEnd: string;
+  vacationDays: string;
+  noticeMonths: string;
+  noticeWorkedMonths: string;
+  targetEndDate: string;
+  updatedAt?: string;
+}
+
+export interface EmploymentValidationWarning {
+  code:
+    | 'invalid_wage'
+    | 'negative_leave_balance'
+    | 'negative_vacation_days'
+    | 'service_after_end'
+    | 'vacation_end_before_start'
+    | 'end_before_leave_balance_date'
+    | 'notice_worked_exceeds_required'
+    | 'fixed_term_early_resignation'
+    | 'leave_eligibility_under_6_months';
+  ar: string;
+  en: string;
+}
+
+export interface EmploymentEntitlementSummary {
+  wage: number;
+  dailyWage: number;
+  serviceStartDate: string;
+  employmentEndDate: string;
+  serviceDays: number;
+  serviceYears: number;
+  first5Years: number;
+  remainingYears: number;
+  grossIndemnityRaw: number;
+  grossIndemnity: number;
+  capApplied: boolean;
+  indemnityReviewRequired: boolean;
+  indemnityFactor: number;
+  indemnity: number;
+  noticeRequiredMonths: number;
+  noticeWorkedMonths: number;
+  noticeShortfallMonths: number;
+  noticeDeduction: number;
+  netIndemnity: number;
+  leaveBalanceAtRef: number;
+  accruedSinceRef: number;
+  leaveDaysUsed: number;
+  projectedLeaveDays: number;
+  leaveEncashment: number;
+  totalEstimatedSettlement: number;
+  validationWarnings: EmploymentValidationWarning[];
+}
+
+export interface EmploymentProjectionMonth {
+  month: string;
+  income: Record<string, number>;
+  obligations: Record<string, number>;
+  net: Record<string, number>;
+}
+
+export interface EmploymentProjection {
+  leaveMonth: string;
+  leaveMonthSalary: number;
+  vacationDays: number;
+  months: EmploymentProjectionMonth[];
+  totals: {
+    income: Record<string, number>;
+    obligations: Record<string, number>;
+  };
+}
+
+export const EMPLOYMENT_PROFILE_STORAGE_KEY = 'aamaly-employment-decision-profile-v1';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidIsoDate(value?: string): boolean {
+  if (!value || !ISO_DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function roundKwd(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 1000) / 1000;
+}
+
+export function dateDaysBetween(start: string, end: string): number {
+  if (!isValidIsoDate(start) || !isValidIsoDate(end)) return 0;
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  return Math.max(0, Math.round((endUtc - startUtc) / 86_400_000));
+}
+
+export function addDaysToIsoDate(isoDate: string, days: number): string {
+  if (!isValidIsoDate(isoDate)) return isoDate;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + Math.trunc(days));
+  return [
+    dt.getUTCFullYear(),
+    String(dt.getUTCMonth() + 1).padStart(2, '0'),
+    String(dt.getUTCDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+export function createDefaultEmploymentProfile(
+  todayIso: string,
+  detectedMonthlySalary: number,
+): EmploymentProfile {
+  return {
+    serviceStartDate: '2021-01-01',
+    contractType: 'unlimited',
+    separationType: 'resignation',
+    monthlyWage: detectedMonthlySalary ? String(detectedMonthlySalary) : '1290',
+    basicSalary: '',
+    fixedAllowances: '',
+    annualLeaveBalance: '30',
+    leaveBalanceDate: todayIso,
+    vacationStart: '',
+    vacationEnd: '',
+    vacationDays: '0',
+    noticeMonths: '3',
+    noticeWorkedMonths: '3',
+    targetEndDate: todayIso,
+  };
+}
+
+/**
+ * Kuwait Private Sector Labor Law No. 6 of 2010:
+ * - Art. 51 (monthly-paid worker): 15 days' wage per year for first 5 years + 1 full month's wage per year thereafter,
+ *   capped at 1.5 years (18 months) total remuneration. Daily wage = monthlyWage / 26.
+ * - Art. 53 (resignation on unlimited contract):
+ *     < 3 years: 0
+ *     3 to < 5 years: 1/2
+ *     5 to < 10 years: 2/3
+ *     >= 10 years: 1 (full)
+ * - Art. 44 (notice period): 3 months for monthly-paid workers on unlimited contracts; unworked notice may be offset.
+ * - Art. 70 (annual leave): 30 days per year, eligible after 6 months of continuous service, encashed at dailyWage = monthlyWage / 26.
+ */
+export function computeEmploymentEntitlements(
+  profile: EmploymentProfile,
+  todayIso: string,
+): EmploymentEntitlementSummary {
+  const warnings: EmploymentValidationWarning[] = [];
+
+  const basic = parseFlexibleNumber(profile.basicSalary || 0);
+  const allowances = parseFlexibleNumber(profile.fixedAllowances || 0);
+  const explicitWage = parseFlexibleNumber(profile.monthlyWage || 0);
+  const rawWage = explicitWage > 0 ? explicitWage : sumMoneyValues([basic, allowances]);
+  const wage = Number.isFinite(rawWage) && rawWage > 0 ? roundKwd(rawWage) : 0;
+  if (rawWage <= 0 || !Number.isFinite(rawWage)) {
+    warnings.push({
+      code: 'invalid_wage',
+      ar: 'أدخل الأجر الشهري الشامل بقيمة أكبر من صفر لحساب المستحقات.',
+      en: 'Enter a positive monthly remuneration to calculate entitlements.',
+    });
+  }
+
+  const dailyWage = wage / 26;
+  const employmentEndDate = isValidIsoDate(profile.targetEndDate) ? profile.targetEndDate : todayIso;
+  const serviceStartDate = isValidIsoDate(profile.serviceStartDate) ? profile.serviceStartDate : '';
+
+  if (serviceStartDate && employmentEndDate && serviceStartDate > employmentEndDate) {
+    warnings.push({
+      code: 'service_after_end',
+      ar: 'تاريخ بداية الخدمة بعد تاريخ نهاية الخدمة المستهدف. راجع التواريخ.',
+      en: 'Service start date is after the target end date. Check your dates.',
+    });
+  }
+
+  if (
+    isValidIsoDate(profile.vacationStart) &&
+    isValidIsoDate(profile.vacationEnd) &&
+    profile.vacationEnd < profile.vacationStart
+  ) {
+    warnings.push({
+      code: 'vacation_end_before_start',
+      ar: 'تاريخ نهاية الإجازة قبل تاريخ بدايتها.',
+      en: 'Leave end date is earlier than the leave start date.',
+    });
+  }
+
+  if (
+    isValidIsoDate(profile.leaveBalanceDate) &&
+    employmentEndDate &&
+    employmentEndDate < profile.leaveBalanceDate
+  ) {
+    warnings.push({
+      code: 'end_before_leave_balance_date',
+      ar: 'تاريخ نهاية الخدمة أقدم من تاريخ رصيد الإجازات المسجّل.',
+      en: 'Target end date is earlier than the leave balance reference date.',
+    });
+  }
+
+  const serviceDays = serviceStartDate ? dateDaysBetween(serviceStartDate, employmentEndDate) : 0;
+  const serviceYears = serviceDays / 365.25;
+  const first5Years = Math.min(5, serviceYears);
+  const remainingYears = Math.max(0, serviceYears - 5);
+
+  const grossIndemnityRaw = roundKwd(first5Years * 15 * dailyWage + remainingYears * wage);
+  const indemnityCap = roundKwd(18 * wage);
+  const capApplied = wage > 0 && grossIndemnityRaw > indemnityCap;
+  const grossIndemnity = capApplied ? indemnityCap : grossIndemnityRaw;
+
+  let indemnityFactor = 1;
+  let indemnityReviewRequired = false;
+  if (profile.separationType === 'resignation' && profile.contractType === 'unlimited') {
+    if (serviceYears < 3) indemnityFactor = 0;
+    else if (serviceYears < 5) indemnityFactor = 0.5;
+    else if (serviceYears < 10) indemnityFactor = 2 / 3;
+    else indemnityFactor = 1;
+  } else if (profile.separationType === 'resignation' && profile.contractType === 'fixed') {
+    indemnityFactor = 0;
+    indemnityReviewRequired = true;
+    warnings.push({
+      code: 'fixed_term_early_resignation',
+      ar: 'الاستقالة قبل انتهاء العقد محدد المدة تخضع للمادة 47 وقد يترتب عليها تعويض للطرف الآخر.',
+      en: 'Resigning before a fixed-term contract expires is governed by Article 47 and may carry compensation obligations.',
+    });
+  }
+
+  const indemnity = roundKwd(grossIndemnity * indemnityFactor);
+
+  const noticeRequiredRaw = parseFlexibleNumber(profile.noticeMonths || 0);
+  const noticeWorkedRaw = parseFlexibleNumber(profile.noticeWorkedMonths || 0);
+  const noticeRequiredMonths = Math.max(0, Number.isFinite(noticeRequiredRaw) ? noticeRequiredRaw : 0);
+  const noticeWorkedMonths = Math.max(0, Number.isFinite(noticeWorkedRaw) ? noticeWorkedRaw : 0);
+
+  if (noticeWorkedMonths > noticeRequiredMonths && noticeRequiredMonths > 0) {
+    warnings.push({
+      code: 'notice_worked_exceeds_required',
+      ar: 'أشهر الإشعار الفعلية تتجاوز فترة الإشعار المطلوبة؛ تم احتساب الخصم بصفر.',
+      en: 'Worked notice months exceed the required notice period; notice deduction is set to zero.',
+    });
+  }
+
+  const noticeShortfallMonths =
+    profile.contractType === 'unlimited' && profile.separationType === 'resignation'
+      ? Math.max(0, noticeRequiredMonths - noticeWorkedMonths)
+      : 0;
+  const noticeDeduction = roundKwd(noticeShortfallMonths * wage);
+  const netIndemnity = roundKwd(Math.max(0, sumMoneyValues([indemnity, -noticeDeduction])));
+
+  const rawLeaveBalance = parseFlexibleNumber(profile.annualLeaveBalance || 0);
+  if (rawLeaveBalance < 0) {
+    warnings.push({
+      code: 'negative_leave_balance',
+      ar: 'رصيد الإجازات السنوية لا يمكن أن يكون سالباً.',
+      en: 'Annual leave balance cannot be negative.',
+    });
+  }
+  const leaveBalanceAtRef = Math.max(0, Number.isFinite(rawLeaveBalance) ? rawLeaveBalance : 0);
+
+  const rawVacationDays = parseFlexibleNumber(profile.vacationDays || 0);
+  if (rawVacationDays < 0) {
+    warnings.push({
+      code: 'negative_vacation_days',
+      ar: 'أيام الإجازة المخططة لا يمكن أن تكون سالبة.',
+      en: 'Planned leave days cannot be negative.',
+    });
+  }
+  const plannedVacationDays = Math.max(0, Number.isFinite(rawVacationDays) ? rawVacationDays : 0);
+
+  const daysSinceRef = isValidIsoDate(profile.leaveBalanceDate)
+    ? dateDaysBetween(profile.leaveBalanceDate, employmentEndDate)
+    : 0;
+  const accruedSinceRef = (daysSinceRef / 365.25) * 30;
+
+  const hasValidVacationStart = isValidIsoDate(profile.vacationStart);
+  const leaveFallsInWindow =
+    hasValidVacationStart &&
+    profile.vacationStart <= employmentEndDate &&
+    (!isValidIsoDate(profile.leaveBalanceDate) || profile.vacationStart >= profile.leaveBalanceDate);
+
+  const leaveDaysUsed = leaveFallsInWindow ? plannedVacationDays : 0;
+  const projectedLeaveDays = Math.max(0, leaveBalanceAtRef + accruedSinceRef - leaveDaysUsed);
+
+  if (serviceStartDate && serviceDays > 0 && serviceDays < 180) {
+    warnings.push({
+      code: 'leave_eligibility_under_6_months',
+      ar: 'وفق المادة 70 لا يستحق العامل إجازته السنوية الأولى إلا بعد إتمام 6 أشهر من الخدمة.',
+      en: 'Under Article 70, first-year annual leave eligibility starts after completing 6 months of service.',
+    });
+  }
+
+  const leaveEncashment = roundKwd(projectedLeaveDays * dailyWage);
+  const totalEstimatedSettlement = roundKwd(sumMoneyValues([netIndemnity, leaveEncashment]));
+
+  return {
+    wage,
+    dailyWage,
+    serviceStartDate,
+    employmentEndDate,
+    serviceDays,
+    serviceYears,
+    first5Years,
+    remainingYears,
+    grossIndemnityRaw,
+    grossIndemnity,
+    capApplied,
+    indemnityReviewRequired,
+    indemnityFactor,
+    indemnity,
+    noticeRequiredMonths,
+    noticeWorkedMonths,
+    noticeShortfallMonths,
+    noticeDeduction,
+    netIndemnity,
+    leaveBalanceAtRef,
+    accruedSinceRef,
+    leaveDaysUsed,
+    projectedLeaveDays,
+    leaveEncashment,
+    totalEstimatedSettlement,
+    validationWarnings: warnings,
+  };
+}
+
+export function computeEmploymentProjection(params: {
+  all: Record<string, FinanceRecord[]>;
+  profile: EmploymentProfile;
+  entitlements: EmploymentEntitlementSummary;
+  todayIso: string;
+  salaryDay: number;
+  horizonMonths?: number;
+}): EmploymentProjection {
+  const { all, profile, entitlements, todayIso, salaryDay, horizonMonths = 4 } = params;
+  const startMonth = todayIso.slice(0, 7);
+  const [startYear, startMo] = startMonth.split('-').map(Number);
+
+  const months = Array.from({ length: horizonMonths }, (_, offset) => {
+    const dt = new Date(startYear, startMo - 1 + offset, 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const addCurrency = (bucket: Record<string, number>, currency: string, amount: number) => {
+    if (!Number.isFinite(amount) || Math.abs(amount) < 0.0005) return;
+    bucket[currency] = sumMoneyValues([bucket[currency] ?? 0, amount]);
+  };
+
+  const endMonth = entitlements.employmentEndDate.slice(0, 7);
+  const leaveMonth = isValidIsoDate(profile.vacationStart) ? profile.vacationStart.slice(0, 7) : '';
+  const vacationDays = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
+  const leaveMonthSalary =
+    leaveMonth && leaveMonth <= endMonth
+      ? entitlements.wage
+      : 0;
+
+  const recurringIncome = (all.salary ?? []).filter(
+    row => !row.isDemo && row.plannerType === 'income',
+  );
+  const recurringCommitments = [
+    ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment'),
+    ...(all.commitments ?? []).filter(row => !row.isDemo),
+  ];
+  const propertyCharges = getUpcomingPropertyCharges(all.installments ?? []);
+  const pendingExpenses = (all.money ?? []).filter(
+    row => !row.isDemo && row.kind === 'expense' && row.status === 'pending',
+  );
+
+  const monthRows: EmploymentProjectionMonth[] = months.map(month => {
+    const income: Record<string, number> = {};
+    const obligations: Record<string, number> = {};
+
+    if (!endMonth || month <= endMonth) {
+      if (recurringIncome.length) {
+        for (const row of recurringIncome) {
+          const cur = row.currency || 'KWD';
+          const amt = parseFlexibleNumber(row.amount || 0);
+          const start = (row.startDate || row.date || '').slice(0, 7);
+          const end = (row.endDate || '9999-12').slice(0, 7);
+          if (row.recurrence === 'once') {
+            if ((row.date || '').slice(0, 7) === month) addCurrency(income, cur, amt);
+          } else if (month >= start && month <= end) {
+            if (row.recurrence !== 'yearly' || start.slice(5, 7) === month.slice(5, 7)) {
+              addCurrency(income, cur, amt);
+            }
+          }
+        }
+      } else if (entitlements.wage > 0) {
+        addCurrency(income, 'KWD', entitlements.wage);
+      }
+    }
+
+    if (endMonth && month === endMonth) {
+      addCurrency(income, 'KWD', entitlements.totalEstimatedSettlement);
+    }
+
+    const seen = new Set<string>();
+    for (const row of recurringCommitments) {
+      const cur = row.currency || 'KWD';
+      const amt = parseFlexibleNumber(row.amount || 0);
+      if (amt <= 0) continue;
+      const key = `${row.title.trim().toLocaleLowerCase()}|${cur}|${amt.toFixed(3)}|${row.recurrence || 'once'}|${row.date || row.dueDay || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const start = (row.startDate || row.date || '').slice(0, 7);
+      const end = (row.endDate || '9999-12').slice(0, 7);
+      if ((row.recurrence || 'once') === 'once') {
+        if (row.status !== 'paid' && salaryMonthForDueDate(row.date || '', salaryDay) === month) {
+          addCurrency(obligations, cur, amt);
+        }
+      } else if (month >= start && month <= end) {
+        if (row.recurrence !== 'yearly' || start.slice(5, 7) === month.slice(5, 7)) {
+          addCurrency(obligations, cur, amt);
+        }
+      }
+    }
+
+    for (const row of all.installments ?? []) {
+      if (row.isDemo || row.status === 'paid') continue;
+      if (salaryMonthForDueDate(row.date || '', salaryDay) !== month) continue;
+      const cur = row.currency || 'KWD';
+      const remaining = row.payments?.length
+        ? Math.max(
+            0,
+            sumMoneyValues([
+              row.amount || 0,
+              ...row.payments.map(p => -parseFlexibleNumber(p.amount || 0)),
+            ]),
+          )
+        : row.tranches?.length
+          ? sumMoneyValues(
+              row.tranches.filter(t => t.status !== 'collected').map(t => t.amount || 0),
+            )
+          : parseFlexibleNumber(row.amount || 0);
+      addCurrency(obligations, cur, remaining);
+    }
+
+    for (const charge of propertyCharges) {
+      if (salaryMonthForDueDate(charge.date || '', salaryDay) === month) {
+        addCurrency(obligations, charge.currency || 'KWD', parseFlexibleNumber(charge.amount || 0));
+      }
+    }
+
+    for (const expense of pendingExpenses) {
+      if (salaryMonthForDueDate(expense.date || '', salaryDay) === month) {
+        addCurrency(obligations, expense.currency || 'KWD', parseFlexibleNumber(expense.amount || 0));
+      }
+    }
+
+    const currencies = new Set([...Object.keys(income), ...Object.keys(obligations)]);
+    const net: Record<string, number> = {};
+    for (const cur of currencies) {
+      net[cur] = sumMoneyValues([income[cur] ?? 0, -(obligations[cur] ?? 0)]);
+    }
+
+    return { month, income, obligations, net };
+  });
+
+  const totals = monthRows.reduce(
+    (acc, row) => {
+      for (const [cur, val] of Object.entries(row.income)) addCurrency(acc.income, cur, val);
+      for (const [cur, val] of Object.entries(row.obligations)) addCurrency(acc.obligations, cur, val);
+      return acc;
+    },
+    { income: {} as Record<string, number>, obligations: {} as Record<string, number> },
+  );
+
+  return {
+    leaveMonth,
+    leaveMonthSalary,
+    vacationDays,
+    months: monthRows,
+    totals,
+  };
+}

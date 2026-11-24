@@ -26,6 +26,7 @@ export const STORAGE_KEYS = [
   'aamaly-control-center-v1',
   'aamaly-control-center-history-v1',
   'aamaly-finance-last-tab',
+  'aamaly-employment-decision-profile-v1',
   'aamaly-deleted-ids-v1',
 ] as const;
 
@@ -33,6 +34,7 @@ const OWNER_KEY = 'aamaly-cloud-owner-id';
 const DIRTY_KEY = 'aamaly-cloud-dirty-v1';
 const DELETED_IDS_KEY = 'aamaly-deleted-ids-v1';
 const SYNC_DEBOUNCE_MS = 250;
+const MAX_TOMBSTONES = 2000;
 
 type CloudContextValue = {
   ready: boolean;
@@ -95,7 +97,10 @@ export function readDeletedTombstones(rawSource?: unknown): Record<string, strin
     if (!Number.isFinite(ms)) continue;
     cleaned[id] = ts;
   }
-  return cleaned;
+  const entries = Object.entries(cleaned);
+  if (entries.length <= MAX_TOMBSTONES) return cleaned;
+  entries.sort((a, b) => Date.parse(b[1]) - Date.parse(a[1]));
+  return Object.fromEntries(entries.slice(0, MAX_TOMBSTONES));
 }
 
 export function recordDeletedIds(ids: string[]): void {
@@ -106,7 +111,8 @@ export function recordDeletedIds(ids: string[]): void {
     for (const id of ids) {
       if (id) existing[id] = nowIso;
     }
-    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(existing));
+    const bounded = readDeletedTombstones(existing);
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(bounded));
   } catch { /* ignore storage errors */ }
 }
 export function restoreDeletedIds(ids: string[]) {
@@ -126,7 +132,7 @@ export function mergeTombstones(localValue: unknown, cloudValue: unknown): Recor
   for (const [id, ts] of Object.entries(local)) {
     if (!merged[id] || ts > merged[id]) merged[id] = ts;
   }
-  return merged;
+  return readDeletedTombstones(merged);
 }
 
 function readLocalData(): Record<string, unknown> {
@@ -535,6 +541,15 @@ export function mergeLocalAndCloudData(
   if ('aamaly-fx-egp-kwd-v1' in local || 'aamaly-fx-egp-kwd-v1' in cloud) {
     merged['aamaly-fx-egp-kwd-v1'] = mergeLatestExchangeRate(local['aamaly-fx-egp-kwd-v1'], cloud['aamaly-fx-egp-kwd-v1']);
   }
+  if ('aamaly-employment-decision-profile-v1' in local || 'aamaly-employment-decision-profile-v1' in cloud) {
+    const localProfile = local['aamaly-employment-decision-profile-v1'];
+    const cloudProfile = cloud['aamaly-employment-decision-profile-v1'];
+    if (localProfile && cloudProfile) {
+      merged['aamaly-employment-decision-profile-v1'] = preferWorkspaceRecord(localProfile, cloudProfile);
+    } else {
+      merged['aamaly-employment-decision-profile-v1'] = localProfile ?? cloudProfile;
+    }
+  }
   return merged;
 }
 
@@ -631,11 +646,28 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(false);
   const applyingCloudRef = useRef(false);
+  const applyTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const syncTimerRef = useRef<number | null>(null);
   const syncInFlightRef = useRef(false);
   const syncQueuedRef = useRef(false);
   const lastPushedHashRef = useRef<string>('');
   const cloudUpdatedAtRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (applyTimerRef.current !== null) {
+        window.clearTimeout(applyTimerRef.current);
+        applyTimerRef.current = null;
+      }
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -748,11 +780,15 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
           applyingCloudRef.current = true;
           restoreLocalData(mergedLocal);
           window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
-          window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
+          if (applyTimerRef.current !== null) window.clearTimeout(applyTimerRef.current);
+          applyTimerRef.current = window.setTimeout(() => {
+            applyTimerRef.current = null;
+            applyingCloudRef.current = false;
+          }, 50);
         }
 
         lastPushedHashRef.current = savedHash;
-        setOffline(false);
+        if (mountedRef.current) setOffline(false);
         if (mergedHash === savedHash) {
           try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
         } else {
@@ -761,11 +797,11 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         }
       } catch (error) {
         console.error('Aamaly cloud sync failed:', error);
-        setOffline(true);
+        if (mountedRef.current) setOffline(true);
       } finally {
         syncInFlightRef.current = false;
-        setSyncing(false);
-        if (syncQueuedRef.current) {
+        if (mountedRef.current) setSyncing(false);
+        if (syncQueuedRef.current && mountedRef.current) {
           syncQueuedRef.current = false;
           if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
           syncTimerRef.current = window.setTimeout(() => {
@@ -775,6 +811,35 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         }
       }
     })();
+  }, [ready, user.id]);
+
+  const pullOnReconnect = useCallback(async () => {
+    if (!ready || syncInFlightRef.current || localStorage.getItem('aamaly-local-clear-mode') === '1') return;
+    try {
+      const snapshot = await readCloudSnapshot(user.id);
+      if (!mountedRef.current) return;
+      if (snapshot) {
+        cloudUpdatedAtRef.current = snapshot.updatedAt;
+        const localData = readLocalData();
+        const resolved = resolveRealtimeData(localData, snapshot.data, false);
+        const resolvedHash = stableStringify(resolved);
+        const localHash = stableStringify(localData);
+        if (resolvedHash !== localHash) {
+          applyingCloudRef.current = true;
+          restoreLocalData(resolved);
+          window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+          if (applyTimerRef.current !== null) window.clearTimeout(applyTimerRef.current);
+          applyTimerRef.current = window.setTimeout(() => {
+            applyTimerRef.current = null;
+            applyingCloudRef.current = false;
+          }, 50);
+        }
+        lastPushedHashRef.current = stableStringify(snapshot.data);
+      }
+      setOffline(false);
+    } catch {
+      if (mountedRef.current) setOffline(true);
+    }
   }, [ready, user.id]);
 
   useEffect(() => {
@@ -798,7 +863,11 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     if (!ready) return;
     const handleWorkspaceUpdate = () => syncNow();
     const handleOnline = () => {
-      if (offline || localStorage.getItem(DIRTY_KEY) === '1') flushSync();
+      if (localStorage.getItem(DIRTY_KEY) === '1') {
+        flushSync();
+      } else if (offline) {
+        void pullOnReconnect();
+      }
     };
     const handlePageHide = () => {
       if (syncTimerRef.current !== null) {
@@ -819,7 +888,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [ready, offline, syncNow, flushSync]);
+  }, [ready, offline, syncNow, flushSync, pullOnReconnect]);
 
   useEffect(() => {
     if (!ready) return;

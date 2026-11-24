@@ -575,7 +575,7 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
     .slice()
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || Number(!a.id.includes(':principal:')) - Number(!b.id.includes(':principal:')) || a.id.localeCompare(b.id));
 
-  let remaining = paymentAmount;
+  let remaining = sumMoneyValues([paymentAmount]);
   const updates = new Map<string, Partial<FinanceRecord>>();
   const allocations: KfhCommitmentAllocation[] = [];
 
@@ -584,14 +584,14 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
     const due = parseFlexibleNumber(row.amount || 0);
     if (due <= 0) continue;
     const applied = Math.min(due, remaining);
-    remaining -= applied;
-    const left = Math.max(0, due - applied);
+    remaining = Math.max(0, sumMoneyValues([remaining, -applied]));
+    const left = Math.max(0, sumMoneyValues([due, -applied]));
     const hasBreakdown = row.principalAmount !== undefined || row.feeAmount !== undefined;
     const principal = parseFlexibleNumber(row.principalAmount ?? due);
-    const fee = parseFlexibleNumber(row.feeAmount ?? Math.max(0, due - principal));
-    const partsTotal = principal + fee;
+    const fee = parseFlexibleNumber(row.feeAmount ?? Math.max(0, sumMoneyValues([due, -principal])));
+    const partsTotal = sumMoneyValues([principal, fee]);
     const appliedPrincipal = hasBreakdown && partsTotal > 0 ? Number((applied * principal / partsTotal).toFixed(3)) : undefined;
-    const appliedFee = hasBreakdown ? Number((applied - (appliedPrincipal ?? 0)).toFixed(3)) : undefined;
+    const appliedFee = hasBreakdown ? sumMoneyValues([applied, -(appliedPrincipal ?? 0)]) : undefined;
     allocations.push({
       commitmentId: row.id,
       previousStatus: row.status || 'active',
@@ -606,8 +606,8 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
       ? left <= 0.0005
         ? { principalAmount: '0.000', feeAmount: '0.000' }
         : {
-            principalAmount: Math.max(0, principal - (appliedPrincipal ?? 0)).toFixed(3),
-            feeAmount: Math.max(0, fee - (appliedFee ?? 0)).toFixed(3),
+            principalAmount: Math.max(0, sumMoneyValues([principal, -(appliedPrincipal ?? 0)])).toFixed(3),
+            feeAmount: Math.max(0, sumMoneyValues([fee, -(appliedFee ?? 0)])).toFixed(3),
           }
       : {};
     updates.set(
@@ -699,13 +699,13 @@ export function readCreditCardStore(): CreditCardStore {
 
 export function computeCreditCardSummary(store: CreditCardStore) {
   const cards = (store.cards ?? []).map(card => {
-    const outstanding = Math.max(
-      0,
+    const netMoves = sumMoneyValues(
       (store.moves ?? [])
         .filter(m => m.cardId === card.id)
-        .reduce((sum, m) => sum + (m.kind === 'purchase' ? m.amount : -m.amount), 0)
+        .map(m => (m.kind === 'purchase' ? m.amount : -m.amount))
     );
-    const available = Math.max(0, card.limit - outstanding);
+    const outstanding = Math.max(0, netMoves);
+    const available = Math.max(0, sumMoneyValues([card.limit, -outstanding]));
     const due = card.repayment === 'full' ? outstanding : Math.min(outstanding, card.monthlyCap || 0);
     return {
       id: card.id,
@@ -717,8 +717,8 @@ export function computeCreditCardSummary(store: CreditCardStore) {
       due,
     };
   });
-  const totalOutstanding = cards.reduce((sum, c) => sum + c.outstanding, 0);
-  const totalDue = cards.filter(c => c.active).reduce((sum, c) => sum + c.due, 0);
+  const totalOutstanding = sumMoneyValues(cards.map(c => c.outstanding));
+  const totalDue = sumMoneyValues(cards.filter(c => c.active).map(c => c.due));
   return { cards, totalOutstanding, totalDue };
 }
 
@@ -1129,8 +1129,8 @@ export function buildFinancialContextForAI(
     .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
     .sort((a, b) => (a.date || a.startDate || '').localeCompare(b.date || b.startDate || ''));
   lines.push(ar
-    ? '\\n[5A] قائمة الاستحقاقات القادمة — راجعها قبل أي حكم أو توصية:'
-    : '\\n[5A] Upcoming due items — review before any assessment or recommendation:');
+    ? '\n[5A] قائمة الاستحقاقات القادمة — راجعها قبل أي حكم أو توصية:'
+    : '\n[5A] Upcoming due items — review before any assessment or recommendation:');
   const dueTotals = new Map<string, number>();
   for (const row of criticalObligations) {
     const dueDate = row.date || row.startDate || '';
@@ -1140,7 +1140,7 @@ export function buildFinancialContextForAI(
     const dueMonth = rawDueMonth && rawDueMonth < currentMonth ? currentMonth : rawDueMonth;
     const cur = row.currency || 'KWD';
     const key = `${dueMonth}|${cur}`;
-    dueTotals.set(key, (dueTotals.get(key) || 0) + parseFlexibleNumber(row.amount || 0));
+    dueTotals.set(key, sumMoneyValues([dueTotals.get(key) || 0, row.amount || 0]));
   }
   for (const [key, total] of dueTotals) {
     const [month, cur] = key.split('|');
@@ -1198,31 +1198,40 @@ export function buildFinancialContextForAI(
 
     for (const cur of projCurrencies.slice(0, 3)) {
       const monthSummaries = next3Months.map(m => {
-        const inc = salaryRows
-          .filter(r => (r.currency || 'KWD') === cur && r.plannerType === 'income' && occursIn(r, m))
-          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const com = [...openCommitments, ...salaryRows.filter(r => r.plannerType === 'commitment' && isRecordOpen(r)), ...pendingExpenseObligations]
-          .filter((row, idx, arr) => arr.findIndex(x => x.id === row.id) === idx)
-          .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
-          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const installmentTotal = openInstallments
-          .filter(r => {
-            const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
-            const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
-            return (r.currency || 'KWD') === cur && effectiveMonth === m;
-          })
-          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const propertyChargeTotal = propertyChargeObligations
-          .filter(r => {
-            const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
-            const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
-            return (r.currency || 'KWD') === cur && effectiveMonth === m;
-          })
-          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const inst = installmentTotal + propertyChargeTotal;
+        const inc = sumMoneyValues(
+          salaryRows
+            .filter(r => (r.currency || 'KWD') === cur && r.plannerType === 'income' && occursIn(r, m))
+            .map(r => r.amount || 0)
+        );
+        const com = sumMoneyValues(
+          [...openCommitments, ...salaryRows.filter(r => r.plannerType === 'commitment' && isRecordOpen(r)), ...pendingExpenseObligations]
+            .filter((row, idx, arr) => arr.findIndex(x => x.id === row.id) === idx)
+            .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
+            .map(r => r.amount || 0)
+        );
+        const installmentTotal = sumMoneyValues(
+          openInstallments
+            .filter(r => {
+              const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
+              const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
+              return (r.currency || 'KWD') === cur && effectiveMonth === m;
+            })
+            .map(r => r.amount || 0)
+        );
+        const propertyChargeTotal = sumMoneyValues(
+          propertyChargeObligations
+            .filter(r => {
+              const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
+              const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
+              return (r.currency || 'KWD') === cur && effectiveMonth === m;
+            })
+            .map(r => r.amount || 0)
+        );
+        const inst = sumMoneyValues([installmentTotal, propertyChargeTotal]);
         const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
-        const out = com + inst + cardDue;
-        return `${m}: +${inc.toFixed(cur === 'KWD' ? 3 : 2)} / -${out.toFixed(cur === 'KWD' ? 3 : 2)} (${(inc - out).toFixed(cur === 'KWD' ? 3 : 2)})`;
+        const out = sumMoneyValues([com, inst, cardDue]);
+        const net = sumMoneyValues([inc, -out]);
+        return `${m}: +${inc.toFixed(cur === 'KWD' ? 3 : 2)} / -${out.toFixed(cur === 'KWD' ? 3 : 2)} (${net.toFixed(cur === 'KWD' ? 3 : 2)})`;
       });
       lines.push(`- ${cur} (${ar ? 'توقع 3 أشهر: دخل / التزامات (صافي)' : '3-mo projection: in / out (net)'}): ${monthSummaries.join(' | ')}`);
     }
@@ -1232,14 +1241,17 @@ export function buildFinancialContextForAI(
   const assets = real('wealth').filter(r => r.status !== 'disposed');
   const assetsByCur: Record<string, number> = {};
   const liabByCur: Record<string, number> = {};
-  const propertySchedules = real('installments').filter(r => r.scheduleType === 'property' && r.assetId);
+  const propertySchedules = real('installments').filter(r => r.scheduleType === 'property');
   for (const asset of assets) {
     const cur = asset.currency || 'KWD';
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
-    assetsByCur[cur] = (assetsByCur[cur] ?? 0) + parseFlexibleNumber(asset.amount || 0) * share;
-    const linked = propertySchedules.filter(r => r.assetId === asset.id);
+    assetsByCur[cur] = sumMoneyValues([assetsByCur[cur] ?? 0, parseFlexibleNumber(asset.amount || 0) * share]);
+    const normalizedTitle = asset.title.trim().toLocaleLowerCase();
+    const linked = propertySchedules.filter(
+      r => r.assetId === asset.id || (!r.assetId && (r.related || '').trim().toLocaleLowerCase() === normalizedTitle)
+    );
     const propFin = computePropertyFinancials(asset, linked);
-    liabByCur[cur] = (liabByCur[cur] ?? 0) + propFin.ownerLiability;
+    liabByCur[cur] = sumMoneyValues([liabByCur[cur] ?? 0, propFin.ownerLiability]);
   }
   const goals = real('goals');
   lines.push(ar ? '\n[7] الأصول والأهداف:' : '\n[7] Assets, Liabilities & Goals:');
@@ -1248,9 +1260,10 @@ export function buildFinancialContextForAI(
     for (const cur of allWealthCurrencies) {
       const a = assetsByCur[cur] ?? 0;
       const l = liabByCur[cur] ?? 0;
+      const netAsset = sumMoneyValues([a, -l]);
       lines.push(ar
-        ? `- ${cur}: أصول ${fmtNum(a, cur)} | التزامات عقارية ${fmtNum(l, cur)} | صافي الأصول ${fmtNum(a - l, cur)}`
-        : `- ${cur}: Assets ${fmtNum(a, cur)} | Property Liabilities ${fmtNum(l, cur)} | Net Assets ${fmtNum(a - l, cur)}`);
+        ? `- ${cur}: أصول ${fmtNum(a, cur)} | التزامات عقارية ${fmtNum(l, cur)} | صافي الأصول ${fmtNum(netAsset, cur)}`
+        : `- ${cur}: Assets ${fmtNum(a, cur)} | Property Liabilities ${fmtNum(l, cur)} | Net Assets ${fmtNum(netAsset, cur)}`);
     }
   } else {
     lines.push(ar ? '- لا توجد أصول مسجلة.' : '- No assets recorded.');
