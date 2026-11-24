@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
+import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
 import { buildFinancialContextForAI, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -258,12 +259,13 @@ function App() {
     return data;
   };
   const restoreBackupData = async (data: unknown) => {
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(t('محتوى النسخة الاحتياطية غير صالح.','Backup contents are invalid.'));
-    const entries = Object.entries(data as Record<string, unknown>);
-    const allowedKeys = new Set<string>(STORAGE_KEYS);
-    if (!entries.length || entries.some(([key,value]) => !allowedKeys.has(key) || typeof value !== 'string')) {
-      throw new Error(t('ملف النسخة يحتوي على مفاتيح غير معروفة أو بيانات غير صالحة. لم يتم تغيير أي بيانات.','The backup contains unknown keys or invalid values. No data was changed.'));
+    let validatedBackup: ReturnType<typeof parseAndValidateBackupData>;
+    try {
+      validatedBackup = parseAndValidateBackupData(data, STORAGE_KEYS);
+    } catch (error) {
+      throw new Error(t('النسخة الاحتياطية غير صالحة: ','Backup validation failed: ') + (error instanceof Error ? error.message : 'Invalid backup data.'));
     }
+    const entries = Object.entries(validatedBackup.rawData);
     const totalBytes = entries.reduce((total, [key, value]) => total + new Blob([key, value as string]).size, 0);
     if (totalBytes > 25 * 1024 * 1024) throw new Error(t('حجم النسخة الاحتياطية أكبر من الحد المسموح (25 ميجابايت).','Backup exceeds the 25 MB safety limit.'));
     const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -279,8 +281,7 @@ function App() {
       });
       if (safetyError) throw new Error(t('تعذر حفظ نسخة أمان من بياناتك الحالية؛ لم تتم الاستعادة.','Could not save a safety snapshot of current data; restore was cancelled.'));
     }
-    const cloudData: Record<string, unknown> = {};
-    entries.forEach(([key,value]) => { try { cloudData[key] = JSON.parse(value as string); } catch { cloudData[key] = value; } });
+    const cloudData = validatedBackup.parsedData;
     try {
       for (const key of STORAGE_KEYS) localStorage.removeItem(key);
       entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
