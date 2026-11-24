@@ -10,7 +10,8 @@ import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
-import { recordDeletedIds } from '../lib/cloud-sync';
+import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
+import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -492,8 +493,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const beforeIds = new Set(Object.values(previous).flatMap(value => Array.isArray(value) ? value.map(row => row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '').filter(Boolean) : []));
         const afterIds = new Set(Object.values(all).flatMap(rows => rows.map(row => row.id)));
         const deletedIds = [...beforeIds].filter(id => !afterIds.has(id));
+        const restoredIds = [...afterIds].filter(id => !beforeIds.has(id));
         if (deletedIds.length) recordDeletedIds(deletedIds);
+        if (restoredIds.length) restoreDeletedIds(restoredIds);
         const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
+        const skipUndo = localStorage.getItem('aamaly-undo-skip-next-v1') === '1';
+        if (skipUndo) localStorage.removeItem('aamaly-undo-skip-next-v1');
+        else {
+          const undoEntries = buildWorkspaceUndoEntries(previous, all as Record<string, unknown>);
+          if (undoEntries.length) {
+            try { localStorage.setItem(UNDO_HISTORY_KEY, JSON.stringify(appendUndoEntries(readUndoHistory(), undoEntries))); }
+            catch { /* Undo history must never block saving business records. */ }
+          }
+        }
         if (entries.length) {
           try { localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries))); }
           catch { /* Audit logging is best-effort and must never block saving business records. */ }
