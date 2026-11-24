@@ -12,6 +12,7 @@ const STORAGE_KEYS = [
   'aamaly-chat-messages',
   'aamaly-demo-entries',
   'aamaly-workspace-v1',
+  'aamaly-prayer-data-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
