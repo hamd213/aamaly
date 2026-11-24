@@ -9,6 +9,10 @@ describe('salary-cycle planning', () => {
   it('assigns an obligation after payday to the current salary cycle', () => {
     expect(salaryCycleStart('2026-11-30', 28)).toBe('2026-11-28');
   });
+
+  it('assigns an obligation due exactly on payday to the previous salary cycle', () => {
+    expect(salaryCycleStart('2026-11-28', 28)).toBe('2026-10-28');
+  });
 });
 
 describe('installment schedules', () => {
