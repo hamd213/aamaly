@@ -19,6 +19,8 @@ export interface FinanceRecord {
   toAccount?: string;
   fromAccountId?: string;
   toAccountId?: string;
+  toCurrency?: string;
+  convertedAmount?: string;
   scheduleId?: string;
   principalAmount?: string;
   feeAmount?: string;
@@ -263,8 +265,8 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
     let delta = 0n;
 
     for (const row of rows) {
-      if (row.currency !== account.currency) continue;
       if (row.kind === 'income' || row.kind === 'expense') {
+        if (row.currency !== account.currency) continue;
         const matches = row.accountId
           ? row.accountId === account.id
           : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
@@ -279,7 +281,9 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
           ? row.toAccountId === account.id
           : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
         if (isSource === isDest) continue;
-        const amount = toMilliUnits(row.amount || 0);
+        if (isSource && row.currency !== account.currency) continue;
+        if (isDest && (row.toCurrency || row.currency) !== account.currency) continue;
+        const amount = toMilliUnits(isSource ? row.amount || 0 : row.convertedAmount || row.amount || 0);
         delta += isSource ? -amount : amount;
       }
     }
