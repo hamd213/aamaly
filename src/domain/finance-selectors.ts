@@ -698,7 +698,7 @@ export function computeSmartGoalPlans(
 
   const add = (map: Record<string, number>, currency: string, value: number) => {
     if (!Number.isFinite(value) || value <= 0) return;
-    map[currency] = (map[currency] || 0) + value;
+    map[currency] = sumMoneyValues([map[currency] || 0, value]);
   };
 
   const salaryIncomeRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
@@ -745,10 +745,10 @@ export function computeSmartGoalPlans(
 
   const installmentRemaining = (row: FinanceRecord) => {
     if (row.payments?.length) {
-      return Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, p) => sum + parseFlexibleNumber(p.amount || 0), 0));
+      return Math.max(0, sumMoneyValues([parseFlexibleNumber(row.amount || 0), -sumMoneyValues(row.payments.map(p => p.amount || 0))]));
     }
     if (row.tranches?.length) {
-      return row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0);
+      return sumMoneyValues(row.tranches.filter(part => part.status !== 'collected').map(part => part.amount || 0));
     }
     return row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
   };
@@ -778,17 +778,17 @@ export function computeSmartGoalPlans(
     .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
     .forEach(account => {
       const cur = account.currency || 'KWD';
-      cash[cur] = (cash[cur] || 0) + (availableBalances[account.id] || 0);
+      cash[cur] = sumMoneyValues([cash[cur] || 0, availableBalances[account.id] || 0]);
     });
 
   const deployableCash: Record<string, number> = {};
   for (const cur of Object.keys(cash)) {
-    const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
+    const reserve = Math.max(0, sumMoneyValues([(cash[cur] || 0) * emergencyReserveRatio]));
     // Compare the emergency reserve with recurring monthly obligations only.
     // Protect one-time commitments and installments separately, including current-month due items.
     const recurringBuffer = Math.max(reserve, Math.max(0, recurringObligations[cur] || 0));
-    const bufferNeeded = recurringBuffer + Math.max(0, upcomingOneTimeObligations[cur] || 0);
-    deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
+    const bufferNeeded = sumMoneyValues([recurringBuffer, Math.max(0, upcomingOneTimeObligations[cur] || 0)]);
+    deployableCash[cur] = Math.max(0, sumMoneyValues([cash[cur] || 0, -bufferNeeded]));
   }
 
   const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
@@ -802,7 +802,7 @@ export function computeSmartGoalPlans(
   const surplusByCurrency = Object.fromEntries(
     Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(cur => [
       cur,
-      Math.max(0, (income[cur] || 0) - (obligations[cur] || 0)),
+      Math.max(0, sumMoneyValues([income[cur] || 0, -(obligations[cur] || 0)])),
     ])
   ) as Record<string, number>;
 
