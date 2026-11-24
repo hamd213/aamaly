@@ -258,7 +258,7 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
   );
 }
 
-function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
@@ -879,6 +879,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!openCreateSignal) return;
     if (section === 'salary') {
       openSalaryCreate(quickAddType === 'income' ? 'income' : 'commitment');
+      onCreateSignalHandled?.(openCreateSignal);
       return;
     }
     openCreate();
@@ -892,6 +893,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     } else if (quickAddType === 'income' || quickAddType === 'expense' || quickAddType === 'transfer') {
       setDraft(prev => ({ ...prev, kind: quickAddType, title: quickAddType === 'income' ? 'إيراد جديد' : quickAddType === 'expense' ? 'مصروف جديد' : 'تحويل جديد' }));
     }
+    onCreateSignalHandled?.(openCreateSignal);
   }, [openCreateSignal]);
   const openEdit = (record: RecordItem) => {
     if (section === 'commitments' && (all.salary ?? []).some(row => row.id === record.id && row.plannerType === 'commitment')) {
@@ -4446,7 +4448,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   </section>;
 }
 
-function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { language: Lang; openCreateSignal?: number; quickAddType?: string }) {
+function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
   const rtl = language === 'ar';
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
@@ -4456,11 +4458,18 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
     } catch { return 'money'; }
   });
   useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
+  const targetTab: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
+  const [pendingCreateSignal, setPendingCreateSignal] = useState(0);
   useEffect(() => {
     if (!openCreateSignal) return;
-    const target: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
-    setTab(target);
-  }, [openCreateSignal, quickAddType]);
+    setTab(targetTab);
+    setPendingCreateSignal(openCreateSignal);
+  }, [openCreateSignal, targetTab]);
+  const childCreateSignal = tab === targetTab ? pendingCreateSignal : 0;
+  const handleCreateSignalHandled = (signal: number) => {
+    setPendingCreateSignal(current => current === signal ? 0 : current);
+    onCreateSignalHandled?.(signal);
+  };
   const tabs: { id: ModuleSection | 'cards'; ar: string; en: string }[] = [
     { id: 'money', ar: 'الحسابات', en: 'Accounts' },
     { id: 'cards', ar: 'الفيز', en: 'Credit cards' },
@@ -4479,12 +4488,12 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '' }: { lan
         <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
         <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
       </nav>}
-      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>}
+      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled}/>}
     </div>
   </div>;
 }
 
-export default function WorkspaceModule({ section, language, openCreateSignal = 0, quickAddType = '' }: { section: Section; language: Lang; openCreateSignal?: number; quickAddType?: string }) {
-  if (section === 'finance') return <FinanceHub language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>;
-  return <WorkspaceSection section={section} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType}/>;
+export default function WorkspaceModule({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { section: Section; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
+  if (section === 'finance') return <FinanceHub language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={onCreateSignalHandled}/>;
+  return <WorkspaceSection section={section} language={language} openCreateSignal={openCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={onCreateSignalHandled}/>;
 }
