@@ -269,6 +269,52 @@ describe('selected financial regression coverage', () => {
     expect(summary.ownerLiability).toBe(900);
   });
 
+  it('keeps explicit legacy maintenance rows separate from property installments and counts them once', () => {
+    const asset: FinanceRecord = {
+      id: 'property-maintenance',
+      title: 'Property with maintenance row',
+      amount: '1000.000',
+      currency: 'KWD',
+      date: '2026-11-01',
+      ownershipSharePercent: '50',
+      downPayment: '100.000',
+      downPaymentStatus: 'paid',
+      maintenanceDeposit: '100.000',
+      maintenanceDepositStatus: 'upcoming',
+    };
+    const rows: FinanceRecord[] = [
+      {
+        id: 'regular-installment',
+        title: 'Regular installment',
+        amount: '900.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'upcoming',
+        scheduleType: 'property',
+      },
+      {
+        id: 'legacy-maintenance',
+        title: 'Maintenance deposit',
+        amount: '100.000',
+        currency: 'KWD',
+        date: '2026-11-15',
+        status: 'paid',
+        rowType: 'maintenance',
+        scheduleType: 'property',
+      },
+    ];
+
+    const summary = computePropertyFinancials(asset, rows);
+    expect(summary.propertyValue).toBe(1000);
+    expect(summary.installmentsTotal).toBe(900);
+    expect(summary.maintenanceDeposit).toBe(100);
+    expect(summary.maintenancePaid).toBe(100);
+    expect(summary.totalCost).toBe(1100);
+    expect(summary.totalPaid).toBe(200);
+    expect(summary.totalRemaining).toBe(900);
+    expect(summary.ownerLiability).toBe(450);
+  });
+
   it('reconciles shared property ownership, maintenance deposit, down payment, and partial owner/partner payments consistently', () => {
     const asset: FinanceRecord = {
       id: 'prop-1',
