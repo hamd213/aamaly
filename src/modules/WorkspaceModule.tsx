@@ -3707,6 +3707,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       const displayAmount = isIncomingTransfer ? (move.convertedAmount || move.amount) : move.amount;
                       const displayCurrency = isIncomingTransfer ? (move.toCurrency || move.currency) : move.currency;
                       const isDebit = move.kind === 'expense' || isOutgoingTransfer;
+                      const pendingLabel = move.status === 'pending' ? text(c('معلّق · ','Pending · ')) : '';
                       const kindLabel = move.kind === 'income'
                         ? text(c('إيداع / إيراد','Income'))
                         : move.kind === 'expense'
@@ -3718,7 +3719,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         <tr key={move.id}>
                           <td>{move.date || '—'}</td>
                           <td>{move.title || move.category || '—'}</td>
-                          <td>{kindLabel}</td>
+                          <td>{pendingLabel + kindLabel}</td>
                           <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
                             {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
