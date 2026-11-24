@@ -79,11 +79,7 @@ function readTable(table: string): LocalRow[] {
 }
 
 function writeTable(table: string, rows: LocalRow[]): void {
-  try {
-    window.localStorage.setItem(LOCAL_DB_PREFIX + table, JSON.stringify(rows));
-  } catch {
-    // Ignore storage quota or access errors.
-  }
+  window.localStorage.setItem(LOCAL_DB_PREFIX + table, JSON.stringify(rows));
 }
 
 function createLocalQueryBuilder(table: string) {
@@ -152,8 +148,12 @@ function createLocalQueryBuilder(table: string) {
           rows.push({ id: item.id ?? crypto.randomUUID?.() ?? String(Date.now()), ...item });
         }
       }
-      writeTable(table, rows);
-      return Promise.resolve({ data: incoming, error: null });
+      try {
+        writeTable(table, rows);
+        return Promise.resolve({ data: incoming, error: null });
+      } catch (caught) {
+        return Promise.resolve({ data: null, error: { message: caught instanceof Error ? caught.message : 'Local storage write failed.', code: 'LOCAL_STORAGE_WRITE_FAILED' } });
+      }
     },
     insert(values: LocalRow | LocalRow[]) {
       const incoming = (Array.isArray(values) ? values : [values]).map(item => ({
@@ -163,8 +163,12 @@ function createLocalQueryBuilder(table: string) {
       }));
       const rows = readTable(table);
       rows.push(...incoming);
-      writeTable(table, rows);
-      return Promise.resolve({ data: incoming, error: null });
+      try {
+        writeTable(table, rows);
+        return Promise.resolve({ data: incoming, error: null });
+      } catch (caught) {
+        return Promise.resolve({ data: null, error: { message: caught instanceof Error ? caught.message : 'Local storage write failed.', code: 'LOCAL_STORAGE_WRITE_FAILED' } });
+      }
     },
     then<TResult1 = QueryResult, TResult2 = never>(
       onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
