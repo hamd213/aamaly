@@ -306,10 +306,9 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     try { localStorage.setItem(EMPLOYMENT_PROFILE_KEY, JSON.stringify(profile)); setSaved(true); }
     catch { setSaved(false); }
   }, [profile]);
-  const update = <K extends keyof EmploymentProfile>(key: K, value: EmploymentProfile[K]) => setProfile(prev => ({ ...prev, [key]: value }));
+  const update = <K extends keyof EmploymentProfile,>(key: K, value: EmploymentProfile[K]) => setProfile(prev => ({ ...prev, [key]: value }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
-  const targetDate = profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate;
-  const cash = useMemo(() => {
+    const cash = useMemo(() => {
     const result: Record<string, number> = {};
     const moneyRows = (all.money || []).filter(row => !row.isDemo);
     const balances = computeAccountBalances(moneyRows as unknown as FinanceRecord[]);
@@ -379,14 +378,15 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     }
     return { income, dueCommitments, dueInstallments, outstandingInstallments };
   }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart]);
-  const serviceDays = dateDaysBetween(profile.serviceStartDate, profile.travelDate);
+  const employmentEndDate = profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate;
+  const serviceDays = dateDaysBetween(profile.serviceStartDate, employmentEndDate);
   const serviceYears = serviceDays / 365.25;
   const dailyWage = wage / 26;
   const grossIndemnity = Math.min(18 * wage, dailyWage * 15 * Math.min(serviceYears, 5) + wage * Math.max(0, serviceYears - 5));
   const resignationFactor = serviceYears < 3 ? 0 : serviceYears < 5 ? 0.5 : serviceYears < 10 ? 2/3 : 1;
   const indemnityFactor = profile.terminationReason === 'employer' || profile.terminationReason === 'expiry' ? 1 : profile.contractType === 'unlimited' ? resignationFactor : 0;
   const indemnity = grossIndemnity * indemnityFactor;
-  const leaveDaysAccrued = Math.max(0, parseFlexibleNumber(profile.leaveBalance || 0) + dateDaysBetween(profile.leaveBalanceDate, profile.travelDate) * 30 / 365.25);
+  const leaveDaysAccrued = Math.max(0, parseFlexibleNumber(profile.leaveBalance || 0) + dateDaysBetween(profile.leaveBalanceDate, employmentEndDate) * 30 / 365.25);
   const leaveDaysUsed = profile.scenario === 'leave' ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
   const remainingLeave = Math.max(0, leaveDaysAccrued - leaveDaysUsed);
   const leaveCash = profile.scenario === 'termination' ? remainingLeave * dailyWage : 0;
