@@ -1564,6 +1564,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       downPaymentStatus: ((head.downPaymentStatus || prop?.downPaymentStatus) === 'paid' ? 'paid' : 'upcoming'),
       downPaymentPaymentMethod: head.downPaymentPaymentMethod || prop?.downPaymentPaymentMethod || '',
       downPaymentNotes: head.downPaymentNotes || prop?.downPaymentNotes || '',
+      adminFees: head.adminFees || prop?.adminFees || '',
+      adminFeesDate: head.adminFeesDate || prop?.adminFeesDate || '',
+      adminFeesStatus: ((head.adminFeesStatus || prop?.adminFeesStatus) === 'upcoming' ? 'upcoming' : 'paid'),
+      insuranceFee: head.insuranceFee || prop?.insuranceFee || '',
+      insuranceDate: head.insuranceDate || prop?.insuranceDate || '',
+      insuranceStatus: ((head.insuranceStatus || prop?.insuranceStatus) === 'paid' ? 'paid' : 'upcoming'),
       maintenanceDeposit: head.maintenanceDeposit || prop?.maintenanceDeposit || '',
       maintenanceDate: head.maintenanceDate || prop?.maintenanceDate || '',
       maintenanceDepositStatus: ((head.maintenanceDepositStatus || prop?.maintenanceDepositStatus) === 'paid' ? 'paid' : 'upcoming'),
@@ -1580,6 +1586,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const linkedAcc = (all.money ?? []).find(row => row.id === editingSchedule.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+    const propertyCharges = [
+      { type: 'downPayment' as const, amount: editingSchedule.downPayment, date: editingSchedule.downPaymentDate, status: editingSchedule.downPaymentStatus, label: 'مقدم العقار', category: 'مقدم عقار' },
+      { type: 'adminFees' as const, amount: editingSchedule.adminFees, date: editingSchedule.adminFeesDate, status: editingSchedule.adminFeesStatus, label: 'المصاريف الإدارية', category: 'مصاريف إدارية للعقار' },
+      { type: 'insurance' as const, amount: editingSchedule.insuranceFee, date: editingSchedule.insuranceDate, status: editingSchedule.insuranceStatus, label: 'تأمين العقار', category: 'تأمين عقار' },
+      { type: 'maintenanceDeposit' as const, amount: editingSchedule.maintenanceDeposit, date: editingSchedule.maintenanceDate, status: editingSchedule.maintenanceDepositStatus, label: 'وديعة الصيانة', category: 'وديعة صيانة' },
+    ];
+    const paidPropertyCharges = editingSchedule.scheduleType === 'property'
+      ? propertyCharges.filter(charge => charge.status === 'paid' && parseFlexibleNumber(charge.amount || 0) > 0)
+      : [];
+    if (paidPropertyCharges.length && (!linkedAcc || linkedAcc.currency !== editingSchedule.currency)) {
+      setNotice(text(c('اختر حساباً بنكياً أو نقدياً بنفس عملة العقار قبل تسجيل أي رسم كمدفوع.','Choose a bank or cash account in the property currency before marking any property charge as paid.')));
+      return;
+    }
+    if (paidPropertyCharges.some(charge => !/^\\d{4}-\\d{2}-\\d{2}$/.test(charge.date || ''))) {
+      setNotice(text(c('أدخل تاريخ السداد الفعلي لكل رسم مدفوع.','Enter the actual payment date for every charge marked as paid.')));
+      return;
+    }
     setAll(prev => {
       const targetRows = (prev.installments ?? []).filter(row => (row.scheduleId ?? row.id) === editingSchedule.id);
       const assetId = targetRows[0]?.assetId;
@@ -1602,9 +1625,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           downPaymentStatus: editingSchedule.scheduleType === 'property' ? editingSchedule.downPaymentStatus : undefined,
           downPaymentPaymentMethod: editingSchedule.scheduleType === 'property' ? editingSchedule.downPaymentPaymentMethod : undefined,
           downPaymentNotes: editingSchedule.scheduleType === 'property' ? editingSchedule.downPaymentNotes : undefined,
+          adminFees: editingSchedule.scheduleType === 'property' ? editingSchedule.adminFees : undefined,
+          adminFeesDate: editingSchedule.scheduleType === 'property' ? editingSchedule.adminFeesDate : undefined,
+          adminFeesStatus: editingSchedule.scheduleType === 'property' ? editingSchedule.adminFeesStatus : undefined,
+          insuranceFee: editingSchedule.scheduleType === 'property' ? editingSchedule.insuranceFee : undefined,
+          insuranceDate: editingSchedule.scheduleType === 'property' ? editingSchedule.insuranceDate : undefined,
+          insuranceStatus: editingSchedule.scheduleType === 'property' ? editingSchedule.insuranceStatus : undefined,
           maintenanceDeposit: editingSchedule.scheduleType === 'property' ? editingSchedule.maintenanceDeposit : undefined,
           maintenanceDate: editingSchedule.scheduleType === 'property' ? editingSchedule.maintenanceDate : undefined,
           maintenanceDepositStatus: editingSchedule.scheduleType === 'property' ? editingSchedule.maintenanceDepositStatus : undefined,
+          updatedAt: new Date().toISOString(),
           amount: nextAmount,
         };
       });
@@ -1624,13 +1654,42 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               downPaymentStatus: editingSchedule.downPaymentStatus,
               downPaymentPaymentMethod: editingSchedule.downPaymentPaymentMethod,
               downPaymentNotes: editingSchedule.downPaymentNotes,
+              adminFees: editingSchedule.adminFees,
+              adminFeesDate: editingSchedule.adminFeesDate,
+              adminFeesStatus: editingSchedule.adminFeesStatus,
+              insuranceFee: editingSchedule.insuranceFee,
+              insuranceDate: editingSchedule.insuranceDate,
+              insuranceStatus: editingSchedule.insuranceStatus,
               maintenanceDeposit: editingSchedule.maintenanceDeposit,
               maintenanceDate: editingSchedule.maintenanceDate,
               maintenanceDepositStatus: editingSchedule.maintenanceDepositStatus,
+              updatedAt: new Date().toISOString(),
             };
           })
         : prev.wealth;
-      return { ...prev, installments: nextInstallments, ...(nextWealth ? { wealth: nextWealth } : {}) };
+      const propertyLedgerRows: RecordItem[] = paidPropertyCharges.map(charge => ({
+        id: 'property-charge-ledger-' + charge.type + '-' + editingSchedule.id,
+        sourcePropertyChargeId: editingSchedule.id,
+        sourcePropertyChargeType: charge.type,
+        title: cleanTitle + ' · ' + charge.label,
+        amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
+        currency: editingSchedule.currency,
+        date: charge.date,
+        status: 'completed',
+        details: 'Property charge payment posted from the selected funding account',
+        related: cleanTitle,
+        kind: 'expense',
+        category: charge.category,
+        accountId: linkedAcc!.id,
+        accountName: linkedAcc!.title,
+        paymentMethod: linkedAcc!.title,
+        updatedAt: new Date().toISOString(),
+      }));
+      const nextMoney = [
+        ...(prev.money ?? []).filter(row => row.sourcePropertyChargeId !== editingSchedule.id),
+        ...propertyLedgerRows,
+      ];
+      return { ...prev, installments: nextInstallments, money: nextMoney, ...(nextWealth ? { wealth: nextWealth } : {}) };
     });
     setEditingSchedule(null);
     setNotice(text(c('تم حفظ تعديلات جدول الأقساط بنجاح.','Installment schedule changes saved.')));
