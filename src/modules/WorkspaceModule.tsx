@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, computeAccountBalances, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, computeAccountBalances, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -754,20 +754,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const currencies = [...new Set(accounts.map(account => account.currency || 'KWD'))];
     return currencies.map(currency => {
       const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
-      const opening = currencyAccounts.reduce((sum, account) => sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0), 0);
-      const ending = currencyAccounts.reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
+      const openingValues = currencyAccounts.map(account => account.openingBalance ?? account.amount ?? 0);
+      const opening = sumMoneyValues(openingValues);
+      const ending = sumMoneyValues(currencyAccounts.map(account => availableBalances[account.id] ?? 0));
       const linked = rows.filter(row => row.status !== 'pending' && row.currency === currency && (row.kind === 'income' || row.kind === 'expense') && currencyAccounts.some(account =>
         row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
-      const linkedIncome = linked.filter(row => row.kind === 'income').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      const linkedExpense = linked.filter(row => row.kind === 'expense').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      const outgoingTransfers = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && row.currency === currency && currencyAccounts.some(account =>
-        row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
-        .reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      const incomingTransfers = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
-        row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
-        .reduce((sum, row) => sum + parseFlexibleNumber(row.convertedAmount || row.amount || 0), 0);
-      const expected = opening + linkedIncome - linkedExpense - outgoingTransfers + incomingTransfers;
-      return { currency, opening, linkedIncome, linkedExpense, outgoingTransfers, incomingTransfers, expected, ending, difference: ending - expected, accountCount: currencyAccounts.length };
+      const incomeRows = linked.filter(row => row.kind === 'income');
+      const expenseRows = linked.filter(row => row.kind === 'expense');
+      const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
+      const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
+      const outgoingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && row.currency === currency && currencyAccounts.some(account =>
+        row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
+      const incomingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
+        row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
+      const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
+      const incomingTransfers = sumMoneyValues(incomingTransferRows.map(row =>
+        row.toCurrency && row.toCurrency !== row.currency ? (row.convertedAmount || row.amount || 0) : (row.amount || 0)));
+      const expected = sumMoneyValues([
+        ...openingValues,
+        ...incomeRows.map(row => row.amount || 0),
+        ...incomingTransferRows.map(row => row.toCurrency && row.toCurrency !== row.currency ? (row.convertedAmount || row.amount || 0) : (row.amount || 0)),
+        ...expenseRows.map(row => -parseFlexibleNumber(row.amount || 0)),
+        ...outgoingTransferRows.map(row => -parseFlexibleNumber(row.amount || 0)),
+      ]);
+      const difference = sumMoneyValues([ending, -expected]);
+      return { currency, opening, linkedIncome, linkedExpense, outgoingTransfers, incomingTransfers, expected, ending, difference, accountCount: currencyAccounts.length };
     });
   }, [all.money, availableBalances]);
   const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
@@ -3528,21 +3539,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const isDestination = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
           return (isSource && row.currency === account.currency) || (isDestination && (row.toCurrency || row.currency) === account.currency);
         }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-        let inflow = 0;
-        let outflow = 0;
-        for (const row of movements) {
-          if (row.status === 'pending') continue;
-          const amt = parseFlexibleNumber(row.amount || 0);
-          if (row.kind === 'income') inflow += amt;
-          else if (row.kind === 'expense') outflow += amt;
-          else if (row.kind === 'transfer') {
-            const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
-            const isDest = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
-            if (isSource && row.currency === account.currency) outflow += amt;
-            if (isDest && (row.toCurrency || row.currency) === account.currency) inflow += parseFlexibleNumber(row.convertedAmount || row.amount || 0);
-          }
-        }
-        const current = availableBalances[account.id] ?? (opening + inflow - outflow);
+        const postedMovements = movements.filter(row => row.status !== 'pending');
+        const incomingRows = postedMovements.filter(row => row.kind === 'income' ||
+          (row.kind === 'transfer' && (row.toCurrency || row.currency) === account.currency &&
+            (row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName)));
+        const outgoingRows = postedMovements.filter(row => row.kind === 'expense' ||
+          (row.kind === 'transfer' && row.currency === account.currency &&
+            (row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName)));
+        const inflow = sumMoneyValues(incomingRows.map(row =>
+          row.kind === 'transfer' && row.toCurrency && row.toCurrency !== row.currency ? (row.convertedAmount || row.amount || 0) : (row.amount || 0)));
+        const outflow = sumMoneyValues(outgoingRows.map(row => row.amount || 0));
+        const current = availableBalances[account.id] ?? sumMoneyValues([opening, inflow, -outflow]);
         return { opening, inflow, outflow, current, movements };
       };
 
