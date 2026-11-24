@@ -638,23 +638,28 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
 
     void (async () => {
       try {
-        const { error } = await supabase.from('user_data').upsert({
-          user_id: user.id,
-          data: payload,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' });
-        if (error) {
-          console.error('Aamaly cloud sync failed:', error);
-          setOffline(true);
+        const saved = await pushCloudSnapshotWithRetry(user.id, payload, cloudUpdatedAtRef.current);
+        cloudUpdatedAtRef.current = saved.updatedAt;
+        const latestLocal = readLocalData();
+        const mergedLocal = mergeLocalAndCloudData(latestLocal, saved.data);
+        const mergedHash = stableStringify(mergedLocal);
+        const latestLocalHash = stableStringify(latestLocal);
+        const savedHash = stableStringify(saved.data);
+
+        if (mergedHash !== latestLocalHash) {
+          applyingCloudRef.current = true;
+          restoreLocalData(mergedLocal);
+          window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+          window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
+        }
+
+        lastPushedHashRef.current = savedHash;
+        setOffline(false);
+        if (mergedHash === savedHash) {
+          try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
         } else {
-          lastPushedHashRef.current = payloadHash;
-          setOffline(false);
-          // Clear the dirty marker only if no newer local edit happened during this request.
-          if (stableStringify(readLocalData()) === payloadHash) {
-            try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
-          } else {
-            syncQueuedRef.current = true;
-          }
+          try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+          syncQueuedRef.current = true;
         }
       } catch (error) {
         console.error('Aamaly cloud sync failed:', error);
