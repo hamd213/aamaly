@@ -1019,7 +1019,7 @@ export function buildFinancialContextForAI(
       const start = (row.startDate || row.date || '').slice(0, 7);
       const end = (row.endDate || '').slice(0, 7);
       if (rec === 'once') {
-        const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date) : (row.date || '').slice(0, 7);
+        const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date, salaryDay) : (row.date || '').slice(0, 7);
         return m === targetMonth;
       }
       if (start && start > targetMonth) return false;
