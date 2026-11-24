@@ -563,7 +563,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
 
       const fetchPromise = supabase
         .from('user_data')
-        .select('data')
+        .select('data,updated_at')
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -574,34 +574,44 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
       const { data: row, error } = await Promise.race([fetchPromise, timeoutPromise]);
       if (error) throw error;
 
+      const initialSnapshot = toCloudSnapshot(row);
+      cloudUpdatedAtRef.current = initialSnapshot?.updatedAt ?? null;
       const localData = readLocalData();
-      const cloudData = row?.data && typeof row.data === 'object'
-        ? row.data as Record<string, unknown> : {};
+      const cloudData = initialSnapshot?.data ?? {};
       const hasCloudData = Object.keys(cloudData).length > 0;
       const hasLocalDirtyEdits = localStorage.getItem(DIRTY_KEY) === '1';
-
-      // Authoritative cloud load when no offline local edits are pending (prevents deleted rows resurrecting).
       const resolvedData = hasCloudData && !hasLocalDirtyEdits
         ? cloudData
         : mergeLocalAndCloudData(localData, cloudData);
 
+      let persistedSnapshot: CloudSnapshot = {
+        data: resolvedData,
+        updatedAt: initialSnapshot?.updatedAt ?? '',
+      };
+      if (!hasCloudData || hasLocalDirtyEdits || stableStringify(resolvedData) !== stableStringify(cloudData)) {
+        persistedSnapshot = await pushCloudSnapshotWithRetry(user.id, resolvedData, cloudUpdatedAtRef.current);
+        cloudUpdatedAtRef.current = persistedSnapshot.updatedAt;
+      }
+
+      const latestLocalData = readLocalData();
+      const finalLocalData = mergeLocalAndCloudData(latestLocalData, persistedSnapshot.data);
       applyingCloudRef.current = true;
-      restoreLocalData(resolvedData);
-      lastPushedHashRef.current = stableStringify(resolvedData);
+      restoreLocalData(finalLocalData);
+      lastPushedHashRef.current = stableStringify(persistedSnapshot.data);
       window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
       window.setTimeout(() => { applyingCloudRef.current = false; }, 50);
 
-      if (!hasCloudData || hasLocalDirtyEdits || stableStringify(resolvedData) !== stableStringify(cloudData)) {
-        const { error: saveError } = await supabase.from('user_data').upsert({
-          user_id: user.id,
-          data: resolvedData,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' });
-        if (saveError) throw saveError;
+      if (stableStringify(finalLocalData) === stableStringify(persistedSnapshot.data)) {
+        try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+      } else {
+        try { localStorage.setItem(DIRTY_KEY, '1'); } catch { /* ignore */ }
+        syncQueuedRef.current = true;
       }
 
-      try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
       if (active) { setOffline(false); setReady(true); }
+      if (syncQueuedRef.current) {
+        window.setTimeout(() => flushSync(), 0);
+      }
     };
 
     initialise().catch(error => {
