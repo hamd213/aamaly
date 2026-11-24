@@ -51,6 +51,10 @@ type RecordItem = {
   occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   sourceSalaryMonth?: string;
   assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
+  purchaseAmount?: string; purchaseDate?: string; rentalIncomeMonthly?: string;
+  vehicleMake?: string; vehicleModel?: string; vehicleYear?: string; vehicleOdometer?: string;
+  goldWeightGrams?: string; goldKarat?: string;
+  investmentUnits?: string; investmentAnnualReturn?: string;
   ownershipSharePercent?: string;
   partnerName?: string;
   goalSavedAmount?: string;
@@ -758,11 +762,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
     const currency = asset.currency || 'KWD';
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
-    const linkedRows = (all.installments ?? []).filter(row => row.scheduleType === 'property' && (row.assetId === asset.id || (row.related || '').trim().toLocaleLowerCase() === asset.title.trim().toLocaleLowerCase()));
-    const property = computePropertyFinancials(asset as FinanceRecord, linkedRows as FinanceRecord[]);
-    acc[currency] = sumMoneyValues([acc[currency] ?? 0, property.propertyValue * share]);
+    // `amount` is the latest market valuation; purchase price and installment schedule are historical/cost data.
+    acc[currency] = sumMoneyValues([acc[currency] ?? 0, parseFlexibleNumber(asset.amount || 0) * share]);
     return acc;
-  }, {} as Record<string, number>), [all.wealth, all.installments]);
+  }, {} as Record<string, number>), [all.wealth]);
+  const wealthCashTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash')).reduce((acc, account) => {
+    const currency = account.currency || 'KWD';
+    acc[currency] = sumMoneyValues([acc[currency] ?? 0, availableBalances[account.id] ?? parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0)]);
+    return acc;
+  }, {} as Record<string, number>), [all.money, availableBalances]);
+  const wealthNetWorth = useMemo(() => {
+    const currencies = new Set([...Object.keys(wealthTotals), ...Object.keys(wealthCashTotals), ...Object.keys(wealthLiabilities)]);
+    return Object.fromEntries([...currencies].map(currency => [currency, sumMoneyValues([wealthTotals[currency] ?? 0, wealthCashTotals[currency] ?? 0, -(wealthLiabilities[currency] ?? 0)])]));
+  }, [wealthTotals, wealthCashTotals, wealthLiabilities]);
   const wealthLiabilities = useMemo(() => {
     const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
     return assets.reduce((acc, asset) => {
@@ -3195,7 +3207,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       </>;
     })() : <>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-      {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('إجمالي قيمة الأصول','Net value by currency'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('إجمالي الالتزامات المرتبطة','Linked liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
+      {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('القيمة السوقية لنصيبك من الأصول','Your share of current asset values'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الأرصدة النقدية والبنكية','Cash & bank balances'))}</span><strong>{Object.keys(wealthCashTotals).length?Object.entries(wealthCashTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الالتزامات المتبقية','Outstanding liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('صافي الثروة','Net worth'))}</span><strong>{Object.keys(wealthNetWorth).length?Object.entries(wealthNetWorth).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
     {notice && <p className="aw-notice" role="status">{notice}</p>}
@@ -3322,7 +3334,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>
         </div>
         <div className="aw-report-list aw-asset-detail-list">
-          <div><span>{text(c('القيمة المسجلة','Recorded value'))}</span><strong>{currencyFormat(asset.amount, asset.currency, language)}</strong></div>
+          <div><span>{text(c('القيمة السوقية الحالية','Current market value'))}</span><strong>{currencyFormat(asset.amount, asset.currency, language)}</strong></div>
+          {asset.purchaseAmount && <div><span>{text(c('سعر الشراء الأصلي','Original purchase price'))}</span><strong>{currencyFormat(asset.purchaseAmount, asset.currency, language)}</strong></div>}
+          {asset.purchaseDate && <div><span>{text(c('تاريخ الشراء','Purchase date'))}</span><strong>{asset.purchaseDate}</strong></div>}
+          {asset.rentalIncomeMonthly && <div><span>{text(c('الإيجار الشهري المتوقع','Expected monthly rent'))}</span><strong>{currencyFormat(asset.rentalIncomeMonthly, asset.currency, language)}</strong></div>}
+          {asset.vehicleMake || asset.vehicleModel ? <div><span>{text(c('بيانات السيارة','Vehicle details'))}</span><strong>{[asset.vehicleMake,asset.vehicleModel,asset.vehicleYear].filter(Boolean).join(' · ')}</strong></div> : null}
+          {asset.vehicleOdometer && <div><span>{text(c('عداد الكيلومترات','Odometer'))}</span><strong>{asset.vehicleOdometer} km</strong></div>}
+          {asset.goldWeightGrams && <div><span>{text(c('الوزن والعيار','Weight & karat'))}</span><strong>{asset.goldWeightGrams} g · {asset.goldKarat || '21'}K</strong></div>}
+          {asset.investmentUnits && <div><span>{text(c('عدد الوحدات / الأسهم','Units / shares'))}</span><strong>{asset.investmentUnits}</strong></div>}
+          {asset.investmentAnnualReturn && <div><span>{text(c('العائد السنوي المتوقع','Expected annual return'))}</span><strong>{asset.investmentAnnualReturn}%</strong></div>}
           {displayArea && <div><span>{text(c('المساحة','Area'))}</span><strong>{displayArea} {text(c('م²','m²'))}</strong></div>}
           {displayPricePerMeter && <div><span>{text(c('سعر المتر','Price per m²'))}</span><strong>{currencyFormat(displayPricePerMeter, asset.currency, language)}</strong></div>}
           <div><span>{text(c('الالتزامات المتبقية','Outstanding installments'))}</span><strong>{currencyFormat(String(remaining), asset.currency, language)}</strong></div>
