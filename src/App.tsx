@@ -480,7 +480,7 @@ function App() {
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.','An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
-  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); syncNow(); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const navTitle = (id: Section) => labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
