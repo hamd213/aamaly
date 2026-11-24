@@ -305,11 +305,11 @@ export function computeAccountBalanceList(moneyRows: FinanceRecord[]): AccountBa
 }
 
 export function computeCurrencyTotals(moneyRows: FinanceRecord[]): Record<string, number> {
-  const list = computeAccountBalanceList(moneyRows);
-  return list.reduce<Record<string, number>>((acc, item) => {
-    acc[item.currency] = (acc[item.currency] ?? 0) + item.balance;
-    return acc;
-  }, {});
+  const totals = new Map<string, bigint>();
+  for (const item of computeAccountBalanceList(moneyRows)) {
+    totals.set(item.currency, (totals.get(item.currency) ?? 0n) + toMilliUnits(item.balance));
+  }
+  return Object.fromEntries([...totals.entries()].map(([currency, amount]) => [currency, Number(amount) / 1000]));
 }
 
 export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?: string) {
