@@ -191,10 +191,9 @@ export function salaryMonthForDueDate(date: string, salaryDay = 25): string {
  */
 export function getUpcomingPropertyCharges(
   installmentRows: readonly FinanceRecord[],
-  salaryDay = 25,
 ): FinanceRecord[] {
   return installmentRows
-    .filter(row => row.scheduleType === 'property' &&
+    .filter(row => !row.isDemo && row.scheduleType === 'property' &&
       (row.scheduleId ? installmentRows.find(item => item.scheduleId === row.scheduleId)?.id === row.id : true))
     .flatMap(row => {
       const scheduleId = row.scheduleId || row.id;
@@ -707,7 +706,7 @@ export function computeSmartGoalPlans(
     .forEach(row => commitmentMap.set(row.id, row));
 
   const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
-  const propertyChargeRows = getUpcomingPropertyCharges(all.installments || [], salaryDay);
+  const propertyChargeRows = getUpcomingPropertyCharges(all.installments || []);
   propertyChargeRows.forEach(row => {
     const dueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
     const cur = row.currency || 'KWD';
@@ -994,14 +993,14 @@ export function buildFinancialContextForAI(
   // 5. Open Commitments & Upcoming Installments
   const openCommitments = real('commitments').filter(isRecordOpen);
   const openInstallments = real('installments').filter(isRecordOpen);
-  const propertyChargeObligations = getUpcomingPropertyCharges(real('installments'), salaryDay);
+  const propertyChargeObligations = getUpcomingPropertyCharges(real('installments'));
   const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations]
     .filter(r => r.date)
     .sort((a, b) => a.date.localeCompare(b.date));
   const overdueCount = upcomingAll.filter(r => r.date < todayStr).length;
   lines.push(ar
-    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
-    : `\n[5] Open Obligations & Installments (${openCommitments.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
+    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
+    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
   for (const row of upcomingAll.slice(0, 10)) {
     const amt = parseFlexibleNumber(row.amount || 0);
     const tag = row.date < todayStr ? (ar ? ' [متأخر]' : ' [OVERDUE]') : '';
@@ -1060,7 +1059,7 @@ export function buildFinancialContextForAI(
     ...propertyChargeObligations.map(r => r.currency || 'KWD'),
   ]));
 
-  if (salaryRows.length || openCommitments.length || openInstallments.length) {
+  if (salaryRows.length || openCommitments.length || openInstallments.length || propertyChargeObligations.length) {
     lines.push(ar ? '\n[6] خطة الراتب وتوقعات التدفق النقدي لـ 3 أشهر قادمة:' : '\n[6] Salary Plan & 3-Month Cash-Flow Projection:');
     for (const s of salaryRows.slice(0, 6)) {
       const amt = parseFlexibleNumber(s.amount || 0);
