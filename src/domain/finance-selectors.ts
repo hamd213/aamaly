@@ -272,7 +272,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
 
   for (const account of accounts) {
     const accountName = (account.title ?? '').trim().toLocaleLowerCase();
-    const opening = toMilliUnits(account.openingBalance ?? account.amount ?? 0);
+    const opening = toMilliUnits(account.openingBalance || account.amount || 0);
     let delta = 0n;
 
     for (const row of rows) {
