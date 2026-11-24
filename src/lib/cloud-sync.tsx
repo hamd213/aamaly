@@ -367,16 +367,22 @@ export function mergeCreditCardStores(
 
   const mergeList = (cloudList: unknown[] = [], localList: unknown[] = []) => {
     const byId = new Map<string, unknown>();
-    for (const item of cloudList) {
-      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
-      if (!id || deletedTombstones[id]) continue;
-      byId.set(id, item);
-    }
-    for (const item of localList) {
-      const id = item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '';
-      if (!id || deletedTombstones[id]) continue;
-      byId.set(id, item);
-    }
+    const add = (item: unknown, preferLocalOnLegacy: boolean) => {
+      const row = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+      const id = row && row.id !== undefined ? String(row.id) : '';
+      if (!id || deletedTombstones[id]) return;
+      const existing = byId.get(id) as Record<string, unknown> | undefined;
+      if (!existing) { byId.set(id, item); return; }
+      const incomingAt = typeof row?.updatedAt === 'string' ? Date.parse(row.updatedAt) : NaN;
+      const existingAt = typeof existing.updatedAt === 'string' ? Date.parse(existing.updatedAt) : NaN;
+      if (!Number.isFinite(incomingAt) || !Number.isFinite(existingAt)) {
+        if (preferLocalOnLegacy) byId.set(id, item);
+      } else if (incomingAt >= existingAt) {
+        byId.set(id, item);
+      }
+    };
+    for (const item of cloudList) add(item, false);
+    for (const item of localList) add(item, true);
     return [...byId.values()];
   };
 
