@@ -89,10 +89,12 @@ describe('selected financial regression coverage', () => {
     const context = buildFinancialContextForAI({
       money: [
         { id: 'bank-1', title: 'Bank', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
-        { id: 'pending-expense', title: 'Pending rent', kind: 'expense', amount: '20.000', currency: 'KWD', date: '2026-11-24', status: 'pending', accountId: 'bank-1' },
+        { id: 'pending-expense', title: 'Pending rent', kind: 'expense', amount: '20.000', currency: 'KWD', date: '2026-10-10', status: 'pending', accountId: 'bank-1' },
       ],
     }, { cards: [], moves: [] }, 'en', '2026-11-24', 25);
     expect(context).toContain('pending - not posted');
+    expect(context).toContain('2026-10-10 [OVERDUE] | Pending rent: 20.000 KWD');
+    expect(context).toContain('2026-11: +0.000 / -20.000 (−20.000)');
   });
 
   it('shows source and received currencies for cross-currency transfers in AI context', () => {
