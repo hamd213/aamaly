@@ -176,10 +176,10 @@ export function isRecordOpen(row: { status?: string }): boolean {
  * Due dates on or before the 25th belong to the previous salary month;
  * due dates after the 25th belong to the same calendar month.
  */
-export function salaryMonthForDueDate(date: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+export function salaryMonthForDueDate(date: string, salaryDay = 25): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(salaryDay) || salaryDay < 1 || salaryDay > 31) return '';
   const [year, month, day] = date.split('-').map(Number);
-  const target = new Date(year, month - 1 - (day <= 25 ? 1 : 0), 1);
+  const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
 }
 
