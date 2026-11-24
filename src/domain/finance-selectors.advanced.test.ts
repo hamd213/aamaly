@@ -156,6 +156,22 @@ describe('selected financial regression coverage', () => {
     expect(plans.deployableCash.KWD).toBe(70);
   });
 
+  it('reserves pending unposted money expenses before calculating deployable cash', () => {
+    const plans = computeSmartGoalPlans({
+      money: [
+        { id: 'cash-pending', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' },
+        { id: 'pending-bill', title: 'Pending utility bill', kind: 'expense', amount: '80.000', currency: 'KWD', date: '2026-10-10', status: 'pending' },
+      ],
+      commitments: [],
+      installments: [],
+      goals: [],
+    }, { 'cash-pending': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
+
+    expect(plans.obligations.KWD).toBe(80);
+    expect(plans.upcoming3mObligations.KWD).toBe(80);
+    expect(plans.deployableCash.KWD).toBe(670);
+  });
+
   it('reserves overdue unpaid one-time commitments, installments and property charges in current deployable cash', () => {
     const plans = computeSmartGoalPlans({
       money: [{ id: 'cash-overdue', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' }],
