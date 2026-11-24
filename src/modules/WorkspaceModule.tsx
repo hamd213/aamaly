@@ -272,6 +272,7 @@ type EmploymentProfile = {
   wage: string;
   contractType: 'unlimited' | 'fixed';
   terminationReason: 'resignation' | 'expiry' | 'employer';
+  noticeMonthsServed: string;
   leaveBalance: string;
   leaveBalanceDate: string;
   vacationStart: string;
@@ -281,7 +282,7 @@ type EmploymentProfile = {
 const EMPLOYMENT_PROFILE_KEY = 'aamaly-employment-decision-profile-v1';
 const defaultEmploymentProfile = (): EmploymentProfile => ({
   scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
-  terminationReason: 'resignation', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: today(), vacationEnd: today(), vacationDays: '0'
+  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: today(), vacationEnd: today(), vacationDays: '0'
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -404,6 +405,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
   const indemnityFactor = profile.terminationReason === 'employer' || profile.terminationReason === 'expiry' ? 1 : profile.contractType === 'unlimited' ? resignationFactor : 0;
   const indemnityReviewRequired = profile.contractType === 'fixed' && profile.terminationReason === 'resignation';
   const indemnity = indemnityReviewRequired ? 0 : grossIndemnity * indemnityFactor;
+  const noticeDeduction = profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' ? Math.max(0, 3 - Math.min(3, Math.max(0, parseFlexibleNumber(profile.noticeMonthsServed || 0)))) * wage : 0;
   const leaveDaysAccrued = Math.max(0, parseFlexibleNumber(profile.leaveBalance || 0) + dateDaysBetween(profile.leaveBalanceDate, employmentEndDate) * 30 / 365.25);
   const leaveDaysUsed = profile.vacationStart && profile.vacationStart >= profile.leaveBalanceDate && profile.vacationStart <= employmentEndDate ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
   const remainingLeave = Math.max(0, leaveDaysAccrued - leaveDaysUsed);
@@ -415,6 +417,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
   if (profile.scenario === 'termination') {
     addCurrency(projectedCash, 'KWD', indemnity);
     addCurrency(projectedCash, 'KWD', leaveCash);
+    addCurrency(projectedCash, 'KWD', -noticeDeduction);
   }
   const cashAfterCloseAll: Record<string, number> = { ...projectedCash };
   for (const cur of new Set([...Object.keys(projectedCash), ...Object.keys(projection.outstandingInstallments), ...Object.keys(projection.futureCommitments)])) {
@@ -436,6 +439,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       <label>{text('آخر راتب شهري شامل للعناصر الثابتة','Last monthly wage incl. regular components')}<input inputMode="decimal" value={profile.wage} onChange={e=>update('wage',e.target.value)} placeholder="0.000"/></label>
       <label>{text('نوع العقد','Contract type')}<select value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
       {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
+      {profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' && <label>{text('مدة الإخطار التي ستستوفيها (بالشهور)','Notice period you will serve (months)')}<input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e=>update('noticeMonthsServed',e.target.value)}/></label>}
       <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
       <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
       {profile.scenario === 'termination' && <label>{text('بداية الإجازة السنوية المخططة','Planned annual leave start')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>}\n      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>\n      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
@@ -449,6 +453,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       </> : <>
         <div><span>{text('مكافأة نهاية الخدمة التقديرية','Estimated end-of-service indemnity')}</span><strong>{indemnityReviewRequired ? text('تحتاج مراجعة العقد (المادة 47)','Contract review required (Article 47)') : format(indemnity, 'KWD')}</strong></div>
         <div><span>{text('مقابل رصيد الإجازات','Cash for unused annual leave')}</span><strong>{format(leaveCash, 'KWD')}</strong></div>
+        {noticeDeduction > 0 && <div><span>{text('خصم بدل مهلة الإخطار غير المستوفاة','Unserved notice-period deduction')}</span><strong>− {format(noticeDeduction, 'KWD')}</strong></div>}
       </>}
     </div>
     <h3>{text('تقدير السيولة عند التاريخ المحدد','Projected liquidity on selected date')}</h3>
@@ -459,7 +464,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       {currencies.map(cur=><div className="aw-total" key={'net-'+cur}><span>{text('صافي الكاش المتوقع','Projected cash')} · {cur}</span><strong>{format(projectedCash[cur] || 0,cur)}</strong></div>)}
       {profile.scenario === 'termination' && <><div><span>{text('إجمالي الأقساط ومديونية البطاقات غير المسددة','All unpaid installments and card balances')}</span><strong>{Object.entries(projection.outstandingInstallments).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div><div className="aw-total"><span>{text('صافي الكاش لو قفلت كل الأقساط والبطاقات والالتزامات المسجلة','Cash after closing all installments, cards and recorded one-time commitments')}</span><strong>{Object.entries(cashAfterCloseAll).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div></>}
     </div>
-    <p className="aw-footnote">{text('تنبيه: التقدير لا ينشئ أو يسدد أي حركة. رصيد الإجازات تقديري على أساس 30 يوم عمل سنوياً، ويُفضّل إدخال رصيد HR الفعلي؛ واستحقاق إجازة السنة الأولى مرتبط بإكمال 6 أشهر وفق تعديل المادة 70. يشمل المستحق الحالي للبطاقات، لكن لا يشمل القروض غير المسجلة كالتزامات/أقساط. مكافأة نهاية الخدمة محسوبة مبدئياً للعامل الشهري وفق المواد 51–53. الاستقالة من عقد محدد المدة قبل انتهائه قد يترتب عليها تعويض وفق المادة 47؛ راجع العقد والقوى العاملة قبل الاعتماد النهائي.','Estimate only: no transactions are created or paid. Leave accrual is an estimate based on 30 working days per year; enter the actual HR balance where available. First-year entitlement is subject to the six-month rule under amended Article 70. Current credit-card dues are included; loans are not included unless recorded as obligations/installments. Indemnity is a preliminary monthly-worker estimate under Articles 51–53. Resigning from a fixed-term contract before expiry may trigger compensation under Article 47; verify the contract and applicable rules before relying on it.')}</p>
+    <p className="aw-footnote">{text('تنبيه: التقدير لا ينشئ أو يسدد أي حركة. رصيد الإجازات تقديري على أساس 30 يوم عمل سنوياً، ويُفضّل إدخال رصيد HR الفعلي؛ واستحقاق إجازة السنة الأولى مرتبط بإكمال 6 أشهر وفق تعديل المادة 70. يشمل المستحق الحالي للبطاقات، لكن لا يشمل القروض غير المسجلة كالتزامات/أقساط. مكافأة نهاية الخدمة محسوبة مبدئياً للعامل الشهري وفق المواد 51–53. الاستقالة من عقد غير محدد المدة تتطلب إخطاراً 3 أشهر للعامل الشهري وفق المادة 44، ويُقدّر بدل الجزء غير المستوفى. والاستقالة من عقد محدد المدة قبل انتهائه قد يترتب عليها تعويض وفق المادة 47. الحساب للعامل الشهري في القطاع الأهلي، وقيمة اليوم تقريبية على أساس 26 يوم عمل بالشهر؛ راجع العقد والقوى العاملة قبل الاعتماد النهائي.','Estimate only: no transactions are created or paid. Leave accrual is an estimate based on 30 working days per year; enter the actual HR balance where available. First-year entitlement is subject to the six-month rule under amended Article 70. Current credit-card dues are included; loans are not included unless recorded as obligations/installments. Indemnity is a preliminary monthly-worker estimate under Articles 51–53. A monthly-paid employee on an unlimited contract generally owes three months' notice under Article 44; the unserved portion is estimated here. Resigning from a fixed-term contract before expiry may trigger compensation under Article 47. This is for monthly-paid private-sector workers and uses an approximate 26-working-day month for daily rates; verify the contract and applicable rules.')}</p>
   </section>;
 }
 
