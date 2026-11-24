@@ -4548,14 +4548,29 @@ function CreditCardsPanel({ language }: { language: Lang }) {
 
       <aside className="fc-panel fc-rules-panel">
         <h2>{text('قواعد السداد','Repayment rules')}</h2>
-        <div className="fc-rule-item">
-          <strong>{text('بيت التمويل الكويتي','Kuwait Finance House')}</strong>
-          <p>{text('يُحدد القسط من جدول السداد الذي تنشئه، ويظهر كل قسط في شهر استحقاقه، مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.','Repayment follows the schedule you create; each installment appears in its due month, with principal separated from bank interest or fees.')}</p>
-        </div>
-        <div className="fc-rule-item">
-          <strong>{text('بنك وربة','Warba Bank')}</strong>
-          <p>{(() => { const warba = cards.find(card => card.id === 'warba-credit'); const annualFee = Math.max(0, Number(warba?.annualFee) || 0); const monthlyFee = Math.max(0, Number(warba?.monthlyFee) || 0); const cap = Math.max(0, Number(warba?.monthlyCap) || 0); return text('السداد الشهري التلقائي يساوي الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(cap) + ' د.ك). يمكنك إنشاء جدول أقساط مستقل لأي بطاقة من قسم إدارة البطاقة. الرسوم الشهرية ' + fmt(monthlyFee) + ' د.ك، والرسوم السنوية ' + fmt(annualFee) + ' د.ك تُحمّل كاملة في شهر الاستحقاق المحدد فقط.','Automatic monthly repayment is the lower of the outstanding balance and the card monthly cap (' + fmt(cap) + ' KWD). You can create a separate installment schedule for any card below. Monthly fee: ' + fmt(monthlyFee) + ' KWD. Annual fee: ' + fmt(annualFee) + ' KWD, charged in full only in its selected due month.'); })()}</p>
-        </div>
+        {cards.filter(card => card.active !== false).length === 0
+          ? <p>{text('أضف بطاقة لعرض قواعد السداد الخاصة بها.','Add a card to see its repayment rules.')}</p>
+          : cards.filter(card => card.active !== false).map(card => {
+            const brand = creditCardBrand(card);
+            const monthlyCap = Math.max(0, Number(card.monthlyCap) || 0);
+            const monthlyFee = Math.max(0, Number(card.monthlyFee) || 0);
+            const annualFee = Math.max(0, Number(card.annualFee) || 0);
+            const annualMonth = Number(card.annualFeeMonth);
+            const dueMonth = annualMonth >= 1 && annualMonth <= 12
+              ? new Date(2026, annualMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' })
+              : '';
+            return <div className="fc-rule-item" key={card.id}>
+              <strong>{card.bank}</strong>
+              <p>{brand === 'kfh'
+                ? text('يُحدد السداد من جدول الأقساط الذي تنشئه لهذه البطاقة، ويظهر كل قسط في شهر استحقاقه مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.','Repayment follows the installment schedule created for this card. Each installment appears in its due month, separating principal from bank interest or fees.')
+                : card.repayment === 'capped'
+                  ? text('السداد الشهري لا يتجاوز الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(monthlyCap) + ' د.ك).','Monthly repayment is limited to the lower of the outstanding balance and the registered monthly cap (' + fmt(monthlyCap) + ' KWD).')
+                  : text('يتم سداد كامل الرصيد القائم للبطاقة.','The full outstanding card balance is repaid.') }
+                {monthlyFee > 0 ? ' ' + text('الرسوم الشهرية: ' + fmt(monthlyFee) + ' د.ك.','Monthly fee: ' + fmt(monthlyFee) + ' KWD.') : ''}
+                {annualFee > 0 ? ' ' + text('الرسوم السنوية: ' + fmt(annualFee) + ' د.ك، تُسدد مرة واحدة' + (dueMonth ? ' في ' + dueMonth : '') + '.','Annual fee: ' + fmt(annualFee) + ' KWD, charged once' + (dueMonth ? ' in ' + dueMonth : '') + '.') : ''}
+              </p>
+            </div>;
+          })}
       </aside>
     </div>
 
