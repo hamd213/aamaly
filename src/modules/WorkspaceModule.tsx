@@ -12,7 +12,7 @@ import { allocateKfhCardPayment, computePropertyFinancials, computeSmartGoalPlan
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
-import { findInvalidCustomRelationField } from '../lib/control-center-validation';
+import { findInvalidCustomFieldValue, findInvalidCustomRelationField } from '../lib/control-center-validation';
 import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
@@ -1131,7 +1131,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const remove = (record: RecordItem) => {
     try {
       const rawRelations = localStorage.getItem('aamaly-control-center-v1');
-      const relationConfig = rawRelations ? JSON.parse(rawRelations) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
+      const relationConfig = rawRelations ? JSON.parse(rawRelations) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string; options?: string[] }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
       if (relationConfig?.moduleFields) {
         const dependents = findCustomRelationDependents({
           fieldsByModule: relationConfig.moduleFields,
@@ -3729,6 +3729,11 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
       });
       if (invalidDefinition) {
         setNotice(text(c('تعريف العلاقة في الحقل «' + invalidDefinition.label + '» يشير إلى وحدة غير موجودة.','The relation definition in field "' + invalidDefinition.label + '" points to an unknown module.')));
+        return;
+      }
+      const invalidValueField = findInvalidCustomFieldValue(fields, draft.customFields);
+      if (invalidValueField) {
+        setNotice(text(c('قيمة الحقل المخصص «' + invalidValueField + '» غير متوافقة مع نوع الحقل.','The value in custom field "' + invalidValueField + '" does not match its field type.')));
         return;
       }
       const invalidField = findInvalidCustomRelationField(
