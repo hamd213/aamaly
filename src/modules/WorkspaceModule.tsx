@@ -1632,7 +1632,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('اختر حساباً بنكياً أو نقدياً بنفس عملة العقار قبل تسجيل أي رسم كمدفوع.','Choose a bank or cash account in the property currency before marking any property charge as paid.')));
       return;
     }
-    if (paidPropertyCharges.some(charge => !/^\\d{4}-\\d{2}-\\d{2}$/.test(charge.date || ''))) {
+    if (paidPropertyCharges.some(charge => !/^\d{4}-\d{2}-\d{2}$/.test(charge.date || ''))) {
       setNotice(text(c('أدخل تاريخ السداد الفعلي لكل رسم مدفوع.','Enter the actual payment date for every charge marked as paid.')));
       return;
     }
@@ -2159,8 +2159,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             <label>{text(c('طريقة دفع المقدم','Down payment method'))}<input value={editingSchedule.downPaymentPaymentMethod} onChange={e=>setEditingSchedule({...editingSchedule,downPaymentPaymentMethod:e.target.value})} placeholder={text(c('تحويل بنكي / كاش','Bank transfer / cash'))}/></label>
           </div>
           <label>{text(c('ملاحظات المقدم','Down payment notes'))}<input value={editingSchedule.downPaymentNotes} onChange={e=>setEditingSchedule({...editingSchedule,downPaymentNotes:e.target.value})} placeholder={text(c('ملاحظات اختيارية','Optional notes'))}/></label>
-          <div className="aw-form-grid">
-            </div>
 <div className="aw-form-grid">
   <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="text" inputMode="decimal" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
   <label>{text(c('حالة الرسوم الإدارية','Administrative fees status'))}<select value={editingSchedule.adminFeesStatus} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
@@ -2261,7 +2259,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .filter(row => !row.isDemo && row.scheduleType === 'property' && row.scheduleId &&
           (all.installments ?? []).find(item => item.scheduleId === row.scheduleId)?.id === row.id)
         .flatMap(row => [
-          { type: 'downPayment' as const, amount: row.downPayment, date: row.downPaymentDate || row.date, status: row.downPaymentStatus || 'upcoming', title: 'مقدم العقار', category: 'مقدم عقار' },
           { type: 'adminFees' as const, amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
           { type: 'insurance' as const, amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
           { type: 'maintenanceDeposit' as const, amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
