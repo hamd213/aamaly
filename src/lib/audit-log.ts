@@ -17,7 +17,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 const recordLabel = (record: Record<string, unknown>, id: string): string => {
-  for (const key of ['title', 'name', 'label', 'accountName']) {
+  for (const key of ['title', 'name', 'label', 'accountName', 'bank', 'note', 'kind']) {
     const value = record[key];
     if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 120);
   }
