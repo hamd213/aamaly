@@ -633,6 +633,7 @@ export function computeSmartGoalPlans(
   const income: Record<string, number> = {};
   const obligations: Record<string, number> = {};
   const upcoming3mObligations: Record<string, number> = {};
+  const upcomingOneTimeObligations: Record<string, number> = {};
 
   const add = (map: Record<string, number>, currency: string, value: number) => {
     if (!Number.isFinite(value) || value <= 0) return;
@@ -655,6 +656,9 @@ export function computeSmartGoalPlans(
     add(obligations, cur, monthlyFor(row, month));
     for (const m of monthsWindow) {
       add(upcoming3mObligations, cur, monthlyFor(row, m));
+      if (m !== month && (row.recurrence || 'once') === 'once') {
+        add(upcomingOneTimeObligations, cur, monthlyFor(row, m));
+      }
     }
   });
 
@@ -674,7 +678,10 @@ export function computeSmartGoalPlans(
     const cur = row.currency || 'KWD';
     const dueMonth = salaryMonthForDueDate(row.date || '') || (row.date || '').slice(0, 7);
     if (dueMonth === month) add(obligations, cur, rem);
-    if (monthsWindow.includes(dueMonth)) add(upcoming3mObligations, cur, rem);
+    if (monthsWindow.includes(dueMonth)) {
+      add(upcoming3mObligations, cur, rem);
+      if (dueMonth !== month) add(upcomingOneTimeObligations, cur, rem);
+    }
   });
 
   // Include active credit card monthly dues in KWD obligations
@@ -695,9 +702,10 @@ export function computeSmartGoalPlans(
   const deployableCash: Record<string, number> = {};
   for (const cur of Object.keys(cash)) {
     const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
-    // Keep the emergency reserve OR this month's obligations, whichever is larger.
-    // The 3-month projection remains available separately and should not be double-reserved here.
-    const bufferNeeded = Math.max(reserve, Math.max(0, obligations[cur] || 0));
+    // Reserve the larger of the emergency fund or this month's obligations,
+    // then separately protect one-time commitments/installments due in the next 3 months.
+    const recurringBuffer = Math.max(reserve, Math.max(0, obligations[cur] || 0));
+    const bufferNeeded = recurringBuffer + Math.max(0, upcomingOneTimeObligations[cur] || 0);
     deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
   }
 
