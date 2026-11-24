@@ -20,6 +20,33 @@ describe('cloud-sync helpers', () => {
     expect(readDeletedTombstones({ 'deleted-record': deletedAt })).toEqual({ 'deleted-record': deletedAt });
   });
 
+  it('merges chat messages and read alerts while keeping the newest exchange rate', () => {
+    const merged = mergeLocalAndCloudData(
+      {
+        'aamaly-chat-messages': [
+          { id: 'local-1', role: 'user', content: 'Local message', createdAt: '2026-11-24T11:00:00.000Z' },
+          { id: 'shared-1', role: 'assistant', content: 'Updated reply', createdAt: '2026-11-24T12:00:00.000Z' },
+        ],
+        'aamaly-read-alerts': ['alert-local', 'alert-shared'],
+        'aamaly-fx-egp-kwd-v1': { rate: 0.0012, updatedAt: '2026-11-24T09:00:00.000Z' },
+      },
+      {
+        'aamaly-chat-messages': [
+          { id: 'cloud-1', role: 'assistant', content: 'Cloud message', createdAt: '2026-11-24T10:00:00.000Z' },
+          { id: 'shared-1', role: 'assistant', content: 'Older reply', createdAt: '2026-11-24T08:00:00.000Z' },
+        ],
+        'aamaly-read-alerts': ['alert-cloud', 'alert-shared'],
+        'aamaly-fx-egp-kwd-v1': { rate: 0.0013, updatedAt: '2026-11-24T10:00:00.000Z' },
+      },
+    );
+
+    const messages = merged['aamaly-chat-messages'] as Array<{ id: string; content: string }>;
+    expect(messages.map(message => message.id)).toEqual(['cloud-1', 'local-1', 'shared-1']);
+    expect(messages.find(message => message.id === 'shared-1')?.content).toBe('Updated reply');
+    expect(merged['aamaly-read-alerts']).toEqual(['alert-cloud', 'alert-shared', 'alert-local']);
+    expect(merged['aamaly-fx-egp-kwd-v1']).toEqual({ rate: 0.0013, updatedAt: '2026-11-24T10:00:00.000Z' });
+  });
+
   it('keeps custom records with the same ID in different modules separate', () => {
     const merged = mergeControlCenterData(
       { records: { people: [{ id: 'shared-id', title: 'Person' }] } },
