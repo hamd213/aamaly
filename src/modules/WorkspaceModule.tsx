@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
+import { computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -56,6 +57,7 @@ type RecordItem = {
   sourceDownPaymentId?: string;
   sourceInstallmentTrancheId?: string;
   sourceInstallmentPaymentId?: string;
+  sourceGoalId?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
@@ -487,93 +489,62 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const goalPlanning = useMemo(() => {
-    const month = today().slice(0, 7);
-    const monthStart = new Date(month + '-01T12:00:00');
-    const monthly = (row: RecordItem) => {
-      const recurrence = row.recurrence || 'once';
-      const startMonth = (row.startDate || row.date || '').slice(0, 7);
-      const endMonth = (row.endDate || '').slice(0, 7);
-      if (recurrence === 'once') return (row.date || '').slice(0, 7) === month ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
-      if (startMonth && startMonth > month) return 0;
-      if (endMonth && endMonth < month) return 0;
-      const amount = parseFlexibleNumber(row.amount || 0);
-      return recurrence === 'yearly' ? amount / 12 : amount;
+    const smart = computeSmartGoalPlans(all, availableBalances, readCreditCardStore(), today());
+    return {
+      ...smart,
+      plans: smart.plans.map(plan => {
+        const deadline = plan.goal.goalDeadline || '';
+        const deadlineDate = deadline ? new Date(deadline + 'T12:00:00') : null;
+        const monthStart = new Date(today().slice(0, 7) + '-01T12:00:00');
+        const monthsLeft = deadlineDate && Number.isFinite(deadlineDate.getTime())
+          ? Math.max(1, Math.ceil((deadlineDate.getTime() - monthStart.getTime()) / (30.4375 * 86400000)))
+          : null;
+        const requiredMonthly = plan.remaining > 0 && monthsLeft ? plan.remaining / monthsLeft : 0;
+        const shortfallMonthly = Math.max(0, requiredMonthly - plan.monthlyAmount);
+        return {
+          ...plan,
+          deadline,
+          monthsLeft,
+          requiredMonthly,
+          progressPercent: plan.target > 0 ? Math.min(100, plan.saved / plan.target * 100) : 0,
+          deadlineFeasible: !monthsLeft || plan.remaining === 0 || shortfallMonthly < 0.005,
+          shortfallMonthly,
+        };
+      }),
     };
-    const income: Record<string, number> = {};
-    const obligations: Record<string, number> = {};
-    const add = (map: Record<string, number>, row: RecordItem) => {
-      const currency = row.currency || 'KWD';
-      map[currency] = (map[currency] || 0) + monthly(row);
-    };
-    (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income').forEach(row => add(income, row));
-    const commitmentRows = new Map<string, RecordItem>();
-    [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')].filter(row => !row.isDemo).forEach(row => commitmentRows.set(row.id, row));
-    commitmentRows.forEach(row => { if (!['paid','completed','closed'].includes((row.status || '').toLowerCase())) add(obligations, row); });
-    (all.installments || []).filter(row => !row.isDemo && (row.date || '').slice(0, 7) === month && row.status !== 'paid').forEach(row => {
-      const amount = row.payments?.length
-        ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
-        : row.tranches?.length
-          ? row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0)
-          : parseFlexibleNumber(row.amount || 0);
-      const currency = row.currency || 'KWD';
-      obligations[currency] = (obligations[currency] || 0) + amount;
-    });
-    const cash: Record<string, number> = {};
-    (all.money || []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash')).forEach(account => {
-      const currency = account.currency || 'KWD';
-      cash[currency] = (cash[currency] || 0) + (availableBalances[account.id] || 0);
-    });
-    const surplus = Object.fromEntries(Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(currency => [currency, Math.max(0, (income[currency] || 0) - (obligations[currency] || 0))])) as Record<string, number>;
-    const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
-    const goalRows = activeGoals.map(goal => {
-      const currency = goal.currency || 'KWD';
-      const target = Math.max(0, parseFlexibleNumber(goal.amount || 0));
-      const saved = Math.max(0, parseFlexibleNumber(goal.goalSavedAmount || 0));
-      const remaining = Math.max(0, target - saved);
-      const deadline = goal.goalDeadline || '';
-      const deadlineDate = deadline ? new Date(deadline + 'T12:00:00') : null;
-      const monthsLeft = deadlineDate && Number.isFinite(deadlineDate.getTime())
-        ? Math.max(1, Math.ceil((deadlineDate.getTime() - monthStart.getTime()) / (30.4375 * 86400000)))
-        : null;
-      const requiredMonthly = remaining > 0 && monthsLeft ? remaining / monthsLeft : 0;
-      const priorityWeight = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
-      const urgencyWeight = monthsLeft ? Math.min(3, 1 + 12 / monthsLeft) : 1;
-      return { goal, currency, target, saved, remaining, deadline, monthsLeft, requiredMonthly, priorityWeight, allocationWeight: priorityWeight * urgencyWeight };
-    });
-    const byCurrency = new Map<string, typeof goalRows>();
-    goalRows.forEach(row => byCurrency.set(row.currency, [...(byCurrency.get(row.currency) || []), row]));
-    const allocationByGoal = new Map<string, number>();
-    byCurrency.forEach((peers, currency) => {
-      let budget = Math.max(0, surplus[currency] || 0);
-      let openGoals = peers.filter(item => item.remaining > 0);
-      while (openGoals.length && budget > 0.0005) {
-        const totalWeight = openGoals.reduce((sum, item) => sum + item.allocationWeight, 0);
-        if (totalWeight <= 0) break;
-        const capped = openGoals.filter(item => budget * item.allocationWeight / totalWeight >= item.remaining - 0.0005);
-        if (capped.length) {
-          capped.forEach(item => {
-            allocationByGoal.set(item.goal.id, item.remaining);
-            budget = Math.max(0, budget - item.remaining);
-          });
-          const cappedIds = new Set(capped.map(item => item.goal.id));
-          openGoals = openGoals.filter(item => !cappedIds.has(item.goal.id));
-        } else {
-          openGoals.forEach(item => allocationByGoal.set(item.goal.id, budget * item.allocationWeight / totalWeight));
-          budget = 0;
-        }
-      }
-    });
-    const plans = goalRows.map(row => {
-      const proposed = allocationByGoal.get(row.goal.id) || 0;
-      const months = proposed > 0 ? Math.ceil(row.remaining / proposed) : null;
-      const completion = months ? new Date(monthStart.getFullYear(), monthStart.getMonth() + months, 1) : null;
-      const progressPercent = row.target > 0 ? Math.min(100, row.saved / row.target * 100) : 0;
-      const shortfallMonthly = Math.max(0, row.requiredMonthly - proposed);
-      const deadlineFeasible = !row.monthsLeft || row.remaining === 0 || shortfallMonthly < 0.005;
-      return { ...row, monthlyAmount: proposed, months, completion, progressPercent, shortfallMonthly, deadlineFeasible };
-    });
-    return { month, income, obligations, cash, surplus, plans };
   }, [all, availableBalances]);
+  const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption) => {
+    const startDate = today();
+    const currency = plan.currency || 'KWD';
+    const digits = currency === 'KWD' ? 3 : 2;
+    const dueDay = Number(startDate.slice(-2)) || 1;
+    const oneTime = option.monthlyContribution <= 0 && option.upfrontFromCash > 0;
+    if (!oneTime && option.monthlyContribution <= 0) {
+      setNotice(text(c('لا يوجد فائض متاح لاعتماد هذه الخطة حالياً.','There is no available surplus to adopt this plan right now.')));
+      return;
+    }
+    const endMonth = option.months && option.months > 0 ? shiftYearMonth(startDate.slice(0, 7), option.months) : '';
+    const existing = (all.commitments ?? []).find(row => !row.isDemo && row.sourceGoalId === plan.goal.id);
+    const tier = option.tier === 'comfortable' ? text(c('خطة مريحة','Comfortable plan')) : option.tier === 'cash_boosted' ? text(c('خطة معززة بالكاش','Cash-boosted plan')) : text(c('خطة متوازنة','Balanced plan'));
+    const next: RecordItem = {
+      id: existing?.id ?? ('goal-plan-' + plan.goal.id),
+      title: text(c('ادخار هدف: ','Goal savings: ')) + plan.goal.title,
+      amount: (oneTime ? option.upfrontFromCash : option.monthlyContribution).toFixed(digits),
+      currency, date: startDate, status: 'due',
+      details: tier + (option.upfrontFromCash > 0 ? ' · ' + text(c('دفعة أولى مقترحة من الكاش: ','Suggested upfront from cash: ')) + currencyFormat(String(option.upfrontFromCash), currency, language) : ''),
+      related: plan.goal.title, category: 'ادخار', plannerType: 'commitment', plannerCategory: 'ادخار',
+      recurrence: oneTime ? 'once' : 'monthly', startDate,
+      endDate: oneTime || !endMonth ? '' : endMonth + '-' + String(Math.min(28, dueDay)).padStart(2, '0'),
+      dueDay, priority: plan.goal.priority || 'important', sourceGoalId: plan.goal.id,
+      occurrences: existing?.occurrences,
+    };
+    setAll(prev => {
+      const rows = prev.commitments ?? [];
+      const exists = rows.some(row => row.id === next.id || row.sourceGoalId === plan.goal.id);
+      return { ...prev, commitments: exists ? rows.map(row => row.id === next.id || row.sourceGoalId === plan.goal.id ? next : row) : [next, ...rows] };
+    });
+    setNotice(text(c('تم اعتماد الخطة كالتزام ادخار متوقع. لم يتم خصم أي مبلغ من الحسابات.','The plan was added as an expected savings commitment. No money was deducted from any account.')));
+  };
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
       const month = (record.date || '').slice(0, 7);
@@ -2679,6 +2650,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div><span>{text(c('الالتزامات الشهرية المقدرة','Estimated monthly obligations'))}</span><strong>{Object.entries(goalPlanning.obligations).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
         <div><span>{text(c('الفائض القابل للتوزيع شهرياً','Monthly surplus available to allocate'))}</span><strong>{Object.entries(goalPlanning.surplus).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
         <div><span>{text(c('الأرصدة النقدية الحالية (غير مضافة للفائض)','Current cash balances (not added to surplus)'))}</span><strong>{Object.entries(goalPlanning.cash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+        <div><span>{text(c('الكاش المتاح بعد احتياطي الطوارئ','Deployable cash after emergency reserve'))}</span><strong>{Object.entries(goalPlanning.deployableCash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
       </div>
       {goalPlanning.plans.length ? <div className="aw-report-list">{goalPlanning.plans.map(plan=><div key={plan.goal.id}>
         <span><strong>{plan.goal.title}</strong><small>
@@ -2692,6 +2664,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           ? text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))+currencyFormat(String(plan.shortfallMonthly),plan.currency,language)
           : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}</small></span>
         <strong>{text(c('المقترح شهرياً','Suggested monthly'))}: {currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</strong>
+        <div className="aw-goal-plan-actions">{plan.options.map(option=><button key={option.tier} type="button" className="aw-secondary" disabled={option.monthlyContribution<=0&&option.upfrontFromCash<=0} onClick={()=>adoptGoalPlan(plan,option)}>{text(c('اعتماد ','Adopt '))}{text(c(option.tier==='comfortable'?'المريحة':option.tier==='cash_boosted'?'المعززة':'المتوازنة',option.tier==='comfortable'?'comfortable':option.tier==='cash_boosted'?'cash-boosted':'balanced'))}</button>)}</div>
       </div>)}</div> : <p>{text(c('أضف هدفاً مالياً نشطاً لعرض خطة الادخار.','Add an active financial goal to see a savings plan.'))}</p>}
       <p className="aw-footnote">{text(c('الخطة اقتراحية فقط. الرصيد النقدي لا يُضاف للفائض حتى لا يُحتسب مرتين، ولا يتم تحويل أموال أو تعديل السجلات تلقائياً. حدّث خانة المدخر حالياً بعد تسجيل ادخارك الفعلي.','This is a proposal only. Cash balances are kept separate from monthly surplus to avoid double counting. No transfers or records are changed automatically. Update the saved amount after recording actual savings.'))}</p>
     </section>}
