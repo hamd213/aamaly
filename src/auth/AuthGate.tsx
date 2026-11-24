@@ -153,6 +153,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         skipNextAppLockRef.current = false;
         if ((authError as { code?: string }).code === 'invalid_credentials' || /invalid login credentials/i.test(authError.message)) {
           await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
+          if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
           setHasSavedBiometric(false);
         }
         throw authError;
@@ -202,6 +203,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
         const localDataPreserved = !clearUserLocalStorage();
+        if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
         if (Capacitor.isNativePlatform()) await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
         setHasSavedBiometric(false);
         await supabase.auth.signOut();
@@ -219,6 +221,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleSignOut = () => {
       const localDataPreserved = !clearUserLocalStorage();
+      if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
       if (localDataPreserved) {
         setNotice(t('توجد تغييرات غير متزامنة محفوظة على هذا الجهاز. سجّل الدخول بالحساب نفسه عند توفر الإنترنت لمزامنتها.','Unsynced changes were kept on this device. Sign in with the same account when online to sync them.'));
       }
@@ -228,7 +231,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     };
     window.addEventListener('aamaly:signout', handleSignOut);
     return () => window.removeEventListener('aamaly:signout', handleSignOut);
-  }, [biometricServer, language]);
+  }, [biometricServer, biometricVerifiedKey, language]);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
 
