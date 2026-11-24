@@ -67,6 +67,8 @@ export interface FinanceRecord {
   payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
   sourceCardMoveId?: string;
   sourceCardId?: string;
+  sourcePropertyChargeId?: string;
+  sourcePropertyChargeType?: 'downPayment' | 'adminFees' | 'insurance' | 'maintenanceDeposit';
 }
 
 export interface CreditCardAccountLite {
@@ -198,36 +200,58 @@ export function salaryMonthForDueDate(date: string, salaryDay = 25): string {
  * Build one-time obligations from property costs that are not yet paid.
  * The first row in each schedule is the canonical source for shared property charges.
  */
+export function getPropertyScheduleHeads(installmentRows: readonly FinanceRecord[]): FinanceRecord[] {
+  const heads = new Map<string, FinanceRecord>();
+  for (const row of installmentRows) {
+    if (row.isDemo || row.scheduleType !== 'property') continue;
+    const scheduleId = row.scheduleId || row.id;
+    const current = heads.get(scheduleId);
+    // Explicit maintenance rows are detail rows, never the canonical property schedule head.
+    if (!current || (current.rowType === 'maintenance' && row.rowType !== 'maintenance')) {
+      heads.set(scheduleId, row);
+    }
+  }
+  return [...heads.values()];
+}
+
 export function getUpcomingPropertyCharges(
   installmentRows: readonly FinanceRecord[],
 ): FinanceRecord[] {
-  return installmentRows
-    .filter(row => !row.isDemo && row.scheduleType === 'property' &&
-      (row.scheduleId ? installmentRows.find(item => item.scheduleId === row.scheduleId)?.id === row.id : true))
-    .flatMap(row => {
-      const scheduleId = row.scheduleId || row.id;
-      const charges = [
-        { type: 'downPayment', amount: row.downPayment, date: row.downPaymentDate || row.date, status: row.downPaymentStatus || 'upcoming', title: 'مقدم العقار', category: 'مقدم عقار' },
-        { type: 'adminFees', amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
-        { type: 'insurance', amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
-        { type: 'maintenanceDeposit', amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
-      ];
-      return charges
-        .filter(charge => charge.status !== 'paid' && parseFlexibleNumber(charge.amount || 0) > 0 && Boolean(charge.date))
-        .map(charge => ({
-          ...row,
-          id: 'property-charge-plan-' + charge.type + '-' + scheduleId,
-          title: charge.title + ' · ' + row.title,
-          amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
-          date: charge.date,
-          plannerType: 'commitment' as const,
-          plannerCategory: charge.category,
-          recurrence: 'once' as const,
-          startDate: charge.date,
-          dueDay: Number(charge.date.slice(-2)) || 1,
-          status: 'upcoming',
-        }));
-    });
+  const scheduleHeads = getPropertyScheduleHeads(installmentRows);
+  return scheduleHeads.flatMap(row => {
+    const scheduleId = row.scheduleId || row.id;
+    const hasExplicitMaintenanceRow = installmentRows.some(item =>
+      (item.scheduleId || item.id) === scheduleId && item.rowType === 'maintenance'
+    );
+    const charges = [
+      { type: 'downPayment' as const, amount: row.downPayment, date: row.downPaymentDate || row.date, status: row.downPaymentStatus || 'upcoming', title: 'مقدم العقار', category: 'مقدم عقار' },
+      { type: 'adminFees' as const, amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
+      { type: 'insurance' as const, amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
+      { type: 'maintenanceDeposit' as const, amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
+    ];
+    return charges
+      .filter(charge =>
+        !(charge.type === 'maintenanceDeposit' && hasExplicitMaintenanceRow) &&
+        charge.status !== 'paid' &&
+        parseFlexibleNumber(charge.amount || 0) > 0 &&
+        Boolean(charge.date)
+      )
+      .map(charge => ({
+        ...row,
+        id: 'property-charge-plan-' + charge.type + '-' + scheduleId,
+        sourcePropertyChargeId: scheduleId,
+        sourcePropertyChargeType: charge.type,
+        title: charge.title + ' · ' + row.title,
+        amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
+        date: charge.date,
+        plannerType: 'commitment' as const,
+        plannerCategory: charge.category,
+        recurrence: 'once' as const,
+        startDate: charge.date,
+        dueDay: Number(charge.date.slice(-2)) || 1,
+        status: 'upcoming',
+      }));
+  });
 }
 
 export function shiftYearMonth(ym: string, deltaMonths: number): string {
@@ -315,7 +339,7 @@ export function computeAccountBalanceList(moneyRows: FinanceRecord[]): AccountBa
       title: account.title,
       kind: account.kind || 'bank',
       currency: account.currency || 'KWD',
-      opening: parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0),
+      opening: parseFlexibleNumber(account.openingBalance || account.amount || 0),
       balance: balances[account.id] ?? 0,
     }));
 }
