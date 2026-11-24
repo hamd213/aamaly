@@ -3529,7 +3529,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           })}
         </div>
         <p className="ins-bottom-note">{text(c('كل قسط محفوظ كسجل مستقل يمكنك تعديل قيمته أو حالته في أي وقت.','Each installment is stored independently so you can edit its amount or status anytime.'))}</p>
-      </> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{scheduleGroups.length ? text(c('لا توجد جداول في هذا التصنيف','No schedules in this category')) : text(cfg.empty)}</h2><p>{scheduleGroups.length ? text(c('جرّب اختيار "الكل" أو أنشئ جدول التزامات جديداً.','Try switching to "All" or create a new schedule.')) : text(c('أضف جدول أقساط عقار أو جمعية أو التزامات مقسّطة لمتابعة الاستحقاقات والمدفوعات.','Create a property, association, or general installment schedule to track due dates and payments.'))}</p><button className="aw-primary" onClick={openCreate}><CirclePlus size={17}/>{text(cfg.action)}</button></div>;
+      </> : <div className="aw-empty"><div><Icon size={27}/></div><h2>{scheduleGroups.length ? text(c('لا توجد جداول في هذا التصنيف','No schedules in this category')) : text(cfg.empty)}</h2><p>{scheduleGroups.length ? text(c('جرّب اختيار "الكل" أو أنشئ جدول التزامات جديداً.','Try switching to "All" or create a new schedule.')) : text(c('أضف جدول أقساط عقار أو جمعية أو التزامات مقسّطة لمتابعة الاستحقاقات والمدفوعات.','Create a property, association, or general installment schedule to track due dates and payments.'))}</p></div>;
     })() : section === 'commitments' ? (() => {
       const isCarGroup = (group: (typeof commitmentGroups)[number]) => {
         const hay = `${group.category} ${group.title}`.toLocaleLowerCase();
