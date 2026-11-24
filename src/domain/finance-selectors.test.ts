@@ -180,7 +180,7 @@ describe('finance-selectors', () => {
     const workspaceData: Record<string, FinanceRecord[]> = {
       money: [
         { id: 'a1', title: 'بيتك', kind: 'bank', openingBalance: '2500', amount: '2500', currency: 'KWD', date: '2026-01-01' },
-        { id: 'm1', title: 'راتب نوفمبر', kind: 'income', amount: '1290', currency: 'KWD', date: new Date().toISOString().slice(0, 10), accountId: 'a1' },
+        { id: 'm1', title: 'راتب نوفمبر', kind: 'income', amount: '1290', currency: 'KWD', date: '2026-11-24', accountId: 'a1' },
       ],
       commitments: [
         { id: 'c1', title: 'قسط السيارة', amount: '140', currency: 'KWD', date: '2020-01-01', status: 'upcoming' },
