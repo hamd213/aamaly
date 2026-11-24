@@ -348,7 +348,7 @@ function App() {
       const restoredByUndo = entry.changes.filter(change => !!change.before && !change.after).map(change => change.recordId);
       if (removedByUndo.length) recordDeletedIds(removedByUndo);
       if (restoredByUndo.length) restoreDeletedIds(restoredByUndo);
-      localStorage.setItem('aamaly-undo-skip-next-v1', '1');
+      localStorage.setItem('aamaly-undo-skip-next-v1', String(Date.now()));
       localStorage.setItem('aamaly-workspace-v1', JSON.stringify(restored));
       localStorage.setItem(UNDO_HISTORY_KEY, JSON.stringify(removeUndoEntry(readUndoHistory(), entry.id)));
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
