@@ -2493,8 +2493,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             category: 'سداد فيزا وربة', plannerType: 'commitment' as const, plannerCategory: 'سداد بطاقة ائتمانية',
             recurrence: 'once' as const, startDate: dueDate, dueDay: 26, priority: 'essential' as const
           };
+          // Actual card payments already exist as linked money-ledger expenses. Only add
+          // the unpaid forecast here, otherwise the same payment is deducted twice.
           warbaItems = [
-            ...(parts.payments > 0 ? [{ ...common, id: 'warba-card-actual-'+targetMonth, title: 'سداد فعلي لفيزا وربة', amount: parts.payments.toFixed(3), status: 'paid', actualAmount: parts.payments.toFixed(3), details: 'السداد الفعلي المسجل على البطاقة' }] : []),
             ...(required > parts.payments + 0.0005 ? [{ ...common, id: 'warba-card-expected-'+targetMonth, title: 'السداد المتوقع لفيزا وربة', amount: (required-parts.payments).toFixed(3), details: 'المتبقي من الحد المطلوب لهذا الشهر بعد خصم السداد الفعلي' }] : [])
           ];
         }
