@@ -29,6 +29,12 @@ export interface FinanceRecord {
   downPaymentStatus?: 'paid' | 'upcoming';
   maintenanceDeposit?: string;
   maintenanceDepositStatus?: 'paid' | 'upcoming';
+  adminFees?: string;
+  adminFeesDate?: string;
+  adminFeesStatus?: 'paid' | 'upcoming';
+  insuranceFee?: string;
+  insuranceDate?: string;
+  insuranceStatus?: 'paid' | 'upcoming';
   ownershipSharePercent?: string;
   liabilityAmount?: string;
   plannerType?: 'income' | 'commitment';
@@ -101,6 +107,10 @@ export interface PropertyFinancialSummary {
   downPaymentPaid: number;
   maintenanceDeposit: number;
   maintenancePaid: number;
+  adminFees: number;
+  adminFeesPaid: number;
+  insuranceFee: number;
+  insurancePaid: number;
   hasExplicitMaintenanceRow: boolean;
   installmentsTotal: number;
   installmentsPaidTotal: number;
@@ -311,15 +321,19 @@ export function computePropertyFinancials(
   const downPayment = parseFlexibleNumber(head?.downPayment || asset?.downPayment || 0);
   const downPaymentIsPaid = head?.downPaymentStatus === 'paid' || asset?.downPaymentStatus === 'paid';
   const downPaymentPaid = downPaymentIsPaid ? downPayment : 0;
-
+  const adminFees = parseFlexibleNumber(head?.adminFees || asset?.adminFees || 0);
+  const adminFeesStatus = head?.adminFeesStatus || asset?.adminFeesStatus;
+  const adminFeesPaid = adminFeesStatus === 'upcoming' ? 0 : adminFees;
+  const insuranceFee = parseFlexibleNumber(head?.insuranceFee || asset?.insuranceFee || 0);
+  const insurancePaid = (head?.insuranceStatus === 'paid' || asset?.insuranceStatus === 'paid') ? insuranceFee : 0;
+  const baseLiability = parseFlexibleNumber(asset?.liabilityAmount || 0);
   const totalCost = linkedRows.length > 0
-    ? propertyValue + maintenanceDeposit
-    : parseFlexibleNumber(asset?.liabilityAmount || 0);
-
-  const totalPaid = downPaymentPaid + maintenancePaid + installmentsPaidTotal;
+    ? propertyValue + maintenanceDeposit + adminFees + insuranceFee
+    : baseLiability + (adminFees - adminFeesPaid) + (insuranceFee - insurancePaid);
+  const totalPaid = downPaymentPaid + maintenancePaid + installmentsPaidTotal + adminFeesPaid + insurancePaid;
   const totalRemaining = linkedRows.length > 0
     ? Math.max(0, totalCost - totalPaid)
-    : Math.max(0, parseFlexibleNumber(asset?.liabilityAmount || 0));
+    : Math.max(0, totalCost);
 
   const ownerPaidInstallments = linkedRows.reduce((sum, row) => {
     if (row.payments?.length) {
@@ -336,10 +350,8 @@ export function computePropertyFinancials(
   }, 0);
 
   const ownerTotalCost = totalCost * ownerShare;
-  const ownerTotalPaid = downPaymentPaid * ownerShare + maintenancePaid * ownerShare + ownerPaidInstallments;
-  const ownerLiability = linkedRows.length > 0
-    ? Math.max(0, ownerTotalCost - ownerTotalPaid)
-    : Math.max(0, parseFlexibleNumber(asset?.liabilityAmount || 0) * ownerShare);
+  const ownerTotalPaid = downPaymentPaid * ownerShare + maintenancePaid * ownerShare + adminFeesPaid * ownerShare + insurancePaid * ownerShare + ownerPaidInstallments;
+  const ownerLiability = Math.max(0, ownerTotalCost - ownerTotalPaid);
 
   return {
     propertyValue,
@@ -347,6 +359,10 @@ export function computePropertyFinancials(
     downPaymentPaid,
     maintenanceDeposit: rawMaintenanceDeposit,
     maintenancePaid,
+    adminFees,
+    adminFeesPaid,
+    insuranceFee,
+    insurancePaid,
     hasExplicitMaintenanceRow,
     installmentsTotal,
     installmentsPaidTotal,
