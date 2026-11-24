@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
-import { computePropertyFinancials, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
@@ -402,39 +402,37 @@ function App() {
     const userMessage: ChatMessage = { role: 'user', content: message };
     const nextMessages = [...chatMessages, userMessage];
     setChatMessages(nextMessages); setChatDraft(''); setChatError(''); setChatSending(true);
-    const liveContext = {
-      role: 'system',
-      content: t(
-        `ملخص بيانات أعمالي المسجلة حاليًا (لا تفترض بيانات غير موجودة):
-- أرصدة الحسابات البنكية والكاش المسجلة بالكويت: ${dashboardStats.kwdBalance.toFixed(3)} د.ك
-- أرصدة الحسابات البنكية والكاش المسجلة بمصر: ${dashboardStats.egpBalance.toFixed(2)} ج.م
-- عدد الالتزامات والأقساط المفتوحة: ${dashboardStats.totalObligationsCount}
-- عدد الأهداف المالية: ${dashboardStats.goalsCount}
-- عدد الأصول المسجلة: ${dashboardStats.counts.wealth ?? 0}
-استخدم هذه الأرقام فقط عند السؤال عن البيانات المسجلة، ووضح أنها الأرصدة المدخلة في التطبيق.`,
-        `Current recorded Aamaly summary (do not assume missing data):
-- Kuwait bank and cash balances: ${dashboardStats.kwdBalance.toFixed(3)} KWD
-- Egypt bank and cash balances: ${dashboardStats.egpBalance.toFixed(2)} EGP
-- Open commitments and installments: ${dashboardStats.totalObligationsCount}
-- Financial goals: ${dashboardStats.goalsCount}
-- Recorded assets: ${dashboardStats.counts.wealth ?? 0}
-Use these figures only for questions about recorded data and clarify they are balances entered in the app.`
-      ),
-    };
     try {
-      if (!isSupabaseConfigured) {
-        throw new Error(t('المساعد السحابي غير مفعّل في الوضع المحلي. أضف إعدادات Supabase وخدمة المحادثة لتفعيله.', 'The cloud assistant is unavailable in local mode. Configure Supabase and the chat API to enable it.'));
-      }
+      if (!isSupabaseConfigured) throw new Error(t('إعدادات Supabase غير موجودة في نسخة التطبيق.','Supabase is not configured in this app build.'));
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
-      const response = await fetch('https://aamaly.vercel.app/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ context: liveContext.content, messages: nextMessages }) });
-      const data: { reply?: unknown; error?: unknown } = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'));
-      if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.', 'The assistant returned an invalid response. Please try again.'));
-      setChatMessages(current => [...current, { role: 'assistant', content: (data.reply as string).trim() }]);
+      if (sessionError || !sessionData.session) throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.','Your session expired. Please sign in again.'));
+      const financialContext = buildFinancialContextForAI(
+        workspaceData as unknown as Record<string, FinanceRecord[]>,
+        readCreditCardStore(),
+        language,
+        localDate()
+      );
+      const outgoingMessages = nextMessages.slice(-10).map(item => ({
+        role: item.role,
+        content: item.content.slice(-1600),
+      }));
+      const { data, error } = await supabase.functions.invoke('assistant-chat', {
+        body: { context: financialContext, messages: outgoingMessages },
+      });
+      if (error) {
+        let messageText = error.message || t('تعذر الاتصال بالمساعد.','The assistant could not connect.');
+        const response = (error as unknown as { context?: Response }).context;
+        if (response) {
+          const payload = await response.clone().json().catch(() => null) as { error?: unknown } | null;
+          if (typeof payload?.error === 'string' && payload.error.trim()) messageText = payload.error;
+        }
+        throw new Error(messageText);
+      }
+      const reply = (data as { reply?: unknown } | null)?.reply;
+      if (typeof reply !== 'string' || !reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.','The assistant returned an invalid response. Please try again.'));
+      setChatMessages(current => [...current, { role: 'assistant', content: reply.trim() }]);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.', 'An unexpected error occurred.'));
+      setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.','An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
   const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
