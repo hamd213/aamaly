@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import type { Session } from '@supabase/supabase-js';
 import { clearUserLocalStorage, CloudSyncProvider } from '../lib/cloud-sync';
-import { supabase } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
@@ -42,6 +42,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     : window.location.origin;
 
   useEffect(() => {
+    if (!isSupabaseConfigured && import.meta.env.PROD) {
+      setSession(null);
+      setChecking(false);
+      return;
+    }
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setChecking(false); }
@@ -207,6 +212,16 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
+
+  if (!isSupabaseConfigured && import.meta.env.PROD) return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
+    <section className="auth-layout">
+      <div className="auth-card">
+        <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي"/><div><strong>أعمالي</strong><small>AAMALY · PRIVATE FINANCE</small></div></div>
+        <h1>{t('التطبيق غير مهيأ للدخول الآمن','Secure sign-in is not configured')}</h1>
+        <p className="auth-subtitle">{t('لم يتم ضبط اتصال Supabase ومفتاحه العام لهذه النسخة. تم إيقاف الدخول المحلي التلقائي لحماية بياناتك. تواصل مع مسؤول التطبيق لإكمال الإعداد.','Supabase URL and public key are missing from this build. Automatic local sign-in has been disabled to protect your data. Contact the app administrator to complete setup.')}</p>
+      </div>
+    </section>
+  </main>;
 
   if (session && mode !== 'update') {
     if (Capacitor.isNativePlatform() && hasSavedBiometric && appLocked) return <main className='auth-lock-page' dir={rtl ? 'rtl' : 'ltr'}>
