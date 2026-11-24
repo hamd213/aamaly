@@ -3,7 +3,7 @@ import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from 
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
@@ -162,26 +162,17 @@ function App() {
   const dashboardStats = useMemo(() => {
     const parseVal = (value: string) => Number(String(value ?? '').replace(/[^\d.-]/g, '')) || 0;
     const realRows = (section: string) => (workspaceData[section] ?? []).filter(row => !row.isDemo);
-    const moneyRows = realRows('money');
+    const moneyRows = realRows('money') as unknown as FinanceRecord[];
     const balanceRows = moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash');
-    const balanceFor = (account: typeof balanceRows[number]) => {
-      const accountName = account.title.trim().toLocaleLowerCase();
-      const linkedMovements = moneyRows.filter(row =>
-        row.currency === account.currency &&
-        (row.related ?? '').trim().toLocaleLowerCase() === accountName &&
-        (row.kind === 'income' || row.kind === 'expense')
-      );
-      return parseVal(account.amount) + linkedMovements.reduce((sum, row) =>
-        sum + (row.kind === 'income' ? parseVal(row.amount) : -parseVal(row.amount)), 0);
-    };
-    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + balanceFor(row), 0);
-    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + balanceFor(row), 0);
+    const accountBalances = computeAccountBalances(moneyRows);
+    const kwdBalance = balanceRows.filter(row => row.currency === 'KWD').reduce((sum, row) => sum + (accountBalances[row.id] ?? 0), 0);
+    const egpBalance = balanceRows.filter(row => row.currency === 'EGP').reduce((sum, row) => sum + (accountBalances[row.id] ?? 0), 0);
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const isOpen = (row: {status?:string}) => !['paid','received','done','completed','closed','collected'].includes((row.status ?? '').toLowerCase());
     const activeInstallments = realRows('installments').filter(isOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isOpen);
     const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
-    const today = new Date().toISOString().slice(0,10);
+    const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
     const assetRows = realRows('wealth').filter(row => row.status !== 'disposed') as unknown as FinanceRecord[];
     const installmentRows = realRows('installments') as unknown as FinanceRecord[];
