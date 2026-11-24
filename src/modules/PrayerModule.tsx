@@ -119,6 +119,15 @@ export default function PrayerModule({ language = 'ar' }: { language?: 'ar' | 'e
   const [tasbihTarget, setTasbihTarget] = useState(33);
   const [tasbihData, setTasbihData] = useState<{ day: string; count: number }>(() => ({ day: dayKey, count: readPrayerProgress().tasbih[dayKey] || 0 }));
   const tasbihCount = tasbihData.day === dayKey ? tasbihData.count : 0;
+  useEffect(() => {
+    const refreshProgressFromCloud = () => {
+      const progress = readPrayerProgress();
+      setCompletedPrayerData({ day: dayKey, prayers: progress.checklists[dayKey] || [] });
+      setTasbihData({ day: dayKey, count: progress.tasbih[dayKey] || 0 });
+    };
+    window.addEventListener('aamaly-cloud-data-updated', refreshProgressFromCloud);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refreshProgressFromCloud);
+  }, [dayKey]);
   const [adhkarPeriod, setAdhkarPeriod] = useState<'morning' | 'evening'>('morning');
   const [adhkarCounts, setAdhkarCounts] = useState<Record<string, number>>({});
   const qiblaAngle = calculateQiblaAngle(coords.latitude, coords.longitude);
