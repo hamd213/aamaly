@@ -242,6 +242,10 @@ export function shiftYearMonth(ym: string, deltaMonths: number): string {
  * IEEE-754 additions in account balance calculations. The app stores monetary
  * values to at most three fractional digits across supported currencies.
  */
+export function sumMoneyValues(values: readonly (string | number)[]): number {
+  return Number(values.reduce((sum, value) => sum + toMilliUnits(value), 0n)) / 1000;
+}
+
 function toMilliUnits(value: string | number): bigint {
   const raw = String(value ?? 0).trim()
     .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
