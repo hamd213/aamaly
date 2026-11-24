@@ -104,7 +104,7 @@ function App() {
   const undoEntries = useMemo(() => readUndoHistory(), [auditRefresh]);
   const [settingsNotice, setSettingsNotice] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
-  const [cloudBackupConfirmed, setCloudBackupConfirmed] = useState(false);
+  const [cloudBackupSnapshotHash, setCloudBackupSnapshotHash] = useState('');
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
   const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => {
@@ -330,8 +330,9 @@ function App() {
     }
   };
   const clearAllLocalData = () => {
-    if (!cloudBackupConfirmed) {
-      setSettingsNotice(t('يجب تنفيذ النسخ الاحتياطي أونلاين بنجاح قبل مسح البيانات.','A successful online backup is required before clearing data.'));
+    const currentBackupHash = JSON.stringify(collectBackupData());
+    if (!cloudBackupSnapshotHash || currentBackupHash !== cloudBackupSnapshotHash) {
+      setSettingsNotice(t('البيانات تغيرت بعد آخر نسخة احتياطية. أنشئ نسخة أونلاين جديدة قبل مسحها.','Your data changed after the last backup. Create a fresh online backup before clearing it.'));
       return;
     }
     const confirmed = window.confirm(t('سيتم مسح كل بيانات أعمالي من هذا الجهاز فقط. ستظل بيانات السحابة والنسخة الاحتياطية محفوظة. هل تريد المتابعة؟','This will erase all Aamaly data from this device only. Cloud data and the backup will remain intact. Continue?'));
@@ -406,7 +407,7 @@ function App() {
       const serialized = JSON.stringify(backup);
       const { error } = await supabase.from('user_backups').insert({ user_id: userData.user.id, label: t('نسخة احتياطية يدوية','Manual backup'), data: backup, byte_size: new Blob([serialized]).size });
       if (error) throw error;
-      setCloudBackupConfirmed(true);
+      setCloudBackupSnapshotHash(JSON.stringify(data));
       setSettingsNotice(t('تم حفظ نسخة احتياطية مستقلة من بيانات هذا الجهاز بنجاح. تظل مزامنة بيانات السحابة الأساسية منفصلة.','A separate backup of this device’s current data was saved. Primary cloud sync remains separate.'));
       await loadCloudBackups();
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('فشل إنشاء النسخة السحابية.','Cloud backup failed.')); }
