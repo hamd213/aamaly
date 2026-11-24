@@ -454,8 +454,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     } catch { return 25; }
   });
   useEffect(() => {
-    try { localStorage.setItem('aamaly-salary-day-v1', JSON.stringify(salaryDay)); } catch { /* Keep the selected day in memory if storage is unavailable. */ }
-    window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    let changed = false;
+    try {
+      const serialized = JSON.stringify(salaryDay);
+      if (localStorage.getItem('aamaly-salary-day-v1') !== serialized) {
+        localStorage.setItem('aamaly-salary-day-v1', serialized);
+        changed = true;
+      }
+    } catch { /* Keep the selected day in memory if storage is unavailable. */ }
+    if (changed) window.dispatchEvent(new Event('aamaly-workspace-updated'));
   }, [salaryDay]);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
