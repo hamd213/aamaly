@@ -31,6 +31,20 @@ describe('selected financial regression coverage', () => {
     expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
   });
 
+  it('excludes pending income, expenses, and transfers from posted account balances', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-one', title: 'Bank one', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-two', title: 'Bank two', kind: 'bank', amount: '200.000', openingBalance: '200.000', currency: 'KWD', date: '2026-11-01' },
+      { id: 'pending-expense', title: 'Pending expense', kind: 'expense', amount: '50.000', currency: 'KWD', date: '2026-11-02', accountId: 'bank-one', status: 'pending' },
+      { id: 'pending-transfer', title: 'Pending transfer', kind: 'transfer', amount: '10.000', currency: 'KWD', date: '2026-11-03', fromAccountId: 'bank-one', toAccountId: 'bank-two', status: 'pending' },
+      { id: 'posted-income', title: 'Posted income', kind: 'income', amount: '5.000', currency: 'KWD', date: '2026-11-04', accountId: 'bank-one', status: 'completed' },
+    ];
+
+    const balances = computeAccountBalances(rows);
+    expect(balances['bank-one']).toBe(105);
+    expect(balances['bank-two']).toBe(200);
+  });
+
   it('posts cross-currency transfers using the source and received amounts in their own currencies', () => {
     const rows: FinanceRecord[] = [
       { id: 'bank-kwd', title: 'KWD account', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
