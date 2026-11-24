@@ -457,6 +457,81 @@ export function mergeLocalAndCloudData(
   return merged;
 }
 
+type CloudSnapshot = { data: Record<string, unknown>; updatedAt: string };
+
+function toCloudSnapshot(row: { data?: unknown; updated_at?: string | null } | null): CloudSnapshot | null {
+  if (!row || typeof row.updated_at !== 'string') return null;
+  const data = row.data && typeof row.data === 'object' && !Array.isArray(row.data)
+    ? row.data as Record<string, unknown>
+    : {};
+  return { data, updatedAt: row.updated_at };
+}
+
+async function readCloudSnapshot(userId: string): Promise<CloudSnapshot | null> {
+  const { data, error } = await supabase
+    .from('user_data')
+    .select('data,updated_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return toCloudSnapshot(data);
+}
+
+async function compareAndSwapCloudSnapshot(
+  userId: string,
+  data: Record<string, unknown>,
+  expectedUpdatedAt: string | null,
+): Promise<{ accepted: boolean; snapshot: CloudSnapshot | null }> {
+  const expectedTime = expectedUpdatedAt ? Date.parse(expectedUpdatedAt) : NaN;
+  const nextUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(expectedTime) ? expectedTime + 1 : 0)).toISOString();
+
+  if (expectedUpdatedAt) {
+    const { data: updated, error } = await supabase
+      .from('user_data')
+      .update({ data, updated_at: nextUpdatedAt })
+      .eq('user_id', userId)
+      .eq('updated_at', expectedUpdatedAt)
+      .select('data,updated_at')
+      .maybeSingle();
+    if (error) throw error;
+    const snapshot = toCloudSnapshot(updated);
+    if (snapshot) return { accepted: true, snapshot };
+  } else {
+    const { data: inserted, error } = await supabase
+      .from('user_data')
+      .insert({ user_id: userId, data, updated_at: nextUpdatedAt })
+      .select('data,updated_at')
+      .maybeSingle();
+    if (error && error.code !== '23505') throw error;
+    const snapshot = toCloudSnapshot(inserted);
+    if (snapshot) return { accepted: true, snapshot };
+  }
+
+  return { accepted: false, snapshot: await readCloudSnapshot(userId) };
+}
+
+async function pushCloudSnapshotWithRetry(
+  userId: string,
+  initialData: Record<string, unknown>,
+  initialUpdatedAt: string | null,
+): Promise<CloudSnapshot> {
+  let data = initialData;
+  let expectedUpdatedAt = initialUpdatedAt;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const result = await compareAndSwapCloudSnapshot(userId, data, expectedUpdatedAt);
+    if (result.accepted && result.snapshot) return result.snapshot;
+    if (!result.snapshot) {
+      expectedUpdatedAt = null;
+      continue;
+    }
+    const merged = mergeLocalAndCloudData(data, result.snapshot.data);
+    if (stableStringify(merged) === stableStringify(result.snapshot.data)) return result.snapshot;
+    data = merged;
+    expectedUpdatedAt = result.snapshot.updatedAt;
+  }
+  throw new Error('Cloud data kept changing during sync. Local changes were retained for retry.');
+}
+
 export function CloudSyncProvider({ user, children }: { user: User; children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -466,6 +541,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
   const syncInFlightRef = useRef(false);
   const syncQueuedRef = useRef(false);
   const lastPushedHashRef = useRef<string>('');
+  const cloudUpdatedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
