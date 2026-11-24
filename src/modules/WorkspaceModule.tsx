@@ -3058,8 +3058,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ? byAssetId
         : (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && ((row.related || '').trim().toLowerCase() === normalizedTitle || (row.title || '').trim().toLowerCase() === normalizedTitle));
       const propertyFinancials = computePropertyFinancials(asset, linkedRows);
-      const ownerShare = propertyFinancials.ownerShare;
-      const remaining = propertyFinancials.ownerLiability;
+            const remaining = propertyFinancials.ownerLiability;
       const displayArea = asset.area || linkedRows[0]?.area || '';
       const displayPricePerMeter = asset.pricePerMeter || linkedRows[0]?.pricePerMeter || '';
       return <div className="aw-panel aw-asset-detail-panel">
