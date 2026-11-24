@@ -7524,3 +7524,38 @@
   .aw-finance-main-tabs{gap:3px;padding:4px}
   .aw-finance-main-tabs button{min-height:42px;padding:7px 3px;font-size:clamp(9px,2.7vw,11px)}
 }
+
+
+/* Employment planner: separate annual leave and end-of-service inputs into clear cards. */
+.aw-employment-core { margin-bottom: 14px; }
+.aw-employment-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+.aw-employment-detail-card {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--line, rgba(140,104,57,.18));
+  border-radius: 14px;
+  background: var(--surface, rgba(255,255,255,.55));
+}
+.aw-employment-detail-heading { margin-bottom: 12px; }
+.aw-employment-detail-heading h3 {
+  margin: 0 0 5px;
+  font-size: 15px;
+  font-weight: 850;
+  color: var(--ink, inherit);
+}
+.aw-employment-detail-heading p {
+  margin: 0;
+  color: var(--muted, #777);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.aw-employment-detail-card .aw-form-grid { gap: 10px; }
+@media (max-width: 720px) {
+  .aw-employment-detail-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .aw-employment-detail-card { padding: 12px; }
+}
