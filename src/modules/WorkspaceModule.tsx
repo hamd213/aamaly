@@ -331,11 +331,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       const start = row.startDate || row.date;
       if (!start || start > end || (row.endDate && row.endDate < todayDate)) continue;
       const dueDates: string[] = [];
-      if (recurrence === 'once') {
-        const oneTimeDate = row.date || start;
-        dueDates.push(oneTimeDate);
-        if (oneTimeDate > end && row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
-      }
+      if (recurrence === 'once') dueDates.push(row.date || start);
       else {
         const cursor = new Date(start + 'T12:00:00');
         const stop = new Date(end + 'T12:00:00');
@@ -357,10 +353,14 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     for (const row of commitmentRows) {
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
-      if (!start || start > end) continue;
+      if (!start) continue;
       const dueDates: string[] = [];
-      if (recurrence === 'once') dueDates.push(row.date || start);
-      else {
+      if (recurrence === 'once') {
+        const oneTimeDate = row.date || start;
+        if (oneTimeDate <= end) dueDates.push(oneTimeDate);
+        else if (row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      } else {
+        if (start > end) continue;
         const cursor = new Date(start + 'T12:00:00');
         const stop = new Date(end + 'T12:00:00');
         let guard = 0;
