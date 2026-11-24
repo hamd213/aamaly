@@ -906,7 +906,8 @@ export function buildFinancialContextForAI(
 ): string {
   const ar = language === 'ar';
   const real = (sec: string) => (workspaceData[sec] ?? []).filter(r => !r.isDemo);
-  const moneyRows = real('money').filter(row => row.status !== 'pending');
+  const allMoneyRows = real('money');
+  const moneyRows = allMoneyRows.filter(row => row.status !== 'pending');
   const accounts = computeAccountBalanceList(moneyRows);
   const currencyTotals = computeCurrencyTotals(moneyRows);
   const todayStr = referenceDate || localIsoDate();
@@ -966,7 +967,7 @@ export function buildFinancialContextForAI(
   }
 
   // 3. Recent Transactions & Transfers
-  const recentMoves = moneyRows
+  const recentMoves = allMoneyRows
     .filter(r => r.kind === 'income' || r.kind === 'expense' || r.kind === 'transfer')
     .slice()
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
