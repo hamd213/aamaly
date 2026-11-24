@@ -656,6 +656,7 @@ function App() {
             {type:'bank',section:'finance' as Section,ar:'حساب بنكي',en:'Bank account',icon:Landmark},{type:'cash',section:'finance' as Section,ar:'حساب كاش',en:'Cash account',icon:Banknote},
             {type:'expense',section:'finance' as Section,ar:'مصروف',en:'Expense',icon:ArrowDownLeft},
             {type:'income',section:'finance' as Section,ar:'إيراد',en:'Income',icon:ArrowUpLeft},
+            {type:'transfer',section:'finance' as Section,ar:'تحويل بين حسابات',en:'Account transfer',icon:ArrowLeftRight},
             {type:'installment',section:'finance' as Section,ar:'جدول أقساط',en:'Installment schedule',icon:CalendarDays},
             {type:'association',section:'finance' as Section,ar:'جمعية',en:'Association',icon:Users},
             {type:'asset',section:'finance' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
