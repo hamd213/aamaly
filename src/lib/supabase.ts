@@ -6,7 +6,8 @@ const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.met
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
 type LocalRow = Record<string, unknown>;
-type QueryResult<T = unknown> = { data: T; error: null };
+type LocalError = { message: string; code?: string };
+type QueryResult<T = unknown> = { data: T; error: LocalError | null };
 type AuthListener = (event: AuthChangeEvent, session: Session | null) => void;
 
 const LOCAL_AUTH_KEY = 'aamaly-local-auth-session';
@@ -55,7 +56,7 @@ function readStoredSession(): Session | null {
   try {
     window.localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(initial));
   } catch {
-    // Ignore storage quota or access errors.
+    // Ignore storage quota or access errors for the preview session.
   }
   return initial;
 }
@@ -64,51 +65,118 @@ function writeStoredSession(session: Session | null): void {
   try {
     window.localStorage.setItem(LOCAL_AUTH_KEY, session ? JSON.stringify(session) : 'signed-out');
   } catch {
-    // Ignore storage quota or access errors.
+    // Ignore storage quota or access errors for the preview session.
   }
 }
 
 function readTable(table: string): LocalRow[] {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_DB_PREFIX + table);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as LocalRow[]) : [];
-  } catch {
-    return [];
+  const raw = window.localStorage.getItem(LOCAL_DB_PREFIX + table);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+    throw new Error(`Local table "${table}" contains invalid stored data.`);
   }
+  return parsed as LocalRow[];
 }
 
 function writeTable(table: string, rows: LocalRow[]): void {
   window.localStorage.setItem(LOCAL_DB_PREFIX + table, JSON.stringify(rows));
 }
 
-function createLocalQueryBuilder(table: string) {
+function localQueryError(caught: unknown): LocalError {
+  return {
+    message: caught instanceof Error ? caught.message : 'Local storage operation failed.',
+    code: caught && typeof caught === 'object' && 'code' in caught ? String((caught as { code: unknown }).code) : 'LOCAL_STORAGE_OPERATION_FAILED',
+  };
+}
+
+export function createLocalQueryBuilder(table: string) {
   const filters: Array<{ col: string; val: unknown }> = [];
   let sortCol: string | null = null;
   let sortAsc = true;
   let maxRows: number | null = null;
-  let singleMode: 'none' | 'maybeSingle' | 'single' = 'none';
+  let operation: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select';
+  let mutationValues: LocalRow[] = [];
+  let conflictCol = 'id';
 
-  const executeSelect = (): QueryResult => {
-    let rows = readTable(table).filter(row =>
-      filters.every(({ col, val }) => row[col] === val),
-    );
-    if (sortCol) {
-      const col = sortCol;
-      rows = [...rows].sort((a, b) => {
-        const av = String(a[col] ?? '');
-        const bv = String(b[col] ?? '');
-        return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
-      });
+  const matches = (row: LocalRow) => filters.every(({ col, val }) => row[col] === val);
+  const withError = (caught: unknown): QueryResult<null> => ({ data: null, error: localQueryError(caught) });
+
+  const execute = (): QueryResult<unknown> => {
+    try {
+      const rows = readTable(table);
+
+      if (operation === 'select') {
+        let selected = rows.filter(matches);
+        if (sortCol) {
+          const col = sortCol;
+          selected = [...selected].sort((a, b) => {
+            const av = String(a[col] ?? '');
+            const bv = String(b[col] ?? '');
+            return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+          });
+        }
+        if (maxRows !== null) selected = selected.slice(0, maxRows);
+        return { data: selected, error: null };
+      }
+
+      if (operation === 'insert') {
+        const incoming = mutationValues.map(item => ({
+          id: item.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          created_at: item.created_at ?? new Date().toISOString(),
+          ...item,
+        }));
+        if (table === 'user_data' && incoming.some(item => rows.some(row => row.user_id === item.user_id))) {
+          return { data: null, error: { message: 'Duplicate user data row.', code: '23505' } };
+        }
+        rows.push(...incoming);
+        writeTable(table, rows);
+        return { data: incoming, error: null };
+      }
+
+      if (operation === 'upsert') {
+        const incoming = mutationValues.map(item => ({ ...item }));
+        for (const item of incoming) {
+          const key = item[conflictCol];
+          const idx = key !== undefined ? rows.findIndex(row => row[conflictCol] === key) : -1;
+          if (idx >= 0) rows[idx] = { ...rows[idx], ...item };
+          else rows.push({
+            id: item.id ?? crypto.randomUUID?.() ?? String(Date.now()),
+            created_at: item.created_at ?? new Date().toISOString(),
+            ...item,
+          });
+        }
+        writeTable(table, rows);
+        return { data: incoming, error: null };
+      }
+
+      if (operation === 'update') {
+        const updated: LocalRow[] = [];
+        for (let index = 0; index < rows.length; index += 1) {
+          if (!matches(rows[index])) continue;
+          rows[index] = { ...rows[index], ...mutationValues[0] };
+          updated.push(rows[index]);
+        }
+        if (updated.length) writeTable(table, rows);
+        return { data: updated, error: null };
+      }
+
+      const removed = rows.filter(matches);
+      if (removed.length) writeTable(table, rows.filter(row => !matches(row)));
+      return { data: removed, error: null };
+    } catch (caught) {
+      return withError(caught);
     }
-    if (maxRows !== null) {
-      rows = rows.slice(0, maxRows);
-    }
-    if (singleMode === 'maybeSingle' || singleMode === 'single') {
-      return { data: rows[0] ?? null, error: null };
-    }
-    return { data: rows, error: null };
   };
+
+  const singleResult = (required: boolean) => Promise.resolve(execute()).then(result => {
+    if (result.error) return result;
+    const values = Array.isArray(result.data) ? result.data : result.data == null ? [] : [result.data];
+    if (required && values.length !== 1) {
+      return { data: null, error: { message: values.length ? 'Multiple rows returned.' : 'No rows found.', code: 'PGRST116' } };
+    }
+    return { data: values[0] ?? null, error: null };
+  });
 
   const builder = {
     select(_columns?: string) {
@@ -128,53 +196,36 @@ function createLocalQueryBuilder(table: string) {
       return builder;
     },
     maybeSingle() {
-      singleMode = 'maybeSingle';
-      return Promise.resolve(executeSelect());
+      return singleResult(false);
     },
     single() {
-      singleMode = 'single';
-      return Promise.resolve(executeSelect());
+      return singleResult(true);
     },
     upsert(values: LocalRow | LocalRow[], options?: { onConflict?: string }) {
-      const incoming = Array.isArray(values) ? values : [values];
-      const conflictCol = options?.onConflict || 'id';
-      const rows = readTable(table);
-      for (const item of incoming) {
-        const key = item[conflictCol];
-        const idx = key !== undefined ? rows.findIndex(r => r[conflictCol] === key) : -1;
-        if (idx >= 0) {
-          rows[idx] = { ...rows[idx], ...item };
-        } else {
-          rows.push({ id: item.id ?? crypto.randomUUID?.() ?? String(Date.now()), ...item });
-        }
-      }
-      try {
-        writeTable(table, rows);
-        return Promise.resolve({ data: incoming, error: null });
-      } catch (caught) {
-        return Promise.resolve({ data: null, error: { message: caught instanceof Error ? caught.message : 'Local storage write failed.', code: 'LOCAL_STORAGE_WRITE_FAILED' } });
-      }
+      operation = 'upsert';
+      mutationValues = Array.isArray(values) ? values : [values];
+      conflictCol = options?.onConflict || 'id';
+      return builder;
     },
     insert(values: LocalRow | LocalRow[]) {
-      const incoming = (Array.isArray(values) ? values : [values]).map(item => ({
-        id: item.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        created_at: item.created_at ?? new Date().toISOString(),
-        ...item,
-      }));
-      const rows = readTable(table);
-      rows.push(...incoming);
-      try {
-        writeTable(table, rows);
-        return Promise.resolve({ data: incoming, error: null });
-      } catch (caught) {
-        return Promise.resolve({ data: null, error: { message: caught instanceof Error ? caught.message : 'Local storage write failed.', code: 'LOCAL_STORAGE_WRITE_FAILED' } });
-      }
+      operation = 'insert';
+      mutationValues = Array.isArray(values) ? values : [values];
+      return builder;
+    },
+    update(values: LocalRow) {
+      operation = 'update';
+      mutationValues = [values];
+      return builder;
+    },
+    delete() {
+      operation = 'delete';
+      return builder;
     },
     then<TResult1 = QueryResult, TResult2 = never>(
       onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
       onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
     ) {
-      return Promise.resolve(executeSelect()).then(onfulfilled, onrejected);
+      return Promise.resolve(execute()).then(onfulfilled, onrejected);
     },
   };
 
