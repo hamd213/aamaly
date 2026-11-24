@@ -639,7 +639,11 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
     void (async () => {
       try {
         const saved = await pushCloudSnapshotWithRetry(user.id, payload, cloudUpdatedAtRef.current);
-        cloudUpdatedAtRef.current = saved.updatedAt;
+        const savedVersionTime = Date.parse(saved.updatedAt);
+        const currentVersionTime = cloudUpdatedAtRef.current ? Date.parse(cloudUpdatedAtRef.current) : NaN;
+        if (!Number.isFinite(currentVersionTime) || (Number.isFinite(savedVersionTime) && savedVersionTime >= currentVersionTime)) {
+          cloudUpdatedAtRef.current = saved.updatedAt;
+        }
         const latestLocal = readLocalData();
         const mergedLocal = mergeLocalAndCloudData(latestLocal, saved.data);
         const mergedHash = stableStringify(mergedLocal);
@@ -740,9 +744,8 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         if (incomingUpdatedAt) {
           const currentTime = cloudUpdatedAtRef.current ? Date.parse(cloudUpdatedAtRef.current) : NaN;
           const incomingTime = Date.parse(incomingUpdatedAt);
-          if (!Number.isFinite(currentTime) || (Number.isFinite(incomingTime) && incomingTime >= currentTime)) {
-            cloudUpdatedAtRef.current = incomingUpdatedAt;
-          }
+          if (Number.isFinite(currentTime) && Number.isFinite(incomingTime) && incomingTime < currentTime) return;
+          if (Number.isFinite(incomingTime)) cloudUpdatedAtRef.current = incomingUpdatedAt;
         }
         const incomingHash = stableStringify(incoming);
         const localData = readLocalData();
