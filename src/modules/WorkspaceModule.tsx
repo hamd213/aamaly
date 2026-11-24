@@ -407,6 +407,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
   const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
+  const [propertyPasteText, setPropertyPasteText] = useState('');
+  const [propertyImportTitle, setPropertyImportTitle] = useState('');
+  const [propertyImportValue, setPropertyImportValue] = useState('');
+  const [propertyImportCurrency, setPropertyImportCurrency] = useState('EGP');
+  const [propertyImportStatus, setPropertyImportStatus] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
     if (section !== 'wealth') return null;
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
@@ -3252,6 +3257,36 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       </>;
     })() : <>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
+      {section === 'wealth' && <section className="aw-panel aw-property-paste-import">
+        <div className="aw-panel-heading"><div><h2>{text(c('استيراد عقار بالنسخ واللصق','Import property by copy & paste'))}</h2><p>{text(c('انسخ الجدول من Excel والصقه كما هو. يدعم البرنامج جدول الأقساط الذي يحتوي على أعمدة التاريخ والمبلغ والحالة، حتى لو كانت هناك جداول أخرى بجانبه.','Copy a table from Excel and paste it as-is. The importer detects installment date, amount and status columns, even when other tables sit beside it.'))}</p></div></div>
+        <div className="aw-form-grid">
+          <label>{text(c('اسم العقار','Property name'))}<input value={propertyImportTitle} onChange={e=>setPropertyImportTitle(e.target.value)} placeholder={text(c('مثال: شقة العاصمة الإدارية','e.g. New Capital apartment'))}/></label>
+          <label>{text(c('القيمة الحالية للعقار','Current property value'))}<input inputMode="decimal" value={propertyImportValue} onChange={e=>setPropertyImportValue(e.target.value)} placeholder="0"/></label>
+          <label>{text(c('العملة','Currency'))}<select value={propertyImportCurrency} onChange={e=>setPropertyImportCurrency(e.target.value)}>{['EGP','KWD','USD','SAR','AED','EUR','GBP'].map(cur=><option key={cur}>{cur}</option>)}</select></label>
+        </div>
+        <label className="aw-paste-field"><span>{text(c('بيانات Excel المنسوخة','Pasted Excel data'))}</span><textarea rows={7} value={propertyPasteText} onChange={e=>{setPropertyPasteText(e.target.value);setPropertyImportStatus('');}} placeholder={text(c('افتح Excel، حدد الجدول أو الورقة، انسخ ثم الصق هنا...','Select the table or worksheet in Excel, copy it, then paste here...'))}/></label>
+        <div className="aw-import-actions"><button type="button" className="aw-primary" disabled={!propertyImportTitle.trim()||!propertyImportValue.trim()||!propertyPasteText.trim()} onClick={()=>{
+          const lines=propertyPasteText.replace(/\r/g,'').split('\n').map(line=>line.split('\t'));
+          const normalize=(v:string)=>v.trim().toLocaleLowerCase().replace(/[ًٌٍَُِّْ]/g,'').replace(/\s+/g,' ');
+          const headerIndex=lines.findIndex(row=>{const h=row.map(normalize);return h.some(x=>/تاريخ القسط|installment date|due date/.test(x))&&h.some(x=>/مبلغ القسط|installment amount|amount/.test(x));});
+          if(headerIndex<0){setPropertyImportStatus(text(c('لم أجد صف عناوين واضحًا. تأكد أن الجدول يحتوي على «تاريخ القسط» و«مبلغ القسط»، ثم انسخه مرة أخرى.','Could not find a clear header row. Make sure the table includes “Installment date” and “Installment amount”, then copy it again.')));return;}
+          const headers=lines[headerIndex].map(normalize);
+          const dateIndex=headers.findIndex(x=>/تاريخ القسط|installment date|due date/.test(x));
+          const amountIndex=headers.findIndex(x=>/مبلغ القسط|installment amount|amount/.test(x));
+          const statusIndex=headers.findIndex(x=>/الحالة|status/.test(x));
+          const numberIndex=headers.findIndex(x=>/^#|رقم|no\.?$/.test(x));
+          const parseDate=(raw:string)=>{const value=raw.trim();let m=value.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);if(m){let year=Number(m[3]);if(year<100)year+=2000;return year+'-'+String(Number(m[2])).padStart(2,'0')+'-'+String(Number(m[1])).padStart(2,'0');}const iso=value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);return iso?iso[1]+'-'+String(Number(iso[2])).padStart(2,'0')+'-'+String(Number(iso[3])).padStart(2,'0'):'';};
+          const parsed=lines.slice(headerIndex+1).flatMap((row,index)=>{const date=parseDate(row[dateIndex]||'');const amount=parseFlexibleNumber((row[amountIndex]||'').replace(/[,٬]/g,''));if(!date||!Number.isFinite(amount)||amount<=0)return[];const state=normalize(row[statusIndex]||'');const paid=/مدفوع|paid|collected/.test(state);const seq=Number((row[numberIndex]||'').trim())||index+1;return [{date,amount,status:paid?'paid' as const:'upcoming' as const,seq}];});
+          if(!parsed.length){setPropertyImportStatus(text(c('تم العثور على العناوين لكن لم أجد صفوف أقساط صالحة. راجع تنسيق التاريخ والمبلغ.','Headers were found, but no valid installment rows were detected. Check the date and amount formats.')));return;}
+          const stamp=Date.now();const assetId='asset-import-'+stamp;const scheduleId='property-import-'+stamp;const title=propertyImportTitle.trim();const total=parsed.reduce((sum,row)=>sum+row.amount,0);
+          const asset:RecordItem={id:assetId,title,amount:parseFlexibleNumber(propertyImportValue).toFixed(3),purchaseAmount:total.toFixed(3),purchaseDate:parsed[0].date,currency:propertyImportCurrency,date:parsed[0].date,status:'owned',details:text(c('تم الاستيراد من جدول Excel بالنسخ واللصق.','Imported from a pasted Excel schedule.')),related:'',assetType:'property',liabilityAmount:parsed.filter(row=>row.status!=='paid').reduce((sum,row)=>sum+row.amount,0).toFixed(3)};
+          const installments:RecordItem[]=parsed.map((row,index)=>({id:scheduleId+'-'+index,title,amount:row.amount.toFixed(3),currency:propertyImportCurrency,date:row.date,status:row.status,paidDate:row.status==='paid'?row.date:undefined,details:'Imported from Excel · row '+row.seq,related:title,scheduleId,scheduleType:'property',scheduleTotal:total.toFixed(3),scheduleCount:parsed.length,assetId,rowType:'regular'}));
+          setAll(prev=>({...prev,wealth:[asset,...(prev.wealth||[])],installments:[...installments,...(prev.installments||[])]}));
+          setSelectedAssetId(assetId);setPropertyImportStatus(text(c('تمت إضافة العقار وربط '+parsed.length+' قسطًا به. راجع التفاصيل للتأكد من الحالات والمبالغ.','Property added with '+parsed.length+' linked installments. Review the details to verify statuses and amounts.')));setPropertyPasteText('');
+        }}><Upload size={16}/>{text(c('معاينة واستيراد العقار','Import property'))}</button>
+          <button type="button" className="aw-secondary" onClick={()=>{setPropertyPasteText('');setPropertyImportStatus('');}}>{text(c('مسح','Clear'))}</button></div>
+        {propertyImportStatus&&<p className="aw-notice" role="status">{propertyImportStatus}</p>}
+      </section>}
       {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('القيمة السوقية لنصيبك من الأصول','Your share of current asset values'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الأرصدة النقدية والبنكية','Cash & bank balances'))}</span><strong>{Object.keys(wealthCashTotals).length?Object.entries(wealthCashTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الالتزامات المتبقية','Outstanding liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('صافي الثروة','Net worth'))}</span><strong>{Object.keys(wealthNetWorth).length?Object.entries(wealthNetWorth).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
