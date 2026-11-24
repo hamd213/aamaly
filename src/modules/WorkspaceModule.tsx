@@ -1690,6 +1690,38 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const linkedAcc = (all.money ?? []).find(row => row.id === editingSchedule.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+    const currentScheduleRows = (all.installments ?? []).filter(row => (row.scheduleId ?? row.id) === editingSchedule.id);
+    const currentScheduleCurrency = currentScheduleRows[0]?.currency || editingSchedule.currency;
+    const hasPostedSchedulePayments = currentScheduleRows.some(row =>
+      row.status === 'paid' || Boolean(row.payments?.length) || Boolean(row.tranches?.some(tranche => tranche.status === 'collected'))
+    );
+    const hasPaidPropertyChargeMetadata = currentScheduleRows.some(row =>
+      (parseFlexibleNumber(row.downPayment || 0) > 0 && row.downPaymentStatus === 'paid') ||
+      (parseFlexibleNumber(row.adminFees || 0) > 0 && (row.adminFeesStatus === 'paid' || !row.adminFeesStatus)) ||
+      (parseFlexibleNumber(row.insuranceFee || 0) > 0 && row.insuranceStatus === 'paid') ||
+      (parseFlexibleNumber(row.maintenanceDeposit || 0) > 0 && row.maintenanceDepositStatus === 'paid')
+    );
+    const hasPostedPropertyLedger = (all.money ?? []).some(row =>
+      row.sourcePropertyChargeId === editingSchedule.id ||
+      Boolean(row.sourceInstallmentId && currentScheduleRows.some(item => item.id === row.sourceInstallmentId)) ||
+      Boolean(row.sourceDownPaymentId && currentScheduleRows.some(item => item.id === row.sourceDownPaymentId))
+    );
+    if (editingSchedule.currency !== currentScheduleCurrency &&
+        (hasPostedSchedulePayments || hasPaidPropertyChargeMetadata || hasPostedPropertyLedger)) {
+      setNotice(text(c('لا يمكن تغيير عملة جدول له دفعات أو رسوم مسجلة؛ احتفظ بالعملة الأصلية وأنشئ جدولاً جديداً إذا لزم الأمر.','The currency cannot be changed after payments or property charges have been recorded. Keep the original currency or create a new schedule.')));
+      return;
+    }
+    const wasPropertySchedule = currentScheduleRows.some(row => row.scheduleType === 'property');
+    const hasPropertyData = currentScheduleRows.some(row =>
+      Boolean(row.assetId || row.area || row.pricePerMeter || row.downPayment || row.adminFees || row.insuranceFee || row.maintenanceDeposit)
+    ) || hasPostedPropertyLedger;
+    if (wasPropertySchedule && editingSchedule.scheduleType !== 'property' && hasPropertyData) {
+      setNotice(text(c('لا يمكن تحويل جدول عقاري مرتبط بأصل أو رسوم أو دفعات إلى نوع آخر؛ حتى لا تنفصل الحركات المالية عن العقار.','A property schedule linked to an asset, charges, or payments cannot be converted to another type because that would detach its financial history.')));
+      return;
+    }
+    const existingPropertyChargeTypes = new Set((all.money ?? [])
+      .filter(row => row.sourcePropertyChargeId === editingSchedule.id)
+      .map(row => row.sourcePropertyChargeType));
     const propertyCharges = [
       { type: 'downPayment' as const, amount: editingSchedule.downPayment, date: editingSchedule.downPaymentDate, status: editingSchedule.downPaymentStatus, label: 'مقدم العقار', category: 'مقدم عقار' },
       { type: 'adminFees' as const, amount: editingSchedule.adminFees, date: editingSchedule.adminFeesDate, status: editingSchedule.adminFeesStatus, label: 'المصاريف الإدارية', category: 'مصاريف إدارية للعقار' },
@@ -1705,8 +1737,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const paidPropertyCharges = editingSchedule.scheduleType === 'property'
       ? propertyCharges.filter(charge => charge.status === 'paid' && parseFlexibleNumber(charge.amount || 0) > 0)
       : [];
-    if (paidPropertyCharges.length && (!linkedAcc || linkedAcc.currency !== editingSchedule.currency)) {
-      setNotice(text(c('اختر حساباً بنكياً أو نقدياً بنفس عملة العقار قبل تسجيل أي رسم كمدفوع.','Choose a bank or cash account in the property currency before marking any property charge as paid.')));
+    const newPaidPropertyCharges = paidPropertyCharges.filter(charge => !existingPropertyChargeTypes.has(charge.type));
+    if (newPaidPropertyCharges.length && (!linkedAcc || linkedAcc.currency !== editingSchedule.currency)) {
+      setNotice(text(c('اختر حساباً بنكياً أو نقدياً بنفس عملة العقار قبل تسجيل أي رسم جديد كمدفوع.','Choose a bank or cash account in the property currency before posting a newly paid property charge.')));
       return;
     }
     if (paidPropertyCharges.some(charge => !/^\d{4}-\d{2}-\d{2}$/.test(charge.date || ''))) {
@@ -1726,8 +1759,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           title: row.scheduleType === 'property' ? row.title : cleanTitle,
           scheduleType: editingSchedule.scheduleType,
           currency: editingSchedule.scheduleType === 'association' ? 'EGP' : editingSchedule.currency,
-          accountId: editingSchedule.accountId || undefined,
-          accountName: linkedAcc?.title,
+          accountId: row.status === 'paid' || row.payments?.length ? row.accountId : editingSchedule.accountId || undefined,
+          accountName: row.status === 'paid' || row.payments?.length ? row.accountName : linkedAcc?.title,
           area: editingSchedule.scheduleType === 'property' ? editingSchedule.area : undefined,
           pricePerMeter: editingSchedule.scheduleType === 'property' ? editingSchedule.pricePerMeter : undefined,
           downPayment: editingSchedule.scheduleType === 'property' ? editingSchedule.downPayment : undefined,
@@ -1777,24 +1810,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             };
           })
         : prev.wealth;
-      const propertyLedgerRows: RecordItem[] = paidPropertyCharges.map(charge => ({
-        id: 'property-charge-ledger-' + charge.type + '-' + editingSchedule.id,
-        sourcePropertyChargeId: editingSchedule.id,
-        sourcePropertyChargeType: charge.type,
-        title: cleanTitle + ' · ' + charge.label,
-        amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
-        currency: editingSchedule.currency,
-        date: charge.date,
-        status: 'completed',
-        details: 'Property charge payment posted from the selected funding account',
-        related: cleanTitle,
-        kind: 'expense',
-        category: charge.category,
-        accountId: linkedAcc!.id,
-        accountName: linkedAcc!.title,
-        paymentMethod: linkedAcc!.title,
-        updatedAt: new Date().toISOString(),
-      }));
+      const existingPropertyLedger = new Map(
+        (prev.money ?? [])
+          .filter(row => row.sourcePropertyChargeId === editingSchedule.id && row.sourcePropertyChargeType)
+          .map(row => [row.sourcePropertyChargeType, row] as const)
+      );
+      const propertyLedgerRows: RecordItem[] = paidPropertyCharges.map(charge => {
+        const existing = existingPropertyLedger.get(charge.type);
+        return {
+          id: existing?.id || 'property-charge-ledger-' + charge.type + '-' + editingSchedule.id,
+          sourcePropertyChargeId: editingSchedule.id,
+          sourcePropertyChargeType: charge.type,
+          title: cleanTitle + ' · ' + charge.label,
+          amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
+          currency: existing?.currency || editingSchedule.currency,
+          date: charge.date,
+          status: 'completed',
+          details: 'Property charge payment posted from the selected funding account',
+          related: cleanTitle,
+          kind: 'expense',
+          category: charge.category,
+          accountId: existing?.accountId || linkedAcc?.id,
+          accountName: existing?.accountName || linkedAcc?.title || '',
+          paymentMethod: existing?.paymentMethod || existing?.accountName || linkedAcc?.title || '',
+          updatedAt: new Date().toISOString(),
+        };
+      });
       const nextMoney = [
         ...(prev.money ?? []).filter(row => row.sourcePropertyChargeId !== editingSchedule.id),
         ...propertyLedgerRows,
