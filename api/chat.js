@@ -99,7 +99,7 @@ export default async function handler(req, res) {
   }
   const incoming = Array.isArray(body?.messages) ? body.messages : [];
   const context = typeof body?.context === 'string' ? body.context.trim() : '';
-  if (!incoming.length || incoming.length > 12 || context.length > 6000) {
+  if (!incoming.length || incoming.length > 12 || context.length > 18000) {
     return res.status(400).json({ error: 'الرسائل أو سياق البيانات غير صالح.' });
   }
 
@@ -114,7 +114,7 @@ export default async function handler(req, res) {
   }
 
   const totalLength = messages.reduce((sum, item) => sum + item.content.length, 0);
-  if (totalLength + context.length > 24000) {
+  if (totalLength + context.length > 36000) {
     return res.status(413).json({ error: 'المحادثة طويلة جدًا. ابدأ محادثة جديدة.' });
   }
 
