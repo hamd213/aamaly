@@ -1091,7 +1091,18 @@ export function buildFinancialContextForAI(
   const openCommitments = real('commitments').filter(isRecordOpen);
   const openInstallments = real('installments').filter(isRecordOpen);
   const propertyChargeObligations = getUpcomingPropertyCharges(real('installments'));
-  const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations]
+  const pendingExpenseObligations: FinanceRecord[] = real('money')
+    .filter(row => row.kind === 'expense' && row.status === 'pending' &&
+      !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId &&
+      !row.sourcePropertyChargeId && !row.sourceCardMoveId)
+    .map(row => ({
+      ...row,
+      plannerType: 'commitment',
+      recurrence: 'once',
+      startDate: row.date,
+      priority: 'essential',
+    }));
+  const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations, ...pendingExpenseObligations]
     .filter(r => r.date)
     .sort((a, b) => a.date.localeCompare(b.date));
   const overdueCount = upcomingAll.filter(r => r.date < todayStr).length;
@@ -1108,7 +1119,8 @@ export function buildFinancialContextForAI(
   // De-duplicate salary-plan commitments against the commitments module by record id.
   const uniqueCommitments = Array.from(new Map([
     ...openCommitments,
-    ...real('salary').filter(r => r.plannerType === 'commitment'),
+    ...real('salary').filter(r => r.plannerType === 'commitment' && isRecordOpen(r)),
+    ...pendingExpenseObligations,
   ].map(row => [row.id, row])).values());
   const criticalObligations = [...uniqueCommitments, ...openInstallments, ...propertyChargeObligations]
     .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
@@ -1154,9 +1166,10 @@ export function buildFinancialContextForAI(
     ...openCommitments.map(r => r.currency || 'KWD'),
     ...openInstallments.map(r => r.currency || 'KWD'),
     ...propertyChargeObligations.map(r => r.currency || 'KWD'),
+    ...pendingExpenseObligations.map(r => r.currency || 'KWD'),
   ]));
 
-  if (salaryRows.length || openCommitments.length || openInstallments.length || propertyChargeObligations.length) {
+  if (salaryRows.length || openCommitments.length || openInstallments.length || propertyChargeObligations.length || pendingExpenseObligations.length) {
     lines.push(ar ? '\n[6] خطة الراتب وتوقعات التدفق النقدي لـ 3 أشهر قادمة:' : '\n[6] Salary Plan & 3-Month Cash-Flow Projection:');
     for (const s of salaryRows.slice(0, 6)) {
       const amt = parseFlexibleNumber(s.amount || 0);
@@ -1167,8 +1180,11 @@ export function buildFinancialContextForAI(
       const start = (row.startDate || row.date || '').slice(0, 7);
       const end = (row.endDate || '').slice(0, 7);
       if (rec === 'once') {
-        const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date, salaryDay) : (row.date || '').slice(0, 7);
-        return m === targetMonth;
+        const dueMonth = row.plannerType === 'commitment' && row.date
+          ? salaryMonthForDueDate(row.date, salaryDay)
+          : (row.date || '').slice(0, 7);
+        const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
+        return effectiveMonth === targetMonth;
       }
       if (start && start > targetMonth) return false;
       if (end && end < targetMonth) return false;
@@ -1181,15 +1197,23 @@ export function buildFinancialContextForAI(
         const inc = salaryRows
           .filter(r => (r.currency || 'KWD') === cur && r.plannerType === 'income' && occursIn(r, m))
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const com = [...openCommitments, ...salaryRows.filter(r => r.plannerType === 'commitment')]
+        const com = [...openCommitments, ...salaryRows.filter(r => r.plannerType === 'commitment' && isRecordOpen(r)), ...pendingExpenseObligations]
           .filter((row, idx, arr) => arr.findIndex(x => x.id === row.id) === idx)
           .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
         const installmentTotal = openInstallments
-          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7)) === m)
+          .filter(r => {
+            const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
+            const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
+            return (r.currency || 'KWD') === cur && effectiveMonth === m;
+          })
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
         const propertyChargeTotal = propertyChargeObligations
-          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7)) === m)
+          .filter(r => {
+            const dueMonth = salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7);
+            const effectiveMonth = dueMonth && dueMonth < currentMonth ? currentMonth : dueMonth;
+            return (r.currency || 'KWD') === cur && effectiveMonth === m;
+          })
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
         const inst = installmentTotal + propertyChargeTotal;
         const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
