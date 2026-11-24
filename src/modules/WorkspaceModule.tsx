@@ -75,7 +75,7 @@ type RecordItem = {
   feeAmount?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
-  sourceCardFeeType?: 'monthly+annual';
+  sourceCardFeeType?: 'monthly+annual' | 'one-time';
   customFields?: Record<string, unknown>;
   updatedAt?: string;
 };
