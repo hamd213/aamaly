@@ -721,7 +721,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
     const currency = asset.currency || 'KWD';
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
-    acc[currency] = (acc[currency] ?? 0) + parseFlexibleNumber(asset.amount || 0) * share;
+    acc[currency] = sumMoneyValues([acc[currency] ?? 0, parseFlexibleNumber(asset.amount || 0) * share]);
     return acc;
   }, {} as Record<string, number>), [all.wealth]);
   const wealthLiabilities = useMemo(() => {
@@ -734,7 +734,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         linkedRows as unknown as FinanceRecord[],
       );
       const currency = asset.currency || 'KWD';
-      acc[currency] = (acc[currency] ?? 0) + financials.ownerLiability;
+      acc[currency] = sumMoneyValues([acc[currency] ?? 0, financials.ownerLiability]);
       return acc;
     }, {} as Record<string, number>);
   }, [all.wealth, all.installments]);
@@ -743,9 +743,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!Number.isFinite(amount)) return acc;
     const currency = row.currency || 'KWD';
     if (!acc[currency]) acc[currency] = { income: 0, expense: 0, net: 0 };
-    if (row.kind === 'income') acc[currency].income += amount;
-    else acc[currency].expense += amount;
-    acc[currency].net = acc[currency].income - acc[currency].expense;
+    if (row.kind === 'income') acc[currency].income = sumMoneyValues([acc[currency].income, amount]);
+    else acc[currency].expense = sumMoneyValues([acc[currency].expense, amount]);
+    acc[currency].net = sumMoneyValues([acc[currency].income, -acc[currency].expense]);
     return acc;
   }, {} as Record<string, { income: number; expense: number; net: number }>), [all.money]);
   const accountReconciliation = useMemo(() => {
@@ -763,9 +763,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const expenseRows = linked.filter(row => row.kind === 'expense');
       const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
       const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
-      const outgoingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && row.currency === currency && currencyAccounts.some(account =>
+      const outgoingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (!row.toCurrency || row.toCurrency === row.currency || Boolean(row.convertedAmount)) && row.currency === currency && currencyAccounts.some(account =>
         row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
-      const incomingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
+      const incomingTransferRows = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (!row.toCurrency || row.toCurrency === row.currency || Boolean(row.convertedAmount)) && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
         row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
       const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
       const incomingTransfers = sumMoneyValues(incomingTransferRows.map(row =>
@@ -784,7 +784,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
     const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
     if (!acc[key]) acc[key] = { income: 0, expense: 0 };
-    acc[key][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
+    acc[key][row.kind as 'income' | 'expense'] = sumMoneyValues([acc[key][row.kind as 'income' | 'expense'], row.amount || 0]);
     return acc;
   }, {} as Record<string, { income: number; expense: number }>), [all.money]);
   const unlinkedMoneyTotals = useMemo(() => {
@@ -793,7 +793,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     return rows.filter(row => !accounts.some(account => row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase())).reduce((acc, row) => {
       const currency = row.currency || 'KWD';
       if (!acc[currency]) acc[currency] = { income: 0, expense: 0 };
-      acc[currency][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
+      acc[currency][row.kind as 'income' | 'expense'] = sumMoneyValues([acc[currency][row.kind as 'income' | 'expense'], row.amount || 0]);
       return acc;
     }, {} as Record<string, { income: number; expense: number }>);
   }, [all.money]);
@@ -803,7 +803,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const month = row.date.slice(0, 7);
       const key = month + '|||' + currency;
       if (!acc[key]) acc[key] = { month, currency, income: 0, expense: 0 };
-      acc[key][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
+      acc[key][row.kind as 'income' | 'expense'] = sumMoneyValues([acc[key][row.kind as 'income' | 'expense'], row.amount || 0]);
       return acc;
     }, {} as Record<string, { month: string; currency: string; income: number; expense: number }>);
     return Object.values(grouped).sort((a, b) => b.month.localeCompare(a.month) || a.currency.localeCompare(b.currency)).slice(0, 18);
@@ -3541,7 +3541,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             if (row.currency !== account.currency) return false;
             return row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
           }
-          if (row.kind !== 'transfer') return false;
+          if (row.kind !== 'transfer' || (row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount)) return false;
           const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
           const isDestination = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
           return (isSource && row.currency === account.currency) || (isDestination && (row.toCurrency || row.currency) === account.currency);
