@@ -732,13 +732,26 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
         table: 'user_data',
         filter: 'user_id=eq.' + user.id,
       }, payload => {
-        const incoming = (payload.new as { data?: Record<string, unknown> } | null)?.data;
+        const incomingRow = payload.new as { data?: Record<string, unknown>; updated_at?: string } | null;
+        const incoming = incomingRow?.data;
         if (localStorage.getItem('aamaly-local-clear-mode') === '1') return;
         if (!incoming || typeof incoming !== 'object') return;
+        const incomingUpdatedAt = incomingRow?.updated_at;
+        if (incomingUpdatedAt) {
+          const currentTime = cloudUpdatedAtRef.current ? Date.parse(cloudUpdatedAtRef.current) : NaN;
+          const incomingTime = Date.parse(incomingUpdatedAt);
+          if (!Number.isFinite(currentTime) || (Number.isFinite(incomingTime) && incomingTime >= currentTime)) {
+            cloudUpdatedAtRef.current = incomingUpdatedAt;
+          }
+        }
         const incomingHash = stableStringify(incoming);
         const localData = readLocalData();
         const localHash = stableStringify(localData);
-        if (incomingHash === localHash) return;
+        if (incomingHash === localHash) {
+          lastPushedHashRef.current = incomingHash;
+          try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
+          return;
+        }
 
         const hasPendingLocalChanges = localStorage.getItem(DIRTY_KEY) === '1'
           || (lastPushedHashRef.current !== '' && localHash !== lastPushedHashRef.current);
@@ -756,6 +769,7 @@ export function CloudSyncProvider({ user, children }: { user: User; children: Re
             flushSync();
           } else {
             lastPushedHashRef.current = incomingHash;
+            try { localStorage.removeItem(DIRTY_KEY); } catch { /* ignore */ }
           }
         }, 50);
       })
