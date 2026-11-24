@@ -1660,7 +1660,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const payerPaid = payments.filter(payment => payment.payer === payer).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
     const payerLimit = payer === 'owner' ? total * share : total * (1 - share);
     const payerRemaining = Math.max(0, payerLimit - payerPaid);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(installmentPaymentDate)) { setNotice(text(c('أدخل تاريخ السداد الفعلي.','Enter the actual payment date.'))); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(installmentPaymentDate)) { setNotice(text(c('أدخل تاريخ السداد الفعلي.','Enter the actual payment date.'))); return; }
     if (!Number.isFinite(amount) || amount <= 0 || amount > payerRemaining + 0.0005) {
       setNotice(text(c('المبلغ يتجاوز المتبقي من حصة هذا الشريك أو غير صحيح.','Amount exceeds this partner’s remaining share or is invalid.')));
       return;
