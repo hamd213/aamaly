@@ -4561,7 +4561,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
               : '';
             return <div className="fc-rule-item" key={card.id}>
               <strong>{card.bank}</strong>
-              <p>{brand === 'kfh'
+              <p>{text('الحد الائتماني: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' د.ك. ','Credit limit: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' KWD. ')}{brand === 'kfh'
                 ? text('يُحدد السداد من جدول الأقساط الذي تنشئه لهذه البطاقة، ويظهر كل قسط في شهر استحقاقه مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.','Repayment follows the installment schedule created for this card. Each installment appears in its due month, separating principal from bank interest or fees.')
                 : card.repayment === 'capped'
                   ? text('السداد الشهري لا يتجاوز الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(monthlyCap) + ' د.ك).','Monthly repayment is limited to the lower of the outstanding balance and the registered monthly cap (' + fmt(monthlyCap) + ' KWD).')
