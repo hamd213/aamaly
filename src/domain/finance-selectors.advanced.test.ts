@@ -8,6 +8,7 @@ import {
   computeAccountBalances,
   computeSmartGoalPlans,
   type FinanceRecord,
+  type CreditCardMoveLite,
 } from './finance-selectors';
 
 describe('selected financial regression coverage', () => {
