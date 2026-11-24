@@ -769,16 +769,39 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const wealthLiabilities = useMemo(() => {
     const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
     return assets.reduce((acc, asset) => {
-      const linkedRows = (all.installments ?? []).filter(row =>
-        row.scheduleType === 'property' &&
-        (row.assetId === asset.id || (row.related || '').trim().toLocaleLowerCase() === asset.title.trim().toLocaleLowerCase())
-      );
-      const financials = computePropertyFinancials(
-        asset as unknown as FinanceRecord,
-        linkedRows as unknown as FinanceRecord[],
-      );
       const currency = asset.currency || 'KWD';
-      acc[currency] = sumMoneyValues([acc[currency] ?? 0, financials.ownerLiability]);
+      const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
+      let remaining = 0;
+      if ((asset.assetType ?? 'property') === 'property') {
+        const linkedRows = (all.installments ?? []).filter(row =>
+          row.scheduleType === 'property' &&
+          (row.assetId === asset.id || (row.related || '').trim().toLocaleLowerCase() === asset.title.trim().toLocaleLowerCase())
+        );
+        remaining = computePropertyFinancials(
+          asset as unknown as FinanceRecord,
+          linkedRows as unknown as FinanceRecord[],
+        ).ownerLiability;
+      } else {
+        const linkedRows = (all.installments ?? []).filter(row =>
+          row.assetId === asset.id && row.scheduleType !== 'property'
+        );
+        if (linkedRows.length) {
+          remaining = linkedRows.reduce((sum, row) => {
+            const total = row.tranches?.length
+              ? row.tranches.reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0)
+              : parseFlexibleNumber(row.amount || 0);
+            const paid = row.payments?.length
+              ? row.payments.reduce((value, payment) => sumMoneyValues([value, payment.amount || 0]), 0)
+              : row.tranches?.length
+                ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0)
+                : row.status === 'paid' ? total : 0;
+            return sumMoneyValues([sum, Math.max(0, total - paid)]);
+          }, 0) * share;
+        } else {
+          remaining = Math.max(0, parseFlexibleNumber(asset.liabilityAmount || 0)) * share;
+        }
+      }
+      acc[currency] = sumMoneyValues([acc[currency] ?? 0, remaining]);
       return acc;
     }, {} as Record<string, number>);
   }, [all.wealth, all.installments]);
