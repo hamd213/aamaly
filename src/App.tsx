@@ -379,12 +379,10 @@ function App() {
       const data = collectBackupData();
       const backup = { format: 'aamaly-backup', version: 1, createdAt: new Date().toISOString(), data };
       const serialized = JSON.stringify(backup);
-      const { error: dataError } = await supabase.from('user_data').upsert({ user_id: userData.user.id, data: Object.fromEntries(Object.entries(data).map(([key,value]) => { try { return [key, JSON.parse(value)]; } catch { return [key, value]; } })), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-      if (dataError) throw dataError;
       const { error } = await supabase.from('user_backups').insert({ user_id: userData.user.id, label: t('نسخة احتياطية يدوية','Manual backup'), data: backup, byte_size: new Blob([serialized]).size });
       if (error) throw error;
       setCloudBackupConfirmed(true);
-      setSettingsNotice(t('تم تحديث بيانات السحابة وحفظ نسخة احتياطية مستقلة بنجاح.','Cloud data updated and a separate backup copy was saved successfully.'));
+      setSettingsNotice(t('تم حفظ نسخة احتياطية مستقلة من بيانات هذا الجهاز بنجاح. تظل مزامنة بيانات السحابة الأساسية منفصلة.','A separate backup of this device’s current data was saved. Primary cloud sync remains separate.'));
       await loadCloudBackups();
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('فشل إنشاء النسخة السحابية.','Cloud backup failed.')); }
     finally { setBackupBusy(false); }
