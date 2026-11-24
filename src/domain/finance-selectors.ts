@@ -62,6 +62,9 @@ export interface FinanceRecord {
   goalSavedAmount?: string;
   goalDeadline?: string;
   sourceGoalId?: string;
+  sourceSalaryId?: string;
+  sourceInstallmentId?: string;
+  sourceDownPaymentId?: string;
   occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
   payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
