@@ -165,13 +165,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true); setError(''); setNotice('');
     try {
       if (mode === 'signin') {
-        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const { data: signInData, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (authError) throw authError;
         if (enableBiometric && Capacitor.isNativePlatform()) {
           try {
             const available = await NativeBiometric.isAvailable();
             if (!available.isAvailable) setNotice(t('تم تسجيل الدخول، لكن المصادقة الحيوية غير متاحة على هذا الجهاز.','Signed in, but biometrics are not available on this device.'));
-            else { await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY }); if (session?.user.id) window.localStorage.setItem(`aamaly-biometric-verified:${session.user.id}`, String(Date.now())); setHasSavedBiometric(true); setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.')); }
+            else {
+              await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY });
+              const signedInUserId = signInData.user?.id ?? signInData.session?.user.id;
+              if (signedInUserId) window.localStorage.setItem(`aamaly-biometric-verified:${signedInUserId}`, String(Date.now()));
+              setHasSavedBiometric(true);
+              setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.'));
+            }
           } catch { setNotice(t('تم تسجيل الدخول، لكن تعذر إعداد Face ID. يمكنك المحاولة لاحقاً من هذا الجهاز.','Signed in, but Face ID could not be configured. You can try again later on this device.')); }
         }
       } else if (mode === 'signup') {
