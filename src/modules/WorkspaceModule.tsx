@@ -13,7 +13,7 @@ import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAudi
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
 import { findInvalidCustomFieldValue, findInvalidCustomRelationField } from '../lib/control-center-validation';
-import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
+import { recordDeletedIds, restoreDeletedIds, useCloudSync } from '../lib/cloud-sync';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -259,6 +259,7 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
 }
 
 function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
+  const { syncNow } = useCloudSync();
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
   const cfg = config[section];
@@ -280,7 +281,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     setDraggedSalaryLine(null);
   };
-  useEffect(() => { try { localStorage.setItem('aamaly-salary-row-order-v1', JSON.stringify(salaryLineOrder)); } catch { /* optional display preference */ } }, [salaryLineOrder]);
+  useEffect(() => {
+    try {
+      const serialized = JSON.stringify(salaryLineOrder);
+      if (localStorage.getItem('aamaly-salary-row-order-v1') !== serialized) {
+        localStorage.setItem('aamaly-salary-row-order-v1', serialized);
+        syncNow();
+      }
+    } catch { /* optional display preference */ }
+  }, [salaryLineOrder, syncNow]);
   const [all, setAllState] = useState<Record<string, RecordItem[]>>(() => {
     const current = readAll();
     return Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
@@ -484,8 +493,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   });
   const [newCommitmentCategory, setNewCommitmentCategory] = useState('');
   useEffect(() => {
-    try { localStorage.setItem('aamaly-manual-commitment-categories-v1', JSON.stringify(commitmentCategories)); } catch { /* categories remain available for this session */ }
-  }, [commitmentCategories]);
+    try {
+      const serialized = JSON.stringify(commitmentCategories);
+      if (localStorage.getItem('aamaly-manual-commitment-categories-v1') !== serialized) {
+        localStorage.setItem('aamaly-manual-commitment-categories-v1', serialized);
+        syncNow();
+      }
+    } catch { /* categories remain available for this session */ }
+  }, [commitmentCategories, syncNow]);
   const calculatedLastDate = calculateScheduleLastDate(draft.date, Math.max(1, Number(schedule.count) || 1), schedule.frequency);
   const [notice, setNotice] = useState('');
   const records = section === 'money'
@@ -4490,6 +4505,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
 }
 
 function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
+  const { syncNow } = useCloudSync();
   const rtl = language === 'ar';
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
@@ -4498,7 +4514,14 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
       return saved && valid.includes(saved as ModuleSection | 'cards') ? saved as ModuleSection | 'cards' : 'money';
     } catch { return 'money'; }
   });
-  useEffect(() => { try { localStorage.setItem('aamaly-finance-last-tab', tab); } catch { /* optional navigation preference */ } }, [tab]);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('aamaly-finance-last-tab') !== tab) {
+        localStorage.setItem('aamaly-finance-last-tab', tab);
+        syncNow();
+      }
+    } catch { /* optional navigation preference */ }
+  }, [tab, syncNow]);
   const targetTab: ModuleSection = quickAddType === 'asset' ? 'wealth' : quickAddType === 'installment' || quickAddType === 'association' ? 'installments' : quickAddType === 'commitment' ? 'commitments' : quickAddType === 'salary' || quickAddType === 'income' ? 'salary' : 'money';
   const [pendingCreateSignal, setPendingCreateSignal] = useState(0);
   useEffect(() => {
