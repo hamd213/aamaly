@@ -404,7 +404,7 @@ export function computePropertyFinancials(
     : Math.max(0, totalCost);
 
   const ownerPaidInstallments = sumMoneyValues(linkedRows.flatMap(row => {
-    if (row.payments?.length) return row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0);
+    if (row.payments?.length) return row.payments.filter(payment => payment.payer === 'owner').map(payment => parseFlexibleNumber(payment.amount || 0));
     if (row.tranches?.length) return [sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare];
     return row.status === 'paid' ? [parseFlexibleNumber(row.amount || 0) * ownerShare] : [];
   }));
