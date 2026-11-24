@@ -275,17 +275,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   });
   const skipMutationMetadataRef = useRef(false);
   const setAll = (update: Record<string, RecordItem[]> | ((previous: Record<string, RecordItem[]>) => Record<string, RecordItem[]>)) => {
+    const now = new Date().toISOString();
     setAllState(previous => {
       const next = typeof update === 'function' ? update(previous) : update;
       if (skipMutationMetadataRef.current) {
         skipMutationMetadataRef.current = false;
         return next;
       }
-      const beforeIds = new Set(Object.values(previous).flatMap(rows => rows.map(row => row.id)));
-      const afterIds = new Set(Object.values(next).flatMap(rows => rows.map(row => row.id)));
-      const deletedIds = [...beforeIds].filter(id => !afterIds.has(id));
-      if (deletedIds.length) recordDeletedIds(deletedIds);
-      const now = new Date().toISOString();
       const timestamped = Object.fromEntries(Object.entries(next).map(([section, rows]) => {
         const oldById = new Map((previous[section] ?? []).map(row => [row.id, row]));
         return [section, rows.map(row => {
@@ -493,6 +489,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (skipAuditSnapshotRef.current !== serialized) {
         let previous: Record<string, unknown> = {};
         try { previous = JSON.parse(lastAuditSnapshotRef.current || '{}') as Record<string, unknown>; } catch { /* Start a fresh audit baseline if the prior snapshot is malformed. */ }
+        const beforeIds = new Set(Object.values(previous).flatMap(value => Array.isArray(value) ? value.map(row => row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '').filter(Boolean) : []));
+        const afterIds = new Set(Object.values(all).flatMap(rows => rows.map(row => row.id)));
+        const deletedIds = [...beforeIds].filter(id => !afterIds.has(id));
+        if (deletedIds.length) recordDeletedIds(deletedIds);
         const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
         if (entries.length) {
           try { localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries))); }
