@@ -270,6 +270,13 @@ export function sumMoneyValues(values: readonly (string | number)[]): number {
   return Number(values.reduce((sum, value) => sum + toMilliUnits(value), 0n)) / 1000;
 }
 
+function getAccountOpeningBalanceValue(account: FinanceRecord): string | number {
+  const stored = account.openingBalance;
+  return stored === undefined || stored === null || (typeof stored === 'string' && stored.trim() === '')
+    ? account.amount ?? 0
+    : stored;
+}
+
 function toMilliUnits(value: string | number): bigint {
   const raw = String(value ?? 0).trim()
     .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
@@ -296,7 +303,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
 
   for (const account of accounts) {
     const accountName = (account.title ?? '').trim().toLocaleLowerCase();
-    const opening = toMilliUnits(account.openingBalance || account.amount || 0);
+    const opening = toMilliUnits(getAccountOpeningBalanceValue(account));
     let delta = 0n;
 
     for (const row of rows) {
@@ -339,7 +346,7 @@ export function computeAccountBalanceList(moneyRows: FinanceRecord[]): AccountBa
       title: account.title,
       kind: account.kind || 'bank',
       currency: account.currency || 'KWD',
-      opening: parseFlexibleNumber(account.openingBalance || account.amount || 0),
+      opening: parseFlexibleNumber(getAccountOpeningBalanceValue(account)),
       balance: balances[account.id] ?? 0,
     }));
 }
