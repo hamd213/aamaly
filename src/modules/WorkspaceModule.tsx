@@ -525,7 +525,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const skipUndoValue = Number(localStorage.getItem('aamaly-undo-skip-next-v1'));
         const skipUndo = Number.isFinite(skipUndoValue) && skipUndoValue > 0 && Date.now() - skipUndoValue < 5000;
         if (localStorage.getItem('aamaly-undo-skip-next-v1')) localStorage.removeItem('aamaly-undo-skip-next-v1');
-        else {
+        if (!skipUndo) {
           const undoEntries = buildWorkspaceUndoEntries(previous, all as Record<string, unknown>);
           if (undoEntries.length) {
             try { localStorage.setItem(UNDO_HISTORY_KEY, JSON.stringify(appendUndoEntries(readUndoHistory(), undoEntries))); }
@@ -925,6 +925,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         setNotice(text(c('تنبيه: يوجد التزام مسجل بنفس الاسم والمبلغ والعملة وله نفس موعد الاستحقاق أو فترة تكرار متداخلة. لم يتم حفظ التكرار.','Warning: an obligation with the same name, amount and currency already exists for this due date or an overlapping monthly period. The duplicate was not saved.')));
         return;
       }
+    }
+    try {
+      const rawConfig = localStorage.getItem('aamaly-control-center-v1');
+      const relationConfig = rawConfig ? JSON.parse(rawConfig) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
+      const fields = relationConfig?.moduleFields?.[section] || [];
+      const invalidDefinition = fields.find(field => {
+        if (field.type !== 'relation') return false;
+        const targetModule = field.relationTo === 'finance' ? 'money' : field.relationTo;
+        return !targetModule || (!Array.isArray(all[targetModule]) && !Array.isArray(relationConfig?.records?.[targetModule]));
+      });
+      if (invalidDefinition) {
+        setNotice(text(c('تعريف العلاقة في الحقل «' + invalidDefinition.label + '» يشير إلى وحدة غير موجودة.','The relation definition in field "' + invalidDefinition.label + '" points to an unknown module.')));
+        return;
+      }
+      const invalidValueField = findInvalidCustomFieldValue(fields, draft.customFields);
+      if (invalidValueField) {
+        setNotice(text(c('قيمة الحقل المخصص «' + invalidValueField + '» غير متوافقة مع نوع الحقل.','The value in custom field "' + invalidValueField + '" does not match its field type.')));
+        return;
+      }
+      const invalidField = findInvalidCustomRelationField(
+        fields,
+        draft.customFields as Record<string, string | number | boolean> | undefined,
+        (targetModuleId, targetRecordId) => {
+          const normalizedModule = targetModuleId === 'finance' ? 'money' : targetModuleId;
+          const records = [...(all[normalizedModule] || []), ...(relationConfig?.records?.[normalizedModule] || [])];
+          return records.some(item => item.id === targetRecordId);
+        }
+      );
+      if (invalidField) {
+        setNotice(text(c('العلاقة في الحقل «' + invalidField + '» غير صحيحة أو تشير إلى سجل غير موجود.','The relation in field "' + invalidField + '" is invalid or points to a missing record.')));
+        return;
+      }
+    } catch {
+      setNotice(text(c('تعذر التحقق من العلاقات المخصصة. لم يتم حفظ السجل.','Could not validate custom relations. The record was not saved.')));
+      return;
     }
     if (section === 'money' && editing && (editing.kind === 'bank' || editing.kind === 'cash') && draft.currency !== editing.currency) {
       const hasLinkedMovements = (all.money ?? []).some(row => row.id !== editing.id && (
@@ -3724,41 +3759,6 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
       if (amount <= 0) continue;
       for (let offset = 0; offset < 12; offset++) {
         const month = shiftYearMonth(currentMonth, offset);
-        try {
-      const rawConfig = localStorage.getItem('aamaly-control-center-v1');
-      const relationConfig = rawConfig ? JSON.parse(rawConfig) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
-      const fields = relationConfig?.moduleFields?.[section] || [];
-      const invalidDefinition = fields.find(field => {
-        if (field.type !== 'relation') return false;
-        const targetModule = field.relationTo === 'finance' ? 'money' : field.relationTo;
-        return !targetModule || (!Array.isArray(all[targetModule]) && !Array.isArray(relationConfig?.records?.[targetModule]));
-      });
-      if (invalidDefinition) {
-        setNotice(text(c('تعريف العلاقة في الحقل «' + invalidDefinition.label + '» يشير إلى وحدة غير موجودة.','The relation definition in field "' + invalidDefinition.label + '" points to an unknown module.')));
-        return;
-      }
-      const invalidValueField = findInvalidCustomFieldValue(fields, draft.customFields);
-      if (invalidValueField) {
-        setNotice(text(c('قيمة الحقل المخصص «' + invalidValueField + '» غير متوافقة مع نوع الحقل.','The value in custom field "' + invalidValueField + '" does not match its field type.')));
-        return;
-      }
-      const invalidField = findInvalidCustomRelationField(
-        fields,
-        draft.customFields as Record<string, string | number | boolean> | undefined,
-        (targetModuleId, targetRecordId) => {
-          const normalizedModule = targetModuleId === 'finance' ? 'money' : targetModuleId;
-          const records = [...(all[normalizedModule] || []), ...(relationConfig?.records?.[normalizedModule] || [])];
-          return records.some(item => item.id === targetRecordId);
-        }
-      );
-      if (invalidField) {
-        setNotice(text(c('العلاقة في الحقل «' + invalidField + '» غير صحيحة أو تشير إلى سجل غير موجود.','The relation in field "' + invalidField + '" is invalid or points to a missing record.')));
-        return;
-      }
-    } catch {
-      setNotice(text(c('تعذر التحقق من العلاقات المخصصة. لم يتم حفظ السجل.','Could not validate custom relations. The record was not saved.')));
-      return;
-    }
     const id = 'card-fee:' + card.id + ':' + month;
         const previous = existingById.get(id);
         generated.push({
