@@ -17,18 +17,17 @@ export default function OtaReady({ children }: { children: ReactNode }) {
     setBusy(false);
     setError('');
     try {
-      const state = await OtaKit.getState();
-      if (state.staged) {
-        setVersion(state.staged.version);
-        setUpdateState('staged');
-        return;
-      }
+      await OtaKit.getState();
       const result = await OtaKit.check();
-      if (result.kind === 'no_update') {
-        setUpdateState('none');
-      } else {
+      const state = await OtaKit.getState();
+      if (result.kind === 'update_available') {
         setVersion(result.latest.version);
-        setUpdateState(result.kind === 'already_staged' ? 'staged' : 'available');
+        setUpdateState('available');
+      } else if (state.staged || result.kind === 'already_staged') {
+        setVersion(state.staged?.version || result.latest.version);
+        setUpdateState('staged');
+      } else {
+        setUpdateState('none');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Update check failed');
