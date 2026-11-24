@@ -695,7 +695,7 @@ export function computeSmartGoalPlans(
   const deployableCash: Record<string, number> = {};
   for (const cur of Object.keys(cash)) {
     const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
-    const bufferNeeded = Math.max(reserve, obligations[cur] || 0);
+    const bufferNeeded = reserve + Math.max(0, obligations[cur] || 0);
     deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
   }
 
