@@ -2601,9 +2601,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       if (item.scheduleId && !item.sourceDownPaymentId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
+      const cardPlan = String(item.related || '').match(/^credit-card-obligation:([^:]+):(kfh-card-plan:[^:]+)/);
+      if (cardPlan) return ['credit-card-plan', cardPlan[1], cardPlan[2], item.currency, item.plannerType || 'commitment'].join('|');
       const title = normalize(item.title)
-        .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
-        .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
+        .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+        .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+        .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       return [title, item.currency, item.plannerType || 'commitment'].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
@@ -2622,15 +2625,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .replace(/^القسط\s+[^–-]+[–-]\s*/i, '')
         .replace(/\s*[–\-·]\s*\d+\s*م²?\s*$/i, '')
         .trim();
+      const isCardPlan = String(item.related || '').match(/^credit-card-obligation:([^:]+):(kfh-card-plan:[^:]+)/);
       const title = isInstallmentSchedule
         ? (/^(قسط|أقساط|جمعية|مقدم|وديعة|installment|association)/i.test(rawScheduleTitle)
           ? rawScheduleTitle
           : scheduleHead?.scheduleType === 'association'
             ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
             : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
-        : item.title.trim()
-          .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
-          .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
+        : isCardPlan
+          ? text('سداد فيزا بيت التمويل','KFH card repayment')
+          : item.title.trim()
+            .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+            .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+            .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
       return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
