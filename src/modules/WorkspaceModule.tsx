@@ -760,7 +760,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
       const linkedIncome = linked.filter(row => row.kind === 'income').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
       const linkedExpense = linked.filter(row => row.kind === 'expense').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      return { currency, opening, linkedIncome, linkedExpense, expected: opening + linkedIncome - linkedExpense, ending, difference: ending - (opening + linkedIncome - linkedExpense), accountCount: currencyAccounts.length };
+      const outgoingTransfers = rows.filter(row => row.kind === 'transfer' && row.currency === currency && currencyAccounts.some(account =>
+        row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
+        .reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
+      const incomingTransfers = rows.filter(row => row.kind === 'transfer' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
+        row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
+        .reduce((sum, row) => sum + parseFlexibleNumber(row.convertedAmount || row.amount || 0), 0);
+      const expected = opening + linkedIncome - linkedExpense - outgoingTransfers + incomingTransfers;
+      return { currency, opening, linkedIncome, linkedExpense, outgoingTransfers, incomingTransfers, expected, ending, difference: ending - expected, accountCount: currencyAccounts.length };
     });
   }, [all.money, availableBalances]);
   const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
@@ -3512,14 +3519,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const accountName = account.title.trim().toLocaleLowerCase();
         const opening = parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0);
         const movements = ledgerRows.filter(row => {
-          if (row.currency !== account.currency) return false;
           if (row.kind === 'income' || row.kind === 'expense') {
+            if (row.currency !== account.currency) return false;
             return row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
           }
-          return row.kind === 'transfer' && (
-            (row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName) ||
-            (row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName)
-          );
+          if (row.kind !== 'transfer') return false;
+          const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
+          const isDestination = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
+          return (isSource && row.currency === account.currency) || (isDestination && (row.toCurrency || row.currency) === account.currency);
         }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
         let inflow = 0;
         let outflow = 0;
@@ -3530,8 +3537,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           else if (row.kind === 'transfer') {
             const isSource = row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
             const isDest = row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
-            if (isSource) outflow += amt;
-            if (isDest) inflow += amt;
+            if (isSource && row.currency === account.currency) outflow += amt;
+            if (isDest && (row.toCurrency || row.currency) === account.currency) inflow += parseFlexibleNumber(row.convertedAmount || row.amount || 0);
           }
         }
         const current = availableBalances[account.id] ?? (opening + inflow - outflow);
@@ -3684,6 +3691,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     {activeAccountStats.movements.slice(0, 20).map(move => {
                       const accountName = activeAccount.title.trim().toLocaleLowerCase();
                       const isOutgoingTransfer = move.kind === 'transfer' && (move.fromAccountId ? move.fromAccountId === activeAccount.id : (move.fromAccount ?? '').trim().toLocaleLowerCase() === accountName);
+                      const isIncomingTransfer = move.kind === 'transfer' && !isOutgoingTransfer;
+                      const displayAmount = isIncomingTransfer ? (move.convertedAmount || move.amount) : move.amount;
+                      const displayCurrency = isIncomingTransfer ? (move.toCurrency || move.currency) : move.currency;
                       const isDebit = move.kind === 'expense' || isOutgoingTransfer;
                       const kindLabel = move.kind === 'income'
                         ? text(c('إيداع / إيراد','Income'))
@@ -3698,7 +3708,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           <td>{move.title || move.category || '—'}</td>
                           <td>{kindLabel}</td>
                           <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
-                            {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(move.amount || 0), move.currency)}
+                            {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
                         </tr>
                       );
@@ -3908,7 +3918,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </form>
       </div>;
     })() : modal && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if(e.target === e.currentTarget) setModal(false); }}><form className="aw-modal" onSubmit={section === 'installments' && !editing ? createSchedule : save} dir={rtl ? 'rtl' : 'ltr'}><header><div><span className="aw-eyebrow">{text(cfg.item)}</span><h2>{text(editing ? c('تعديل السجل','Edit record') : cfg.action)}</h2></div><button type="button" onClick={() => setModal(false)} aria-label={text(c('إغلاق','Close'))}><X size={20}/></button></header>
-      {section==='money' && <label>{text(c('نوع السجل المالي','Financial record type'))}<select value={draft.kind ?? 'bank'} onChange={e=>{const kind=e.target.value;setDraft({...draft,kind,title:kind==='bank'?'حساب بنكي جديد':kind==='cash'?'حساب كاش جديد':kind==='income'?'إيراد جديد':kind==='expense'?'مصروف جديد':'تحويل جديد',openingBalance:kind==='bank'||kind==='cash'?(draft.openingBalance||draft.amount||'0'):draft.openingBalance,accountId:kind==='income'||kind==='expense'?draft.accountId:'',fromAccountId:kind==='transfer'?draft.fromAccountId:'',toAccountId:kind==='transfer'?draft.toAccountId:''});}}><option value="bank">{text(c('حساب بنكي','Bank account'))}</option><option value="cash">{text(c('محفظة نقدية','Cash wallet'))}</option><option value="income">{text(c('إيراد','Income'))}</option><option value="expense">{text(c('مصروف','Expense'))}</option><option value="transfer">{text(c('تحويل بين حسابات','Account transfer'))}</option></select></label>}}
+      {section==='money' && <label>{text(c('نوع السجل المالي','Financial record type'))}<select value={draft.kind ?? 'bank'} onChange={e=>{const kind=e.target.value;setDraft({...draft,kind,title:kind==='bank'?'حساب بنكي جديد':kind==='cash'?'حساب كاش جديد':kind==='income'?'إيراد جديد':kind==='expense'?'مصروف جديد':'تحويل جديد',openingBalance:kind==='bank'||kind==='cash'?(draft.openingBalance||draft.amount||'0'):draft.openingBalance,accountId:kind==='income'||kind==='expense'?draft.accountId:'',fromAccountId:kind==='transfer'?draft.fromAccountId:'',toAccountId:kind==='transfer'?draft.toAccountId:''});}}><option value="bank">{text(c('حساب بنكي','Bank account'))}</option><option value="cash">{text(c('محفظة نقدية','Cash wallet'))}</option><option value="income">{text(c('إيراد','Income'))}</option><option value="expense">{text(c('مصروف','Expense'))}</option><option value="transfer">{text(c('تحويل بين حسابات','Account transfer'))}</option></select></label>}
       <label>{text(section === 'money' ? (draft.kind === 'bank' ? c('اسم البنك','Bank name') : draft.kind === 'cash' ? c('اسم المحفظة النقدية','Cash wallet name') : draft.kind === 'expense' ? c('بيان المصروف','Expense description') : draft.kind === 'income' ? c('بيان الإيراد','Income description') : draft.kind === 'transfer' ? c('بيان التحويل','Transfer description') : c('اسم الحركة','Transaction name')) : cfg.fields)}<input autoFocus required value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder={text(c('اكتب الاسم هنا','Enter a name'))}/></label>
       {section === 'goals' && <><div className="aw-form-grid"><label>{text(c('المبلغ المدخر حالياً','Already saved'))}<input type="number" min="0" step="0.001" value={draft.goalSavedAmount ?? '0'} onChange={e=>setDraft({...draft,goalSavedAmount:e.target.value})}/></label><label>{text(c('الموعد المستهدف','Target date'))}<input type="date" value={draft.goalDeadline ?? draft.date} onChange={e=>setDraft({...draft,goalDeadline:e.target.value})}/></label></div><label>{text(c('أولوية الهدف','Goal priority'))}<select value={draft.priority ?? 'important'} onChange={e=>setDraft({...draft,priority:e.target.value as RecordItem['priority']})}><option value="essential">{text(c('أساسي','Essential'))}</option><option value="important">{text(c('مهم','Important'))}</option><option value="flexible">{text(c('مرن','Flexible'))}</option></select></label></>}
       {section === 'wealth' && <>
