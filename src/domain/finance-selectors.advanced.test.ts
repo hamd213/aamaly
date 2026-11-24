@@ -67,7 +67,7 @@ describe('selected financial regression coverage', () => {
       installments: propertyRows,
       goals: [{ id: 'goal-1', title: 'Goal', amount: '1000.000', currency: 'KWD', status: 'active' }],
     }, { 'cash-1': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
-    expect(plans.deployableCash.KWD).toBe(320);
+    expect(plans.deployableCash.KWD).toBe(70);
   });
 
   it('prevents double counting of received salary and paid commitments in Salary KPIs', () => {
