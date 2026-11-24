@@ -155,7 +155,7 @@ describe('finance-selectors', () => {
   it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
     const snapshot = buildFinancialContextForAI({
       wealth: [{
-        id: 'shared-home', title: 'Shared home', amount: '1000000', currency: 'EGP',
+        id: 'shared-home', title: 'Shared home', amount: '1000000', currency: 'EGP', date: '2026-01-01',
         ownershipSharePercent: '50', status: 'active',
       }],
       installments: [{
