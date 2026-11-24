@@ -32,7 +32,6 @@ export const STORAGE_KEYS = [
 const OWNER_KEY = 'aamaly-cloud-owner-id';
 const DIRTY_KEY = 'aamaly-cloud-dirty-v1';
 const DELETED_IDS_KEY = 'aamaly-deleted-ids-v1';
-const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SYNC_DEBOUNCE_MS = 250;
 
 type CloudContextValue = {
@@ -79,7 +78,6 @@ export function parseStoredValue(key: string, raw: string): unknown {
 }
 
 export function readDeletedTombstones(rawSource?: unknown): Record<string, string> {
-  const now = Date.now();
   let parsed: unknown = rawSource;
   if (parsed === undefined && typeof localStorage !== 'undefined') {
     try {
@@ -94,7 +92,7 @@ export function readDeletedTombstones(rawSource?: unknown): Record<string, strin
   for (const [id, ts] of Object.entries(parsed as Record<string, unknown>)) {
     if (typeof ts !== 'string') continue;
     const ms = Date.parse(ts);
-    if (!Number.isFinite(ms) || now - ms > TOMBSTONE_TTL_MS) continue;
+    if (!Number.isFinite(ms)) continue;
     cleaned[id] = ts;
   }
   return cleaned;
@@ -212,11 +210,12 @@ export function mergeControlCenterData(localValue: unknown, cloudValue: unknown)
       for (const record of Array.isArray(value) ? value : []) {
         const id = record && typeof record === 'object' && 'id' in record ? String((record as { id: unknown }).id) : '';
         if (id) {
-          const current = recordById.get(id);
-          if (!current) recordById.set(id, { sectionId, record });
+          const key = sectionId + '\u0000' + id;
+          const current = recordById.get(key);
+          if (!current) recordById.set(key, { sectionId, record });
           else {
             const preferred = preferWorkspaceRecord(record, current.record);
-            recordById.set(id, preferred === record ? { sectionId, record: preferred } : current);
+            recordById.set(key, preferred === record ? { sectionId, record: preferred } : current);
           }
         } else unkeyedRecords.push({ sectionId, record });
       }
