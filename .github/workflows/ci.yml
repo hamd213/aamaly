@@ -43,7 +43,7 @@ jobs:
       - name: Report dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const r=require('./npm-audit.json'); for (const [name,v] of Object.entries(r.vulnerabilities || {})) console.log(name + ' | ' + v.severity + ' | direct=' + v.isDirect + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable));"
+          node -e "const r=require('./npm-audit.json'); for (const [name,v] of Object.entries(r.vulnerabilities || {})) console.log(name + ' | ' + v.severity + ' | direct=' + v.isDirect + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable) + ' | via=' + JSON.stringify(v.via));"
       - name: Run unit tests
         run: npm test
       - name: Type-check and build
