@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
+import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
 import { buildFinancialContextForAI, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
@@ -344,6 +344,10 @@ function App() {
         setSettingsNotice(t('لم يتم التراجع لأن السجل تغيّر بعد هذه العملية. راجع آخر تعديل أولاً.','Undo was not applied because the record changed after this operation. Review the latest change first.'));
         return;
       }
+      const removedByUndo = entry.changes.filter(change => !change.before && !!change.after).map(change => change.recordId);
+      const restoredByUndo = entry.changes.filter(change => !!change.before && !change.after).map(change => change.recordId);
+      if (removedByUndo.length) recordDeletedIds(removedByUndo);
+      if (restoredByUndo.length) restoreDeletedIds(restoredByUndo);
       localStorage.setItem('aamaly-undo-skip-next-v1', '1');
       localStorage.setItem('aamaly-workspace-v1', JSON.stringify(restored));
       localStorage.setItem(UNDO_HISTORY_KEY, JSON.stringify(removeUndoEntry(readUndoHistory(), entry.id)));
