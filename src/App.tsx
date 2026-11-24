@@ -390,8 +390,8 @@ function App() {
     try {
       const { data, error } = await supabase.from('user_backups').select('id,created_at,label,byte_size,data').eq('id', id).single();
       if (error) throw error;
-      const backup = data?.data as {format?:string;data?:unknown;createdAt?:string} | undefined;
-      if (!backup || backup.format !== 'aamaly-backup') throw new Error(t('النسخة السحابية غير صالحة.','Cloud backup is invalid.'));
+      const backup = data?.data as {format?:string;version?:number;data?:unknown;createdAt?:string} | undefined;
+      if (!backup || backup.format !== 'aamaly-backup' || backup.version !== 1) throw new Error(t('النسخة السحابية غير صالحة أو إصدارها غير مدعوم.','Cloud backup is invalid or uses an unsupported version.'));
       const details = `${data.label || t('نسخة احتياطية','Backup')} · ${new Date(data.created_at).toLocaleString(rtl?'ar-KW':'en-KW')} · ${(Number(data.byte_size || 0)/1024).toFixed(1)} KB`;
       if (!window.confirm(t('سيتم استعادة النسخة التالية بعد حفظ نسخة أمان من بياناتك الحالية:\n','The following backup will be restored after saving a safety copy of your current data:\n') + details + '\n' + t('هل تريد المتابعة؟','Continue?'))) { setBackupBusy(false); return; }
       await restoreBackupData(backup.data);
@@ -400,8 +400,10 @@ function App() {
   const restoreLocalBackup = async (file?: File) => {
     if (!file) return;
     try {
-      const backup = JSON.parse(await file.text()) as {format?:string;data?:unknown};
-      if (backup.format !== 'aamaly-backup' || !window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بمحتوى الملف. هل تريد المتابعة؟','Current Aamaly data will be replaced by this file. Continue?'))) return;
+      if (file.size > 25 * 1024 * 1024) throw new Error(t('حجم الملف أكبر من الحد المسموح (25 ميجابايت).','Backup file exceeds the 25 MB safety limit.'));
+      const backup = JSON.parse(await file.text()) as {format?:string;version?:number;data?:unknown};
+      if (backup.format !== 'aamaly-backup' || backup.version !== 1) throw new Error(t('ملف النسخة الاحتياطية غير صالح أو إصدارها غير مدعوم.','Backup file is invalid or uses an unsupported version.'));
+      if (!window.confirm(t('سيتم استبدال بيانات أعمالي الحالية بمحتوى الملف. هل تريد المتابعة؟','Current Aamaly data will be replaced by this file. Continue?'))) return;
       await restoreBackupData(backup.data);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('ملف النسخة الاحتياطية غير صالح.','Backup file is invalid.')); }
   };
