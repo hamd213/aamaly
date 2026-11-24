@@ -1442,10 +1442,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const downPaymentAmount = selectedPropertyFinancials?.downPayment ?? 0;
   const maintenanceDepositAmount = selectedPropertyFinancials?.maintenanceDeposit ?? 0;
   const adminFeesAmount = selectedPropertyFinancials?.adminFees ?? 0;
-  const adminFeesIsPaid = selectedGroup?.head.adminFeesStatus === 'paid' || linkedProperty?.adminFeesStatus === 'paid' || (!selectedGroup?.head.adminFeesStatus && !linkedProperty?.adminFeesStatus);
+  const adminFeesIsPaid = (selectedPropertyFinancials?.adminFeesPaid ?? 0) > 0;
   const insuranceFeeAmount = selectedPropertyFinancials?.insuranceFee ?? 0;
-  const insuranceIsPaid = selectedGroup?.head.insuranceStatus === 'paid' || linkedProperty?.insuranceStatus === 'paid';
-  const maintenanceIsPaid = selectedGroup?.head.maintenanceDepositStatus === 'paid' || linkedProperty?.maintenanceDepositStatus === 'paid';
+  const insuranceIsPaid = (selectedPropertyFinancials?.insurancePaid ?? 0) > 0;
+  const maintenanceIsPaid = (selectedPropertyFinancials?.maintenancePaid ?? 0) > 0;
   const totalPropertyCost = selectedPropertyFinancials?.totalCost ?? propertyValue;
   const propertyPaidAmount = selectedPropertyFinancials?.totalPaid ?? selectedGroup?.paidAmount ?? 0;
   const selectedScheduleTitle = selectedGroup?.head.scheduleType === 'property'
@@ -1462,7 +1462,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         (item.sourceDownPaymentId && rowIds.has(item.sourceDownPaymentId)) ||
         item.sourcePropertyChargeId === selectedGroup.id)
       );
-      const downPaymentIsPaid = (head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid') && downPaymentAmount > 0;
+      const downPaymentIsPaid = (selectedPropertyFinancials?.downPaymentPaid ?? 0) > 0 && downPaymentAmount > 0;
       const remainingTotal = Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
 
       const summaryMetrics: StyledPdfSummaryMetric[] = head.scheduleType === 'property'
@@ -1918,7 +1918,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
     const areaVal = selectedGroup.head.area || linkedProperty?.area || '';
     const pricePerMeterVal = selectedGroup.head.pricePerMeter || linkedProperty?.pricePerMeter || '0';
-    const downPaid = (selectedGroup.head.downPaymentStatus || linkedProperty?.downPaymentStatus) === 'paid';
+    const downPaid = (selectedPropertyFinancials?.downPaymentPaid ?? 0) > 0;
     const downDateVal = selectedGroup.head.downPaymentDate || linkedProperty?.downPaymentDate || '';
     const downMethodVal = selectedGroup.head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || '';
     const downNotesVal = selectedGroup.head.downPaymentNotes || linkedProperty?.downPaymentNotes || '';
