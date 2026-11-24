@@ -628,7 +628,8 @@ export function computeSmartGoalPlans(
   availableBalances: Record<string, number>,
   cardStore: CreditCardStore = { cards: [], moves: [] },
   todayIso?: string,
-  emergencyReserveRatio = 0.25
+  emergencyReserveRatio = 0.25,
+  salaryDay = 25
 ) {
   const refDate = todayIso || new Date().toISOString().slice(0, 10);
   const month = refDate.slice(0, 7);
@@ -638,7 +639,7 @@ export function computeSmartGoalPlans(
     const start = (row.startDate || row.date || '').slice(0, 7);
     const end = (row.endDate || '').slice(0, 7);
     if (recurrence === 'once') {
-      const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date) : (row.date || '').slice(0, 7);
+      const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date, salaryDay) : (row.date || '').slice(0, 7);
       return m === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
     }
     if (start && start > targetMonth) return 0;
@@ -703,7 +704,7 @@ export function computeSmartGoalPlans(
     const rem = installmentRemaining(row);
     if (rem <= 0) return;
     const cur = row.currency || 'KWD';
-    const dueMonth = salaryMonthForDueDate(row.date || '') || (row.date || '').slice(0, 7);
+    const dueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
     if (dueMonth === month) add(obligations, cur, rem);
     if (monthsWindow.includes(dueMonth)) {
       add(upcoming3mObligations, cur, rem);
@@ -847,7 +848,8 @@ export function buildFinancialContextForAI(
   workspaceData: Record<string, FinanceRecord[]>,
   cardStore: CreditCardStore,
   language: 'ar' | 'en',
-  referenceDate?: string
+  referenceDate?: string,
+  salaryDay = 25
 ): string {
   const ar = language === 'ar';
   const real = (sec: string) => (workspaceData[sec] ?? []).filter(r => !r.isDemo);
@@ -972,7 +974,7 @@ export function buildFinancialContextForAI(
     const dueDate = row.date || row.startDate || '';
     const dueMonth = row.recurrence && row.recurrence !== 'once'
       ? (row.startDate || dueDate).slice(0, 7)
-      : (row.plannerType === 'commitment' ? (salaryMonthForDueDate(dueDate) || dueDate.slice(0, 7)) : dueDate.slice(0, 7));
+      : (row.plannerType === 'commitment' ? (salaryMonthForDueDate(dueDate, salaryDay) || dueDate.slice(0, 7)) : dueDate.slice(0, 7));
     const cur = row.currency || 'KWD';
     const key = `${dueMonth}|${cur}`;
     dueTotals.set(key, (dueTotals.get(key) || 0) + parseFlexibleNumber(row.amount || 0));
@@ -1036,7 +1038,7 @@ export function buildFinancialContextForAI(
           .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
         const inst = openInstallments
-          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '') || (r.date || '').slice(0, 7)) === m)
+          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7)) === m)
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
         const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
         const out = com + inst + cardDue;
