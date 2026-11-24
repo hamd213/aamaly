@@ -1099,7 +1099,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (schedule.accountId && (!scheduleAccount || scheduleAccount.currency !== (schedule.type === 'association' ? 'EGP' : draft.currency))) { setNotice(text(c('الحساب المختار غير صالح أو عملته مختلفة عن عملة الجدول.','The selected account is invalid or uses a different currency from the schedule.'))); return; }
     if (schedule.type === 'property' && (schedule.assetId === 'new' || !(all.wealth ?? []).some(asset => asset.id === schedule.assetId)) && (!schedule.area || parseFlexibleNumber(schedule.area) <= 0 || !schedule.pricePerMeter || parseFlexibleNumber(schedule.pricePerMeter) <= 0)) { setNotice(text(c('أدخل مساحة العقار وسعر المتر بشكل صحيح.','Enter a valid property area and price per square metre.'))); return; }
     const scheduleId = 'schedule-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now());
-    const selectedAsset = (all.wealth ?? []).find(asset => asset.id === schedule.assetId);
     const downPaymentAmount = schedule.type === 'property' ? parseFlexibleNumber(schedule.downPayment || 0) : 0;
     if (!Number.isFinite(downPaymentAmount) || downPaymentAmount < 0 || (schedule.type === 'property' && downPaymentAmount >= total)) {
       setNotice(text(c('يجب أن يكون المقدم صفرًا أو أقل من إجمالي قيمة العقار.','The down payment must be zero or less than the total property value.')));
