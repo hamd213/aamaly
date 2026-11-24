@@ -432,7 +432,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   } | null>(null);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
-  const [salaryDraft, setSalaryDraft] = useState(() => ({ ...defaultSalaryDraft, ...(readSalaryCreateDraft() ?? {}) }));
+  const [salaryDraft, setSalaryDraft] = useState(() => ({ ...defaultSalaryDraft, ...((readSalaryCreateDraft() ?? {}) as Partial<typeof defaultSalaryDraft>) }));
   useEffect(() => {
     if (section !== 'salary') return;
     try {
