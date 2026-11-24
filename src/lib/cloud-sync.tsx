@@ -422,6 +422,73 @@ export function resolveRealtimeData(
   return resolved;
 }
 
+export function mergeStringLists(localValue: unknown, cloudValue: unknown): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const value of [...asArray(cloudValue), ...asArray(localValue)]) {
+    if (typeof value !== 'string' || !value || seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+}
+
+export function mergeChatMessages(localValue: unknown, cloudValue: unknown): Array<Record<string, unknown>> {
+  const messages = new Map<string, Record<string, unknown>>();
+  const collect = (value: unknown) => {
+    asArray(value).forEach((raw, index) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      const message = raw as Record<string, unknown>;
+      const role = message.role;
+      const content = typeof message.content === 'string' ? message.content : '';
+      if ((role !== 'user' && role !== 'assistant') || !content) return;
+      const createdAt = typeof message.createdAt === 'string' && Number.isFinite(Date.parse(message.createdAt))
+        ? message.createdAt
+        : undefined;
+      const id = typeof message.id === 'string' && message.id
+        ? message.id
+        : `legacy:${String(role)}:${index}:${content}`;
+      const normalized = { ...message, id, role, content, ...(createdAt ? { createdAt } : {}) };
+      const current = messages.get(id);
+      if (!current) {
+        messages.set(id, normalized);
+        return;
+      }
+      const currentTime = typeof current.createdAt === 'string' ? Date.parse(current.createdAt) : NaN;
+      const nextTime = createdAt ? Date.parse(createdAt) : NaN;
+      if (!Number.isFinite(currentTime) || (Number.isFinite(nextTime) && nextTime >= currentTime)) {
+        messages.set(id, normalized);
+      }
+    });
+  };
+  collect(cloudValue);
+  collect(localValue);
+  return [...messages.values()].sort((a, b) => {
+    const aTime = typeof a.createdAt === 'string' ? Date.parse(a.createdAt) : NaN;
+    const bTime = typeof b.createdAt === 'string' ? Date.parse(b.createdAt) : NaN;
+    if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) return aTime - bTime;
+    if (Number.isFinite(aTime) !== Number.isFinite(bTime)) return Number.isFinite(aTime) ? 1 : -1;
+    return 0;
+  });
+}
+
+function mergeLatestExchangeRate(localValue: unknown, cloudValue: unknown): unknown {
+  const local = localValue && typeof localValue === 'object' && !Array.isArray(localValue)
+    ? localValue as Record<string, unknown>
+    : null;
+  const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
+    ? cloudValue as Record<string, unknown>
+    : null;
+  if (!local) return cloudValue ?? localValue;
+  if (!cloud) return localValue;
+  const localTime = typeof local.updatedAt === 'string' ? Date.parse(local.updatedAt) : NaN;
+  const cloudTime = typeof cloud.updatedAt === 'string' ? Date.parse(cloud.updatedAt) : NaN;
+  if (Number.isFinite(localTime) && Number.isFinite(cloudTime)) return localTime >= cloudTime ? localValue : cloudValue;
+  if (Number.isFinite(localTime)) return localValue;
+  if (Number.isFinite(cloudTime)) return cloudValue;
+  return localValue;
+}
+
 export function mergeLocalAndCloudData(
   local: Record<string, unknown>,
   cloud: Record<string, unknown>
@@ -452,6 +519,15 @@ export function mergeLocalAndCloudData(
 
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
     merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
+  }
+  if ('aamaly-chat-messages' in local || 'aamaly-chat-messages' in cloud) {
+    merged['aamaly-chat-messages'] = mergeChatMessages(local['aamaly-chat-messages'], cloud['aamaly-chat-messages']);
+  }
+  if ('aamaly-read-alerts' in local || 'aamaly-read-alerts' in cloud) {
+    merged['aamaly-read-alerts'] = mergeStringLists(local['aamaly-read-alerts'], cloud['aamaly-read-alerts']);
+  }
+  if ('aamaly-fx-egp-kwd-v1' in local || 'aamaly-fx-egp-kwd-v1' in cloud) {
+    merged['aamaly-fx-egp-kwd-v1'] = mergeLatestExchangeRate(local['aamaly-fx-egp-kwd-v1'], cloud['aamaly-fx-egp-kwd-v1']);
   }
   return merged;
 }
