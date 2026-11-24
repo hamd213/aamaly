@@ -28,8 +28,10 @@ export interface FinanceRecord {
   area?: string;
   pricePerMeter?: string;
   downPayment?: string;
+  downPaymentDate?: string;
   downPaymentStatus?: 'paid' | 'upcoming';
   maintenanceDeposit?: string;
+  maintenanceDate?: string;
   maintenanceDepositStatus?: 'paid' | 'upcoming';
   adminFees?: string;
   adminFeesDate?: string;
@@ -181,6 +183,43 @@ export function salaryMonthForDueDate(date: string, salaryDay = 25): string {
   const [year, month, day] = date.split('-').map(Number);
   const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Build one-time obligations from property costs that are not yet paid.
+ * The first row in each schedule is the canonical source for shared property charges.
+ */
+export function getUpcomingPropertyCharges(
+  installmentRows: readonly FinanceRecord[],
+  salaryDay = 25,
+): FinanceRecord[] {
+  return installmentRows
+    .filter(row => row.scheduleType === 'property' &&
+      (row.scheduleId ? installmentRows.find(item => item.scheduleId === row.scheduleId)?.id === row.id : true))
+    .flatMap(row => {
+      const scheduleId = row.scheduleId || row.id;
+      const charges = [
+        { type: 'downPayment', amount: row.downPayment, date: row.downPaymentDate || row.date, status: row.downPaymentStatus || 'upcoming', title: 'مقدم العقار', category: 'مقدم عقار' },
+        { type: 'adminFees', amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
+        { type: 'insurance', amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
+        { type: 'maintenanceDeposit', amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
+      ];
+      return charges
+        .filter(charge => charge.status !== 'paid' && parseFlexibleNumber(charge.amount || 0) > 0 && Boolean(charge.date))
+        .map(charge => ({
+          ...row,
+          id: 'property-charge-plan-' + charge.type + '-' + scheduleId,
+          title: charge.title + ' · ' + row.title,
+          amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
+          date: charge.date,
+          plannerType: 'commitment' as const,
+          plannerCategory: charge.category,
+          recurrence: 'once' as const,
+          startDate: charge.date,
+          dueDay: Number(charge.date.slice(-2)) || 1,
+          status: 'upcoming',
+        }));
+    });
 }
 
 export function shiftYearMonth(ym: string, deltaMonths: number): string {
@@ -668,6 +707,17 @@ export function computeSmartGoalPlans(
     .forEach(row => commitmentMap.set(row.id, row));
 
   const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
+  const propertyChargeRows = getUpcomingPropertyCharges(all.installments || [], salaryDay);
+  propertyChargeRows.forEach(row => {
+    const dueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+    const cur = row.currency || 'KWD';
+    const amount = parseFlexibleNumber(row.amount || 0);
+    if (dueMonth === month) add(obligations, cur, amount);
+    if (monthsWindow.includes(dueMonth)) {
+      add(upcoming3mObligations, cur, amount);
+      add(upcomingOneTimeObligations, cur, amount);
+    }
+  });
 
   commitmentMap.forEach(row => {
     if (!isRecordOpen(row)) return;
@@ -944,7 +994,8 @@ export function buildFinancialContextForAI(
   // 5. Open Commitments & Upcoming Installments
   const openCommitments = real('commitments').filter(isRecordOpen);
   const openInstallments = real('installments').filter(isRecordOpen);
-  const upcomingAll = [...openCommitments, ...openInstallments]
+  const propertyChargeObligations = getUpcomingPropertyCharges(real('installments'), salaryDay);
+  const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations]
     .filter(r => r.date)
     .sort((a, b) => a.date.localeCompare(b.date));
   const overdueCount = upcomingAll.filter(r => r.date < todayStr).length;
@@ -963,7 +1014,7 @@ export function buildFinancialContextForAI(
     ...openCommitments,
     ...real('salary').filter(r => r.plannerType === 'commitment'),
   ].map(row => [row.id, row])).values());
-  const criticalObligations = [...uniqueCommitments, ...openInstallments]
+  const criticalObligations = [...uniqueCommitments, ...openInstallments, ...propertyChargeObligations]
     .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
     .sort((a, b) => (a.date || a.startDate || '').localeCompare(b.date || b.startDate || ''));
   lines.push(ar
@@ -1006,6 +1057,7 @@ export function buildFinancialContextForAI(
     ...salaryRows.map(r => r.currency || 'KWD'),
     ...openCommitments.map(r => r.currency || 'KWD'),
     ...openInstallments.map(r => r.currency || 'KWD'),
+    ...propertyChargeObligations.map(r => r.currency || 'KWD'),
   ]));
 
   if (salaryRows.length || openCommitments.length || openInstallments.length) {
@@ -1037,9 +1089,13 @@ export function buildFinancialContextForAI(
           .filter((row, idx, arr) => arr.findIndex(x => x.id === row.id) === idx)
           .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-        const inst = openInstallments
+        const installmentTotal = openInstallments
           .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7)) === m)
           .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+        const propertyChargeTotal = propertyChargeObligations
+          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '', salaryDay) || (r.date || '').slice(0, 7)) === m)
+          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+        const inst = installmentTotal + propertyChargeTotal;
         const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
         const out = com + inst + cardDue;
         return `${m}: +${inc.toFixed(cur === 'KWD' ? 3 : 2)} / -${out.toFixed(cur === 'KWD' ? 3 : 2)} (${(inc - out).toFixed(cur === 'KWD' ? 3 : 2)})`;
