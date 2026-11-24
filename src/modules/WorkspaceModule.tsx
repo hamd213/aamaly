@@ -64,6 +64,7 @@ type RecordItem = {
   sourceGoalId?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
+  sourceCardFeeType?: 'monthly+annual';
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -3678,6 +3679,58 @@ function updateCardCommitments(cardId: string, closeFuture = false) {
     window.dispatchEvent(new Event('aamaly-workspace-updated'));
   } catch { /* Keep card data usable if the obligations store is unavailable. */ }
 }
+function syncCardFeeCommitments(cards: CreditCardAccount[]) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const all = raw ? JSON.parse(raw) as Record<string, RecordItem[]> : {};
+    const rows = Array.isArray(all.commitments) ? all.commitments : [];
+    const currentMonth = today().slice(0, 7);
+    const existingFees = rows.filter(row => row.sourceCardFeeType === 'monthly+annual');
+    const existingById = new Map(existingFees.map(row => [row.id, row]));
+    const keepPast = existingFees.filter(row => row.date < currentMonth + '-01' || row.status === 'paid' || row.status === 'completed');
+    const generated: RecordItem[] = [];
+    for (const card of cards.filter(item => item.active !== false)) {
+      const monthly = Math.max(0, Number(card.monthlyFee) || 0);
+      const annualSpread = Math.max(0, Number(card.annualFee) || 0) / 12;
+      const amount = monthly + annualSpread;
+      if (amount <= 0) continue;
+      for (let offset = 0; offset < 12; offset++) {
+        const month = shiftYearMonth(currentMonth, offset);
+        const id = 'card-fee:' + card.id + ':' + month;
+        const previous = existingById.get(id);
+        generated.push({
+          id,
+          title: 'رسوم بطاقة ' + card.bank,
+          amount: amount.toFixed(3),
+          currency: 'KWD',
+          date: month + '-01',
+          status: previous?.status || 'due',
+          actualAmount: previous?.actualAmount,
+          paidDate: previous?.paidDate,
+          accountId: previous?.accountId,
+          details: 'رسوم شهرية ' + monthly.toFixed(3) + ' + توزيع الرسوم السنوية ' + annualSpread.toFixed(3),
+          related: CARD_COMMITMENT_PREFIX + card.id + ':fees',
+          category: 'رسوم بطاقات ائتمانية',
+          plannerType: 'commitment',
+          plannerCategory: 'رسوم بطاقة',
+          recurrence: 'monthly',
+          startDate: currentMonth + '-01',
+          endDate: shiftYearMonth(currentMonth, 11) + '-01',
+          dueDay: 1,
+          priority: 'important',
+          sourceCardId: card.id,
+          sourceCardFeeType: 'monthly+annual',
+        });
+      }
+    }
+    const nextRows = [...rows.filter(row => row.sourceCardFeeType !== 'monthly+annual'), ...keepPast, ...generated];
+    if (JSON.stringify(rows) !== JSON.stringify(nextRows)) {
+      all.commitments = nextRows;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    }
+  } catch { /* Fee forecasts must never block credit card usage. */ }
+}
 const CREDIT_CARDS_KEY = 'aamaly-credit-cards-v1';
 const defaultCreditCards: CreditCardAccount[] = [
   { id: 'kfh-credit', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, monthlyFee: 0, annualFee: 25, annualFeeMonth: 2, active: true },
@@ -3686,7 +3739,7 @@ const defaultCreditCards: CreditCardAccount[] = [
 function CreditCardsPanel({ language }: { language: Lang }) {
   const CARD_FORM_DRAFT_KEY = 'aamaly-credit-card-form-draft-v1';
   const savedCardForm = (() => {
-    try { return JSON.parse(localStorage.getItem(CARD_FORM_DRAFT_KEY) || '{}') as Partial<{ selected: string; showAddCard: boolean; newCardName: string; newCardLimit: string; newCardRepayment: 'full'|'capped'; newCardMonthlyCap: string; newCardAnnualFee: string; scheduleAmount: string; scheduleMonths: string; scheduleInterest: string; moveKind: 'purchase'|'payment'; paymentAccountId: string; amount: string; date: string; note: string }>; }
+    try { return JSON.parse(localStorage.getItem(CARD_FORM_DRAFT_KEY) || '{}') as Partial<{ selected: string; showAddCard: boolean; newCardName: string; newCardLimit: string; newCardRepayment: 'full'|'capped'; newCardMonthlyCap: string; newCardAnnualFee: string; newCardMonthlyFee: string; newCardAnnualFeeMonth: string; scheduleAmount: string; scheduleMonths: string; scheduleInterest: string; moveKind: 'purchase'|'payment'; paymentAccountId: string; amount: string; date: string; note: string }>; }
     catch { return {}; }
   })();
   const rtl = language === 'ar';
@@ -3706,6 +3759,8 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [newCardRepayment, setNewCardRepayment] = useState<'full'|'capped'>(savedCardForm.newCardRepayment || 'full');
   const [newCardMonthlyCap, setNewCardMonthlyCap] = useState(savedCardForm.newCardMonthlyCap || '');
   const [newCardAnnualFee, setNewCardAnnualFee] = useState(savedCardForm.newCardAnnualFee || '0');
+  const [newCardMonthlyFee, setNewCardMonthlyFee] = useState(savedCardForm.newCardMonthlyFee || '0');
+  const [newCardAnnualFeeMonth, setNewCardAnnualFeeMonth] = useState(savedCardForm.newCardAnnualFeeMonth || '1');
   const [closeChoice, setCloseChoice] = useState<CreditCardAccount | null>(null);
   const [scheduleAmount, setScheduleAmount] = useState(savedCardForm.scheduleAmount || '');
   const [scheduleMonths, setScheduleMonths] = useState(savedCardForm.scheduleMonths || '3');
@@ -3717,11 +3772,12 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
   useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
+  useEffect(() => { syncCardFeeCommitments(cards); }, [cards]);
   useEffect(() => {
     try {
-      localStorage.setItem(CARD_FORM_DRAFT_KEY, JSON.stringify({ selected, showAddCard, newCardName, newCardLimit, newCardRepayment, newCardMonthlyCap, newCardAnnualFee, scheduleAmount, scheduleMonths, scheduleInterest, moveKind, paymentAccountId, amount, date, note }));
+      localStorage.setItem(CARD_FORM_DRAFT_KEY, JSON.stringify({ selected, showAddCard, newCardName, newCardLimit, newCardRepayment, newCardMonthlyCap, newCardAnnualFee, newCardMonthlyFee, newCardAnnualFeeMonth, scheduleAmount, scheduleMonths, scheduleInterest, moveKind, paymentAccountId, amount, date, note }));
     } catch { /* Card form drafts must not block card data saves. */ }
-  }, [selected, showAddCard, newCardName, newCardLimit, newCardRepayment, newCardMonthlyCap, newCardAnnualFee, scheduleAmount, scheduleMonths, scheduleInterest, moveKind, paymentAccountId, amount, date, note]);
+  }, [selected, showAddCard, newCardName, newCardLimit, newCardRepayment, newCardMonthlyCap, newCardAnnualFee, newCardMonthlyFee, newCardAnnualFeeMonth, scheduleAmount, scheduleMonths, scheduleInterest, moveKind, paymentAccountId, amount, date, note]);
   const balanceFor = (id: string) => moves.filter(m => m.cardId === id).reduce((sum,m) => sum + (m.kind === 'purchase' ? m.amount : -m.amount), 0);
   const fmt = (n: number) => formatCardMoney(n, 'KWD');
   const submitMove = (e: FormEvent) => {
@@ -3811,7 +3867,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       <button type="button" className="fc-add-btn" onClick={() => setShowAddCard(true)}><Plus size={16}/><span>{text('إضافة فيزا','Add credit card')}</span></button>
     </header>
 
-    {showAddCard && <div className="fc-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowAddCard(false); }}><form className="fc-panel" role="dialog" aria-modal="true" onSubmit={event => { event.preventDefault(); const limit=Number(newCardLimit), annualFee=Number(newCardAnnualFee), cap=Number(newCardMonthlyCap||0); if(!newCardName.trim()||!Number.isFinite(limit)||limit<=0||!Number.isFinite(annualFee)||annualFee<0||(newCardRepayment==='capped'&&(!Number.isFinite(cap)||cap<=0))){setNotice(text('راجع بيانات البطاقة.','Check the card details.'));return;} const id='card-'+Date.now(); const card:CreditCardAccount={id,bank:newCardName.trim(),limit,repayment:newCardRepayment,monthlyCap:newCardRepayment==='capped'?cap:0,monthlyFee:0,annualFee,annualFeeMonth:0,active:true}; setCards(prev=>[...prev,card]);setSelected(id);setNewCardName('');setNewCardLimit('');setNewCardMonthlyCap('');setNewCardAnnualFee('0');setNewCardRepayment('full');setShowAddCard(false);setNotice(text('تمت إضافة البطاقة.','Card added.')); }}><div className="fc-panel-head"><h2>{text('إضافة فيزا جديدة','Add a credit card')}</h2><button type="button" className="fc-panel-edit-btn" onClick={()=>setShowAddCard(false)}>{text('إغلاق','Close')}</button></div><label className="fc-field"><span>{text('اسم البنك / البطاقة','Bank / card name')}</span><input required value={newCardName} onChange={event=>setNewCardName(event.target.value)}/></label><label className="fc-field"><span>{text('الحد الائتماني (د.ك)','Credit limit (KWD)')}</span><input required type="number" min="0.001" step="0.001" value={newCardLimit} onChange={event=>setNewCardLimit(event.target.value)}/></label><label className="fc-field"><span>{text('طريقة السداد','Repayment method')}</span><select value={newCardRepayment} onChange={event=>setNewCardRepayment(event.target.value as 'full'|'capped')}><option value="full">{text('كامل المديونية','Full balance')}</option><option value="capped">{text('حد أقصى شهري','Monthly cap')}</option></select></label>{newCardRepayment==='capped'&&<label className="fc-field"><span>{text('قيمة السداد الشهري','Monthly repayment cap')}</span><input required type="number" min="0.001" step="0.001" value={newCardMonthlyCap} onChange={event=>setNewCardMonthlyCap(event.target.value)}/></label>}<label className="fc-field"><span>{text('الرسوم السنوية (د.ك)','Annual fee (KWD)')}</span><input type="number" min="0" step="0.001" value={newCardAnnualFee} onChange={event=>setNewCardAnnualFee(event.target.value)}/></label><button type="submit" className="fc-submit-btn"><Plus size={16}/>{text('حفظ وإضافة البطاقة','Save card')}</button></form></div>}
+    {showAddCard && <div className="fc-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowAddCard(false); }}><form className="fc-panel" role="dialog" aria-modal="true" onSubmit={event => { event.preventDefault(); const limit=Number(newCardLimit), annualFee=Number(newCardAnnualFee), monthlyFee=Number(newCardMonthlyFee), annualFeeMonth=Number(newCardAnnualFeeMonth), cap=Number(newCardMonthlyCap||0); if(!newCardName.trim()||!Number.isFinite(limit)||limit<=0||!Number.isFinite(annualFee)||annualFee<0||!Number.isFinite(monthlyFee)||monthlyFee<0||!Number.isInteger(annualFeeMonth)||annualFeeMonth<0||annualFeeMonth>12||(newCardRepayment==='capped'&&(!Number.isFinite(cap)||cap<=0))){setNotice(text('راجع بيانات البطاقة.','Check the card details.'));return;} const id='card-'+Date.now(); const card:CreditCardAccount={id,bank:newCardName.trim(),limit,repayment:newCardRepayment,monthlyCap:newCardRepayment==='capped'?cap:0,monthlyFee,annualFee,annualFeeMonth,active:true}; setCards(prev=>[...prev,card]);setSelected(id);setNewCardName('');setNewCardLimit('');setNewCardMonthlyCap('');setNewCardAnnualFee('0');setNewCardMonthlyFee('0');setNewCardAnnualFeeMonth('1');setNewCardRepayment('full');setShowAddCard(false);setNotice(text('تمت إضافة البطاقة.','Card added.')); }}><div className="fc-panel-head"><h2>{text('إضافة فيزا جديدة','Add a credit card')}</h2><button type="button" className="fc-panel-edit-btn" onClick={()=>setShowAddCard(false)}>{text('إغلاق','Close')}</button></div><label className="fc-field"><span>{text('اسم البنك / البطاقة','Bank / card name')}</span><input required value={newCardName} onChange={event=>setNewCardName(event.target.value)}/></label><label className="fc-field"><span>{text('الحد الائتماني (د.ك)','Credit limit (KWD)')}</span><input required type="number" min="0.001" step="0.001" value={newCardLimit} onChange={event=>setNewCardLimit(event.target.value)}/></label><label className="fc-field"><span>{text('طريقة السداد','Repayment method')}</span><select value={newCardRepayment} onChange={event=>setNewCardRepayment(event.target.value as 'full'|'capped')}><option value="full">{text('كامل المديونية','Full balance')}</option><option value="capped">{text('حد أقصى شهري','Monthly cap')}</option></select></label>{newCardRepayment==='capped'&&<label className="fc-field"><span>{text('قيمة السداد الشهري','Monthly repayment cap')}</span><input required type="number" min="0.001" step="0.001" value={newCardMonthlyCap} onChange={event=>setNewCardMonthlyCap(event.target.value)}/></label>}<label className="fc-field"><span>{text('الرسوم الشهرية (د.ك)','Monthly fee (KWD)')}</span><input type="number" min="0" step="0.001" value={newCardMonthlyFee} onChange={event=>setNewCardMonthlyFee(event.target.value)}/></label><label className="fc-field"><span>{text('الرسوم السنوية (د.ك)','Annual fee (KWD)')}</span><input type="number" min="0" step="0.001" value={newCardAnnualFee} onChange={event=>setNewCardAnnualFee(event.target.value)}/></label><label className="fc-field"><span>{text('شهر استحقاق الرسوم السنوية','Annual fee month')}</span><select value={newCardAnnualFeeMonth} onChange={event=>setNewCardAnnualFeeMonth(event.target.value)}><option value="0">{text('غير محدد','Not specified')}</option>{Array.from({length:12},(_,index)=><option key={index+1} value={String(index+1)}>{new Date(2026,index,1).toLocaleString(rtl?'ar-KW':'en-US',{month:'long'})}</option>)}</select></label><button type="submit" className="fc-submit-btn"><Plus size={16}/>{text('حفظ وإضافة البطاقة','Save card')}</button></form></div>}
 
     <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية','Credit cards')}>
       {cards.map((card, idx) => {
@@ -3824,9 +3880,8 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const isWarba = brand === 'warba';
         const isSelected = selected === card.id;
         const usedPct = card.limit > 0 ? Math.min(100, (outstanding / card.limit) * 100) : 0;
-        const feeText = isWarba
-          ? text('رسم سنوي: 100 د.ك (8.33333 شهريًا)','Annual fee: KWD 100 (8.33333 monthly)')
-          : text('رسوم سنوية: ','Annual fee: ') + fmt(card.annualFee) + ' ' + text('في فبراير','in February');
+        const annualMonthly = card.annualFee / 12;
+        const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('توزيع السنوية شهريًا: ','Annual fee monthly allocation: ') + fmt(annualMonthly);
 
         return (
           <article
