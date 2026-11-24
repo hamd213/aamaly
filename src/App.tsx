@@ -175,7 +175,7 @@ function App() {
   }, [menuOpen, quickAddOpen, assistantOpen]);
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
-    { id: 'people' as Section, icon: Users },
+    { id: 'people' as Section, icon: Users }, { id: 'wealth' as Section, icon: Gem },
     { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
     { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
     { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
