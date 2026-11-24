@@ -227,4 +227,24 @@ describe('finance-selectors', () => {
     expect(snapshot).toContain('950000.00 EGP');
     expect(snapshot).toContain('صندوق طوارئ');
   });
+
+  it('keeps the emergency reserve and upcoming obligations separate before calculating deployable cash', () => {
+    const plan = computeSmartGoalPlans(
+      {
+        money: [{ id: 'cash-1', title: 'Bank', kind: 'bank', amount: '1000', currency: 'KWD', date: '2026-01-01' }],
+        commitments: [{ id: 'rent', title: 'Rent', amount: '300', currency: 'KWD', date: '2026-11-30', status: 'upcoming', plannerType: 'commitment', recurrence: 'once' }],
+        goals: [],
+        installments: [],
+        salary: [],
+      },
+      { 'cash-1': 1000 },
+      { cards: [], moves: [] },
+      '2026-11-24',
+      0.25
+    );
+
+    // KWD 250 emergency reserve + KWD 300 upcoming obligation must both remain protected.
+    expect(plan.deployableCash.KWD).toBeCloseTo(450, 3);
+  });
+
 });
