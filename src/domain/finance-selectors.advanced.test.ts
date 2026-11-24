@@ -15,7 +15,7 @@ import {
 describe('selected financial regression coverage', () => {
   it('calculates account balances in exact thousandths without floating-point drift', () => {
     const rows: FinanceRecord[] = [
-      { id: 'bank-decimal', title: 'Decimal bank', kind: 'bank', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-decimal', title: 'Decimal bank', kind: 'bank', amount: '0.100', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
       { id: 'income-decimal', title: 'Decimal income', kind: 'income', amount: '0.200', currency: 'KWD', date: '2026-11-02', accountId: 'bank-decimal' },
     ];
     expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
@@ -65,7 +65,7 @@ describe('selected financial regression coverage', () => {
     const plans = computeSmartGoalPlans({
       money: [{ id: 'cash-1', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' }],
       installments: propertyRows,
-      goals: [{ id: 'goal-1', title: 'Goal', amount: '1000.000', currency: 'KWD', status: 'active' }],
+      goals: [{ id: 'goal-1', title: 'Goal', amount: '1000.000', currency: 'KWD', date: '2026-11-01', status: 'active' }],
     }, { 'cash-1': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
     expect(plans.deployableCash.KWD).toBe(70);
   });
