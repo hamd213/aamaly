@@ -738,7 +738,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return acc;
     }, {} as Record<string, number>);
   }, [all.wealth, all.installments]);
-  const moneyReportTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
+  const moneyReportTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
     const amount = parseFlexibleNumber(row.amount || 0);
     if (!Number.isFinite(amount)) return acc;
     const currency = row.currency || 'KWD';
@@ -756,28 +756,28 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
       const opening = currencyAccounts.reduce((sum, account) => sum + parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0), 0);
       const ending = currencyAccounts.reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
-      const linked = rows.filter(row => row.currency === currency && (row.kind === 'income' || row.kind === 'expense') && currencyAccounts.some(account =>
+      const linked = rows.filter(row => row.status !== 'pending' && row.currency === currency && (row.kind === 'income' || row.kind === 'expense') && currencyAccounts.some(account =>
         row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()));
       const linkedIncome = linked.filter(row => row.kind === 'income').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
       const linkedExpense = linked.filter(row => row.kind === 'expense').reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      const outgoingTransfers = rows.filter(row => row.kind === 'transfer' && row.currency === currency && currencyAccounts.some(account =>
+      const outgoingTransfers = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && row.currency === currency && currencyAccounts.some(account =>
         row.fromAccountId ? row.fromAccountId === account.id : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
         .reduce((sum, row) => sum + parseFlexibleNumber(row.amount || 0), 0);
-      const incomingTransfers = rows.filter(row => row.kind === 'transfer' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
+      const incomingTransfers = rows.filter(row => row.kind === 'transfer' && row.status !== 'pending' && (row.toCurrency || row.currency) === currency && currencyAccounts.some(account =>
         row.toAccountId ? row.toAccountId === account.id : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()))
         .reduce((sum, row) => sum + parseFlexibleNumber(row.convertedAmount || row.amount || 0), 0);
       const expected = opening + linkedIncome - linkedExpense - outgoingTransfers + incomingTransfers;
       return { currency, opening, linkedIncome, linkedExpense, outgoingTransfers, incomingTransfers, expected, ending, difference: ending - expected, accountCount: currencyAccounts.length };
     });
   }, [all.money, availableBalances]);
-  const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
+  const moneyCategoryTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense')).reduce((acc, row) => {
     const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
     if (!acc[key]) acc[key] = { income: 0, expense: 0 };
     acc[key][row.kind as 'income' | 'expense'] += parseFlexibleNumber(row.amount || 0);
     return acc;
   }, {} as Record<string, { income: number; expense: number }>), [all.money]);
   const unlinkedMoneyTotals = useMemo(() => {
-    const rows = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense'));
+    const rows = (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense'));
     const accounts = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
     return rows.filter(row => !accounts.some(account => row.accountId ? row.accountId === account.id : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase())).reduce((acc, row) => {
       const currency = row.currency || 'KWD';
@@ -787,7 +787,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }, {} as Record<string, { income: number; expense: number }>);
   }, [all.money]);
   const moneyMonthlyTotals = useMemo(() => {
-    const grouped = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'income' || row.kind === 'expense') && /^\d{4}-\d{2}/.test(row.date || '')).reduce((acc, row) => {
+    const grouped = (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && (row.kind === 'income' || row.kind === 'expense') && /^\d{4}-\d{2}/.test(row.date || '')).reduce((acc, row) => {
       const currency = row.currency || 'KWD';
       const month = row.date.slice(0, 7);
       const key = month + '|||' + currency;
@@ -3531,6 +3531,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         let inflow = 0;
         let outflow = 0;
         for (const row of movements) {
+          if (row.status === 'pending') continue;
           const amt = parseFlexibleNumber(row.amount || 0);
           if (row.kind === 'income') inflow += amt;
           else if (row.kind === 'expense') outflow += amt;
