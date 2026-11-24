@@ -386,7 +386,8 @@ export function computePropertyFinancials(
   const area = parseFlexibleNumber(head?.area || asset?.area || 0);
   const pricePerMeter = parseFlexibleNumber(head?.pricePerMeter || asset?.pricePerMeter || 0);
   const computedAreaValue = area > 0 && pricePerMeter > 0 ? area * pricePerMeter : 0;
-  const propertyValue = computedAreaValue || parseFlexibleNumber(asset?.amount || 0) || installmentsTotal;
+  const downPayment = parseFlexibleNumber(head?.downPayment || asset?.downPayment || 0);
+  const propertyValue = computedAreaValue || parseFlexibleNumber(asset?.amount || 0) || (installmentsTotal + downPayment);
 
   const hasExplicitMaintenanceRow = linkedRows.some(row => row.rowType === 'maintenance');
   const rawMaintenanceDeposit = parseFlexibleNumber(head?.maintenanceDeposit || asset?.maintenanceDeposit || 0);
@@ -395,7 +396,6 @@ export function computePropertyFinancials(
     (head?.maintenanceDepositStatus === 'paid' || asset?.maintenanceDepositStatus === 'paid');
   const maintenancePaid = maintenanceIsPaid ? maintenanceDeposit : 0;
 
-  const downPayment = parseFlexibleNumber(head?.downPayment || asset?.downPayment || 0);
   const downPaymentIsPaid = head?.downPaymentStatus === 'paid' || asset?.downPaymentStatus === 'paid';
   const downPaymentPaid = downPaymentIsPaid ? downPayment : 0;
   const adminFees = parseFlexibleNumber(head?.adminFees || asset?.adminFees || 0);
