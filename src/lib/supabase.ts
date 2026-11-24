@@ -121,7 +121,7 @@ export function createLocalQueryBuilder(table: string) {
       }
 
       if (operation === 'insert') {
-        const incoming = mutationValues.map(item => ({
+        const incoming: LocalRow[] = mutationValues.map(item => ({
           id: item.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           created_at: item.created_at ?? new Date().toISOString(),
           ...item,
