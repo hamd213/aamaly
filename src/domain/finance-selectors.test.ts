@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeAccountBalances,
+  computeSmartGoalPlans,
   computeCurrencyTotals,
   computeMonthlyCashFlow,
   computeCreditCardSummary,
