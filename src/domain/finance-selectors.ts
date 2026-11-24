@@ -632,6 +632,7 @@ export function computeSmartGoalPlans(
 
   const income: Record<string, number> = {};
   const obligations: Record<string, number> = {};
+  const recurringObligations: Record<string, number> = {};
   const upcoming3mObligations: Record<string, number> = {};
   const upcomingOneTimeObligations: Record<string, number> = {};
 
@@ -653,10 +654,19 @@ export function computeSmartGoalPlans(
   commitmentMap.forEach(row => {
     if (!isRecordOpen(row)) return;
     const cur = row.currency || 'KWD';
-    add(obligations, cur, monthlyFor(row, month));
+    const recurrence = row.recurrence || 'once';
+    const currentAmount = monthlyFor(row, month);
+    add(obligations, cur, currentAmount);
+    if (recurrence === 'once') {
+      // One-off commitments are protected separately from the recurring monthly buffer,
+      // including items due in the current month.
+      add(upcomingOneTimeObligations, cur, currentAmount);
+    } else {
+      add(recurringObligations, cur, currentAmount);
+    }
     for (const m of monthsWindow) {
       add(upcoming3mObligations, cur, monthlyFor(row, m));
-      if (m !== month && (row.recurrence || 'once') === 'once') {
+      if (m !== month && recurrence === 'once') {
         add(upcomingOneTimeObligations, cur, monthlyFor(row, m));
       }
     }
@@ -680,7 +690,7 @@ export function computeSmartGoalPlans(
     if (dueMonth === month) add(obligations, cur, rem);
     if (monthsWindow.includes(dueMonth)) {
       add(upcoming3mObligations, cur, rem);
-      if (dueMonth !== month) add(upcomingOneTimeObligations, cur, rem);
+      add(upcomingOneTimeObligations, cur, rem);
     }
   });
 
@@ -688,6 +698,7 @@ export function computeSmartGoalPlans(
   const cardSummary = computeCreditCardSummary(cardStore);
   if (cardSummary.totalDue > 0) {
     add(obligations, 'KWD', cardSummary.totalDue);
+    add(recurringObligations, 'KWD', cardSummary.totalDue);
     add(upcoming3mObligations, 'KWD', Math.min(cardSummary.totalOutstanding, cardSummary.totalDue * 3));
   }
 
@@ -702,9 +713,9 @@ export function computeSmartGoalPlans(
   const deployableCash: Record<string, number> = {};
   for (const cur of Object.keys(cash)) {
     const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
-    // Reserve the larger of the emergency fund or this month's obligations,
-    // then separately protect one-time commitments/installments due in the next 3 months.
-    const recurringBuffer = Math.max(reserve, Math.max(0, obligations[cur] || 0));
+    // Compare the emergency reserve with recurring monthly obligations only.
+    // Protect one-time commitments and installments separately, including current-month due items.
+    const recurringBuffer = Math.max(reserve, Math.max(0, recurringObligations[cur] || 0));
     const bufferNeeded = recurringBuffer + Math.max(0, upcomingOneTimeObligations[cur] || 0);
     deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
   }
