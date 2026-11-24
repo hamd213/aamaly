@@ -788,13 +788,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const total = row.tranches?.length
               ? row.tranches.reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0)
               : parseFlexibleNumber(row.amount || 0);
-            const paid = row.payments?.length
-              ? row.payments.reduce((value, payment) => sumMoneyValues([value, payment.amount || 0]), 0)
+            const outstandingOwnerShare = row.payments?.length
+              ? Math.max(0, parseFlexibleNumber(row.amount || 0) * share - row.payments.filter(payment => payment.payer === 'owner').reduce((value, payment) => sumMoneyValues([value, payment.amount || 0]), 0))
               : row.tranches?.length
-                ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0)
-                : row.status === 'paid' ? total : 0;
-            return sumMoneyValues([sum, Math.max(0, total - paid)]);
-          }, 0) * share;
+                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0) * share
+                : row.status === 'paid' ? 0 : total * share;
+            return sumMoneyValues([sum, outstandingOwnerShare]);
+          }, 0);
         } else {
           remaining = Math.max(0, parseFlexibleNumber(asset.liabilityAmount || 0)) * share;
         }
