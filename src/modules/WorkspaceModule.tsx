@@ -1690,6 +1690,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const linkedAcc = (all.money ?? []).find(row => row.id === editingSchedule.accountId && (row.kind === 'bank' || row.kind === 'cash'));
+    if (editingSchedule.accountId && (!linkedAcc || linkedAcc.currency !== editingSchedule.currency)) {
+      setNotice(text(c('اختر حساباً بنكياً أو نقدياً بنفس عملة الجدول.','Choose a bank or cash account in the schedule currency.')));
+      return;
+    }
     const currentScheduleRows = (all.installments ?? []).filter(row => (row.scheduleId ?? row.id) === editingSchedule.id);
     const currentScheduleCurrency = currentScheduleRows[0]?.currency || editingSchedule.currency;
     const hasPostedSchedulePayments = currentScheduleRows.some(row =>
@@ -1791,7 +1795,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               currency: editingSchedule.currency,
               area: editingSchedule.area,
               pricePerMeter: editingSchedule.pricePerMeter,
-              amount: computedVal > 0 ? String(Math.round(computedVal)) : asset.amount,
+              amount: computedVal > 0 ? String(Math.round(computedVal * 1000) / 1000) : asset.amount,
               downPayment: editingSchedule.downPayment,
               downPaymentDate: editingSchedule.downPaymentDate,
               downPaymentStatus: editingSchedule.downPaymentStatus,
@@ -1817,6 +1821,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       );
       const propertyLedgerRows: RecordItem[] = paidPropertyCharges.map(charge => {
         const existing = existingPropertyLedger.get(charge.type);
+        const existingAccount = existing?.accountId ? (prev.money ?? []).find(row => row.id === existing.accountId) : undefined;
         return {
           id: existing?.id || 'property-charge-ledger-' + charge.type + '-' + editingSchedule.id,
           sourcePropertyChargeId: editingSchedule.id,
@@ -1831,8 +1836,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           kind: 'expense',
           category: charge.category,
           accountId: existing?.accountId || linkedAcc?.id,
-          accountName: existing?.accountName || linkedAcc?.title || '',
-          paymentMethod: existing?.paymentMethod || existing?.accountName || linkedAcc?.title || '',
+          accountName: existing?.accountName || existingAccount?.title || linkedAcc?.title || '',
+          paymentMethod: existing?.paymentMethod || existingAccount?.title || existing?.accountName || linkedAcc?.title || '',
           updatedAt: new Date().toISOString(),
         };
       });
