@@ -2421,6 +2421,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const cardData = cardRaw ? JSON.parse(cardRaw) as { cards?: CreditCardAccount[]; moves?: CreditCardMove[] } : {};
         const warba = cardData.cards?.find(card => card.id === 'warba-credit');
         if (warba && warba.active !== false && warba.repaymentScheduleCreated === true) {
+          const configuredMonthlyCap = Number(warba.monthlyCap);
+          const monthlyCap = Number.isFinite(configuredMonthlyCap) && configuredMonthlyCap > 0 ? configuredMonthlyCap : 166.667;
           const moves = (cardData.moves ?? []).filter(move => move.cardId === 'warba-credit').sort((a,b) => a.date.localeCompare(b.date));
           const currentMonth = today().slice(0,7);
           const targetIsFuture = targetMonth >= currentMonth;
@@ -2442,13 +2444,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               const month = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
               const parts = monthParts(month);
               const opening = Math.max(0, netBefore(month) - forecastPaidAhead);
-              const required = Math.min(Math.max(0, opening + parts.purchases), 166.667);
+              const required = Math.min(Math.max(0, opening + parts.purchases), monthlyCap);
               forecastPaidAhead += Math.max(0, required - parts.payments);
             }
           }
           const parts = monthParts(targetMonth);
           const opening = Math.max(0, netBefore(targetMonth) - forecastPaidAhead);
-          const required = Math.min(Math.max(0, opening + parts.purchases), 166.667);
+          const required = Math.min(Math.max(0, opening + parts.purchases), monthlyCap);
           const dueDate = targetMonth + '-26';
           const common = {
             currency: 'KWD', date: dueDate, status: 'expected', related: 'credit-card-obligation:warba-credit:flexible',
