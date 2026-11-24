@@ -13,6 +13,8 @@ workflows:
     scripts:
       - name: Install JavaScript dependencies
         script: npm install --no-audit --no-fund
+      - name: Run regression tests
+        script: npm test
       - name: Build web application
         script: npm run build
       - name: Sync Capacitor iOS project
@@ -53,6 +55,8 @@ workflows:
     scripts:
       - name: Install JavaScript dependencies
         script: npm install --no-audit --no-fund
+      - name: Run regression tests
+        script: npm test
       - name: Build web assets
         script: npm run build
       - name: Upload and release OTA bundle
