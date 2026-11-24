@@ -228,6 +228,8 @@ describe('cloud-sync helpers', () => {
 
   it('includes undo history in backups and cloud sync', () => {
     expect(STORAGE_KEYS).toContain('aamaly-undo-history-v1');
+    expect(STORAGE_KEYS).toContain('aamaly-control-center-v1');
+    expect(STORAGE_KEYS).toContain('aamaly-control-center-history-v1');
     const local = { 'aamaly-undo-history-v1': [{ id: 'undo-1', at: '2026-11-24T10:00:00.000Z', label: 'Payment', changes: [{ section: 'money', recordId: 'm1', before: { id: 'm1' }, after: { id: 'm1', amount: '2' } }] }] };
     const merged = mergeLocalAndCloudData(local, {});
     expect((merged['aamaly-undo-history-v1'] as Array<{ id: string }>)[0].id).toBe('undo-1');
