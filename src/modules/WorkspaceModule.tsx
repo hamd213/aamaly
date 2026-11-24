@@ -2333,12 +2333,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
         }];
       });
-      const downPayments = getPropertyScheduleHeads(all.installments ?? []).filter(row => row.scheduleId).flatMap(row => {
+      const downPayments: RecordItem[] = getPropertyScheduleHeads(all.installments ?? []).filter(row => row.scheduleId).flatMap(row => {
         const date = row.downPaymentDate || row.date;
         const amount = parseFlexibleNumber(row.downPayment || 0);
         if (!date || salaryMonthForDueDate(date) !== targetMonth || amount <= 0 || (row.downPaymentStatus === 'paid' && row.accountId)) return [];
         return [{
           ...row,
+          related: row.related || row.title,
           id: 'down-payment-plan-' + row.id,
           title: 'مقدم العقار · ' + row.title,
           amount: amount.toFixed(3),
@@ -2353,7 +2354,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
       });
-      const propertyChargeItems = getUpcomingPropertyCharges(all.installments ?? [])
+      const propertyChargeItems: RecordItem[] = getUpcomingPropertyCharges(all.installments ?? [])
         .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
           Boolean(row.scheduleId) && salaryMonthForDueDate(row.date || '') === targetMonth)
         .map((row): RecordItem => ({
