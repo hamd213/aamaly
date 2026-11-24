@@ -64,6 +64,8 @@ type RecordItem = {
   sourceInstallmentTrancheId?: string;
   sourceInstallmentPaymentId?: string;
   sourceGoalId?: string;
+  principalAmount?: string;
+  feeAmount?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
   sourceCardFeeType?: 'monthly+annual';
