@@ -8,6 +8,7 @@ import {
   computeAccountBalances,
   buildFinancialContextForAI,
   computeCurrencyTotals,
+  sumMoneyValues,
   computeSmartGoalPlans,
   getUpcomingPropertyCharges,
   type FinanceRecord,
@@ -15,6 +16,10 @@ import {
 } from './finance-selectors';
 
 describe('selected financial regression coverage', () => {
+  it('sums signed decimal money values without floating-point drift', () => {
+    expect(sumMoneyValues(['0.100', '0.200', '-0.100'])).toBe(0.2);
+  });
+
   it('sums currency totals without floating-point drift', () => {
     const rows: FinanceRecord[] = [
       { id: 'bank-a', title: 'Bank A', kind: 'bank', amount: '0.100', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
