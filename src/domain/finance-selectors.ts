@@ -453,7 +453,7 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
   const unpaidCandidates = commitments
     .filter(row => row.related?.startsWith(cardPrefix) && row.status !== 'paid' && parseFlexibleNumber(row.amount || 0) > 0)
     .slice()
-    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id.localeCompare(b.id));
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || Number(!a.id.includes(':principal:')) - Number(!b.id.includes(':principal:')) || a.id.localeCompare(b.id));
 
   let remaining = paymentAmount;
   const updates = new Map<string, Partial<FinanceRecord>>();
