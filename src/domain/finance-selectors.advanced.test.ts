@@ -156,6 +156,51 @@ describe('selected financial regression coverage', () => {
     expect(plans.deployableCash.KWD).toBe(70);
   });
 
+  it('counts an explicit maintenance installment once instead of duplicating its property metadata', () => {
+    const propertyRows: FinanceRecord[] = [
+      {
+        id: 'maintenance-row',
+        title: 'Maintenance deposit',
+        amount: '30.000',
+        currency: 'KWD',
+        date: '2026-11-28',
+        status: 'upcoming',
+        scheduleId: 'property-schedule',
+        scheduleType: 'property',
+        rowType: 'maintenance',
+      },
+      {
+        id: 'regular-row',
+        title: 'Apartment installment',
+        amount: '500.000',
+        currency: 'KWD',
+        date: '2027-05-28',
+        status: 'upcoming',
+        scheduleId: 'property-schedule',
+        scheduleType: 'property',
+        rowType: 'regular',
+        adminFees: '10.000',
+        adminFeesDate: '2026-11-28',
+        adminFeesStatus: 'upcoming',
+        maintenanceDeposit: '30.000',
+        maintenanceDate: '2026-11-28',
+        maintenanceDepositStatus: 'upcoming',
+      },
+    ];
+
+    const charges = getUpcomingPropertyCharges(propertyRows);
+    expect(charges.map(row => row.plannerCategory)).toEqual(['مصاريف إدارية للعقار']);
+
+    const plans = computeSmartGoalPlans({
+      money: [{ id: 'cash-1', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' }],
+      installments: propertyRows,
+      goals: [],
+    }, { 'cash-1': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
+
+    // 250 reserve + 10 admin fees + 30 explicit maintenance installment.
+    expect(plans.deployableCash.KWD).toBe(710);
+  });
+
   it('prevents double counting of received salary and paid commitments in Salary KPIs', () => {
     // Bank balance ALREADY reflects received 1000 KWD salary and paid 200 KWD rent -> openingBalance = 1800 KWD
     const items: FinanceRecord[] = [
