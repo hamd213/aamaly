@@ -20,6 +20,8 @@ export interface FinanceRecord {
   fromAccountId?: string;
   toAccountId?: string;
   scheduleId?: string;
+  principalAmount?: string;
+  feeAmount?: string;
   scheduleType?: 'property' | 'association' | 'other';
   rowType?: 'regular' | 'annual' | 'maintenance';
   assetId?: string;
