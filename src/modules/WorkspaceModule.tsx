@@ -2601,9 +2601,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       if (item.scheduleId && !item.sourceDownPaymentId) return ['installment-schedule', item.scheduleId, item.currency, item.plannerType || 'commitment'].join('|');
+      const cardPlan = String(item.related || '').match(/^credit-card-obligation:([^:]+):(kfh-card-plan:[^:]+)/);
+      if (cardPlan) return ['credit-card-plan', cardPlan[1], cardPlan[2], item.currency, item.plannerType || 'commitment'].join('|');
       const title = normalize(item.title)
-        .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
-        .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
+        .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+        .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+        .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       return [title, item.currency, item.plannerType || 'commitment'].join('|');
     };
     const projectionDetailGroups = [...new Map(projectionItemsByMonth.flat().map(item => {
@@ -2622,15 +2625,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .replace(/^القسط\s+[^–-]+[–-]\s*/i, '')
         .replace(/\s*[–\-·]\s*\d+\s*م²?\s*$/i, '')
         .trim();
+      const isCardPlan = String(item.related || '').match(/^credit-card-obligation:([^:]+):(kfh-card-plan:[^:]+)/);
       const title = isInstallmentSchedule
         ? (/^(قسط|أقساط|جمعية|مقدم|وديعة|installment|association)/i.test(rawScheduleTitle)
           ? rawScheduleTitle
           : scheduleHead?.scheduleType === 'association'
             ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
             : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
-        : item.title.trim()
-          .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'أصل أقساط فيزا بيت التمويل')
-          .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'رسوم فيزا بيت التمويل');
+        : isCardPlan
+          ? text('سداد فيزا بيت التمويل','KFH card repayment')
+          : item.title.trim()
+            .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+            .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
+            .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
       return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
     })).values()];
@@ -4130,12 +4137,14 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
     const generated: RecordItem[] = [];
     for (const card of cards.filter(item => item.active !== false)) {
       const monthly = Math.max(0, Number(card.monthlyFee) || 0);
-      const annualSpread = Math.max(0, Number(card.annualFee) || 0) / 12;
-      const amount = monthly + annualSpread;
-      if (amount <= 0) continue;
+      const annual = Math.max(0, Number(card.annualFee) || 0);
+      if (monthly <= 0 && (annual <= 0 || card.annualFeeMonth < 1 || card.annualFeeMonth > 12)) continue;
       for (let offset = 0; offset < 12; offset++) {
         const month = shiftYearMonth(currentMonth, offset);
-    const id = 'card-fee:' + card.id + ':' + month;
+        const annualDue = annual > 0 && Number(month.slice(5, 7)) === Number(card.annualFeeMonth);
+        const amount = monthly + (annualDue ? annual : 0);
+        if (amount <= 0) continue;
+        const id = 'card-fee:' + card.id + ':' + month;
         const previous = existingById.get(id);
         generated.push({
           id,
@@ -4147,14 +4156,14 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
           actualAmount: previous?.actualAmount,
           paidDate: previous?.paidDate,
           accountId: previous?.accountId,
-          details: 'رسوم شهرية ' + monthly.toFixed(3) + ' + توزيع الرسوم السنوية ' + annualSpread.toFixed(3),
+          details: (monthly > 0 ? 'رسوم شهرية ' + monthly.toFixed(3) : '') + (annualDue ? (monthly > 0 ? ' + ' : '') + 'رسوم سنوية مستحقة ' + annual.toFixed(3) : ''),
           related: CARD_COMMITMENT_PREFIX + card.id + ':fees',
           category: 'رسوم بطاقات ائتمانية',
           plannerType: 'commitment',
           plannerCategory: 'رسوم بطاقة',
-          recurrence: 'monthly',
-          startDate: currentMonth + '-01',
-          endDate: shiftYearMonth(currentMonth, 11) + '-01',
+          recurrence: 'once',
+          startDate: month + '-01',
+          endDate: month + '-01',
           dueDay: 1,
           priority: 'important',
           sourceCardId: card.id,
@@ -4171,10 +4180,7 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
   } catch { /* Fee forecasts must never block credit card usage. */ }
 }
 const CREDIT_CARDS_KEY = 'aamaly-credit-cards-v1';
-const defaultCreditCards: CreditCardAccount[] = [
-  { id: 'kfh-credit', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, monthlyFee: 0, annualFee: 25, annualFeeMonth: 2, active: true },
-  { id: 'warba-credit', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 166.667, monthlyFee: 0, annualFee: 100, annualFeeMonth: 0, active: true }
-];
+const defaultCreditCards: CreditCardAccount[] = [];
 function CreditCardsPanel({ language }: { language: Lang }) {
   const CARD_FORM_DRAFT_KEY = 'aamaly-credit-card-form-draft-v1';
   const savedCardForm = (() => {
@@ -4184,14 +4190,14 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
   const [cards, setCards] = useState<CreditCardAccount[]>(() => {
-    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) && parsed.cards.length ? (parsed.cards as CreditCardAccount[]).map(card => { const fallback = defaultCreditCards.find(item => item.id === card.id); return { ...card, monthlyCap: card.monthlyCap ?? fallback?.monthlyCap ?? 0, monthlyFee: card.monthlyFee ?? fallback?.monthlyFee ?? 0, annualFee: card.annualFee ?? fallback?.annualFee ?? 0, annualFeeMonth: card.annualFeeMonth ?? fallback?.annualFeeMonth ?? 0, active: card.active !== false }; }) : defaultCreditCards; }
-    catch { return defaultCreditCards; }
+    try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.cards) ? (parsed.cards as CreditCardAccount[]).map(card => ({ ...card, monthlyCap: card.monthlyCap ?? 0, monthlyFee: card.monthlyFee ?? 0, annualFee: card.annualFee ?? 0, annualFeeMonth: card.annualFeeMonth ?? 0, active: card.active !== false })) : []; }
+    catch { return []; }
   });
   const [moves, setMoves] = useState<CreditCardMove[]>(() => {
     try { const raw = localStorage.getItem(CREDIT_CARDS_KEY); const parsed = raw ? JSON.parse(raw) : null; return Array.isArray(parsed?.moves) ? parsed.moves : []; }
     catch { return []; }
   });
-  const [selected, setSelected] = useState(savedCardForm.selected || 'kfh-credit');
+  const [selected, setSelected] = useState(savedCardForm.selected || '');
   const [showAddCard, setShowAddCard] = useState(savedCardForm.showAddCard === true);
   const [newCardName, setNewCardName] = useState(savedCardForm.newCardName || '');
   const [newCardLimit, setNewCardLimit] = useState(savedCardForm.newCardLimit || '');
@@ -4347,9 +4353,8 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const isWarba = brand === 'warba';
         const isSelected = selected === card.id;
         const usedPct = card.limit > 0 ? Math.min(100, (outstanding / card.limit) * 100) : 0;
-        const annualMonthly = card.annualFee / 12;
         const annualMonth = card.annualFeeMonth > 0 ? new Date(2026, card.annualFeeMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' }) : text('غير محدد','Not specified');
-        const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('توزيع السنوية شهريًا: ','Annual fee monthly allocation: ') + fmt(annualMonthly) + ' · ' + text('موعد السنوية: ','Annual due month: ') + annualMonth;
+        const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('رسوم سنوية: ','Annual fee: ') + fmt(card.annualFee) + ' · ' + text('شهر الاستحقاق: ','Due month: ') + annualMonth;
 
         return (
           <article
@@ -4404,7 +4409,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
 
               <div className="fc-card-footer">
                 <p className="fc-card-meta-line">
-                  {feeText}{card.annualFeeMonth === currentMonth && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
+                  {feeText}{Number(card.annualFeeMonth) === Number(currentMonth.slice(5, 7)) && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
                 </p>
                 <div className="fc-card-footer-actions">
                   <button
@@ -4487,7 +4492,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         </div>
         <div className="fc-rule-item">
           <strong>{text('بنك وربة','Warba Bank')}</strong>
-          <p>{(() => { const warba = cards.find(card => card.id === 'warba-credit'); const annualFee = Math.max(0, Number(warba?.annualFee) || 0); const monthlyFee = Math.max(0, Number(warba?.monthlyFee) || 0); const cap = Math.max(0, Number(warba?.monthlyCap) || 0); return text('لا يوجد جدول أقساط ثابت: المطلوب شهريًا هو الأقل من الرصيد القائم والحد الشهري المسجل للبطاقة (' + fmt(cap) + ' د.ك). أي سداد فعلي أكبر من المطلوب يخفض الرصيد ويعيد حساب الشهور التالية تلقائيًا، ويظهر السداد الفعلي والمتبقي في جدول الراتب. الرسوم الشهرية ' + fmt(monthlyFee) + ' د.ك، والرسوم السنوية ' + fmt(annualFee) + ' د.ك تُوزع محاسبيًا على 12 شهرًا (' + fmt(annualFee / 12) + ' د.ك شهريًا) طوال تفعيل البطاقة، حتى دون استخدام.','There is no fixed installment schedule: the monthly amount due is the lower of the outstanding balance and the card monthly cap (' + fmt(cap) + ' KWD). Any actual payment above that amount reduces the balance and automatically recalculates later months; actual payments and remaining dues appear in the salary table. Monthly fee: ' + fmt(monthlyFee) + ' KWD. Annual fee: ' + fmt(annualFee) + ' KWD, allocated across 12 months (' + fmt(annualFee / 12) + ' KWD per month) while the card is active, regardless of usage.'); })()}</p>
+          <p>{(() => { const warba = cards.find(card => card.id === 'warba-credit'); const annualFee = Math.max(0, Number(warba?.annualFee) || 0); const monthlyFee = Math.max(0, Number(warba?.monthlyFee) || 0); const cap = Math.max(0, Number(warba?.monthlyCap) || 0); return text('السداد الشهري التلقائي يساوي الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(cap) + ' د.ك). يمكنك إنشاء جدول أقساط مستقل لأي بطاقة من قسم إدارة البطاقة. الرسوم الشهرية ' + fmt(monthlyFee) + ' د.ك، والرسوم السنوية ' + fmt(annualFee) + ' د.ك تُحمّل كاملة في شهر الاستحقاق المحدد فقط.','Automatic monthly repayment is the lower of the outstanding balance and the card monthly cap (' + fmt(cap) + ' KWD). You can create a separate installment schedule for any card below. Monthly fee: ' + fmt(monthlyFee) + ' KWD. Annual fee: ' + fmt(annualFee) + ' KWD, charged in full only in its selected due month.'); })()}</p>
         </div>
       </aside>
     </div>
@@ -4496,12 +4501,13 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       <h2>{text('إدارة البطاقة وجدول السداد','Card management & repayment schedule')}</h2>
       <div className="fc-form-grid">
         <label className="fc-field"><span>{text('البطاقة','Card')}</span><select value={selected} onChange={e=>setSelected(e.target.value)}>{cards.map(card=><option key={card.id} value={card.id}>{card.bank}</option>)}</select></label>
-        <label className="fc-field"><span>{text('حالة البطاقة','Card status')}</span><button type="button" className="fc-submit-btn" onClick={()=>{const card=cards.find(x=>x.id===selected);if(card)setCloseChoice(card);}}>{text(cards.find(x=>x.id===selected)?.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة','Close / reactivate card')}</button></label>
+        <label className="fc-field"><span>{text('حالة البطاقة','Card status')}</span><button type="button" className="fc-submit-btn" disabled={!cards.some(x=>x.id===selected)} onClick={()=>{const card=cards.find(x=>x.id===selected);if(card)setCloseChoice(card);}}>{text(cards.find(x=>x.id===selected)?.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة','Close / reactivate card')}</button></label>
+        <label className="fc-field"><span>{text('حذف البطاقة','Delete card')}</span><button type="button" className="fc-submit-btn" disabled={!cards.some(x=>x.id===selected)} onClick={()=>{const card=cards.find(x=>x.id===selected);if(!card)return;if(!window.confirm(text('سيتم حذف البطاقة وحركاتها وجدول أقساطها والرسوم المستقبلية غير المسددة. هل تريد المتابعة؟','This deletes the card, its transactions, repayment schedule and unpaid future fees. Continue?')))return;setCards(prev=>prev.filter(item=>item.id!==card.id));setMoves(prev=>prev.filter(move=>move.cardId!==card.id));setSelected(cards.find(item=>item.id!==card.id)?.id||'');try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};all.commitments=(Array.isArray(all.commitments)?all.commitments:[]).filter((row:RecordItem)=>row.sourceCardId!==card.id&&!row.related?.startsWith(CARD_COMMITMENT_PREFIX+card.id));localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));}catch{}setNotice(text('تم حذف البطاقة وسجلاتها المرتبطة.','Card and linked records deleted.'));}}>{text('حذف البطاقة نهائيًا','Delete card permanently')}</button></label>
       </div>
       {selected === 'warba-credit' && <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id==='warba-credit'?{...card,repaymentScheduleCreated:!card.repaymentScheduleCreated,updatedAt:new Date().toISOString()}:card));setNotice(text(cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated?'تم إخفاء جدول السداد.':'تم إنشاء جدول السداد.','Repayment schedule visibility updated.'));}}>{text(cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated?'إخفاء جدول السداد':'إنشاء جدول السداد','Create / hide repayment schedule')}</button></div>}
-      {selected === 'kfh-credit' && <form className="fc-form-grid" onSubmit={e=>{e.preventDefault();const value=Number(scheduleAmount),months=Math.max(1,Math.floor(Number(scheduleMonths))),interest=Number(scheduleInterest);if(!value||value<=0||!months||interest<0){setNotice(text('راجع مبلغ وجدول السداد.','Check the amount and schedule.'));return;}try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};const rows=Array.isArray(all.commitments)?all.commitments:[];const id='kfh-card-plan:'+Date.now();const start=new Date(date+'T12:00:00');const startDay=start.getDate();const principal=value/months;const principalRounded=Number(principal.toFixed(3));const fee=interest/months;const feeRounded=Number(fee.toFixed(3));const generated=Array.from({length:months},(_,i)=>{const d=new Date(start);d.setDate(1);d.setMonth(d.getMonth()+i);const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(startDay,lastDay));const dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const installmentNo=(i+1)+'/'+months;const common={currency:'KWD',date:dueDate,status:'active',related:CARD_COMMITMENT_PREFIX+'kfh-credit:'+id,category:'قسط فيزا',plannerType:'commitment',plannerCategory:'debt',priority:'essential'};return [{...common,id:id+':principal:'+i,title:'بيت التمويل - أصل '+installmentNo,amount:(i===months-1?value-principalRounded*(months-1):principalRounded).toFixed(3),details:'أصل المبلغ فقط · قسط '+installmentNo},{...common,id:id+':interest:'+i,title:'بيت التمويل - رسوم '+installmentNo,amount:(i===months-1?interest-feeRounded*(months-1):feeRounded).toFixed(3),details:'فوائد/رسوم بنكية منفصلة · قسط '+installmentNo}].filter(row=>Number(row.amount)>0);}).flat();all.commitments=[...rows,...generated];localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));setNotice(text('تم إنشاء جدول الأقساط وإضافته للالتزامات المتوقعة.','Repayment schedule added to expected commitments.'));setScheduleAmount('');setScheduleMonths('3');setScheduleInterest('0');setDate(today());}catch{setNotice(text('تعذر حفظ جدول الأقساط.','Could not save the schedule.'));}}}>
-        <label className="fc-field"><span>{text('المبلغ المراد تقسيطه','Amount to schedule')}</span><input type="number" min="0.001" step="0.001" value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)} placeholder="400.000"/></label>
-        <label className="fc-field"><span>{text('عدد الشهور','Number of months')}</span><input type="number" min="1" max="60" value={scheduleMonths} onChange={e=>setScheduleMonths(e.target.value)}/></label>
+      {cards.length > 0 && <form className="fc-form-grid" onSubmit={e=>{e.preventDefault();const card=cards.find(item=>item.id===selected);const value=Number(scheduleAmount),months=Math.max(1,Math.floor(Number(scheduleMonths))),interest=Number(scheduleInterest);if(!card||!Number.isFinite(value)||value<=0||!Number.isInteger(months)||months<1||months>60||!Number.isFinite(interest)||interest<0){setNotice(text('راجع البطاقة ومبلغ وجدول السداد.','Check the card, amount and schedule.'));return;}try{const raw=localStorage.getItem(STORAGE_KEY);const all=raw?JSON.parse(raw):{};const rows=Array.isArray(all.commitments)?all.commitments:[];const id='card-repayment-plan:'+card.id+':'+Date.now();const startDate=new Date(date+'T12:00:00');const startDay=startDate.getDate();const installmentTotal=(value+interest)/months;const rounded=Number(installmentTotal.toFixed(3));const generated=Array.from({length:months},(_,i)=>{const d=new Date(startDate);d.setDate(1);d.setMonth(d.getMonth()+i);const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(startDay,lastDay));const dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const amountDue=i===months-1?value+interest-rounded*(months-1):rounded;return {id:id+':'+i,scheduleId:id,title:'سداد فيزا '+card.bank,amount:amountDue.toFixed(3),currency:'KWD',date:dueDate,status:'expected',related:CARD_COMMITMENT_PREFIX+card.id+':'+id,category:'سداد بطاقات ائتمانية',plannerType:'commitment',plannerCategory:'سداد بطاقة ائتمانية',recurrence:'once',startDate:dueDate,dueDay:d.getDate(),priority:'essential',sourceCardId:card.id,details:'القسط '+(i+1)+' من '+months+' · أصل المبلغ والرسوم موزعة على مدة الخطة'};});all.commitments=[...rows,...generated];localStorage.setItem(STORAGE_KEY,JSON.stringify(all));window.dispatchEvent(new Event('aamaly-workspace-updated'));setNotice(text('تم إنشاء جدول الأقساط للبطاقة وإضافته لخطة الراتب.','Installment schedule created and added to the salary plan.'));setScheduleAmount('');setScheduleMonths('3');setScheduleInterest('0');setDate(today());}catch{setNotice(text('تعذر حفظ جدول الأقساط.','Could not save the schedule.'));}}}>
+        <label className="fc-field"><span>{text('المبلغ المراد تقسيطه','Amount to schedule')}</span><input required type="number" min="0.001" step="0.001" value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)} placeholder="400.000"/></label>
+        <label className="fc-field"><span>{text('عدد الشهور','Number of months')}</span><input required type="number" min="1" max="60" value={scheduleMonths} onChange={e=>setScheduleMonths(e.target.value)}/></label>
         <label className="fc-field"><span>{text('إجمالي الفوائد/الرسوم البنكية','Total bank interest / fees')}</span><input type="number" min="0" step="0.001" value={scheduleInterest} onChange={e=>setScheduleInterest(e.target.value)}/></label>
         <label className="fc-field"><span>{text('تاريخ أول قسط','First installment date')}</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
         <button type="submit" className="fc-submit-btn">{text('إنشاء جدول الأقساط','Create repayment schedule')}</button>
