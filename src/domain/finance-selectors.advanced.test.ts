@@ -94,6 +94,25 @@ describe('selected financial regression coverage', () => {
   });
 
 
+  it('splits partial card payments between installment principal and bank fees and restores both on reversal', () => {
+    const commitments: FinanceRecord[] = [
+      { id: 'kfh-split', title: 'قسط بيت التمويل', amount: '100.000', principalAmount: '90.000', feeAmount: '10.000', currency: 'KWD', date: '2026-12-01', status: 'active', related: 'credit-card-obligation:kfh-credit:plan' },
+    ];
+    const allocated = allocateKfhCardPayment(commitments, 'credit-card-obligation:kfh-credit:', 50, '2026-11-24', 'bank-1');
+    const partial = allocated.nextCommitments[0];
+    expect(partial.amount).toBe('50.000');
+    expect(partial.principalAmount).toBe('45.000');
+    expect(partial.feeAmount).toBe('5.000');
+    const reversed = reverseCreditCardMove(
+      [{ id: 'move-split', cardId: 'kfh-credit', kind: 'payment', amount: 50, date: '2026-11-24', kfhAllocations: allocated.allocations }],
+      { commitments: allocated.nextCommitments, money: [] },
+      'move-split'
+    );
+    expect(reversed.nextWorkspaceData.commitments[0].amount).toBe('100.000');
+    expect(reversed.nextWorkspaceData.commitments[0].principalAmount).toBe('90.000');
+    expect(reversed.nextWorkspaceData.commitments[0].feeAmount).toBe('10.000');
+  });
+
   it('reconciles shared property ownership, maintenance deposit, down payment, and partial owner/partner payments consistently', () => {
     const asset: FinanceRecord = {
       id: 'prop-1',
