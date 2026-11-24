@@ -2370,11 +2370,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     </section>;
   }
   if (section === 'salary') {
-    const ledgerExpenseItems: RecordItem[] = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({
-      ...row, plannerType: 'commitment' as const, plannerCategory: row.category || 'مصروف', recurrence: 'once' as const,
-      startDate: row.date, dueDay: Number((row.date || '').slice(-2)) || 1, priority: 'essential' as const,
-      status: 'paid', actualAmount: row.amount
-    }));
+    const ledgerExpenseItems: RecordItem[] = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => {
+      const isPending = row.status === 'pending';
+      return {
+        ...row, plannerType: 'commitment' as const, plannerCategory: row.category || 'مصروف', recurrence: 'once' as const,
+        startDate: row.date, dueDay: Number((row.date || '').slice(-2)) || 1, priority: 'essential' as const,
+        status: isPending ? 'expected' : 'paid',
+        ...(isPending ? {} : { actualAmount: row.amount }),
+      };
+    });
     const manualCommitmentItems = (all.commitments ?? []).filter(row => !row.isDemo).map(row => ({ ...row, plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
     const salaryItemsRaw = [...new Map([...records.filter(r => !r.isDemo), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()]
       .map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 }))
