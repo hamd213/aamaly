@@ -73,7 +73,11 @@ export interface KfhCommitmentAllocation {
   previousActualAmount?: string;
   previousPaidDate?: string;
   previousAccountId?: string;
+  previousPrincipalAmount?: string;
+  previousFeeAmount?: string;
   appliedAmount: number;
+  appliedPrincipalAmount?: number;
+  appliedFeeAmount?: number;
 }
 
 export interface CreditCardMoveLite {
@@ -460,6 +464,12 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
     const applied = Math.min(due, remaining);
     remaining -= applied;
     const left = Math.max(0, due - applied);
+    const hasBreakdown = row.principalAmount !== undefined || row.feeAmount !== undefined;
+    const principal = parseFlexibleNumber(row.principalAmount ?? due);
+    const fee = parseFlexibleNumber(row.feeAmount ?? Math.max(0, due - principal));
+    const partsTotal = principal + fee;
+    const appliedPrincipal = hasBreakdown && partsTotal > 0 ? Number((applied * principal / partsTotal).toFixed(3)) : undefined;
+    const appliedFee = hasBreakdown ? Number((applied - (appliedPrincipal ?? 0)).toFixed(3)) : undefined;
     allocations.push({
       commitmentId: row.id,
       previousStatus: row.status || 'active',
@@ -467,13 +477,22 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
       previousActualAmount: row.actualAmount,
       previousPaidDate: row.paidDate,
       previousAccountId: row.accountId,
+      ...(hasBreakdown ? { previousPrincipalAmount: row.principalAmount, previousFeeAmount: row.feeAmount, appliedPrincipalAmount: appliedPrincipal, appliedFeeAmount: appliedFee } : {}),
       appliedAmount: Number(applied.toFixed(3)),
     });
+    const breakdownPatch = hasBreakdown
+      ? left <= 0.0005
+        ? { principalAmount: '0.000', feeAmount: '0.000' }
+        : {
+            principalAmount: Math.max(0, principal - (appliedPrincipal ?? 0)).toFixed(3),
+            feeAmount: Math.max(0, fee - (appliedFee ?? 0)).toFixed(3),
+          }
+      : {};
     updates.set(
       row.id,
       left <= 0.0005
-        ? { status: 'paid', actualAmount: due.toFixed(3), paidDate: paymentDate, accountId: fundingAccountId }
-        : { amount: left.toFixed(3), status: 'active' }
+        ? { status: 'paid', actualAmount: due.toFixed(3), paidDate: paymentDate, accountId: fundingAccountId, ...breakdownPatch }
+        : { amount: left.toFixed(3), status: 'active', ...breakdownPatch }
     );
   }
 
@@ -524,6 +543,8 @@ export function reverseCreditCardMove<M extends CreditCardMoveLite, R extends Fi
         actualAmount: snap.previousActualAmount,
         paidDate: snap.previousPaidDate,
         accountId: snap.previousAccountId,
+        ...(snap.previousPrincipalAmount !== undefined ? { principalAmount: snap.previousPrincipalAmount } : {}),
+        ...(snap.previousFeeAmount !== undefined ? { feeAmount: snap.previousFeeAmount } : {}),
       };
     });
   }
