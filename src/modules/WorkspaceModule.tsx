@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -73,7 +73,7 @@ const config: Record<ModuleSection, {
   commitments: { icon: CalendarClock, accent: 'gold', eyebrow: c('المصروفات والالتزامات','EXPENSES & OBLIGATIONS'), title: c('الالتزامات','Obligations'), description: c('اجمع المصروفات والالتزامات والفواتير والمبالغ المستحقة في مكان واحد.','Manage expenses, recurring obligations, bills, and amounts due in one place.'), action: c('إضافة مصروف أو التزام','Add expense or obligation'), item: c('المصروف أو الالتزام','Expense or obligation'), empty: c('أضف أول مصروف أو التزام لمتابعة موعده ومبلغ سداده.','Add your first expense or obligation to track its due date and payment.'), fields: c('اسم المصروف أو الالتزام','Expense or obligation name'), status: [c('مستحق','Due'),c('مدفوع','Paid'),c('مستلم','Received')] },
   installments: { icon: CalendarDays, accent: 'blue', eyebrow: c('جداول السداد','PAYMENT SCHEDULES'), title: c('جدول الأقساط','Installment schedules'), description: c('أنشئ جدولاً بقيمة إجمالية وأقساط مستقلة، مع معالجة مختلفة لآخر قسط عند الحاجة.','Create a schedule with individual installments and a separately calculated final payment.'), action: c('إنشاء جدول أقساط','Create installment schedule'), item: c('القسط','Installment'), empty: c('لا توجد أقساط مسجلة. أنشئ جدولك الأول.','No installments yet. Create your first schedule.'), fields: c('اسم العقد أو الأصل','Contract or asset'), status: [c('قادم','Upcoming'),c('مدفوع','Paid'),c('متأخر','Overdue')] },
   salary: { icon: Banknote, accent: 'green', eyebrow: c('إدارة الدخل','INCOME PLANNING'), title: c('الراتب والتخطيط','Salary & planning'), description: c('سجّل دورات الراتب المتوقعة والفعلية والتوزيعات المرتبطة بها.','Track expected and received salary cycles and their allocations.'), action: c('إضافة دورة راتب','Add salary cycle'), item: c('دورة الراتب','Salary cycle'), empty: c('أضف دورة الراتب القادمة لبدء التخطيط.','Add your next salary cycle to begin planning.'), fields: c('اسم الدورة','Cycle name'), status: [c('متوقع','Expected'),c('مستلم','Received'),c('مغلق','Closed')] },
-  wealth: { icon: Gem, accent: 'gold', eyebrow: c('سجل الممتلكات','ASSET REGISTER'), title: c('الثروة والأصول','Wealth & assets'), description: c('احتفظ بسجل الأصول وقيمتها وعملتها وتاريخ ومصدر التقييم.','Record assets with their value, currency, valuation date, and source.'), action: c('إضافة أصل','Add asset'), item: c('الأصل','Asset'), empty: c('أضف أول أصل لتكوين سجل ثروتك.','Add your first asset to build your wealth register.'), fields: c('اسم الأصل','Asset name'), status: [c('مملوك','Owned'),c('قيد البيع','For sale'),c('مستبعد','Disposed')] },
+  wealth: { icon: Gem, accent: 'gold', eyebrow: c('سجل الممتلكات','ASSET REGISTER'), title: c('الأصول','Assets'), description: c('احتفظ بسجل الأصول وقيمتها وعملتها وتاريخ ومصدر التقييم.','Record assets with their value, currency, valuation date, and source.'), action: c('إضافة أصل','Add asset'), item: c('الأصل','Asset'), empty: c('أضف أول أصل لتكوين سجل ثروتك.','Add your first asset to build your wealth register.'), fields: c('اسم الأصل','Asset name'), status: [c('مملوك','Owned'),c('قيد البيع','For sale'),c('مستبعد','Disposed')] },
   goals: { icon: Target, accent: 'blue', eyebrow: c('التخطيط للمستقبل','FUTURE PLANNING'), title: c('الأهداف المالية','Financial goals'), description: c('حدد هدفاً ومبلغاً وموعداً وتابع التقدم من خلال المساهمات.','Set a target, amount, and deadline, then track contributions.'), action: c('إضافة هدف','Add goal'), item: c('الهدف','Goal'), empty: c('ما أول هدف تريد الادخار من أجله؟','What is the first goal you want to save for?'), fields: c('اسم الهدف','Goal name'), status: [c('نشط','Active'),c('مكتمل','Completed'),c('متوقف','Paused')] },
   family: { icon: Heart, accent: 'rose', eyebrow: c('المساحة العائلية','FAMILY SPACE'), title: c('العائلة','Family'), description: c('نظّم ملفات الأسرة والمناسبات والملاحظات التي تختار حفظها.','Organize family profiles, events, and the notes you choose to keep.'), action: c('إضافة فرد أو مناسبة','Add member or event'), item: c('ملف عائلي','Family record'), empty: c('أنشئ أول سجل عائلي. البيانات اختيارية وتبقى على هذا الجهاز.','Create your first family record. Details are optional and stay on this device.'), fields: c('الاسم أو المناسبة','Name or event'), status: [c('نشط','Active'),c('قادم','Upcoming'),c('مكتمل','Completed')] },
   life: { icon: Home, accent: 'green', eyebrow: c('إدارة تفاصيل الحياة','LIFE ORGANIZATION'), title: c('الحياة والفواتير','Life & home'), description: c('تابع الفواتير ومواعيد التجديد والمهام المنزلية.','Track bills, renewals, and household tasks.'), action: c('إضافة فاتورة أو مهمة','Add bill or task'), item: c('الفاتورة أو المهمة','Bill or task'), empty: c('أضف فاتورة أو مهمة لتبدأ قائمة المتابعة.','Add a bill or task to start your list.'), fields: c('اسم الفاتورة أو المهمة','Bill or task name'), status: [c('قادم','Upcoming'),c('تم','Done'),c('متأخر','Overdue')] },
@@ -2676,22 +2676,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const linkedRows = byAssetId.length
         ? byAssetId
         : (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && ((row.related || '').trim().toLowerCase() === normalizedTitle || (row.title || '').trim().toLowerCase() === normalizedTitle));
-      const ownerShare = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
-      let remaining = parseFlexibleNumber(asset.liabilityAmount || 0) * ownerShare;
-      if (linkedRows.length) {
-        const head = linkedRows[0];
-        const propertyValue = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
-        const downPayment = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
-        const downPaymentPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? downPayment * ownerShare : 0;
-        const ownerPaidInstallments = linkedRows.reduce((sum, row) => {
-          if (row.payments?.length) return sum + row.payments.filter(payment => payment.payer === 'owner').reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
-          if (row.tranches?.length) return sum + row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) * ownerShare;
-          return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0);
-        }, 0);
-        remaining = propertyValue > 0
-          ? Math.max(0, propertyValue * ownerShare - downPaymentPaid - ownerPaidInstallments)
-          : linkedRows.reduce((sum, row) => sum + (row.payments?.length ? Math.max(0, row.amount ? parseFlexibleNumber(row.amount) * ownerShare - row.payments.filter(payment => payment.payer === 'owner').reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0) : 0) : row.tranches?.length ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) * ownerShare : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0) * ownerShare), 0);
-      }
+      const propertyFinancials = computePropertyFinancials(asset, linkedRows);
+      const ownerShare = propertyFinancials.ownerShare;
+      const remaining = propertyFinancials.ownerLiability;
       const displayArea = asset.area || linkedRows[0]?.area || '';
       const displayPricePerMeter = asset.pricePerMeter || linkedRows[0]?.pricePerMeter || '';
       return <div className="aw-panel aw-asset-detail-panel">
