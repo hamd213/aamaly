@@ -383,7 +383,11 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       }
     }
     for (const row of (all.installments || []).filter(item => !item.isDemo && item.status !== 'paid' && item.status !== 'completed')) {
-      const amount = parseFlexibleNumber(row.amount || 0);
+      const amount = row.payments?.length
+        ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
+        : row.tranches?.length
+          ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
+          : parseFlexibleNumber(row.amount || 0);
       addCurrency(outstandingInstallments, row.currency || 'KWD', amount);
       if (row.date && row.date <= end) addCurrency(dueInstallments, row.currency || 'KWD', amount);
     }
