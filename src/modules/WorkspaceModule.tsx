@@ -2160,7 +2160,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>
           <label>{text(c('ملاحظات المقدم','Down payment notes'))}<input value={editingSchedule.downPaymentNotes} onChange={e=>setEditingSchedule({...editingSchedule,downPaymentNotes:e.target.value})} placeholder={text(c('ملاحظات اختيارية','Optional notes'))}/></label>
           <div className="aw-form-grid">
-            <label>{text(c('وديعة الصيانة','Maintenance deposit'))}<input type="text" inputMode="decimal" value={editingSchedule.maintenanceDeposit} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDeposit:e.target.value})}/></label>
+            </div>
+<div className="aw-form-grid">
+  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="text" inputMode="decimal" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
+  <label>{text(c('حالة الرسوم الإدارية','Administrative fees status'))}<select value={editingSchedule.adminFeesStatus} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
+</div>
+<div className="aw-form-grid">
+  <label>{text(c('تاريخ الرسوم الإدارية','Administrative fees date'))}<input type="date" value={editingSchedule.adminFeesDate} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesDate:e.target.value})}/></label>
+  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="text" inputMode="decimal" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
+</div>
+<div className="aw-form-grid">
+  <label>{text(c('حالة التأمين','Insurance status'))}<select value={editingSchedule.insuranceStatus} onChange={e=>setEditingSchedule({...editingSchedule,insuranceStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
+  <label>{text(c('تاريخ التأمين','Insurance date'))}<input type="date" value={editingSchedule.insuranceDate} onChange={e=>setEditingSchedule({...editingSchedule,insuranceDate:e.target.value})}/></label>
+</div>
+<div className="aw-form-grid">
+<label>{text(c('وديعة الصيانة','Maintenance deposit'))}<input type="text" inputMode="decimal" value={editingSchedule.maintenanceDeposit} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDeposit:e.target.value})}/></label>
             <label>{text(c('تاريخ الوديعة','Maintenance date'))}<input type="date" value={editingSchedule.maintenanceDate} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDate:e.target.value})}/></label>
           </div>
           <label>{text(c('حالة الوديعة','Maintenance status'))}<select value={editingSchedule.maintenanceDepositStatus} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDepositStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('متوقع / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
@@ -2243,6 +2257,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
       });
+      const propertyChargeItems = (all.installments ?? [])
+        .filter(row => !row.isDemo && row.scheduleType === 'property' && row.scheduleId &&
+          (all.installments ?? []).find(item => item.scheduleId === row.scheduleId)?.id === row.id)
+        .flatMap(row => [
+          { type: 'downPayment' as const, amount: row.downPayment, date: row.downPaymentDate || row.date, status: row.downPaymentStatus || 'upcoming', title: 'مقدم العقار', category: 'مقدم عقار' },
+          { type: 'adminFees' as const, amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
+          { type: 'insurance' as const, amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
+          { type: 'maintenanceDeposit' as const, amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
+        ].filter(charge => charge.status !== 'paid' && parseFlexibleNumber(charge.amount || 0) > 0 &&
+          Boolean(charge.date) && salaryMonthForDueDate(charge.date) === targetMonth)
+        .map(charge => ({
+          ...row,
+          id: 'property-charge-plan-' + charge.type + '-' + row.scheduleId,
+          title: charge.title + ' · ' + row.title,
+          amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
+          date: charge.date,
+          plannerType: 'commitment' as const,
+          plannerCategory: charge.category,
+          recurrence: 'once' as const,
+          startDate: charge.date,
+          dueDay: Number(charge.date.slice(-2)) || 1,
+          status: 'expected',
+          sourcePropertyChargeId: row.scheduleId,
+          sourcePropertyChargeType: charge.type,
+          details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
+        })));
       // Warba has a flexible monthly repayment, not a pre-generated fixed installment schedule.
       // Forecast the monthly cap against the rolling balance, carrying forward any extra payment.
       let warbaItems: RecordItem[] = [];
@@ -2291,7 +2331,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           ];
         }
       } catch { /* Keep the salary projection available if card storage is unreadable. */ }
-      return [...scheduled, ...downPayments, ...warbaItems].map(convertSalaryItemToKwd);
+      return [...scheduled, ...downPayments, ...propertyChargeItems, ...warbaItems].map(convertSalaryItemToKwd);
     };
     const installmentSalaryItems = getInstallmentSalaryItems(planningMonth);
     const nextMonth = (month: string) => {
@@ -3631,7 +3671,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
         <label>{text(c('ملاحظات المقدم','Down payment notes'))}<input value={editingSchedule.downPaymentNotes} onChange={e=>setEditingSchedule({...editingSchedule,downPaymentNotes:e.target.value})} placeholder={text(c('ملاحظات اختيارية','Optional notes'))}/></label>
         <div className="aw-form-grid">
-          <label>{text(c('وديعة الصيانة','Maintenance deposit'))}<input type="text" inputMode="decimal" value={editingSchedule.maintenanceDeposit} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDeposit:e.target.value})}/></label>
+          </div>
+<div className="aw-form-grid">
+  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="text" inputMode="decimal" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
+  <label>{text(c('حالة الرسوم الإدارية','Administrative fees status'))}<select value={editingSchedule.adminFeesStatus} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
+</div>
+<div className="aw-form-grid">
+  <label>{text(c('تاريخ الرسوم الإدارية','Administrative fees date'))}<input type="date" value={editingSchedule.adminFeesDate} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesDate:e.target.value})}/></label>
+  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="text" inputMode="decimal" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
+</div>
+<div className="aw-form-grid">
+  <label>{text(c('حالة التأمين','Insurance status'))}<select value={editingSchedule.insuranceStatus} onChange={e=>setEditingSchedule({...editingSchedule,insuranceStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
+  <label>{text(c('تاريخ التأمين','Insurance date'))}<input type="date" value={editingSchedule.insuranceDate} onChange={e=>setEditingSchedule({...editingSchedule,insuranceDate:e.target.value})}/></label>
+</div>
+<div className="aw-form-grid">
+<label>{text(c('وديعة الصيانة','Maintenance deposit'))}<input type="text" inputMode="decimal" value={editingSchedule.maintenanceDeposit} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDeposit:e.target.value})}/></label>
           <label>{text(c('تاريخ الوديعة','Maintenance date'))}<input type="date" value={editingSchedule.maintenanceDate} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDate:e.target.value})}/></label>
         </div>
         <label>{text(c('حالة الوديعة','Maintenance status'))}<select value={editingSchedule.maintenanceDepositStatus} onChange={e=>setEditingSchedule({...editingSchedule,maintenanceDepositStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('متوقع / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
