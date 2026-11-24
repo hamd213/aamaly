@@ -1431,18 +1431,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [records]);
   const selectedGroup = scheduleGroups.find(group => group.id === selectedScheduleId);
   const linkedProperty = selectedGroup?.head.assetId ? (all.wealth ?? []).find(asset => asset.id === selectedGroup.head.assetId) : undefined;
-  const propertyValue = selectedGroup?.head.scheduleType === 'property'
-    ? (parseFlexibleNumber(selectedGroup.head.area || linkedProperty?.area || 0) * parseFlexibleNumber(selectedGroup.head.pricePerMeter || linkedProperty?.pricePerMeter || 0) || parseFlexibleNumber(linkedProperty?.amount || 0) || selectedGroup.totalAmount)
-    : selectedGroup?.totalAmount ?? 0;
-  const downPaymentAmount = parseFlexibleNumber(selectedGroup?.head.downPayment || linkedProperty?.downPayment || 0);
-  const maintenanceDepositAmount = parseFlexibleNumber(selectedGroup?.head.maintenanceDeposit || linkedProperty?.maintenanceDeposit || 0);
-  const adminFeesAmount = parseFlexibleNumber(selectedGroup?.head.adminFees || linkedProperty?.adminFees || 0);
+  const selectedPropertyFinancials = selectedGroup?.head.scheduleType === 'property'
+    ? computePropertyFinancials(linkedProperty as unknown as FinanceRecord | undefined, selectedGroup.rows as unknown as FinanceRecord[])
+    : undefined;
+  const propertyValue = selectedPropertyFinancials?.propertyValue ?? selectedGroup?.totalAmount ?? 0;
+  const downPaymentAmount = selectedPropertyFinancials?.downPayment ?? 0;
+  const maintenanceDepositAmount = selectedPropertyFinancials?.maintenanceDeposit ?? 0;
+  const adminFeesAmount = selectedPropertyFinancials?.adminFees ?? 0;
   const adminFeesIsPaid = selectedGroup?.head.adminFeesStatus === 'paid' || linkedProperty?.adminFeesStatus === 'paid' || (!selectedGroup?.head.adminFeesStatus && !linkedProperty?.adminFeesStatus);
-  const insuranceFeeAmount = parseFlexibleNumber(selectedGroup?.head.insuranceFee || linkedProperty?.insuranceFee || 0);
+  const insuranceFeeAmount = selectedPropertyFinancials?.insuranceFee ?? 0;
   const insuranceIsPaid = selectedGroup?.head.insuranceStatus === 'paid' || linkedProperty?.insuranceStatus === 'paid';
   const maintenanceIsPaid = selectedGroup?.head.maintenanceDepositStatus === 'paid' || linkedProperty?.maintenanceDepositStatus === 'paid';
-  const totalPropertyCost = propertyValue + maintenanceDepositAmount + adminFeesAmount + insuranceFeeAmount;
-  const propertyPaidAmount = (selectedGroup?.head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid' ? downPaymentAmount : 0) + (selectedGroup?.paidAmount ?? 0) + (adminFeesIsPaid ? adminFeesAmount : 0) + (insuranceIsPaid ? insuranceFeeAmount : 0) + (maintenanceIsPaid ? maintenanceDepositAmount : 0);
+  const totalPropertyCost = selectedPropertyFinancials?.totalCost ?? propertyValue;
+  const propertyPaidAmount = selectedPropertyFinancials?.totalPaid ?? selectedGroup?.paidAmount ?? 0;
   const selectedScheduleTitle = selectedGroup?.head.scheduleType === 'property'
     ? linkedProperty?.title || selectedGroup.head.related || selectedGroup.head.title
     : selectedGroup?.head.title ?? '';
