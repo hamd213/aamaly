@@ -45,6 +45,11 @@ describe('cloud-sync helpers', () => {
     expect(messages.find(message => message.id === 'shared-1')?.content).toBe('Updated reply');
     expect(merged['aamaly-read-alerts']).toEqual(['alert-cloud', 'alert-shared', 'alert-local']);
     expect(merged['aamaly-fx-egp-kwd-v1']).toEqual({ rate: 0.0013, updatedAt: '2026-11-24T10:00:00.000Z' });
+    const validRate = mergeLocalAndCloudData(
+      { 'aamaly-fx-egp-kwd-v1': { rate: -0.5, updatedAt: '2026-11-24T12:00:00.000Z' } },
+      { 'aamaly-fx-egp-kwd-v1': { rate: 0.0013, updatedAt: '2026-11-24T10:00:00.000Z' } },
+    );
+    expect(validRate['aamaly-fx-egp-kwd-v1']).toEqual({ rate: 0.0013, updatedAt: '2026-11-24T10:00:00.000Z' });
   });
 
   it('keeps custom records with the same ID in different modules separate', () => {
