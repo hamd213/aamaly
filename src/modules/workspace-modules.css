@@ -7559,3 +7559,49 @@
   .aw-employment-detail-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
   .aw-employment-detail-card { padding: 12px; }
 }
+
+.aw-employment-core-card {
+  margin: 4px 0 14px;
+  padding: 15px;
+  border: 1px solid var(--line, rgba(140,104,57,.2));
+  border-radius: 14px;
+  background: var(--surface, rgba(255,255,255,.55));
+}
+.aw-employment-core-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aw-employment-core-heading > div { min-width: 0; }
+.aw-employment-core-heading button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--line, rgba(140,104,57,.3));
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.aw-employment-core-heading .aw-primary-button {
+  background: var(--accent, #9b7847);
+  color: white;
+  border-color: transparent;
+}
+.aw-employment-core-heading .aw-secondary-button {
+  background: transparent;
+  color: var(--ink, inherit);
+}
+.aw-employment-core input:disabled,
+.aw-employment-detail-card select:disabled {
+  opacity: .72;
+  cursor: not-allowed;
+  background: var(--surface-muted, rgba(120,120,120,.08));
+}
+@media(max-width:520px) {
+  .aw-employment-core-card { padding: 12px; }
+  .aw-employment-core-heading { align-items: flex-start; }
+  .aw-employment-core-heading button { padding: 7px 10px; }
+}
