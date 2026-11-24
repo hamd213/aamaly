@@ -127,6 +127,14 @@ describe('cloud-sync helpers', () => {
     expect((merged.money as Array<{ id: string }>).map(row => row.id)).toEqual(['unrelated-ledger']);
   });
 
+  it('prefers the newest modified credit card record across devices', () => {
+    const merged = mergeCreditCardStores(
+      { cards: [{ id: 'card-1', limit: 500, updatedAt: '2026-11-24T10:00:00.000Z' }], moves: [] },
+      { cards: [{ id: 'card-1', limit: 700, updatedAt: '2026-11-24T11:00:00.000Z' }], moves: [] }
+    );
+    expect(merged.cards).toEqual([{ id: 'card-1', limit: 700, updatedAt: '2026-11-24T11:00:00.000Z' }]);
+  });
+
   it('merges workspace and credit card stores cleanly without tombstones', () => {
     const ws = mergeWorkspaceData(
       { goals: [{ id: 'g1', title: 'Goal 1 Updated' }] },
