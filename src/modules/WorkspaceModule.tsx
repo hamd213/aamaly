@@ -3043,6 +3043,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
       </header>
 
+      <EmploymentDecisionPlanner all={all} language={language}/>
+
       <div className="sp-month-wrap">
         <label className="sp-month-card">
           <span className="sp-month-label">{text(c('شهر التخطيط','Planning month'))}</span>
@@ -3436,7 +3438,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       </>;
     })() : <>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-      {section === 'salary' && <EmploymentDecisionPlanner all={all} language={language}/>}
       {section === 'wealth' && <section className="aw-panel aw-property-paste-import">
         <div className="aw-panel-heading"><div><h2>{text(c('استيراد عقار بالنسخ واللصق','Import property by copy & paste'))}</h2><p>{text(c('انسخ الجدول من Excel والصقه كما هو. يدعم البرنامج جدول الأقساط الذي يحتوي على أعمدة التاريخ والمبلغ والحالة، حتى لو كانت هناك جداول أخرى بجانبه.','Copy a table from Excel and paste it as-is. The importer detects installment date, amount and status columns, even when other tables sit beside it.'))}</p></div></div>
         <div className="aw-form-grid">
