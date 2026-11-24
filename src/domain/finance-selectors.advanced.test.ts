@@ -12,6 +12,14 @@ import {
 } from './finance-selectors';
 
 describe('selected financial regression coverage', () => {
+  it('calculates account balances in exact thousandths without floating-point drift', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-decimal', title: 'Decimal bank', kind: 'bank', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
+      { id: 'income-decimal', title: 'Decimal income', kind: 'income', amount: '0.200', currency: 'KWD', date: '2026-11-02', accountId: 'bank-decimal' },
+    ];
+    expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
+  });
+
   it('maps salary cycle months consistently (due day <= 25 shifts to previous month)', () => {
     expect(salaryMonthForDueDate('2026-12-01')).toBe('2026-11');
     expect(salaryMonthForDueDate('2026-12-25')).toBe('2026-11');
