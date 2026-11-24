@@ -680,7 +680,7 @@ export function computeSmartGoalPlans(
   emergencyReserveRatio = 0.25,
   salaryDay = 25
 ) {
-  const refDate = todayIso || new Date().toISOString().slice(0, 10);
+  const refDate = todayIso || localIsoDate();
   const month = refDate.slice(0, 7);
 
   const monthlyFor = (row: FinanceRecord, targetMonth: string) => {
