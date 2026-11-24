@@ -1417,7 +1417,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const rowIds = new Set(sortedRows.map(row => row.id));
       const actualPayments = (all.money ?? []).filter(item =>
         !item.isDemo && ((item.sourceInstallmentId && rowIds.has(item.sourceInstallmentId)) ||
-        (item.sourceDownPaymentId && rowIds.has(item.sourceDownPaymentId)))
+        (item.sourceDownPaymentId && rowIds.has(item.sourceDownPaymentId)) ||
+        item.sourcePropertyChargeId === selectedGroup.id)
       );
       const downPaymentIsPaid = (head.downPaymentStatus === 'paid' || linkedProperty?.downPaymentStatus === 'paid') && downPaymentAmount > 0;
       const remainingTotal = Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
