@@ -94,7 +94,7 @@ describe('selected financial regression coverage', () => {
     }, { cards: [], moves: [] }, 'en', '2026-11-24', 25);
     expect(context).toContain('pending - not posted');
     expect(context).toContain('2026-10-10 [OVERDUE] | Pending rent: 20.000 KWD');
-    expect(context).toContain('2026-11: +0.000 / -20.000 (−20.000)');
+    expect(context).toContain('2026-11: +0.000 / -20.000 (-20.000)');
   });
 
   it('shows source and received currencies for cross-currency transfers in AI context', () => {
