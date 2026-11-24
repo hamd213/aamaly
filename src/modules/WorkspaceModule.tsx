@@ -282,7 +282,7 @@ type EmploymentProfile = {
 const EMPLOYMENT_PROFILE_KEY = 'aamaly-employment-decision-profile-v1';
 const defaultEmploymentProfile = (): EmploymentProfile => ({
   scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: today(), vacationEnd: today(), vacationDays: '0'
+  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0'
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -325,7 +325,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     const dueInstallments: Record<string, number> = {};
     const outstandingInstallments: Record<string, number> = {};
     const todayDate = today();
-    const end = profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate;
+    const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
     const salaryRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
     const isSalaryRow = (row: RecordItem) => /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '));
     const leaveMonthEnd = profile.scenario === 'leave' && profile.vacationStart
@@ -432,7 +432,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
   }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
-  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart) : profile.travelDate;
+  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
   const serviceDays = dateDaysBetween(profile.serviceStartDate, employmentEndDate);
   const serviceYears = serviceDays / 365.25;
   const dailyWage = wage / 26;
@@ -468,19 +468,31 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
   const currencies = Array.from(new Set([...Object.keys(cash), ...Object.keys(projection.income), ...Object.keys(projection.dueCommitments), ...Object.keys(projection.dueInstallments), ...Object.keys(projection.futureCommitments), 'KWD']));
   return <section className="aw-panel aw-employment-planner">
     <div className="aw-panel-heading"><div><h2>{text('حاسبة السفر والإجازات ونهاية الخدمة','Travel, leave & end-of-service planner')}</h2><p>{text('قارن بين إجازة والعودة للكويت أو إنهاء الخدمة نهائياً. الحساب تقديري ويعتمد على البيانات التي تدخلها والسجلات المسجلة في أعمالي.','Compare annual leave with returning to Kuwait or permanently ending employment. Estimates use your inputs and records in Aamaly.')}</p></div><span className="aw-footnote">{saved ? text('الإعدادات محفوظة على هذا الجهاز','Settings saved on this device') : text('تعذر حفظ الإعدادات','Could not save settings')}</span></div>
-    <div className="aw-form-grid">
+    <div className="aw-employment-core aw-form-grid">
       <label>{text('السيناريو','Scenario')}<select value={profile.scenario} onChange={e=>update('scenario',e.target.value as EmploymentScenario)}><option value="termination">{text('إنهاء خدمة نهائي','Permanent termination')}</option><option value="leave">{text('إجازة سنوية والعودة للكويت','Annual leave and return')}</option></select></label>
-      <label>{text('تاريخ السفر / الإجازة','Travel / leave date')}<input type="date" value={profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate} onChange={e=>profile.scenario === 'leave' ? update('vacationStart',e.target.value) : update('travelDate',e.target.value)}/></label>
+      <label>{text('تاريخ السفر / الإنهاء','Travel / termination date')}<input type="date" value={profile.travelDate} onChange={e=>update('travelDate',e.target.value)}/></label>
       <label>{text('تاريخ بداية العمل','Employment start date')}<input type="date" value={profile.serviceStartDate} onChange={e=>update('serviceStartDate',e.target.value)}/></label>
       <label>{text('آخر راتب شهري شامل للعناصر الثابتة','Last monthly wage incl. regular components')}<input inputMode="decimal" value={profile.wage} onChange={e=>update('wage',e.target.value)} placeholder="0.000"/></label>
-      <label>{text('نوع العقد','Contract type')}<select value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
-      {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
-      {profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' && <label>{text('مدة الإخطار التي ستستوفيها (بالشهور)','Notice period you will serve (months)')}<input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e=>update('noticeMonthsServed',e.target.value)}/></label>}
-      <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
-      <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
-      {profile.scenario === 'termination' && <label>{text('بداية الإجازة السنوية المخططة','Planned annual leave start')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>}
-      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>
-      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
+    </div>
+    <div className="aw-employment-detail-grid">
+      <section className="aw-employment-detail-card">
+        <div className="aw-employment-detail-heading"><h3>{text('الإجازة السنوية','Annual leave')}</h3><p>{text('بيانات مستقلة لحساب الرصيد المتبقي ومقابل الإجازات غير المستخدمة. اترك تواريخ الإجازة فارغة إذا لم تكن تريد احتسابها.','Separate inputs for leave balance and unused leave. Leave the vacation dates blank if you do not want them included.')}</p></div>
+        <div className="aw-form-grid">
+          <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
+          <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
+          <label>{text('بداية الإجازة (اختياري)','Vacation start (optional)')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>
+          <label>{text('تاريخ العودة (اختياري)','Return date (optional)')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>
+          <label>{text('عدد أيام الإجازة المستخدمة','Vacation days used')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
+        </div>
+      </section>
+      <section className="aw-employment-detail-card">
+        <div className="aw-employment-detail-heading"><h3>{text('نهاية الخدمة','End of service')}</h3><p>{text('بيانات العقد والإخطار اللازمة لتقدير مكافأة نهاية الخدمة.','Contract and notice details used to estimate end-of-service indemnity.')}</p></div>
+        <div className="aw-form-grid">
+          <label>{text('نوع العقد','Contract type')}<select value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
+          {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
+          {profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' && <label>{text('مدة الإخطار المستوفاة (بالشهور)','Notice period served (months)')}<input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e=>update('noticeMonthsServed',e.target.value)}/></label>}
+        </div>
+      </section>
     </div>
     <div className="aw-report-list">
       <div><span>{text(profile.scenario === 'leave' ? 'مدة الخدمة حتى العودة' : 'مدة الخدمة حتى تاريخ الإنهاء',profile.scenario === 'leave' ? 'Service period through return' : 'Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
