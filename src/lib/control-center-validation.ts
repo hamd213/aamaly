@@ -67,6 +67,30 @@ export function findInvalidCustomRelationField(
   return null;
 }
 
+export function findInvalidCustomFieldValue(
+  fields: readonly { id: string; label: string; type: string; options?: string[]; relationTo?: string }[],
+  values: Record<string, unknown> | undefined,
+): string | null {
+  for (const field of fields) {
+    const value = values?.[field.id];
+    if (value === undefined || value === null || value === '') continue;
+    if (field.type === 'text' || field.type === 'textarea') {
+      if (typeof value !== 'string') return field.label;
+    } else if (field.type === 'number') {
+      if (!(typeof value === 'number' && Number.isFinite(value)) && !(typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))) return field.label;
+    } else if (field.type === 'date') {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value + 'T00:00:00'))) return field.label;
+    } else if (field.type === 'checkbox') {
+      if (typeof value !== 'boolean') return field.label;
+    } else if (field.type === 'select') {
+      if (typeof value !== 'string' || (Array.isArray(field.options) && field.options.length > 0 && !field.options.includes(value))) return field.label;
+    } else if (field.type === 'relation') {
+      if (typeof value !== 'string' || !field.relationTo) return field.label;
+    }
+  }
+  return null;
+}
+
 export function isValidControlCenterModuleStyles(value: unknown, builtInIds: readonly string[]): boolean {
   if (!isObject(value)) return false;
   const allowed = new Set(builtInIds);
