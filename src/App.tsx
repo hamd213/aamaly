@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
-type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type ChatMessage = { id?: string; createdAt?: string; role: 'user' | 'assistant'; content: string };
 type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
 const APP_VERSION = '0.1.5';
@@ -448,7 +448,7 @@ function App() {
   const sendChat = async () => {
     const message = chatDraft.trim();
     if (!message || chatSending) return;
-    const userMessage: ChatMessage = { role: 'user', content: message };
+    const userMessage: ChatMessage = { id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'chat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), createdAt: new Date().toISOString(), role: 'user', content: message };
     const nextMessages = [...chatMessages, userMessage];
     setChatMessages(nextMessages); setChatDraft(''); setChatError(''); setChatSending(true);
     try {
@@ -486,7 +486,7 @@ function App() {
       }
       const reply = (data as { reply?: unknown } | null)?.reply;
       if (typeof reply !== 'string' || !reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.','The assistant returned an invalid response. Please try again.'));
-      setChatMessages(current => [...current, { role: 'assistant', content: reply.trim() }]);
+      setChatMessages(current => [...current, { id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'chat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), createdAt: new Date().toISOString(), role: 'assistant', content: reply.trim() }]);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.','An unexpected error occurred.'));
     } finally { setChatSending(false); }
