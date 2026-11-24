@@ -48,7 +48,8 @@ export function salaryCycleStart(dueDate: string, salaryDay: number): string {
   const year = due.getUTCFullYear();
   const month = due.getUTCMonth();
   const currentStart = new Date(Date.UTC(year, month, Math.min(salaryDay, daysInMonth(year, month))));
-  if (due >= currentStart) return isoDate(currentStart);
+  // A due date on payday belongs to the previous cycle, matching the planner's <= payday rule.
+  if (due > currentStart) return isoDate(currentStart);
 
   const previousMonth = new Date(Date.UTC(year, month - 1, 1));
   const previousYear = previousMonth.getUTCFullYear();
