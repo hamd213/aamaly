@@ -721,7 +721,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
     const currency = asset.currency || 'KWD';
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
-    acc[currency] = sumMoneyValues([acc[currency] ?? 0, parseFlexibleNumber(asset.amount || 0) * share]);
+    const linkedRows = (all.installments ?? []).filter(row => row.assetId === asset.id || (row.scheduleType === 'property' && (row.related || '').trim().toLocaleLowerCase() === asset.title.trim().toLocaleLowerCase()));
+    const property = computePropertyFinancials(asset as FinanceRecord, linkedRows as FinanceRecord[]);
+    acc[currency] = sumMoneyValues([acc[currency] ?? 0, property.propertyValue * share]);
     return acc;
   }, {} as Record<string, number>), [all.wealth]);
   const wealthLiabilities = useMemo(() => {
