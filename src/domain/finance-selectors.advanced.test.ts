@@ -6,6 +6,7 @@ import {
   reverseCreditCardMove,
   salaryMonthForDueDate,
   computeAccountBalances,
+  computeCurrencyTotals,
   computeSmartGoalPlans,
   getUpcomingPropertyCharges,
   type FinanceRecord,
@@ -13,6 +14,14 @@ import {
 } from './finance-selectors';
 
 describe('selected financial regression coverage', () => {
+  it('sums currency totals without floating-point drift', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-a', title: 'Bank A', kind: 'bank', amount: '0.100', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-b', title: 'Bank B', kind: 'cash', amount: '0.200', openingBalance: '0.200', currency: 'KWD', date: '2026-11-01' },
+    ];
+    expect(computeCurrencyTotals(rows).KWD).toBe(0.3);
+  });
+
   it('calculates account balances in exact thousandths without floating-point drift', () => {
     const rows: FinanceRecord[] = [
       { id: 'bank-decimal', title: 'Decimal bank', kind: 'bank', amount: '0.100', openingBalance: '0.100', currency: 'KWD', date: '2026-11-01' },
