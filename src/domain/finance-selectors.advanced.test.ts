@@ -6,6 +6,7 @@ import {
   reverseCreditCardMove,
   salaryMonthForDueDate,
   computeAccountBalances,
+  buildFinancialContextForAI,
   computeCurrencyTotals,
   computeSmartGoalPlans,
   getUpcomingPropertyCharges,
@@ -51,6 +52,18 @@ describe('selected financial regression coverage', () => {
     const balances = computeAccountBalances(rows);
     expect(balances['bank-kwd']).toBe(90);
     expect(balances['bank-egp']).toBe(1450);
+  });
+
+  it('shows source and received currencies for cross-currency transfers in AI context', () => {
+    const context = buildFinancialContextForAI({
+      money: [
+        { id: 'bank-kwd', title: 'KWD account', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
+        { id: 'bank-egp', title: 'EGP account', kind: 'bank', amount: '1000.000', openingBalance: '1000.000', currency: 'EGP', date: '2026-11-01' },
+        { id: 'transfer-kwd-egp', title: 'KWD to EGP transfer', kind: 'transfer', amount: '10.000', currency: 'KWD', convertedAmount: '450.000', toCurrency: 'EGP', fromAccountId: 'bank-kwd', toAccountId: 'bank-egp', date: '2026-11-02' },
+      ],
+    }, { cards: [], moves: [] }, 'en', '2026-11-24', 25);
+
+    expect(context).toContain('10.000 KWD -> 450.00 EGP');
   });
 
   it('maps salary cycle months consistently (due day <= 25 shifts to previous month)', () => {
