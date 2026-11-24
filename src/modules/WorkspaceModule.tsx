@@ -161,7 +161,8 @@ function parsePropertyImportRows(raw: string): PropertyImportRow[] {
     const amount = parseFlexibleNumber((row[selected.amount] || '').replace(/[،,٬]/g, ''));
     if (!date || !Number.isFinite(amount) || amount <= 0) return [];
     const state = normalize(statusIndex >= 0 ? row[statusIndex] || '' : '');
-    const paid = /مدفوع|مسدد|تم السداد|paid|collected|settled/.test(state);
+    const unpaid = /غير مدفوع|غير مسدد|لم يسدد|مستحق|متبقي|unpaid|upcoming|due/.test(state);
+    const paid = !unpaid && /مدفوع|مسدد|تم السداد|paid|collected|settled/.test(state);
     const seq = Number((numberIndex >= 0 ? row[numberIndex] || '' : '').trim()) || index + 1;
     return [{ date, amount, status: paid ? 'paid' as const : 'upcoming' as const, seq }];
   });
