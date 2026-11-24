@@ -7,8 +7,7 @@ import {
   mergeCreditCardStores,
   resolveRealtimeData,
   STORAGE_KEYS,
-  mergeControlCenterData,
-  mergeControlCenterHistory,
+  mergePrayerProgress,
   restoreLocalData,
 } from './cloud-sync';
 
@@ -20,63 +19,6 @@ describe('cloud-sync helpers', () => {
     const cloud = { 'aamaly-audit-log-v1': [{ id: 'cloud', at: '2026-11-23T09:00:00.000Z', module: 'people', recordId: 'p1', recordLabel: 'Supplier', action: 'created', changedFields: [] }] };
     const merged = mergeLocalAndCloudData(local, cloud);
     expect((merged['aamaly-audit-log-v1'] as Array<{ id: string }>).map(entry => entry.id)).toEqual(['cloud', 'local']);
-  });
-
-  it('includes Control Center configuration and undo history in cloud sync', () => {
-    expect(STORAGE_KEYS).toContain('aamaly-control-center-v1');
-    expect(STORAGE_KEYS).toContain('aamaly-control-center-history-v1');
-    const local = {
-      'aamaly-control-center-v1': { sections: [{ id: 'section-1', name: 'Assets' }] },
-      'aamaly-control-center-history-v1': [{ id: 'change-1', snapshot: '{"sections":[]}' }],
-    };
-    const merged = mergeLocalAndCloudData(local, {});
-    expect(merged['aamaly-control-center-v1']).toEqual({
-      sections: [{ id: 'section-1', name: 'Assets' }],
-      records: {},
-      moduleFields: {},
-    });
-    expect(merged['aamaly-control-center-history-v1']).toEqual(local['aamaly-control-center-history-v1']);
-  });
-
-  it('merges Control Center records across devices and resolves a moved record without duplicates', () => {
-    const merged = mergeControlCenterData(
-      {
-        sections: [{ id: 's1', name: 'Renamed section' }, { id: 's3', name: 'Local section' }],
-        records: {
-          s2: [{ id: 'r1', title: 'Moved locally' }, { id: 'r3', title: 'Local record' }],
-        },
-        moduleFields: { money: [{ id: 'f1', label: 'Updated label' }, { id: 'f2', label: 'New field' }] },
-        home: { hiddenCards: ['wealth'], order: ['people'], showBalances: false },
-      },
-      {
-        sections: [{ id: 's1', name: 'Old section' }, { id: 's2', name: 'Other section' }],
-        records: {
-          s1: [{ id: 'r1', title: 'Old location' }, { id: 'r2', title: 'Cloud record' }],
-        },
-        moduleFields: { money: [{ id: 'f1', label: 'Old label' }] },
-        home: { hiddenCards: [], order: ['finance'], showBalances: true },
-      }
-    );
-
-    const sections = merged.sections as Array<{ id: string; name: string }>;
-    expect(sections.find(section => section.id === 's1')?.name).toBe('Renamed section');
-    expect(sections.map(section => section.id)).toEqual(['s1', 's2', 's3']);
-    const records = merged.records as Record<string, Array<{ id: string; title: string }>>;
-    expect(records.s1.map(record => record.id)).toEqual(['r2']);
-    expect(records.s2.map(record => record.id)).toEqual(['r1', 'r3']);
-    expect(records.s2.find(record => record.id === 'r1')?.title).toBe('Moved locally');
-    const fields = (merged.moduleFields as Record<string, Array<{ id: string; label: string }>>).money;
-    expect(fields.map(field => field.id)).toEqual(['f1', 'f2']);
-    expect(fields.find(field => field.id === 'f1')?.label).toBe('Updated label');
-    expect(merged.home).toEqual({ hiddenCards: ['wealth'], order: ['people'], showBalances: false });
-  });
-
-  it('merges Control Center restore points from both devices in time order', () => {
-    const merged = mergeControlCenterHistory(
-      [{ id: 'local-change', at: '2026-11-23T10:00:00.000Z', snapshot: '{"local":true}' }],
-      [{ id: 'cloud-change', at: '2026-11-23T09:00:00.000Z', snapshot: '{"cloud":true}' }]
-    ) as Array<{ id: string }>;
-    expect(merged.map(entry => entry.id)).toEqual(['cloud-change', 'local-change']);
   });
 
   it('removes stale synced keys from an authoritative cloud snapshot without touching device metadata', () => {
@@ -265,6 +207,22 @@ describe('cloud-sync helpers', () => {
       { id: 'acc-new-cloud', title: 'New tablet record', updatedAt: '2026-11-23T11:30:00.000Z' },
     ]);
     expect(resolved['aamaly-language']).toBe('ar');
+  });
+
+  it('merges prayer progress by the latest per-day edit, including unchecking a prayer', () => {
+    const merged = mergePrayerProgress(
+      { checklists: { '2026-11-24': ['Fajr', 'Dhuhr'] }, checklistUpdatedAt: { '2026-11-24': '2026-11-24T10:00:00.000Z' }, tasbih: { '2026-11-24': 50 }, tasbihUpdatedAt: { '2026-11-24': '2026-11-24T10:00:00.000Z' } },
+      { checklists: { '2026-11-24': ['Fajr'] }, checklistUpdatedAt: { '2026-11-24': '2026-11-24T11:00:00.000Z' }, tasbih: { '2026-11-24': 33 }, tasbihUpdatedAt: { '2026-11-24': '2026-11-24T11:00:00.000Z' } }
+    );
+    expect(merged.checklists['2026-11-24']).toEqual(['Fajr']);
+    expect(merged.tasbih['2026-11-24']).toBe(33);
+  });
+
+  it('includes undo history in backups and cloud sync', () => {
+    expect(STORAGE_KEYS).toContain('aamaly-undo-history-v1');
+    const local = { 'aamaly-undo-history-v1': [{ id: 'undo-1', at: '2026-11-24T10:00:00.000Z', label: 'Payment', changes: [{ section: 'money', recordId: 'm1', before: { id: 'm1' }, after: { id: 'm1', amount: '2' } }] }] };
+    const merged = mergeLocalAndCloudData(local, {});
+    expect((merged['aamaly-undo-history-v1'] as Array<{ id: string }>)[0].id).toBe('undo-1');
   });
 
   it('keeps local deletion tombstones when applying an otherwise authoritative cloud snapshot', () => {
