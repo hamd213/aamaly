@@ -131,6 +131,17 @@ function App() {
         setEntries(saved ? JSON.parse(saved) as Entry[] : []);
         setLanguage(readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
         setDark(readPreference<unknown>('aamaly-dark-theme', false) === true);
+        setShowBalance(readPreference<boolean>('aamaly-show-balances', true));
+        setHiddenDashboardModules(readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+        setFxInfo(readPreference<{rate:number;updatedAt:string;provider?:string}|null>('aamaly-fx-egp-kwd-v1', null));
+        const alerts = localStorage.getItem('aamaly-read-alerts');
+        const parsedAlerts: unknown = alerts ? JSON.parse(alerts) : [];
+        setReadAlertIds(Array.isArray(parsedAlerts) ? parsedAlerts.filter((id): id is string => typeof id === 'string') : []);
+        const messages = localStorage.getItem('aamaly-chat-messages');
+        const parsedMessages: unknown = messages ? JSON.parse(messages) : [];
+        setChatMessages(Array.isArray(parsedMessages)
+          ? parsedMessages.filter((item): item is ChatMessage => !!item && typeof item === 'object' && ['user','assistant'].includes((item as ChatMessage).role) && typeof (item as ChatMessage).content === 'string')
+          : []);
       } catch { /* Keep current view if remote data is malformed. */ }
     };
     window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
