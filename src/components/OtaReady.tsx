@@ -63,11 +63,17 @@ export default function OtaReady({ children }: { children: ReactNode }) {
           await OtaKit.apply();
           return;
         }
+        await checkForUpdate();
+        setBusy(false);
+        return;
       }
       const state = await OtaKit.getState();
       if (state.staged) {
         setVersion(state.staged.version);
         await OtaKit.apply();
+      } else if (check.kind === 'already_staged') {
+        await checkForUpdate();
+        setBusy(false);
       } else {
         setUpdateState('none');
         setBusy(false);
