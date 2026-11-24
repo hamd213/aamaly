@@ -695,7 +695,9 @@ export function computeSmartGoalPlans(
   const deployableCash: Record<string, number> = {};
   for (const cur of Object.keys(cash)) {
     const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
-    const bufferNeeded = reserve + Math.max(0, upcoming3mObligations[cur] || 0);
+    // Keep the emergency reserve OR this month's obligations, whichever is larger.
+    // The 3-month projection remains available separately and should not be double-reserved here.
+    const bufferNeeded = Math.max(reserve, Math.max(0, obligations[cur] || 0));
     deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
   }
 
