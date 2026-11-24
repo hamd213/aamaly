@@ -3885,17 +3885,15 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const ledger=Array.isArray(data.money)?data.money:[];
         const expense: RecordItem={id:'card-payment-'+moveId,sourceCardMoveId:moveId,sourceCardId:card.id,title:'سداد '+card.bank,amount:value.toFixed(3),currency:'KWD',date,status:'completed',details:'سداد بطاقة ائتمانية · '+(note.trim()||card.bank),related:card.bank,kind:'expense',category:'سداد بطاقة ائتمانية',accountId:fundingAccount.id,accountName:fundingAccount.title};
         data.money=[expense,...ledger];
-        if(card.id==='kfh-credit'){
-          const allocation = allocateKfhCardPayment(
-            Array.isArray(data.commitments) ? data.commitments as RecordItem[] : [],
-            CARD_COMMITMENT_PREFIX+'kfh-credit:',
-            value,
-            date,
-            fundingAccount.id
-          );
-          data.commitments = allocation.nextCommitments;
-          move.kfhAllocations = allocation.allocations;
-        }
+        const allocation = allocateKfhCardPayment(
+          Array.isArray(data.commitments) ? data.commitments as RecordItem[] : [],
+          CARD_COMMITMENT_PREFIX + card.id + ':',
+          value,
+          date,
+          fundingAccount.id
+        );
+        data.commitments = allocation.nextCommitments;
+        move.kfhAllocations = allocation.allocations;
         localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
         window.dispatchEvent(new Event('aamaly-workspace-updated'));
       } catch {
