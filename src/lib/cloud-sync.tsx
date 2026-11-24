@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { mergeAuditLogs } from './audit-log';
+import { mergeUndoHistory } from './workspace-undo';
 
 export const STORAGE_KEYS = [
   'aamaly-language',
@@ -17,6 +18,7 @@ export const STORAGE_KEYS = [
   'aamaly-workspace-v1',
   'aamaly-audit-log-v1',
   'aamaly-prayer-data-v1',
+  'aamaly-undo-history-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
@@ -100,6 +102,14 @@ export function recordDeletedIds(ids: string[]): void {
     localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(existing));
   } catch { /* ignore storage errors */ }
 }
+export function restoreDeletedIds(ids: string[]) {
+  if (!ids.length) return;
+  const deleted = readDeletedTombstones();
+  const remove = new Set(ids);
+  const next = deleted.filter(entry => !remove.has(entry.id));
+  try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(next)); } catch { /* Best effort; active records remain saved. */ }
+}
+
 
 export function mergeTombstones(localValue: unknown, cloudValue: unknown): Record<string, string> {
   const local = readDeletedTombstones(localValue);
@@ -364,6 +374,7 @@ export function resolveRealtimeData(
     [DELETED_IDS_KEY]: local[DELETED_IDS_KEY],
     'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
     'aamaly-prayer-data-v1': local['aamaly-prayer-data-v1'],
+    'aamaly-undo-history-v1': local['aamaly-undo-history-v1'],
   };
   const resolved = mergeLocalAndCloudData(localSource, cloud);
   if (!hasPendingLocalChanges && ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud)) {
@@ -398,6 +409,9 @@ export function mergeLocalAndCloudData(
   }
   if ('aamaly-prayer-data-v1' in local || 'aamaly-prayer-data-v1' in cloud) {
     merged['aamaly-prayer-data-v1'] = mergePrayerProgress(local['aamaly-prayer-data-v1'], cloud['aamaly-prayer-data-v1']);
+  }
+  if ('aamaly-undo-history-v1' in local || 'aamaly-undo-history-v1' in cloud) {
+    merged['aamaly-undo-history-v1'] = mergeUndoHistory(local['aamaly-undo-history-v1'], cloud['aamaly-undo-history-v1']);
   }
 
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
