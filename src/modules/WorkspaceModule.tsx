@@ -1958,7 +1958,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const total = parseFlexibleNumber(current.amount || 0);
     const payments = current.payments ?? [];
     const alreadyPaid = payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
-    const payerPaid = payments.filter(payment => payment.payer === payer).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
+    const payerPaid = payments.filter(payment => (payment.payer ?? 'owner') === payer).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
     const payerLimit = payer === 'owner' ? total * share : total * (1 - share);
     const payerRemaining = Math.max(0, payerLimit - payerPaid);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(installmentPaymentDate)) { setNotice(text(c('أدخل تاريخ السداد الفعلي.','Enter the actual payment date.'))); return; }
@@ -1976,12 +1976,38 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const nextPaid = alreadyPaid + amount;
     const fullyPaid = nextPaid + 0.0005 >= total;
     setAll(prev => {
-      const nextRow = { ...current, payments: nextPayments, status: fullyPaid ? 'paid' : 'upcoming', paidDate: fullyPaid ? installmentPaymentDate : '', accountId: account?.id, paymentMethod, tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: installmentPaymentDate })) : current.tranches };
-      const ledgerEntries: RecordItem[] = nextPayments.filter(item => item.payer === 'owner' && item.accountId).map(item => {
-        const funding = (prev.money ?? []).find(row => row.id === item.accountId);
-        return { id: 'installment-payment-ledger-' + item.id, sourceInstallmentId: current.id, sourceInstallmentPaymentId: item.id, title: current.title + ' · ' + item.amount, amount: item.amount, currency: current.currency, date: item.date, status: 'completed', details: 'Owner share payment posted from selected funding account', related: current.title, kind: 'expense', category: current.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: item.accountId, accountName: funding?.title || '' };
-      });
-      return { ...prev, installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
+      const nextRow = {
+        ...current,
+        payments: nextPayments,
+        status: fullyPaid ? 'paid' : 'upcoming',
+        paidDate: fullyPaid ? installmentPaymentDate : '',
+        accountId: payer === 'owner' ? account?.id : current.accountId,
+        accountName: payer === 'owner' ? account?.title : current.accountName,
+        paymentMethod: payer === 'partner' ? paymentMethod : account?.title,
+        tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: installmentPaymentDate })) : current.tranches,
+      };
+      const funding = payment.accountId ? (prev.money ?? []).find(row => row.id === payment.accountId) : undefined;
+      const ledgerEntry: RecordItem | null = payment.payer === 'owner' && payment.accountId ? {
+        id: 'installment-payment-ledger-' + payment.id,
+        sourceInstallmentId: current.id,
+        sourceInstallmentPaymentId: payment.id,
+        title: current.title + ' · ' + payment.amount,
+        amount: payment.amount,
+        currency: current.currency,
+        date: payment.date,
+        status: 'completed',
+        details: 'Owner share payment posted from selected funding account',
+        related: current.title,
+        kind: 'expense',
+        category: current.scheduleType === 'association' ? 'جمعية' : 'قسط',
+        accountId: payment.accountId,
+        accountName: funding?.title || '',
+      } : null;
+      return {
+        ...prev,
+        installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row),
+        money: ledgerEntry ? [...(prev.money ?? []), ledgerEntry] : prev.money,
+      };
     });
     setInstallmentPaymentTarget(null); setInstallmentPaymentAccountId(''); setInstallmentPaymentAmount(''); setInstallmentPaymentDate(today()); setInstallmentPaymentPayer('owner');
   };
