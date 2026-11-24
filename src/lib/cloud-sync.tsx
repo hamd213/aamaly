@@ -425,7 +425,9 @@ export function resolveRealtimeData(
 export function mergeStringLists(localValue: unknown, cloudValue: unknown): string[] {
   const result: string[] = [];
   const seen = new Set<string>();
-  for (const value of [...asArray(cloudValue), ...asArray(localValue)]) {
+  const cloudValues = Array.isArray(cloudValue) ? cloudValue : [];
+  const localValues = Array.isArray(localValue) ? localValue : [];
+  for (const value of [...cloudValues, ...localValues]) {
     if (typeof value !== 'string' || !value || seen.has(value)) continue;
     seen.add(value);
     result.push(value);
@@ -436,7 +438,8 @@ export function mergeStringLists(localValue: unknown, cloudValue: unknown): stri
 export function mergeChatMessages(localValue: unknown, cloudValue: unknown): Array<Record<string, unknown>> {
   const messages = new Map<string, Record<string, unknown>>();
   const collect = (value: unknown) => {
-    asArray(value).forEach((raw, index) => {
+    const values = Array.isArray(value) ? value : [];
+    values.forEach((raw, index) => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
       const message = raw as Record<string, unknown>;
       const role = message.role;
