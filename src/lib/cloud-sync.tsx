@@ -401,6 +401,8 @@ export function resolveRealtimeData(
     'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
     'aamaly-prayer-data-v1': local['aamaly-prayer-data-v1'],
     'aamaly-undo-history-v1': local['aamaly-undo-history-v1'],
+    'aamaly-control-center-history-v1': local['aamaly-control-center-history-v1'],
+    'aamaly-credit-cards-v1': local['aamaly-credit-cards-v1'],
   };
   const resolved = mergeLocalAndCloudData(localSource, cloud);
   if (!hasPendingLocalChanges && ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud)) {
