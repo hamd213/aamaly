@@ -151,6 +151,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       const { error: authError } = await supabase.auth.signInWithPassword({ email: credentials.username, password: credentials.password });
       if (authError) {
         skipNextAppLockRef.current = false;
+        if ((authError as { code?: string }).code === 'invalid_credentials' || /invalid login credentials/i.test(authError.message)) {
+          await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
+          setHasSavedBiometric(false);
+        }
         throw authError;
       }
       setLocked(false);
@@ -198,6 +202,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
         clearUserLocalStorage();
+        if (Capacitor.isNativePlatform()) await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
+        setHasSavedBiometric(false);
         await supabase.auth.signOut();
         setMode('signin'); setPassword(''); setConfirmPassword('');
         setNotice(t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
@@ -211,11 +217,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleSignOut = () => {
       clearUserLocalStorage();
+      setHasSavedBiometric(false);
+      if (Capacitor.isNativePlatform()) void NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
       void supabase.auth.signOut();
     };
     window.addEventListener('aamaly:signout', handleSignOut);
     return () => window.removeEventListener('aamaly:signout', handleSignOut);
-  }, []);
+  }, [biometricServer]);
 
   if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
 
