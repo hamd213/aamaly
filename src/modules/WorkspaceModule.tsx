@@ -620,7 +620,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const goalPlanning = useMemo(() => {
-    const smart = computeSmartGoalPlans(all, availableBalances, readCreditCardStore(), today());
+    const smart = computeSmartGoalPlans(all, availableBalances, readCreditCardStore(), today(), 0.25, salaryDay);
     return {
       ...smart,
       plans: smart.plans.map(plan => {
