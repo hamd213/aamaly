@@ -351,7 +351,9 @@ export function computePropertyFinancials(
 
   const ownerTotalCost = totalCost * ownerShare;
   const ownerTotalPaid = downPaymentPaid * ownerShare + maintenancePaid * ownerShare + adminFeesPaid * ownerShare + insurancePaid * ownerShare + ownerPaidInstallments;
-  const ownerLiability = Math.max(0, ownerTotalCost - ownerTotalPaid);
+  const ownerLiability = linkedRows.length > 0
+    ? Math.max(0, ownerTotalCost - ownerTotalPaid)
+    : Math.max(0, (baseLiability + (adminFees - adminFeesPaid) + (insuranceFee - insurancePaid)) * ownerShare);
 
   return {
     propertyValue,
