@@ -17,7 +17,6 @@ export default function OtaReady({ children }: { children: ReactNode }) {
     setBusy(false);
     setError('');
     try {
-      await OtaKit.getState();
       const result = await OtaKit.check();
       const state = await OtaKit.getState();
       if (result.kind === 'update_available') {
@@ -56,13 +55,18 @@ export default function OtaReady({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
-      if (updateState === 'staged') {
-        await OtaKit.apply();
-        return;
+      const check = await OtaKit.check();
+      if (check.kind === 'update_available') {
+        const result = await OtaKit.download();
+        if (result.kind === 'staged') {
+          setVersion(result.bundle.version);
+          await OtaKit.apply();
+          return;
+        }
       }
-      const result = await OtaKit.download();
-      if (result.kind === 'staged') {
-        setVersion(result.bundle.version);
+      const state = await OtaKit.getState();
+      if (state.staged) {
+        setVersion(state.staged.version);
         await OtaKit.apply();
       } else {
         setUpdateState('none');
