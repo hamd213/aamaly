@@ -375,7 +375,11 @@ export function mergeCreditCardStores(
       if (!existing) { byId.set(id, item); return; }
       const incomingAt = typeof row?.updatedAt === 'string' ? Date.parse(row.updatedAt) : NaN;
       const existingAt = typeof existing.updatedAt === 'string' ? Date.parse(existing.updatedAt) : NaN;
-      if (!Number.isFinite(incomingAt) || !Number.isFinite(existingAt)) {
+      if (Number.isFinite(incomingAt) && !Number.isFinite(existingAt)) {
+        byId.set(id, item);
+      } else if (!Number.isFinite(incomingAt) && Number.isFinite(existingAt)) {
+        return;
+      } else if (!Number.isFinite(incomingAt) && !Number.isFinite(existingAt)) {
         if (preferLocalOnLegacy) byId.set(id, item);
       } else if (incomingAt >= existingAt) {
         byId.set(id, item);
