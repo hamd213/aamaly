@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
+import { computePropertyFinancials, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
@@ -179,9 +180,22 @@ function App() {
     const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
     const today = new Date().toISOString().slice(0,10);
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
+    const assetRows = realRows('wealth').filter(row => row.status !== 'disposed') as unknown as FinanceRecord[];
+    const installmentRows = realRows('installments') as unknown as FinanceRecord[];
+    const wealthGrossByCurrency: Record<string, number> = {};
+    const wealthNetByCurrency: Record<string, number> = {};
+    for (const asset of assetRows) {
+      const currency = asset.currency || 'KWD';
+      const share = Math.max(0, Math.min(100, parseVal(asset.ownershipSharePercent ?? '100'))) / 100;
+      const linked = installmentRows.filter(row => row.assetId === asset.id || (row.scheduleType === 'property' && (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
+      const property = computePropertyFinancials(asset, linked);
+      const ownedValue = parseVal(asset.amount || '0') * share;
+      wealthGrossByCurrency[currency] = (wealthGrossByCurrency[currency] || 0) + ownedValue;
+      wealthNetByCurrency[currency] = (wealthNetByCurrency[currency] || 0) + ownedValue - property.ownerLiability;
+    }
     const totalIncome = entries.filter(entry => entry.category === 'دخل').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
     const totalExpense = entries.filter(entry => entry.category === 'مصروف').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
-    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, totalIncome, totalExpense, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue };
+    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, totalIncome, totalExpense, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
   }, [workspaceData, entries]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
@@ -446,6 +460,13 @@ Use these figures only for questions about recorded data and clarify they are ba
         </div>
         <div className="am-liquidity-note">{t('من أرصدة الحسابات البنكية والكاش المسجلة فقط','From recorded bank and cash account balances only')}</div>
       </section>
+      {!hiddenDashboardModules.includes('wealth') && <section className="am-wealth-card am-liquidity-card am-assets-summary-card">
+        <div className="am-wealth-top"><span>{t('صافي قيمة الأصول حسب نسبة ملكيتك','NET ASSET EQUITY BY OWNERSHIP')}</span><button type="button" className="am-visibility" onClick={() => switchTo('wealth')}>{t('عرض الأصول','View assets')} <ChevronLeft size={14}/></button></div>
+        <div className="am-dual-balances">
+          {Object.entries(dashboardStats.wealthNetByCurrency).length ? Object.entries(dashboardStats.wealthNetByCurrency).map(([currency,value])=><div className="am-currency-box" key={currency}><small>{currency}</small><strong>{showBalance ? value.toLocaleString('en-US',{minimumFractionDigits:currency==='KWD'?3:2,maximumFractionDigits:currency==='KWD'?3:2}) : '••••••'}</strong></div>) : <div className="am-currency-box"><small>{t('الأصول المسجلة','RECORDED ASSETS')}</small><strong>—</strong></div>}
+        </div>
+        <div className="am-liquidity-note">{t('القيمة محسوبة بعد نسبة الملكية والالتزامات العقارية المرتبطة.','Value reflects ownership share and linked property liabilities.')}</div>
+      </section>}
       <section className="am-dashboard-strip am-dashboard-strip-redesign">
         <button onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
         <button onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
