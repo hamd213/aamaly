@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { recordDeletedIds, restoreDeletedIds } from '../lib/cloud-sync';
@@ -62,6 +62,8 @@ type RecordItem = {
   sourceInstallmentTrancheId?: string;
   sourceInstallmentPaymentId?: string;
   sourceGoalId?: string;
+  sourceCardMoveId?: string;
+  sourceCardId?: string;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -876,7 +878,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('هذا القسط مرتبط بجدول العقار. افتح موديول جدول الأقساط لتعديل حالته أو بياناته.','This installment belongs to a property schedule. Open Installment Schedules to edit its details or status.')));
       return;
     }
-    if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId) {
+    if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId) {
       setNotice(text(c('هذه حركة تلقائية مرتبطة بالراتب أو الأقساط. عدّل البند الأصلي حتى لا يختل الربط.','This is an automatically generated salary or installment entry. Edit its source item to keep the ledger synchronized.')));
       return;
     }
@@ -1130,7 +1132,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setInstallmentDeleteTarget({ kind: 'row', record });
       return;
     }
-    if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId)) {
+    if (section === 'money' && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId)) {
       setNotice(text(c('لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط. ألغِ الاستلام أو السداد من البند الأصلي.','This entry cannot be deleted directly because it is linked to salary or installments. Reverse the receipt or payment from its source item.')));
       return;
     }
@@ -3654,7 +3656,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
 
 
-type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string; accountId?: string };
+type CreditCardMove = { id: string; cardId: string; kind: 'purchase' | 'payment'; amount: number; date: string; note: string; accountId?: string; kfhAllocations?: KfhCommitmentAllocation[] };
 type CreditCardAccount = { id: string; bank: string; limit: number; repayment: 'full' | 'capped'; monthlyCap: number; monthlyFee: number; annualFee: number; annualFeeMonth: number; active?: boolean; repaymentScheduleCreated?: boolean };
 const creditCardBrand = (card: CreditCardAccount): 'kfh' | 'warba' | 'other' => {
   const identity = `${card.id ?? ''} ${card.bank ?? ''}`.normalize('NFKC').toLocaleLowerCase();
@@ -3714,7 +3716,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
   const [date, setDate] = useState(savedCardForm.date || today());
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
-  useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
+  useEffect(() => { try { localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards, moves })); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text('تعذر حفظ بيانات البطاقات على الجهاز.','Could not save card data on this device.')); } }, [cards, moves]);
   useEffect(() => {
     try {
       localStorage.setItem(CARD_FORM_DRAFT_KEY, JSON.stringify({ selected, showAddCard, newCardName, newCardLimit, newCardRepayment, newCardMonthlyCap, newCardAnnualFee, scheduleAmount, scheduleMonths, scheduleInterest, moveKind, paymentAccountId, amount, date, note }));
@@ -3735,33 +3737,48 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     const fundingAccount = moveKind === 'payment' ? accounts.find((row: RecordItem)=>row.id===paymentAccountId) : undefined;
     if (moveKind === 'payment' && !fundingAccount) { setNotice(text('اختار الحساب البنكي أو الكاش الذي تم السداد منه.','Choose the bank account or cash wallet used for this payment.')); return; }
     const moveId='cc-'+Date.now();
-    setMoves(prev => [{id:moveId,cardId:card.id,kind:moveKind,amount:value,date,note:note.trim(),...(fundingAccount?{accountId:fundingAccount.id}:{})},...prev]);
+    const move: CreditCardMove = { id: moveId, cardId: card.id, kind: moveKind, amount: value, date, note: note.trim(), ...(fundingAccount ? { accountId: fundingAccount.id } : {}) };
     if (moveKind === 'payment' && fundingAccount) {
       try {
         const raw=localStorage.getItem(STORAGE_KEY); const data=raw?JSON.parse(raw):{};
         const ledger=Array.isArray(data.money)?data.money:[];
-        const expense: RecordItem={id:'card-payment-'+moveId,title:'سداد '+card.bank,amount:value.toFixed(3),currency:'KWD',date,status:'completed',details:'سداد بطاقة ائتمانية · '+(note.trim()||card.bank),related:card.bank,kind:'expense',category:'سداد بطاقة ائتمانية',accountId:fundingAccount.id,accountName:fundingAccount.title};
+        const expense: RecordItem={id:'card-payment-'+moveId,sourceCardMoveId:moveId,sourceCardId:card.id,title:'سداد '+card.bank,amount:value.toFixed(3),currency:'KWD',date,status:'completed',details:'سداد بطاقة ائتمانية · '+(note.trim()||card.bank),related:card.bank,kind:'expense',category:'سداد بطاقة ائتمانية',accountId:fundingAccount.id,accountName:fundingAccount.title};
         data.money=[expense,...ledger];
         if(card.id==='kfh-credit'){
-          let remaining=value;
-          data.commitments=(Array.isArray(data.commitments)?data.commitments:[]).map((row: RecordItem)=>{
-            if(!row.related?.startsWith(CARD_COMMITMENT_PREFIX+'kfh-credit:')||row.status==='paid'||remaining<=0)return row;
-            const due=parseFlexibleNumber(row.amount||0); if(due<=0)return row;
-            const applied=Math.min(due,remaining); remaining-=applied;
-            const left=due-applied;
-            return left<=0.0005?{...row,status:'paid',actualAmount:due.toFixed(3),paidDate:date,accountId:fundingAccount.id}:{...row,amount:left.toFixed(3),status:'active'};
-          });
+          const allocation = allocateKfhCardPayment(
+            Array.isArray(data.commitments) ? data.commitments as RecordItem[] : [],
+            CARD_COMMITMENT_PREFIX+'kfh-credit:',
+            value,
+            date,
+            fundingAccount.id
+          );
+          data.commitments = allocation.nextCommitments;
+          move.kfhAllocations = allocation.allocations;
         }
         localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
         window.dispatchEvent(new Event('aamaly-workspace-updated'));
-      } catch { setNotice(text('تم تسجيل حركة البطاقة، لكن تعذر ربط السداد بالحساب. راجع سجل الحركات.','Card activity was recorded, but linking the payment to the account failed. Check the ledger.')); return; }
+      } catch {
+        setNotice(text('تم إيقاف تسجيل السداد لأن ربطه بالحساب لم يكتمل. لم تُسجل حركة البطاقة.','Payment was not recorded because the linked account update failed.'));
+        return;
+      }
     }
-    setAmount(''); setNote(''); setDate(today()); setPaymentAccountId(''); setNotice(text('تم تسجيل الحركة بنجاح.','Transaction recorded.'));
+    setMoves(prev => [move, ...prev]);
+    setAmount(''); setNote(''); setDate(today()); setPaymentAccountId('');
+    setNotice(text('تم تسجيل الحركة بنجاح.','Transaction recorded.'));
   };
   const removeMove = (id: string) => {
-    recordDeletedIds([id]);
-    setMoves(prev => prev.filter(m => m.id !== id));
-    setNotice(text('تم حذف الحركة من السجل.','Transaction removed from history.'));
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const workspace = raw ? JSON.parse(raw) as Record<string, RecordItem[]> : {};
+      const reversed = reverseCreditCardMove(moves, workspace, id);
+      recordDeletedIds([id, 'card-payment-' + id]);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(reversed.nextWorkspaceData));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      setMoves(reversed.nextMoves);
+      setNotice(text('تم حذف الحركة وعكس السداد المرتبط بها إن وجد.','The card movement was removed and its linked payment was reversed when applicable.'));
+    } catch {
+      setNotice(text('تعذر عكس الحركة. لم يتم حذفها حتى لا تتعارض الأرصدة.','Could not reverse this movement. It was not deleted to avoid inconsistent balances.'));
+    }
   };
   const currentMonth = Number(today().slice(5,7));
   const warbaSchedule = (() => {
