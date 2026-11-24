@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
@@ -6,7 +6,7 @@ import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } fr
 import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
-import WorkspaceModule from './modules/WorkspaceModule';
+const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, CreditCard, FileText, Globe2, Heart,
@@ -525,7 +525,7 @@ function App() {
     if (active === 'islamic') return <PrayerModule language={language}/>;
     if (active === 'assistant') return renderAssistant();
     if (['finance', 'money', 'people', 'commitments', 'installments', 'salary', 'wealth', 'goals', 'family', 'life', 'documents', 'reports'].includes(active)) {
-      return <WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType} onCreateSignalHandled={signal=>{if(signal===quickAddSignal){setQuickAddSignal(0);setQuickAddType('');}}}/>;
+      return <Suspense fallback={<div className="app-loading" role="status">{language === 'ar' ? 'جارٍ تحميل القسم...' : 'Loading section...'}</div>}><WorkspaceModule section={active as Exclude<Section, 'home' | 'islamic' | 'assistant' | 'account'>} language={language} openCreateSignal={quickAddSignal} quickAddType={quickAddType} onCreateSignalHandled={signal=>{if(signal===quickAddSignal){setQuickAddSignal(0);setQuickAddType('');}}}/></Suspense>;
     }
     const intro = module ? (rtl ? module.desc : moduleDescriptions[active]) : '';
     return <section className="module-workspace screen-enter"><div className="module-hero"><div className={'module-icon large '+(module?.tone || 'mint')}>{module && <module.icon size={26}/>}</div><div><span className="eyebrow">{t('مساحة أعمالي','AAMALY WORKSPACE')}</span><h2>{navTitle(active)}</h2><p>{intro}</p></div>{active !== 'settings' && <button className="primary-button" onClick={openAdd}><Plus size={17}/>{t('إضافة جديد','Add new')}</button>}</div>
