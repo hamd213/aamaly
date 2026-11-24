@@ -1478,10 +1478,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const downPaymentAmount = selectedPropertyFinancials?.downPayment ?? 0;
   const maintenanceDepositAmount = selectedPropertyFinancials?.maintenanceDeposit ?? 0;
   const adminFeesAmount = selectedPropertyFinancials?.adminFees ?? 0;
-  const adminFeesIsPaid = (selectedPropertyFinancials?.adminFeesPaid ?? 0) > 0;
+  const adminFeesIsPaid = adminFeesAmount <= 0 || (selectedPropertyFinancials?.adminFeesPaid ?? 0) + 0.0005 >= adminFeesAmount;
   const insuranceFeeAmount = selectedPropertyFinancials?.insuranceFee ?? 0;
-  const insuranceIsPaid = (selectedPropertyFinancials?.insurancePaid ?? 0) > 0;
-  const maintenanceIsPaid = (selectedPropertyFinancials?.maintenancePaid ?? 0) > 0;
+  const insuranceIsPaid = insuranceFeeAmount <= 0 || (selectedPropertyFinancials?.insurancePaid ?? 0) + 0.0005 >= insuranceFeeAmount;
+  const maintenanceIsPaid = maintenanceDepositAmount <= 0 || (selectedPropertyFinancials?.maintenancePaid ?? 0) + 0.0005 >= maintenanceDepositAmount;
   const totalPropertyCost = selectedPropertyFinancials?.totalCost ?? propertyValue;
   const propertyPaidAmount = selectedPropertyFinancials?.totalPaid ?? selectedGroup?.paidAmount ?? 0;
   const selectedScheduleTitle = selectedGroup?.head.scheduleType === 'property'
@@ -1498,7 +1498,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         (item.sourceDownPaymentId && rowIds.has(item.sourceDownPaymentId)) ||
         item.sourcePropertyChargeId === selectedGroup.id)
       );
-      const downPaymentIsPaid = (selectedPropertyFinancials?.downPaymentPaid ?? 0) > 0 && downPaymentAmount > 0;
+      const downPaymentIsPaid = downPaymentAmount > 0 && (selectedPropertyFinancials?.downPaymentPaid ?? 0) + 0.0005 >= downPaymentAmount;
       const remainingTotal = head.scheduleType === 'property'
         ? Math.max(0, totalPropertyCost - propertyPaidAmount)
         : Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
@@ -1507,7 +1507,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ? [
             { label: text(c('الإجمالي شامل الوديعة','Total including deposit')), value: currencyFormat(String(totalPropertyCost || selectedGroup.totalAmount), head.currency, language), tone: 'ink' },
             { label: text(c('المقدم','Down payment')), value: currencyFormat(String(downPaymentAmount), head.currency, language), tone: 'bronze' },
-            { label: text(c('المدفوع من الأقساط','Installments paid')), value: currencyFormat(String(selectedGroup.paidAmount), head.currency, language), tone: 'green' },
+            { label: text(c('المدفوع من الأقساط','Installments paid')), value: currencyFormat(String(selectedPropertyFinancials?.installmentsPaidTotal ?? selectedGroup.paidAmount), head.currency, language), tone: 'green' },
             { label: text(c('المتبقي','Remaining')), value: currencyFormat(String(remainingTotal), head.currency, language), tone: 'bronze' },
           ]
         : [
