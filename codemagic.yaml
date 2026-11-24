@@ -12,7 +12,7 @@ workflows:
       node: 22
     scripts:
       - name: Install JavaScript dependencies
-        script: npm install --no-audit --no-fund
+        script: npm ci
       - name: Run regression tests
         script: npm test
       - name: Build web application
@@ -54,7 +54,7 @@ workflows:
       node: 22
     scripts:
       - name: Install JavaScript dependencies
-        script: npm install --no-audit --no-fund
+        script: npm ci
       - name: Run regression tests
         script: npm test
       - name: Build web assets
