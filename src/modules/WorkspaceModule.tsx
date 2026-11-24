@@ -4555,9 +4555,16 @@ function updateCardCommitments(cardId: string, closeFuture = false) {
     const raw = localStorage.getItem(STORAGE_KEY);
     const all = raw ? JSON.parse(raw) as Record<string, RecordItem[]> : {};
     const rows = Array.isArray(all.commitments) ? all.commitments : [];
-    const marker = CARD_COMMITMENT_PREFIX + cardId;
     const todayDate = today();
-    all.commitments = rows.filter(row => !(row.related?.startsWith(marker) && (row.date > todayDate || row.recurrence === 'monthly') && row.status !== 'completed' && row.status !== 'paid'));
+    // Closing a card stops only its future recurring/one-time fee forecasts.
+    // Repayment installments and other card-linked debt obligations must remain intact.
+    all.commitments = rows.filter(row => !(
+      row.sourceCardId === cardId &&
+      (row.sourceCardFeeType === 'monthly+annual' || row.sourceCardFeeType === 'one-time') &&
+      row.date > todayDate &&
+      row.status !== 'completed' &&
+      row.status !== 'paid'
+    ));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
     window.dispatchEvent(new Event('aamaly-workspace-updated'));
   } catch { /* Keep card data usable if the obligations store is unavailable. */ }
@@ -5011,10 +5018,9 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     </div>
     {closeChoice && <div className="fc-modal-backdrop" role="presentation"><div className="fc-panel" role="dialog" aria-modal="true" aria-label={text('إدارة حالة البطاقة','Manage card status')}>
       <h2>{text(closeChoice.active===false?'إعادة تفعيل البطاقة':'إغلاق البطاقة',closeChoice.active===false?'Reactivate card':'Close card')} · {closeChoice.bank}</h2>
-      <p>{text(closeChoice.active===false?'إعادة تفعيل البطاقة ستعيد احتساب رسوم وربة السنوية الشهرية من جديد.':'هل تريد إلغاء الالتزامات المستقبلية غير المسددة المرتبطة بهذه البطاقة؟ ستظل السجلات السابقة والمدفوعة محفوظة.','Cancel future unpaid commitments linked to this card? Past and paid records will remain.')}</p>
-      <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{const next=cards.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false,updatedAt:new Date().toISOString()}:card);setCards(next);if(closeChoice.active!==false)updateCardCommitments(closeChoice.id,true);setCloseChoice(null);setNotice(text('تم تحديث حالة البطاقة.','Card status updated.'));}}>{text(closeChoice.active===false?'إعادة تفعيل البطاقة وإعادة الرسوم':'إغلاق وإلغاء الالتزامات المستقبلية',closeChoice.active===false?'Reactivate card and resume fee':'Close & cancel future commitments')}</button>
-      <button type="button" className="fc-submit-btn" onClick={()=>{setCards(prev=>prev.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false,updatedAt:new Date().toISOString()}:card));setCloseChoice(null);}}>{text(closeChoice.active===false?'رجوع':'إغلاق مع الإبقاء على الالتزامات المستقبلية',closeChoice.active===false?'Back':'Close but keep future commitments')}</button>
-      <button type="button" className="fc-submit-btn" onClick={()=>setCloseChoice(null)}>{text('رجوع','Back')}</button></div>
+      <p>{text(closeChoice.active===false?'عند إعادة التفعيل، تستأنف المصروفات الشهرية والرسوم وفق إعدادات البطاقة.':'إغلاق البطاقة يوقف مصروفاتها المستقبلية فقط، مع الاحتفاظ بكل أقساط المديونية والسجلات السابقة والمدفوعة.','Reactivating resumes fees using the card settings. Closing stops future card fees only; all repayment installments and past/paid records are preserved.')}</p>
+      <div className="fc-form-grid"><button type="button" className="fc-submit-btn" onClick={()=>{const next=cards.map(card=>card.id===closeChoice.id?{...card,active:closeChoice.active===false,updatedAt:new Date().toISOString()}:card);setCards(next);if(closeChoice.active!==false)updateCardCommitments(closeChoice.id,true);setCloseChoice(null);setNotice(text('تم تحديث حالة البطاقة.','Card status updated.'));}}>{text(closeChoice.active===false?'إعادة تفعيل البطاقة واستئناف المصروفات':'إغلاق البطاقة وإيقاف المصروفات المستقبلية',closeChoice.active===false?'Reactivate card and resume fees':'Close card and stop future fees')}</button>
+      <button type="button" className="fc-submit-btn" onClick={()=>setCloseChoice(null)}>{text('رجوع','Cancel')}</button></div>
     </div></div>}
     {selected === 'warba-credit' && cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated && (
       <div className="fc-panel fc-rules-panel fc-warba-schedule">
