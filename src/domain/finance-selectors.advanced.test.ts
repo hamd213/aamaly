@@ -184,4 +184,29 @@ describe('selected financial regression coverage', () => {
   });
 
 
+
+  it('includes unpaid admin fees and insurance in shared-property liability', () => {
+    const summary = computePropertyFinancials({
+      id: 'asset-fees', title: 'Shared property', amount: '1000', currency: 'KWD',
+      date: '2026-01-01', status: 'owned', ownershipSharePercent: '50',
+      liabilityAmount: '500', adminFees: '100', adminFeesStatus: 'upcoming',
+      insuranceFee: '200', insuranceStatus: 'upcoming',
+    }, []);
+    expect(summary.ownerLiability).toBe(400);
+    expect(summary.adminFees).toBe(100);
+    expect(summary.insuranceFee).toBe(200);
+  });
+
+  it('does not add already-paid property fees to the remaining liability', () => {
+    const summary = computePropertyFinancials({
+      id: 'asset-fees-paid', title: 'Shared property', amount: '1000', currency: 'KWD',
+      date: '2026-01-01', status: 'owned', ownershipSharePercent: '50',
+      liabilityAmount: '500', adminFees: '100', adminFeesStatus: 'paid',
+      insuranceFee: '200', insuranceStatus: 'paid',
+    }, []);
+    expect(summary.ownerLiability).toBe(250);
+    expect(summary.adminFeesPaid).toBe(100);
+    expect(summary.insurancePaid).toBe(200);
+  });
+
 });
