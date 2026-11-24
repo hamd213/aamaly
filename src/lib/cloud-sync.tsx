@@ -479,10 +479,13 @@ function mergeLatestExchangeRate(localValue: unknown, cloudValue: unknown): unkn
   const cloud = cloudValue && typeof cloudValue === 'object' && !Array.isArray(cloudValue)
     ? cloudValue as Record<string, unknown>
     : null;
-  if (!local) return cloudValue ?? localValue;
-  if (!cloud) return localValue;
-  const localTime = typeof local.updatedAt === 'string' ? Date.parse(local.updatedAt) : NaN;
-  const cloudTime = typeof cloud.updatedAt === 'string' ? Date.parse(cloud.updatedAt) : NaN;
+  const localValid = Boolean(local && typeof local.rate === 'number' && Number.isFinite(local.rate) && local.rate > 0);
+  const cloudValid = Boolean(cloud && typeof cloud.rate === 'number' && Number.isFinite(cloud.rate) && cloud.rate > 0);
+  if (localValid && !cloudValid) return localValue;
+  if (cloudValid && !localValid) return cloudValue;
+  if (!localValid && !cloudValid) return null;
+  const localTime = typeof local?.updatedAt === 'string' ? Date.parse(local.updatedAt) : NaN;
+  const cloudTime = typeof cloud?.updatedAt === 'string' ? Date.parse(cloud.updatedAt) : NaN;
   if (Number.isFinite(localTime) && Number.isFinite(cloudTime)) return localTime >= cloudTime ? localValue : cloudValue;
   if (Number.isFinite(localTime)) return localValue;
   if (Number.isFinite(cloudTime)) return cloudValue;
