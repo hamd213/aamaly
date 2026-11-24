@@ -182,6 +182,7 @@ describe('cloud-sync helpers', () => {
       'aamaly-workspace-v1': {
         money: [{ id: 'acc-cloud', title: 'Current cloud row' }],
       },
+      'aamaly-deleted-ids-v1': { 'acc-stale': '2026-11-24T12:00:00.000Z' },
     };
 
     const resolved = resolveRealtimeData(local, cloud, false);
@@ -215,8 +216,8 @@ describe('cloud-sync helpers', () => {
     const rows = (resolved['aamaly-workspace-v1'] as { money: Array<{ id: string; title: string }> }).money;
     expect(rows).toEqual([
       { id: 'acc-shared', title: 'Latest edit on this phone', updatedAt: '2026-11-23T12:00:00.000Z' },
-      { id: 'acc-local-new', title: 'Added on this phone', updatedAt: '2026-11-23T12:15:00.000Z' },
       { id: 'acc-new-cloud', title: 'New tablet record', updatedAt: '2026-11-23T11:30:00.000Z' },
+      { id: 'acc-local-new', title: 'Added on this phone', updatedAt: '2026-11-23T12:15:00.000Z' },
     ]);
     expect(resolved['aamaly-language']).toBe('ar');
   });
