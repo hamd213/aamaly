@@ -1695,6 +1695,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const currentScheduleRows = (all.installments ?? []).filter(row => (row.scheduleId ?? row.id) === editingSchedule.id);
+    if (!currentScheduleRows.length) {
+      setNotice(text(c('لم يعد جدول الأقساط موجوداً. أعد فتح الجدول قبل حفظ التعديلات.','This installment schedule no longer exists. Reopen the schedule before saving changes.')));
+      return;
+    }
     const currentScheduleCurrency = currentScheduleRows[0]?.currency || editingSchedule.currency;
     const hasPostedSchedulePayments = currentScheduleRows.some(row =>
       row.status === 'paid' || Boolean(row.payments?.length) || Boolean(row.tranches?.some(tranche => tranche.status === 'collected'))
