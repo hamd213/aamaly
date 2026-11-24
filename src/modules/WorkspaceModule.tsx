@@ -1499,7 +1499,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         item.sourcePropertyChargeId === selectedGroup.id)
       );
       const downPaymentIsPaid = (selectedPropertyFinancials?.downPaymentPaid ?? 0) > 0 && downPaymentAmount > 0;
-      const remainingTotal = Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
+      const remainingTotal = head.scheduleType === 'property'
+        ? Math.max(0, totalPropertyCost - propertyPaidAmount)
+        : Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
 
       const summaryMetrics: StyledPdfSummaryMetric[] = head.scheduleType === 'property'
         ? [
