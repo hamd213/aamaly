@@ -181,7 +181,7 @@ function App() {
     for (const asset of assetRows) {
       const currency = asset.currency || 'KWD';
       const share = Math.max(0, Math.min(100, parseVal(asset.ownershipSharePercent ?? '100'))) / 100;
-      const linked = installmentRows.filter(row => row.assetId === asset.id || (row.scheduleType === 'property' && (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
+      const linked = installmentRows.filter(row => row.scheduleType === 'property' && (row.assetId === asset.id || (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
       const property = computePropertyFinancials(asset, linked);
       const ownedValue = sumMoneyValues([property.propertyValue * share]);
       wealthGrossByCurrency[currency] = sumMoneyValues([wealthGrossByCurrency[currency] || 0, ownedValue]);
