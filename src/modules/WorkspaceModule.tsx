@@ -443,7 +443,8 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
       <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
       {profile.scenario === 'termination' && <label>{text('بداية الإجازة السنوية المخططة','Planned annual leave start')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>}
-      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>\n      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
+      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>
+      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
     </div>
     <div className="aw-report-list">
       <div><span>{text(profile.scenario === 'leave' ? 'مدة الخدمة حتى العودة' : 'مدة الخدمة حتى تاريخ الإنهاء',profile.scenario === 'leave' ? 'Service period through return' : 'Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
