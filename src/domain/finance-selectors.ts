@@ -978,10 +978,17 @@ export function buildFinancialContextForAI(
       const label = m.kind === 'transfer'
         ? `${m.fromAccount || ''} -> ${m.toAccount || ''}`.trim() || m.title
         : m.title;
+      const incompleteCrossCurrencyTransfer = m.kind === 'transfer' && Boolean(m.toCurrency && m.toCurrency !== m.currency && !m.convertedAmount);
       const amountLabel = m.kind === 'transfer' && m.toCurrency && m.toCurrency !== m.currency && m.convertedAmount
         ? `${fmtNum(amt, m.currency || 'KWD')} -> ${fmtNum(parseFlexibleNumber(m.convertedAmount), m.toCurrency)}`
-        : fmtNum(amt, m.currency || 'KWD');
-      const statusLabel = m.status === 'pending' ? (ar ? ' (معلّق - غير مرحّل)' : ' (pending - not posted)') : '';
+        : incompleteCrossCurrencyTransfer
+          ? `${fmtNum(amt, m.currency || 'KWD')} -> ${ar ? 'مبلغ الوجهة غير مسجل' : 'destination amount missing'}`
+          : fmtNum(amt, m.currency || 'KWD');
+      const statusNotes = [
+        m.status === 'pending' ? (ar ? 'معلّق - غير مرحّل' : 'pending - not posted') : '',
+        incompleteCrossCurrencyTransfer ? (ar ? 'تحويل غير مكتمل' : 'incomplete transfer') : '',
+      ].filter(Boolean);
+      const statusLabel = statusNotes.length ? ` (${statusNotes.join('؛ ')})` : '';
       lines.push(`- ${m.date} | ${m.kind}${statusLabel} | ${label}: ${amountLabel}`);
     }
   }
