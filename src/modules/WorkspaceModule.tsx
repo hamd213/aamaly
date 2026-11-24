@@ -3898,7 +3898,8 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const isSelected = selected === card.id;
         const usedPct = card.limit > 0 ? Math.min(100, (outstanding / card.limit) * 100) : 0;
         const annualMonthly = card.annualFee / 12;
-        const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('توزيع السنوية شهريًا: ','Annual fee monthly allocation: ') + fmt(annualMonthly);
+        const annualMonth = card.annualFeeMonth > 0 ? new Date(2026, card.annualFeeMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' }) : text('غير محدد','Not specified');
+        const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('توزيع السنوية شهريًا: ','Annual fee monthly allocation: ') + fmt(annualMonthly) + ' · ' + text('موعد السنوية: ','Annual due month: ') + annualMonth;
 
         return (
           <article
