@@ -25,6 +25,9 @@ describe('selected financial regression coverage', () => {
     expect(salaryMonthForDueDate('2026-12-25')).toBe('2026-11');
     expect(salaryMonthForDueDate('2026-12-26')).toBe('2026-12');
     expect(salaryMonthForDueDate('2027-01-10')).toBe('2026-12');
+    expect(salaryMonthForDueDate('2026-12-28', 28)).toBe('2026-11');
+    expect(salaryMonthForDueDate('2026-12-29', 28)).toBe('2026-12');
+    expect(salaryMonthForDueDate('2026-12-31', 32)).toBe('');
   });
 
 
