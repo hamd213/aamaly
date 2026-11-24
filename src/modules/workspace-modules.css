@@ -7407,3 +7407,8 @@
 .aw-asset-share-grid span { color: var(--muted); font-size: 8px; font-weight: 700; }
 .aw-asset-share-grid strong { color: var(--ink); font-size: 11px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media(max-width:720px){.aw-asset-share-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.aw-asset-share-grid>div{padding:8px}}
+
+/* Wealth overview: keep market assets, liquid balances, liabilities and net worth distinct. */
+.aw-wealth-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+.aw-wealth-metrics .aw-total{border-color:var(--aw-accent);background:var(--aw-tint)}
+@media(max-width:720px){.aw-wealth-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.aw-wealth-metrics .aw-total{grid-column:1/-1}}
