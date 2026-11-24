@@ -251,31 +251,17 @@ export function preferWorkspaceRecord(localRecord: unknown, cloudRecord: unknown
  * Local-only rows are intentionally not copied: without a tombstone they may have
  * been deleted on another device. Newer timestamps decide same-record conflicts.
  */
+/**
+ * Reconcile a realtime snapshot using record IDs, timestamps, and explicit deletion
+ * tombstones. Local-only records are retained: without a tombstone, their absence
+ * from a concurrent full-snapshot upload does not prove that they were deleted.
+ */
 export function mergeConcurrentWorkspaceEdits(
   localValue: unknown,
   cloudValue: unknown,
   deletedTombstones: Record<string, string> = {},
 ): Record<string, unknown> {
-  const asObject = (value: unknown): Record<string, unknown> =>
-    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-  const local = asObject(localValue);
-  const cloud = asObject(cloudValue);
-  const merged: Record<string, unknown> = { ...cloud };
-  for (const section of Object.keys(cloud)) {
-    const cloudRows = Array.isArray(cloud[section]) ? cloud[section] as unknown[] : [];
-    const localRows = Array.isArray(local[section]) ? local[section] as unknown[] : [];
-    const localById = new Map(localRows.filter(row => row && typeof row === 'object' && 'id' in row)
-      .map(row => [String((row as { id: unknown }).id), row]));
-    merged[section] = cloudRows.filter(row => {
-      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      return !id || !deletedTombstones[id];
-    }).map(row => {
-      const id = row && typeof row === 'object' && 'id' in row ? String((row as { id: unknown }).id) : '';
-      const localRow = id ? localById.get(id) : undefined;
-      return localRow ? preferWorkspaceRecord(localRow, row) : row;
-    });
-  }
-  return merged;
+  return mergeWorkspaceData(localValue, cloudValue, deletedTombstones);
 }
 
 export function mergeWorkspaceData(
