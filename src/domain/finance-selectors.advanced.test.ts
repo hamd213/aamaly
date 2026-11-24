@@ -30,6 +30,29 @@ describe('selected financial regression coverage', () => {
     expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
   });
 
+  it('posts cross-currency transfers using the source and received amounts in their own currencies', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-kwd', title: 'KWD account', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-egp', title: 'EGP account', kind: 'bank', amount: '1000.000', openingBalance: '1000.000', currency: 'EGP', date: '2026-11-01' },
+      {
+        id: 'transfer-kwd-egp',
+        title: 'KWD to EGP transfer',
+        kind: 'transfer',
+        amount: '10.000',
+        currency: 'KWD',
+        convertedAmount: '450.000',
+        toCurrency: 'EGP',
+        fromAccountId: 'bank-kwd',
+        toAccountId: 'bank-egp',
+        date: '2026-11-02',
+      },
+    ];
+
+    const balances = computeAccountBalances(rows);
+    expect(balances['bank-kwd']).toBe(90);
+    expect(balances['bank-egp']).toBe(1450);
+  });
+
   it('maps salary cycle months consistently (due day <= 25 shifts to previous month)', () => {
     expect(salaryMonthForDueDate('2026-12-01')).toBe('2026-11');
     expect(salaryMonthForDueDate('2026-12-25')).toBe('2026-11');
