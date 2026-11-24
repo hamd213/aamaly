@@ -3722,6 +3722,15 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
       const rawConfig = localStorage.getItem('aamaly-control-center-v1');
       const relationConfig = rawConfig ? JSON.parse(rawConfig) as { moduleFields?: Record<string, Array<{ id: string; label: string; type: string; relationTo?: string }>>; records?: Record<string, Array<{ id: string; title?: string; customFields?: Record<string, unknown> }>> } : null;
       const fields = relationConfig?.moduleFields?.[section] || [];
+      const invalidDefinition = fields.find(field => {
+        if (field.type !== 'relation') return false;
+        const targetModule = field.relationTo === 'finance' ? 'money' : field.relationTo;
+        return !targetModule || (!Array.isArray(all[targetModule]) && !Array.isArray(relationConfig?.records?.[targetModule]));
+      });
+      if (invalidDefinition) {
+        setNotice(text(c('تعريف العلاقة في الحقل «' + invalidDefinition.label + '» يشير إلى وحدة غير موجودة.','The relation definition in field "' + invalidDefinition.label + '" points to an unknown module.')));
+        return;
+      }
       const invalidField = findInvalidCustomRelationField(
         fields,
         draft.customFields as Record<string, string | number | boolean> | undefined,
