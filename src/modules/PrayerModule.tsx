@@ -9,7 +9,7 @@ type TimingsResponse = { data?: { timings?: Record<string, string>; date?: { rea
 type DaySchedule = { prayers: PrayerTime[]; hijri: string };
 
 function readPrayerProgress() {
-  let progress = { checklists: {}, tasbih: {} } as ReturnType<typeof normalizePrayerProgress>;
+  let progress = normalizePrayerProgress(null);
   try {
     const raw = localStorage.getItem(PRAYER_PROGRESS_KEY);
     progress = normalizePrayerProgress(raw ? JSON.parse(raw) : null);
