@@ -784,6 +784,24 @@ export function computeSmartGoalPlans(
     }
   });
 
+  // Pending money expenses are not deducted from account balances yet, so reserve
+  // them as one-time obligations rather than treating them as already paid.
+  (all.money || [])
+    .filter(row => !row.isDemo && row.kind === 'expense' && row.status === 'pending' &&
+      !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId &&
+      !row.sourcePropertyChargeId && !row.sourceCardMoveId)
+    .forEach(row => {
+      const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+      const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
+      const cur = row.currency || 'KWD';
+      const amount = parseFlexibleNumber(row.amount || 0);
+      if (dueMonth === month) add(obligations, cur, amount);
+      if (monthsWindow.includes(dueMonth)) {
+        add(upcoming3mObligations, cur, amount);
+        add(upcomingOneTimeObligations, cur, amount);
+      }
+    });
+
   commitmentMap.forEach(row => {
     if (!isRecordOpen(row)) return;
     const cur = row.currency || 'KWD';
