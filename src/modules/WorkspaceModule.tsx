@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, computeAccountBalances, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, computeAccountBalances, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -2333,8 +2333,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
         }];
       });
-      const downPayments = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && row.scheduleId &&
-        (all.installments ?? []).find(item => item.scheduleId === row.scheduleId)?.id === row.id).flatMap(row => {
+      const downPayments = getPropertyScheduleHeads(all.installments ?? []).filter(row => row.scheduleId).flatMap(row => {
         const date = row.downPaymentDate || row.date;
         const amount = parseFlexibleNumber(row.downPayment || 0);
         if (!date || salaryMonthForDueDate(date) !== targetMonth || amount <= 0 || (row.downPaymentStatus === 'paid' && row.accountId)) return [];
@@ -2354,31 +2353,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
       });
-      const propertyChargeItems = (all.installments ?? [])
-        .filter(row => !row.isDemo && row.scheduleType === 'property' && row.scheduleId &&
-          (all.installments ?? []).find(item => item.scheduleId === row.scheduleId)?.id === row.id)
-        .flatMap(row => [
-          { type: 'adminFees' as const, amount: row.adminFees, date: row.adminFeesDate || row.date, status: row.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
-          { type: 'insurance' as const, amount: row.insuranceFee, date: row.insuranceDate || row.date, status: row.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
-          { type: 'maintenanceDeposit' as const, amount: row.maintenanceDeposit, date: row.maintenanceDate || row.date, status: row.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
-        ].filter(charge => charge.status !== 'paid' && parseFlexibleNumber(charge.amount || 0) > 0 &&
-          Boolean(charge.date) && salaryMonthForDueDate(charge.date) === targetMonth)
-        .map(charge => ({
+      const propertyChargeItems = getUpcomingPropertyCharges(all.installments ?? [])
+        .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
+          Boolean(row.scheduleId) && salaryMonthForDueDate(row.date || '') === targetMonth)
+        .map(row => ({
           ...row,
-          id: 'property-charge-plan-' + charge.type + '-' + row.scheduleId,
-          title: charge.title + ' · ' + row.title,
-          amount: parseFlexibleNumber(charge.amount || 0).toFixed(3),
-          date: charge.date,
-          plannerType: 'commitment' as const,
-          plannerCategory: charge.category,
-          recurrence: 'once' as const,
-          startDate: charge.date,
-          dueDay: Number(charge.date.slice(-2)) || 1,
           status: 'expected',
-          sourcePropertyChargeId: row.scheduleId,
-          sourcePropertyChargeType: charge.type,
           details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
-        })));
+        }));
       // Warba has a flexible monthly repayment, not a pre-generated fixed installment schedule.
       // Forecast the monthly cap against the rolling balance, carrying forward any extra payment.
       let warbaItems: RecordItem[] = [];
