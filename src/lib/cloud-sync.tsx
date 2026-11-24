@@ -307,26 +307,52 @@ export function mergeWorkspaceData(
   return merged;
 }
 
-export function mergePrayerProgress(localValue: unknown, cloudValue: unknown): { checklists: Record<string, string[]>; tasbih: Record<string, number> } {
+export function mergePrayerProgress(localValue: unknown, cloudValue: unknown): { checklists: Record<string, string[]>; tasbih: Record<string, number>; checklistUpdatedAt: Record<string, string>; tasbihUpdatedAt: Record<string, string> } {
   const asObject = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const local = asObject(localValue);
   const cloud = asObject(cloudValue);
   const localChecks = asObject(local.checklists);
   const cloudChecks = asObject(cloud.checklists);
-  const checklists: Record<string, string[]> = {};
-  for (const day of new Set([...Object.keys(localChecks), ...Object.keys(cloudChecks)])) {
-    const values = [...(Array.isArray(localChecks[day]) ? localChecks[day] as unknown[] : []), ...(Array.isArray(cloudChecks[day]) ? cloudChecks[day] as unknown[] : [])];
-    checklists[day] = [...new Set(values.filter((item): item is string => typeof item === 'string'))];
-  }
+  const localCheckTimes = asObject(local.checklistUpdatedAt);
+  const cloudCheckTimes = asObject(cloud.checklistUpdatedAt);
   const localTasbih = asObject(local.tasbih);
   const cloudTasbih = asObject(cloud.tasbih);
+  const localTasbihTimes = asObject(local.tasbihUpdatedAt);
+  const cloudTasbihTimes = asObject(cloud.tasbihUpdatedAt);
+  const checklists: Record<string, string[]> = {};
   const tasbih: Record<string, number> = {};
+  const checklistUpdatedAt: Record<string, string> = {};
+  const tasbihUpdatedAt: Record<string, string> = {};
+  for (const day of new Set([...Object.keys(localChecks), ...Object.keys(cloudChecks)])) {
+    const leftAt = typeof localCheckTimes[day] === 'string' ? Date.parse(localCheckTimes[day] as string) : NaN;
+    const rightAt = typeof cloudCheckTimes[day] === 'string' ? Date.parse(cloudCheckTimes[day] as string) : NaN;
+    if (Number.isFinite(leftAt) && (!Number.isFinite(rightAt) || leftAt >= rightAt)) {
+      checklists[day] = Array.isArray(localChecks[day]) ? (localChecks[day] as unknown[]).filter((item): item is string => typeof item === 'string') : [];
+      checklistUpdatedAt[day] = localCheckTimes[day] as string;
+    } else if (Number.isFinite(rightAt)) {
+      checklists[day] = Array.isArray(cloudChecks[day]) ? (cloudChecks[day] as unknown[]).filter((item): item is string => typeof item === 'string') : [];
+      checklistUpdatedAt[day] = cloudCheckTimes[day] as string;
+    } else {
+      const values = [...(Array.isArray(localChecks[day]) ? localChecks[day] as unknown[] : []), ...(Array.isArray(cloudChecks[day]) ? cloudChecks[day] as unknown[] : [])];
+      checklists[day] = [...new Set(values.filter((item): item is string => typeof item === 'string'))];
+    }
+  }
   for (const day of new Set([...Object.keys(localTasbih), ...Object.keys(cloudTasbih)])) {
+    const leftAt = typeof localTasbihTimes[day] === 'string' ? Date.parse(localTasbihTimes[day] as string) : NaN;
+    const rightAt = typeof cloudTasbihTimes[day] === 'string' ? Date.parse(cloudTasbihTimes[day] as string) : NaN;
     const left = Number(localTasbih[day] ?? 0);
     const right = Number(cloudTasbih[day] ?? 0);
-    tasbih[day] = Math.max(Number.isFinite(left) ? left : 0, Number.isFinite(right) ? right : 0);
+    if (Number.isFinite(leftAt) && (!Number.isFinite(rightAt) || leftAt >= rightAt)) {
+      tasbih[day] = Number.isFinite(left) && left >= 0 ? Math.floor(left) : 0;
+      tasbihUpdatedAt[day] = localTasbihTimes[day] as string;
+    } else if (Number.isFinite(rightAt)) {
+      tasbih[day] = Number.isFinite(right) && right >= 0 ? Math.floor(right) : 0;
+      tasbihUpdatedAt[day] = cloudTasbihTimes[day] as string;
+    } else {
+      tasbih[day] = Math.max(Number.isFinite(left) && left >= 0 ? Math.floor(left) : 0, Number.isFinite(right) && right >= 0 ? Math.floor(right) : 0);
+    }
   }
-  return { checklists, tasbih };
+  return { checklists, tasbih, checklistUpdatedAt, tasbihUpdatedAt };
 }
 
 export function mergeCreditCardStores(
