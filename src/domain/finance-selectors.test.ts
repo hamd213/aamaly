@@ -232,7 +232,10 @@ describe('finance-selectors', () => {
     const plan = computeSmartGoalPlans(
       {
         money: [{ id: 'cash-1', title: 'Bank', kind: 'bank', amount: '1000', currency: 'KWD', date: '2026-01-01' }],
-        commitments: [{ id: 'rent', title: 'Rent', amount: '300', currency: 'KWD', date: '2026-11-30', status: 'upcoming', plannerType: 'commitment', recurrence: 'once' }],
+        commitments: [
+          { id: 'rent', title: 'Rent', amount: '300', currency: 'KWD', date: '2026-11-30', status: 'upcoming', plannerType: 'commitment', recurrence: 'once' },
+          { id: 'car', title: 'Car', amount: '200', currency: 'KWD', date: '2026-12-30', status: 'upcoming', plannerType: 'commitment', recurrence: 'once' },
+        ],
         goals: [],
         installments: [],
         salary: [],
@@ -243,8 +246,8 @@ describe('finance-selectors', () => {
       0.25
     );
 
-    // KWD 250 emergency reserve + KWD 300 upcoming obligation must both remain protected.
-    expect(plan.deployableCash.KWD).toBeCloseTo(450, 3);
+    // KWD 250 emergency reserve + KWD 500 obligations due over the next three months.
+    expect(plan.deployableCash.KWD).toBeCloseTo(250, 3);
   });
 
 });
