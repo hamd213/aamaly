@@ -22,6 +22,8 @@ export const STORAGE_KEYS = [
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
   'aamaly-manual-commitment-categories-v1',
+  'aamaly-control-center-v1',
+  'aamaly-control-center-history-v1',
   'aamaly-finance-last-tab',
   'aamaly-deleted-ids-v1',
 ] as const;
