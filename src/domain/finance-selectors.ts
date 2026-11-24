@@ -993,7 +993,8 @@ export function buildFinancialContextForAI(
       const amountLabel = m.kind === 'transfer' && m.toCurrency && m.toCurrency !== m.currency && m.convertedAmount
         ? `${fmtNum(amt, m.currency || 'KWD')} -> ${fmtNum(parseFlexibleNumber(m.convertedAmount), m.toCurrency)}`
         : fmtNum(amt, m.currency || 'KWD');
-      lines.push(`- ${m.date} | ${m.kind} | ${label}: ${amountLabel}`);
+      const statusLabel = m.status === 'pending' ? (ar ? ' (معلّق - غير مرحّل)' : ' (pending - not posted)') : '';
+      lines.push(`- ${m.date} | ${m.kind}${statusLabel} | ${label}: ${amountLabel}`);
     }
   }
 
