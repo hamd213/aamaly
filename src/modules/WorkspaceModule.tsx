@@ -2633,7 +2633,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ? text(c('جمعية ', 'Association: ')) + rawScheduleTitle
             : text(c('قسط ', 'Installment: ')) + rawScheduleTitle)
         : isCardPlan
-          ? text('سداد فيزا بيت التمويل','KFH card repayment')
+          ? text(c('سداد فيزا بيت التمويل','KFH card repayment'))
           : item.title.trim()
             .replace(/^أصل قسط فيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
             .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
@@ -4180,7 +4180,6 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
   } catch { /* Fee forecasts must never block credit card usage. */ }
 }
 const CREDIT_CARDS_KEY = 'aamaly-credit-cards-v1';
-const defaultCreditCards: CreditCardAccount[] = [];
 function CreditCardsPanel({ language }: { language: Lang }) {
   const CARD_FORM_DRAFT_KEY = 'aamaly-credit-card-form-draft-v1';
   const savedCardForm = (() => {
@@ -4409,7 +4408,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
 
               <div className="fc-card-footer">
                 <p className="fc-card-meta-line">
-                  {feeText}{Number(card.annualFeeMonth) === Number(currentMonth.slice(5, 7)) && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
+                  {feeText}{Number(card.annualFeeMonth) === Number(currentMonth) && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
                 </p>
                 <div className="fc-card-footer-actions">
                   <button
