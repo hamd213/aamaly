@@ -248,11 +248,6 @@ export function preferWorkspaceRecord(localRecord: unknown, cloudRecord: unknown
 }
 
 /**
- * Applies local edits for records that still exist in the incoming cloud snapshot.
- * Local-only rows are intentionally not copied: without a tombstone they may have
- * been deleted on another device. Newer timestamps decide same-record conflicts.
- */
-/**
  * Reconcile a realtime snapshot using record IDs, timestamps, and explicit deletion
  * tombstones. Local-only records are retained: without a tombstone, their absence
  * from a concurrent full-snapshot upload does not prove that they were deleted.
