@@ -522,7 +522,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             }))
           ].map(row => [row.id, row] as const)).values(),
           ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
-          ...(all.installments ?? []).filter(row => !row.isDemo && row.status !== 'paid' && (!row.tranches?.length || row.tranches.some(tranche => tranche.status !== 'collected'))).map(row => {
+          ...(all.installments ?? []).filter(row => {
+            if (row.isDemo) return false;
+            const outstanding = row.payments?.length
+              ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
+              : row.tranches?.length
+                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
+                : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
+            return outstanding > 0.0005;
+          }).map(row => {
             const hay = `${row.related || ''} ${row.title || ''} ${row.category || ''}`.toLocaleLowerCase();
             const resolvedCategory = row.rowType === 'maintenance'
               ? 'وديعة صيانة'
@@ -535,9 +543,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     : row.scheduleType === 'property' || /عقار|شقة|شقه|فيلا|وحدة|أرض|ارض|property|apartment|villa/.test(hay)
                       ? 'قسط عقاري'
                       : (row.category || 'أقساط أخرى');
+            const outstanding = row.payments?.length
+              ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
+              : row.tranches?.length
+                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
+                : parseFlexibleNumber(row.amount || 0);
             return {
               ...row,
-              amount: row.tranches?.length ? String(row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)) : row.amount,
+              amount: outstanding.toFixed(3),
               id: 'commitment-installment-' + row.id,
               sourceInstallmentId: row.id,
               category: resolvedCategory,
