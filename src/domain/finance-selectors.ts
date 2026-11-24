@@ -1107,8 +1107,8 @@ export function buildFinancialContextForAI(
     .sort((a, b) => a.date.localeCompare(b.date));
   const overdueCount = upcomingAll.filter(r => r.date < todayStr).length;
   lines.push(ar
-    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
-    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
+    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
+    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
   for (const row of upcomingAll.slice(0, 10)) {
     const amt = parseFlexibleNumber(row.amount || 0);
     const tag = row.date < todayStr ? (ar ? ' [متأخر]' : ' [OVERDUE]') : '';
@@ -1131,9 +1131,10 @@ export function buildFinancialContextForAI(
   const dueTotals = new Map<string, number>();
   for (const row of criticalObligations) {
     const dueDate = row.date || row.startDate || '';
-    const dueMonth = row.recurrence && row.recurrence !== 'once'
+    const rawDueMonth = row.recurrence && row.recurrence !== 'once'
       ? (row.startDate || dueDate).slice(0, 7)
       : (row.plannerType === 'commitment' ? (salaryMonthForDueDate(dueDate, salaryDay) || dueDate.slice(0, 7)) : dueDate.slice(0, 7));
+    const dueMonth = rawDueMonth && rawDueMonth < currentMonth ? currentMonth : rawDueMonth;
     const cur = row.currency || 'KWD';
     const key = `${dueMonth}|${cur}`;
     dueTotals.set(key, (dueTotals.get(key) || 0) + parseFlexibleNumber(row.amount || 0));
