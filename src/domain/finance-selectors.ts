@@ -337,20 +337,19 @@ export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?:
     if (row.isDemo || row.status === 'pending') continue;
     if (row.kind !== 'income' && row.kind !== 'expense') continue;
     if ((row.date ?? '').slice(0, 7) !== month) continue;
-    const amt = parseFlexibleNumber(row.amount || 0);
-    if (!Number.isFinite(amt) || amt <= 0) continue;
+    const amt = row.amount || '0';
+    if (parseFlexibleNumber(amt) <= 0) continue;
     const cur = row.currency || 'KWD';
     if (!byCurrency[cur]) byCurrency[cur] = { income: 0, expense: 0, net: 0 };
     if (row.kind === 'income') {
-      byCurrency[cur].income += amt;
-      byCurrency[cur].net += amt;
+      byCurrency[cur].income = sumMoneyValues([byCurrency[cur].income, amt]);
     } else {
-      byCurrency[cur].expense += amt;
-      byCurrency[cur].net -= amt;
+      byCurrency[cur].expense = sumMoneyValues([byCurrency[cur].expense, amt]);
       const cat = (row.category || row.plannerCategory || 'غير مصنف').trim();
       if (!expenseByCategory[cur]) expenseByCategory[cur] = {};
-      expenseByCategory[cur][cat] = (expenseByCategory[cur][cat] ?? 0) + amt;
+      expenseByCategory[cur][cat] = sumMoneyValues([expenseByCategory[cur][cat] ?? 0, amt]);
     }
+    byCurrency[cur].net = sumMoneyValues([byCurrency[cur].income, -byCurrency[cur].expense]);
   }
 
   return { month, byCurrency, expenseByCategory };
@@ -366,28 +365,20 @@ export function computePropertyFinancials(
 ): PropertyFinancialSummary {
   const head = linkedRows[0];
   const ownerShare = Math.max(0, Math.min(100, parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'))) / 100;
-  const installmentsTotal = linkedRows.reduce((sum, row) => {
-    if (row.tranches?.length) {
-      return sum + row.tranches.reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0);
-    }
-    return sum + parseFlexibleNumber(row.amount || 0);
-  }, 0);
+  const installmentsTotal = sumMoneyValues(linkedRows.flatMap(row =>
+    row.tranches?.length ? row.tranches.map(tranche => tranche.amount || 0) : [row.amount || 0]));
 
-  const installmentsPaidTotal = linkedRows.reduce((sum, row) => {
-    if (row.payments?.length) {
-      return sum + row.payments.reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
-    }
-    if (row.tranches?.length) {
-      return sum + row.tranches.filter(tr => tr.status === 'collected').reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0);
-    }
-    return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0);
-  }, 0);
+  const installmentsPaidTotal = sumMoneyValues(linkedRows.flatMap(row => {
+    if (row.payments?.length) return row.payments.map(payment => payment.amount || 0);
+    if (row.tranches?.length) return row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0);
+    return row.status === 'paid' ? [row.amount || 0] : [];
+  }));
 
   const area = parseFlexibleNumber(head?.area || asset?.area || 0);
   const pricePerMeter = parseFlexibleNumber(head?.pricePerMeter || asset?.pricePerMeter || 0);
-  const computedAreaValue = area > 0 && pricePerMeter > 0 ? area * pricePerMeter : 0;
+  const computedAreaValue = area > 0 && pricePerMeter > 0 ? sumMoneyValues([area * pricePerMeter]) : 0;
   const downPayment = parseFlexibleNumber(head?.downPayment || asset?.downPayment || 0);
-  const propertyValue = computedAreaValue || parseFlexibleNumber(asset?.amount || 0) || (installmentsTotal + downPayment);
+  const propertyValue = computedAreaValue || parseFlexibleNumber(asset?.amount || 0) || sumMoneyValues([installmentsTotal, downPayment]);
 
   const hasExplicitMaintenanceRow = linkedRows.some(row => row.rowType === 'maintenance');
   const rawMaintenanceDeposit = parseFlexibleNumber(head?.maintenanceDeposit || asset?.maintenanceDeposit || 0);
@@ -405,32 +396,30 @@ export function computePropertyFinancials(
   const insurancePaid = (head?.insuranceStatus === 'paid' || asset?.insuranceStatus === 'paid') ? insuranceFee : 0;
   const baseLiability = parseFlexibleNumber(asset?.liabilityAmount || 0);
   const totalCost = linkedRows.length > 0
-    ? propertyValue + maintenanceDeposit + adminFees + insuranceFee
-    : baseLiability + (adminFees - adminFeesPaid) + (insuranceFee - insurancePaid);
-  const totalPaid = downPaymentPaid + maintenancePaid + installmentsPaidTotal + adminFeesPaid + insurancePaid;
+    ? sumMoneyValues([propertyValue, maintenanceDeposit, adminFees, insuranceFee])
+    : sumMoneyValues([baseLiability, adminFees - adminFeesPaid, insuranceFee - insurancePaid]);
+  const totalPaid = sumMoneyValues([downPaymentPaid, maintenancePaid, installmentsPaidTotal, adminFeesPaid, insurancePaid]);
   const totalRemaining = linkedRows.length > 0
-    ? Math.max(0, totalCost - totalPaid)
+    ? Math.max(0, sumMoneyValues([totalCost, -totalPaid]))
     : Math.max(0, totalCost);
 
-  const ownerPaidInstallments = linkedRows.reduce((sum, row) => {
-    if (row.payments?.length) {
-      return sum + row.payments
-        .filter(payment => payment.payer === 'owner')
-        .reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
-    }
-    if (row.tranches?.length) {
-      return sum + row.tranches
-        .filter(tr => tr.status === 'collected')
-        .reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0) * ownerShare;
-    }
-    return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0);
-  }, 0);
+  const ownerPaidInstallments = sumMoneyValues(linkedRows.flatMap(row => {
+    if (row.payments?.length) return row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0);
+    if (row.tranches?.length) return [sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare];
+    return row.status === 'paid' ? [parseFlexibleNumber(row.amount || 0) * ownerShare] : [];
+  }));
 
-  const ownerTotalCost = totalCost * ownerShare;
-  const ownerTotalPaid = downPaymentPaid * ownerShare + maintenancePaid * ownerShare + adminFeesPaid * ownerShare + insurancePaid * ownerShare + ownerPaidInstallments;
+  const ownerTotalCost = sumMoneyValues([totalCost * ownerShare]);
+  const ownerTotalPaid = sumMoneyValues([
+    downPaymentPaid * ownerShare,
+    maintenancePaid * ownerShare,
+    adminFeesPaid * ownerShare,
+    insurancePaid * ownerShare,
+    ownerPaidInstallments,
+  ]);
   const ownerLiability = linkedRows.length > 0
-    ? Math.max(0, ownerTotalCost - ownerTotalPaid)
-    : Math.max(0, (baseLiability + (adminFees - adminFeesPaid) + (insuranceFee - insurancePaid)) * ownerShare);
+    ? Math.max(0, sumMoneyValues([ownerTotalCost, -ownerTotalPaid]))
+    : Math.max(0, sumMoneyValues([(baseLiability + (adminFees - adminFeesPaid) + (insuranceFee - insurancePaid)) * ownerShare]));
 
   return {
     propertyValue,
@@ -455,7 +444,6 @@ export function computePropertyFinancials(
     ownerLiability,
   };
 }
-
 /**
  * Computes Salary & Planning KPIs without double-counting already-posted bank/cash movements.
  * Since `openingBalance` is already the current bank/cash balance (which includes all posted income & expense rows
