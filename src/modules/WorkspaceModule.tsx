@@ -571,7 +571,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
   </section>;
 }
 
-function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
+function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled, salarySubview = 'planning' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void; salarySubview?: 'planning' | 'end-service' }) {
   const { syncNow, ready: cloudReady, syncing: cloudSyncing, offline: cloudOffline } = useCloudSync();
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
@@ -2769,6 +2769,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       </form></div>}
     </section>;
   }
+  if (section === 'salary' && salarySubview === 'end-service') {
+    return <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen'} dir={rtl ? 'rtl' : 'ltr'}>
+      <header className="sp-hero">
+        <div className="sp-hero-copy">
+          <span className="sp-hero-eyebrow">{text(c('تخطيط الحقوق الوظيفية','EMPLOYMENT ENTITLEMENTS'))}</span>
+          <div className="sp-hero-title-row">
+            <span className="sp-hero-icon" aria-hidden="true"><ShieldCheck size={20} strokeWidth={2.1}/></span>
+            <h1>{text(c('نهاية الخدمة','End of service'))}</h1>
+          </div>
+          <p>{text(c('احسب مستحقات نهاية الخدمة ورصيد الإجازات والسيولة المتوقعة في صفحة مستقلة ومنظمة.','Estimate end-of-service benefits, annual leave balance, and projected liquidity in one focused workspace.'))}</p>
+        </div>
+      </header>
+      <EmploymentDecisionPlanner all={all} language={language} salaryDay={salaryDay}/>
+    </section>;
+  }
   if (section === 'salary') {
     const ledgerExpenseItems: RecordItem[] = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => {
       const isPending = row.status === 'pending';
@@ -3181,7 +3196,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
       </header>
 
-      <EmploymentDecisionPlanner all={all} language={language} salaryDay={salaryDay}/>
+      
 
       <div className="sp-month-wrap">
         <label className="sp-month-card">
@@ -5088,6 +5103,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
 function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled }: { language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void }) {
   const { syncNow } = useCloudSync();
   const rtl = language === 'ar';
+  const [salarySubview, setSalarySubview] = useState<'planning' | 'end-service'>('planning');
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
       const saved = localStorage.getItem('aamaly-finance-last-tab');
@@ -5140,11 +5156,15 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
     </div>
     <div className="aw-finance-body">
       {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
+      {tab === 'salary' && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أقسام الراتب والتخطيط' : 'Salary & planning sections'}>
+        <button type="button" className={salarySubview === 'planning' ? 'is-active' : ''} onClick={() => setSalarySubview('planning')}>{rtl ? 'الراتب والتخطيط' : 'Salary & planning'}</button>
+        <button type="button" className={salarySubview === 'end-service' ? 'is-active' : ''} onClick={() => setSalarySubview('end-service')}>{rtl ? 'نهاية الخدمة' : 'End of service'}</button>
+      </nav>}
       {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
         <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
         <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
       </nav>}
-      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled}/>}
+      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled} salarySubview={salarySubview}/>}
     </div>
   </div>;
 }
