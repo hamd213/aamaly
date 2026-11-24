@@ -3,7 +3,7 @@ import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from 
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import PrayerModule from './modules/PrayerModule';
 import WorkspaceModule from './modules/WorkspaceModule';
@@ -187,10 +187,18 @@ function App() {
       wealthGrossByCurrency[currency] = (wealthGrossByCurrency[currency] || 0) + ownedValue;
       wealthNetByCurrency[currency] = (wealthNetByCurrency[currency] || 0) + ownedValue - property.ownerLiability;
     }
-    const totalIncome = entries.filter(entry => entry.category === 'دخل').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
-    const totalExpense = entries.filter(entry => entry.category === 'مصروف').reduce((sum, entry) => sum + parseVal(entry.amount), 0);
-    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, totalIncome, totalExpense, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
-  }, [workspaceData, entries]);
+    const cashFlowByCurrency: Record<string, { income: string[]; expense: string[] }> = {};
+    for (const row of moneyRows) {
+      if (row.status === 'pending' || (row.kind !== 'income' && row.kind !== 'expense')) continue;
+      const currency = row.currency || 'KWD';
+      if (!cashFlowByCurrency[currency]) cashFlowByCurrency[currency] = { income: [], expense: [] };
+      cashFlowByCurrency[currency][row.kind].push(row.amount || '0');
+    }
+    const cashFlowAlerts = Object.entries(cashFlowByCurrency)
+      .map(([currency, totals]) => ({ currency, income: sumMoneyValues(totals.income), expense: sumMoneyValues(totals.expense) }))
+      .filter(item => item.expense > item.income && item.expense > 0);
+    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, cashFlowAlerts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
+  }, [workspaceData]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
@@ -201,11 +209,14 @@ function App() {
         section: 'installments',
       });
     }
-    if (dashboardStats.totalExpense > dashboardStats.totalIncome && dashboardStats.totalExpense > 0) {
+    if (dashboardStats.cashFlowAlerts.length > 0) {
+      const currencies = dashboardStats.cashFlowAlerts
+        .map(item => item.currency + ': ' + item.expense.toFixed(3) + ' > ' + item.income.toFixed(3))
+        .join(' · ');
       list.push({
         id: 'cash-flow-alert',
         title: t('تنبيه التدفق النقدي', 'Cash flow alert'),
-        detail: t('المصروفات المسجلة تتجاوز الدخل الحالي', 'Recorded expenses exceed current income'),
+        detail: t('المصروفات المسجلة تتجاوز الدخل في: ', 'Recorded expenses exceed income in: ') + currencies,
         section: 'reports',
       });
     }
