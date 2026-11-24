@@ -1111,6 +1111,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('يجب أن يكون المقدم صفرًا أو أقل من إجمالي قيمة العقار.','The down payment must be zero or less than the total property value.')));
       return;
     }
+    const allPropertyChargeAmounts = [
+      downPaymentAmount,
+      parseFlexibleNumber(schedule.adminFees || 0),
+      parseFlexibleNumber(schedule.insuranceFee || 0),
+      parseFlexibleNumber(schedule.maintenanceDeposit || 0),
+    ];
+    if (schedule.type === 'property' && allPropertyChargeAmounts.some(amount => amount < 0)) {
+      setNotice(text(c('لا يمكن أن تكون قيمة أي رسم عقاري سالبة.','Property charge amounts cannot be negative.')));
+      return;
+    }
     const paidPropertyChargeAmounts = [
       schedule.downPaymentStatus === 'paid' ? downPaymentAmount : 0,
       schedule.adminFeesStatus === 'paid' ? parseFlexibleNumber(schedule.adminFees || 0) : 0,
@@ -1677,6 +1687,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       { type: 'insurance' as const, amount: editingSchedule.insuranceFee, date: editingSchedule.insuranceDate, status: editingSchedule.insuranceStatus, label: 'تأمين العقار', category: 'تأمين عقار' },
       { type: 'maintenanceDeposit' as const, amount: editingSchedule.maintenanceDeposit, date: editingSchedule.maintenanceDate, status: editingSchedule.maintenanceDepositStatus, label: 'وديعة الصيانة', category: 'وديعة صيانة' },
     ];
+    const invalidPropertyChargeAmount = editingSchedule.scheduleType === 'property' &&
+      propertyCharges.some(charge => parseFlexibleNumber(charge.amount || 0) < 0);
+    if (invalidPropertyChargeAmount) {
+      setNotice(text(c('لا يمكن أن تكون قيمة أي رسم عقاري سالبة.','Property charge amounts cannot be negative.')));
+      return;
+    }
     const paidPropertyCharges = editingSchedule.scheduleType === 'property'
       ? propertyCharges.filter(charge => charge.status === 'paid' && parseFlexibleNumber(charge.amount || 0) > 0)
       : [];
@@ -2212,12 +2228,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>
           <label>{text(c('ملاحظات المقدم','Down payment notes'))}<input value={editingSchedule.downPaymentNotes} onChange={e=>setEditingSchedule({...editingSchedule,downPaymentNotes:e.target.value})} placeholder={text(c('ملاحظات اختيارية','Optional notes'))}/></label>
 <div className="aw-form-grid">
-  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="text" inputMode="decimal" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
+  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="number" min="0" step="0.001" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
   <label>{text(c('حالة الرسوم الإدارية','Administrative fees status'))}<select value={editingSchedule.adminFeesStatus} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
 </div>
 <div className="aw-form-grid">
   <label>{text(c('تاريخ الرسوم الإدارية','Administrative fees date'))}<input type="date" value={editingSchedule.adminFeesDate} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesDate:e.target.value})}/></label>
-  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="text" inputMode="decimal" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
+  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="number" min="0" step="0.001" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
 </div>
 <div className="aw-form-grid">
   <label>{text(c('حالة التأمين','Insurance status'))}<select value={editingSchedule.insuranceStatus} onChange={e=>setEditingSchedule({...editingSchedule,insuranceStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
@@ -3725,12 +3741,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div className="aw-form-grid">
           </div>
 <div className="aw-form-grid">
-  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="text" inputMode="decimal" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
+  <label>{text(c('المصاريف الإدارية','Administrative fees'))}<input type="number" min="0" step="0.001" value={editingSchedule.adminFees} onChange={e=>setEditingSchedule({...editingSchedule,adminFees:e.target.value})}/></label>
   <label>{text(c('حالة الرسوم الإدارية','Administrative fees status'))}<select value={editingSchedule.adminFeesStatus} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
 </div>
 <div className="aw-form-grid">
   <label>{text(c('تاريخ الرسوم الإدارية','Administrative fees date'))}<input type="date" value={editingSchedule.adminFeesDate} onChange={e=>setEditingSchedule({...editingSchedule,adminFeesDate:e.target.value})}/></label>
-  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="text" inputMode="decimal" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
+  <label>{text(c('رسوم التأمين','Insurance fee'))}<input type="number" min="0" step="0.001" value={editingSchedule.insuranceFee} onChange={e=>setEditingSchedule({...editingSchedule,insuranceFee:e.target.value})}/></label>
 </div>
 <div className="aw-form-grid">
   <label>{text(c('حالة التأمين','Insurance status'))}<select value={editingSchedule.insuranceStatus} onChange={e=>setEditingSchedule({...editingSchedule,insuranceStatus:e.target.value as 'paid'|'upcoming'})}><option value="upcoming">{text(c('قادم / غير مدفوع','Upcoming / unpaid'))}</option><option value="paid">{text(c('مدفوع','Paid'))}</option></select></label>
