@@ -36,6 +36,18 @@ describe('selected financial regression coverage', () => {
     expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
   });
 
+  it('does not post either side of an incomplete cross-currency transfer', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-kwd', title: 'KWD account', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-egp', title: 'EGP account', kind: 'bank', amount: '1000.000', openingBalance: '1000.000', currency: 'EGP', date: '2026-11-01' },
+      { id: 'incomplete-transfer', title: 'Incomplete transfer', kind: 'transfer', amount: '10.000', currency: 'KWD', toCurrency: 'EGP', fromAccountId: 'bank-kwd', toAccountId: 'bank-egp', date: '2026-11-02' },
+    ];
+
+    const balances = computeAccountBalances(rows);
+    expect(balances['bank-kwd']).toBe(100);
+    expect(balances['bank-egp']).toBe(1000);
+  });
+
   it('excludes pending income, expenses, and transfers from posted account balances', () => {
     const rows: FinanceRecord[] = [
       { id: 'bank-one', title: 'Bank one', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
