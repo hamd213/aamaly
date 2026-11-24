@@ -918,7 +918,7 @@ export function buildFinancialContextForAI(
 ): string {
   const ar = language === 'ar';
   const real = (sec: string) => (workspaceData[sec] ?? []).filter(r => !r.isDemo);
-  const moneyRows = real('money');
+  const moneyRows = real('money').filter(row => row.status !== 'pending');
   const accounts = computeAccountBalanceList(moneyRows);
   const currencyTotals = computeCurrencyTotals(moneyRows);
   const todayStr = referenceDate || localIsoDate();
