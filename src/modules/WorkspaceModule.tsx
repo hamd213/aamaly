@@ -329,21 +329,24 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     const salaryRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
     const isSalaryRow = (row: RecordItem) => /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '));
     const leaveMonthEnd = profile.scenario === 'leave' && profile.vacationStart
-      ? new Date(Number(profile.vacationStart.slice(0,4)), Number(profile.vacationStart.slice(5,7)), 0).toISOString().slice(0,10)
+      ? (() => { const year = Number(profile.vacationStart.slice(0,4)); const month = Number(profile.vacationStart.slice(5,7)); const last = new Date(year, month, 0).getDate(); return year + '-' + String(month).padStart(2,'0') + '-' + String(last).padStart(2,'0'); })()
       : end;
     let hasSalaryPlan = false;
     for (const row of salaryRows) {
       const isSalary = isSalaryRow(row);
-      if (isSalary) hasSalaryPlan = true;
       const rowEnd = profile.scenario === 'leave' && isSalary ? leaveMonthEnd : end;
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
       if (!start || start > rowEnd || (row.endDate && row.endDate < todayDate)) continue;
+      if (isSalary) hasSalaryPlan = true;
       const dueDates: string[] = [];
-      if (recurrence === 'once') dueDates.push(row.date || start);
+      if (recurrence === 'once') {
+        const oneTimeDate = row.date || start;
+        if (oneTimeDate <= rowEnd) dueDates.push(oneTimeDate);
+      }
       else {
         const cursor = new Date(start + 'T12:00:00');
-        const stop = new Date(end + 'T12:00:00');
+        const stop = new Date(rowEnd + 'T12:00:00');
         let guard = 0;
         while (cursor <= stop && guard++ < 600) {
           const due = new Date(cursor.getFullYear(), cursor.getMonth(), Math.min(row.dueDay || Number(start.slice(-2)) || 1, new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()));
