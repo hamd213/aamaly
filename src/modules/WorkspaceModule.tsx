@@ -320,6 +320,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
   const projection = useMemo(() => {
     const income: Record<string, number> = {};
     const dueCommitments: Record<string, number> = {};
+    const futureCommitments: Record<string, number> = {};
     const dueInstallments: Record<string, number> = {};
     const outstandingInstallments: Record<string, number> = {};
     const todayDate = today();
@@ -330,7 +331,11 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       const start = row.startDate || row.date;
       if (!start || start > end || (row.endDate && row.endDate < todayDate)) continue;
       const dueDates: string[] = [];
-      if (recurrence === 'once') dueDates.push(row.date || start);
+      if (recurrence === 'once') {
+        const oneTimeDate = row.date || start;
+        dueDates.push(oneTimeDate);
+        if (oneTimeDate > end && row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      }
       else {
         const cursor = new Date(start + 'T12:00:00');
         const stop = new Date(end + 'T12:00:00');
@@ -380,7 +385,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
-    return { income, dueCommitments, dueInstallments, outstandingInstallments };
+    return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
   }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart) : profile.travelDate;
   const serviceDays = dateDaysBetween(profile.serviceStartDate, employmentEndDate);
@@ -392,7 +397,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
   const indemnityReviewRequired = profile.contractType === 'fixed' && profile.terminationReason === 'resignation';
   const indemnity = indemnityReviewRequired ? 0 : grossIndemnity * indemnityFactor;
   const leaveDaysAccrued = Math.max(0, parseFlexibleNumber(profile.leaveBalance || 0) + dateDaysBetween(profile.leaveBalanceDate, employmentEndDate) * 30 / 365.25);
-  const leaveDaysUsed = profile.vacationStart && profile.vacationStart <= employmentEndDate ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
+  const leaveDaysUsed = profile.vacationStart && profile.vacationStart >= profile.leaveBalanceDate && profile.vacationStart <= employmentEndDate ? Math.max(0, parseFlexibleNumber(profile.vacationDays || 0)) : 0;
   const remainingLeave = Math.max(0, leaveDaysAccrued - leaveDaysUsed);
   const leaveCash = profile.scenario === 'termination' ? remainingLeave * dailyWage : 0;
   const projectedCash: Record<string, number> = { ...cash };
@@ -403,9 +408,17 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     addCurrency(projectedCash, 'KWD', indemnity);
     addCurrency(projectedCash, 'KWD', leaveCash);
   }
+  const cashAfterCloseAll: Record<string, number> = { ...projectedCash };
+  for (const cur of new Set([...Object.keys(projectedCash), ...Object.keys(projection.outstandingInstallments), ...Object.keys(projection.futureCommitments)])) {
+    const cardOutstanding = cur === 'KWD' ? cardSummary.totalOutstanding : 0;
+    const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
+    const futureInstallments = Math.max(0, (projection.outstandingInstallments[cur] || 0) - cardOutstanding - (projection.dueInstallments[cur] || 0));
+    const remainingCardDebt = Math.max(0, cardOutstanding - cardDue);
+    addCurrency(cashAfterCloseAll, cur, -(futureInstallments + remainingCardDebt + (projection.futureCommitments[cur] || 0)));
+  }
   const vacationMonthSalary = wage;
   const format = (amount: number, currency: string) => new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(amount) + ' ' + currency;
-  const currencies = Array.from(new Set([...Object.keys(cash), ...Object.keys(projection.income), ...Object.keys(projection.dueCommitments), ...Object.keys(projection.dueInstallments), ...(profile.scenario === 'termination' ? ['KWD'] : [])]));
+  const currencies = Array.from(new Set([...Object.keys(cash), ...Object.keys(projection.income), ...Object.keys(projection.dueCommitments), ...Object.keys(projection.dueInstallments), ...Object.keys(projection.futureCommitments), ...(profile.scenario === 'termination' ? ['KWD'] : [])]));
   return <section className="aw-panel aw-employment-planner">
     <div className="aw-panel-heading"><div><h2>{text('حاسبة السفر والإجازات ونهاية الخدمة','Travel, leave & end-of-service planner')}</h2><p>{text('قارن بين إجازة والعودة للكويت أو إنهاء الخدمة نهائياً. الحساب تقديري ويعتمد على البيانات التي تدخلها والسجلات المسجلة في أعمالي.','Compare annual leave with returning to Kuwait or permanently ending employment. Estimates use your inputs and records in Aamaly.')}</p></div><span className="aw-footnote">{saved ? text('الإعدادات محفوظة على هذا الجهاز','Settings saved on this device') : text('تعذر حفظ الإعدادات','Could not save settings')}</span></div>
     <div className="aw-form-grid">
@@ -420,7 +433,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       <label>{text('بداية الإجازة السنوية المخططة','Planned annual leave start')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>\n      <label>{text('تاريخ العودة من الإجازة','Return from annual leave')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>\n      <label>{text('عدد أيام الإجازة','Annual leave days')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
     </div>
     <div className="aw-report-list">
-      <div><span>{text('مدة الخدمة حتى تاريخ الإنهاء','Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
+      <div><span>{text(profile.scenario === 'leave' ? 'مدة الخدمة حتى العودة' : 'مدة الخدمة حتى تاريخ الإنهاء',profile.scenario === 'leave' ? 'Service period through return' : 'Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
       <div><span>{text('رصيد الإجازات المتوقع','Projected annual leave balance')}</span><strong>{remainingLeave.toFixed(2)} {text('يوم','days')}</strong></div>
       {profile.scenario === 'leave' ? <>
         <div><span>{text('الراتب المتوقع في شهر الإجازة (للمراجعة، لا يُضاف مرتين)','Expected salary in leave month (reference; not double-counted)')}</span><strong>{format(vacationMonthSalary, 'KWD')}</strong></div>
@@ -436,7 +449,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
       {currencies.map(cur=><div key={'income-'+cur}><span>{text('رواتب / إيرادات متوقعة حتى التاريخ','Expected income through date')} · {cur}</span><strong>{format(projection.income[cur] || 0,cur)}</strong></div>)}
       {currencies.map(cur=><div key={'due-'+cur}><span>{text('التزامات وأقساط مستحقة حتى التاريخ','Commitments and installments due through date')} · {cur}</span><strong>− {format((projection.dueCommitments[cur] || 0)+(projection.dueInstallments[cur] || 0),cur)}</strong></div>)}
       {currencies.map(cur=><div className="aw-total" key={'net-'+cur}><span>{text('صافي الكاش المتوقع','Projected cash')} · {cur}</span><strong>{format(projectedCash[cur] || 0,cur)}</strong></div>)}
-      {profile.scenario === 'termination' && <div><span>{text('إجمالي الأقساط ومديونية البطاقات غير المسددة (للمراجعة)','All unpaid installments and card balances (reference)')}</span><strong>{Object.entries(projection.outstandingInstallments).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div>}
+      {profile.scenario === 'termination' && <><div><span>{text('إجمالي الأقساط ومديونية البطاقات غير المسددة','All unpaid installments and card balances')}</span><strong>{Object.entries(projection.outstandingInstallments).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div><div className="aw-total"><span>{text('صافي الكاش لو قفلت كل الأقساط والبطاقات والالتزامات المسجلة','Cash after closing all installments, cards and recorded one-time commitments')}</span><strong>{Object.entries(cashAfterCloseAll).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div></>}
     </div>
     <p className="aw-footnote">{text('تنبيه: التقدير لا ينشئ أو يسدد أي حركة. يشمل المستحق الحالي للبطاقات، لكن لا يشمل القروض غير المسجلة كالتزامات/أقساط. مكافأة نهاية الخدمة محسوبة مبدئياً للعامل الشهري وفق المواد 51–53. الاستقالة من عقد محدد المدة قبل انتهائه قد يترتب عليها تعويض وفق المادة 47؛ راجع العقد والقوى العاملة قبل الاعتماد النهائي.','Estimate only: no transactions are created or paid. Current credit-card dues are included; loans are not included unless recorded as obligations/installments. Indemnity is a preliminary monthly-worker estimate under Articles 51–53. Resigning from a fixed-term contract before expiry may trigger compensation under Article 47; verify the contract and applicable rules before relying on it.')}</p>
   </section>;
