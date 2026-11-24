@@ -399,10 +399,10 @@ export function computePropertyFinancials(
       }))
     : maintenanceIsPaid ? maintenanceDeposit : 0;
   const maintenanceOwnerPaid = hasExplicitMaintenanceRow
-    ? sumMoneyValues(maintenanceRows.flatMap(row => {
-        if (row.payments?.length) return row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0);
-        if (row.tranches?.length) return [sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare];
-        return row.status === 'paid' ? [parseFlexibleNumber(row.amount || 0) * ownerShare] : [];
+    ? sumMoneyValues(maintenanceRows.map(row => {
+        if (row.payments?.length) return sumMoneyValues(row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0));
+        if (row.tranches?.length) return sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare;
+        return row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0;
       }))
     : sumMoneyValues([maintenancePaid * ownerShare]);
 
@@ -425,10 +425,10 @@ export function computePropertyFinancials(
     ? Math.max(0, sumMoneyValues([totalCost, -totalPaid]))
     : Math.max(0, totalCost);
 
-  const ownerPaidInstallments = sumMoneyValues(regularRows.flatMap(row => {
-    if (row.payments?.length) return row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0);
-    if (row.tranches?.length) return [sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare];
-    return row.status === 'paid' ? [parseFlexibleNumber(row.amount || 0) * ownerShare] : [];
+  const ownerPaidInstallments = sumMoneyValues(regularRows.map(row => {
+    if (row.payments?.length) return sumMoneyValues(row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0));
+    if (row.tranches?.length) return sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare;
+    return row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0;
   }));
 
   const ownerTotalCost = sumMoneyValues([totalCost * ownerShare]);
