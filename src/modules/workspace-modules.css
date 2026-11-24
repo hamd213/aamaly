@@ -7417,41 +7417,139 @@
 @media(max-width:720px){.aw-wealth-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.aw-wealth-metrics .aw-total{grid-column:1/-1}}
 
 
-/* Credit cards: use a real landscape card proportion on phones and desktops. */
+/* Credit cards: spacious, non-clipping card layout so all 2x2 metrics, fees and actions remain clearly visible. */
 .fc-card.fc-credit-compact {
-  flex: 0 0 min(100%, 390px);
-  width: 100%;
-  aspect-ratio: 1.586 / 1;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 min(88vw, 378px);
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: auto;
   min-height: 0;
   height: auto;
-  border-radius: 16px;
+  border-radius: 20px;
+}
+.fc-card.fc-credit-compact:only-child {
+  flex: 0 0 100%;
+  max-width: 420px;
 }
 .fc-credit-compact .fc-card-inner {
   box-sizing: border-box;
-  height: 100%;
-  min-height: 0;
-  padding: 11px 13px;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  gap: 5px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 100%;
+  padding: 17px 16px 15px;
+  gap: 11px;
 }
-.fc-credit-compact .fc-card-top { align-items: center; gap: 8px; }
-.fc-credit-compact .fc-card-title { font-size: 16px; }
-.fc-credit-compact .fc-card-type { font-size: 9px; }
-.fc-credit-compact .fc-card-chip-row { min-height: 26px; margin: 0; }
-.fc-credit-compact .fc-chip-svg { width: 38px; height: 28px; }
-.fc-credit-compact .fc-credit-wordmark strong { font-size: 18px; }
-.fc-credit-compact .fc-credit-wordmark span { font-size: 7px; }
-.fc-credit-compact .fc-card-digits { margin: 0; padding: 0 2px; font-size: 10px; }
-.fc-credit-compact .fc-metrics-grid { align-self: stretch; gap: 4px; }
-.fc-credit-compact .fc-metric-box { min-height: 0; padding: 4px 6px; gap: 2px; }
-.fc-credit-compact .fc-metric-box span { font-size: 8px; }
-.fc-credit-compact .fc-metric-box strong { font-size: 12px; }
-.fc-credit-compact .fc-usage-track { margin: 0; height: 3px; }
-.fc-credit-compact .fc-card-footer { padding: 0; gap: 4px; }
-.fc-credit-compact .fc-card-meta-line { font-size: 8px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fc-credit-compact .fc-card-footer-actions { gap: 6px; }
-.fc-credit-compact .fc-select-btn { min-height: 28px; padding: 0 9px; font-size: 9px; }
+.fc-credit-compact .fc-card-top {
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.fc-credit-compact .fc-card-title { font-size: 18px; line-height: 1.25; min-width: 0; }
+.fc-credit-compact .fc-card-type { font-size: 11px; padding-top: 3px; flex-shrink: 0; }
+.fc-credit-compact .fc-card-chip-row { min-height: 32px; margin: 0; }
+.fc-credit-compact .fc-chip-svg { width: 42px; height: 31px; }
+.fc-credit-compact .fc-credit-wordmark strong { font-size: 20px; }
+.fc-credit-compact.fc-warba-world .fc-credit-wordmark strong { font-size: 22px; }
+.fc-credit-compact .fc-credit-wordmark span { font-size: 9px; }
+.fc-credit-compact .fc-card-digits { margin: 0; padding: 0 2px; min-height: 22px; font-size: 14px; }
+.fc-credit-compact .fc-metrics-grid {
+  width: 100%;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+  padding: 2px 0;
+}
+.fc-credit-compact .fc-metric-box {
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  justify-content: space-between;
+  gap: 5px;
+  background: rgba(10, 8, 12, 0.56);
+  border: 1px solid rgba(232, 198, 144, 0.28);
+}
+.fc-credit-compact .fc-metric-box.is-emphasis {
+  background: rgba(16, 12, 16, 0.70);
+  border-color: rgba(238, 206, 152, 0.50);
+}
+.fc-kfh-classic.fc-credit-compact .fc-metric-box {
+  background: rgba(6, 26, 22, 0.62);
+  border-color: rgba(229, 201, 135, 0.30);
+}
+.fc-kfh-classic.fc-credit-compact .fc-metric-box.is-emphasis {
+  background: rgba(8, 34, 28, 0.78);
+  border-color: rgba(229, 201, 135, 0.56);
+}
+.fc-warba-world.fc-credit-compact .fc-metric-box {
+  background: rgba(12, 15, 20, 0.68);
+  border-color: rgba(214, 222, 234, 0.24);
+}
+.fc-warba-world.fc-credit-compact .fc-metric-box.is-emphasis {
+  background: rgba(20, 24, 32, 0.82);
+  border-color: rgba(226, 232, 242, 0.48);
+}
+.fc-warba-world.fc-credit-compact .fc-metrics-grid::before {
+  background: linear-gradient(90deg, transparent 0%, rgba(204, 212, 224, 0.72) 32%, rgba(240, 244, 250, 0.92) 50%, rgba(204, 212, 224, 0.72) 68%, transparent 100%);
+}
+.fc-warba-world.fc-credit-compact .fc-metrics-grid::after {
+  background: linear-gradient(180deg, transparent 0%, rgba(204, 212, 224, 0.72) 32%, rgba(240, 244, 250, 0.92) 50%, rgba(204, 212, 224, 0.72) 68%, transparent 100%);
+}
+.fc-credit-compact .fc-metric-box span {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgba(244, 228, 202, 0.90);
+  white-space: normal;
+}
+.fc-warba-world.fc-credit-compact .fc-metric-box span {
+  color: rgba(226, 232, 240, 0.88);
+}
+.fc-credit-compact .fc-metric-box strong {
+  font-size: clamp(13.5px, 3.6vw, 16px);
+  font-weight: 850;
+  line-height: 1.25;
+  color: #FFFDF9;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+.fc-credit-compact .fc-usage-track { margin: 0; height: 5px; }
+.fc-credit-compact .fc-card-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  gap: 9px;
+  border-top: 1px solid rgba(255, 240, 214, 0.14);
+}
+.fc-credit-compact .fc-card-meta-line {
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  color: rgba(242, 224, 198, 0.86);
+}
+.fc-warba-world.fc-credit-compact .fc-card-meta-line {
+  color: rgba(220, 227, 236, 0.84);
+}
+.fc-credit-compact .fc-card-footer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.fc-credit-compact .fc-select-btn {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* Compact, scroll-safe add/edit dialog with a permanently visible action row. */
 .fc-modal-backdrop { padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
@@ -7487,17 +7585,20 @@
 .fc-modal-actions .fc-submit-btn { min-height: 40px; padding-inline: 20px; }
 .theme-dark .fc-modal-actions { background: linear-gradient(180deg, rgba(35,21,30,.90), #23151E 28%); }
 @media (max-width: 420px) {
-  .fc-credit-compact .fc-card-inner { padding: 9px 10px; gap: 4px; }
-  .fc-credit-compact .fc-card-title { font-size: 14px; }
-  .fc-credit-compact .fc-card-type { font-size: 8px; }
-  .fc-credit-compact .fc-metric-box span { font-size: 7px; }
-  .fc-credit-compact .fc-metric-box strong { font-size: 11px; }
-  .fc-credit-compact .fc-select-btn { padding: 0 7px; font-size: 8px; }
+  .fc-credit-compact .fc-card-inner { padding: 14px 13px 13px; gap: 10px; }
+  .fc-credit-compact .fc-card-title { font-size: 16.5px; }
+  .fc-credit-compact .fc-card-type { font-size: 10.5px; }
+  .fc-credit-compact .fc-metrics-grid { gap: 8px; }
+  .fc-credit-compact .fc-metric-box { min-height: 54px; padding: 9px; }
+  .fc-credit-compact .fc-metric-box span { font-size: 11px; }
+  .fc-credit-compact .fc-metric-box strong { font-size: 13px; }
+  .fc-credit-compact .fc-card-meta-line { font-size: 11px; }
+  .fc-credit-compact .fc-select-btn { min-height: 38px; padding: 0 8px; font-size: 11.5px; }
   .fc-modal-backdrop > form.fc-panel { padding: 12px; gap: 8px; max-height: 86dvh; }
 }
 @media (min-width: 780px) {
-  .fc-carousel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
-  .fc-card.fc-credit-compact { flex: initial; max-width: 390px; }
+  .fc-carousel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+  .fc-card.fc-credit-compact { flex: initial; width: 100%; max-width: 460px; }
 }
 
 
