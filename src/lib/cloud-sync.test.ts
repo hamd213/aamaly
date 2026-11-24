@@ -190,6 +190,27 @@ describe('cloud-sync helpers', () => {
     expect(rows.map(row => row.id)).toEqual(['acc-cloud']);
   });
 
+  it('merges local-only credit-card activity and control-center history after a successful upload', () => {
+    const local = {
+      'aamaly-credit-cards-v1': {
+        cards: [{ id: 'card-local', title: 'Local card', updatedAt: '2026-11-24T12:00:00.000Z' }],
+        moves: [{ id: 'move-local', cardId: 'card-local', amount: '25.000', updatedAt: '2026-11-24T12:01:00.000Z' }],
+      },
+      'aamaly-control-center-history-v1': [
+        { id: 'history-local', at: '2026-11-24T12:02:00.000Z', snapshot: '{"version":1}' },
+      ],
+    };
+    const cloud = {
+      'aamaly-credit-cards-v1': { cards: [], moves: [] },
+      'aamaly-control-center-history-v1': [],
+    };
+    const resolved = resolveRealtimeData(local, cloud, false);
+    const cards = resolved['aamaly-credit-cards-v1'] as { cards: Array<{ id: string }>; moves: Array<{ id: string }> };
+    expect(cards.cards.map(row => row.id)).toEqual(['card-local']);
+    expect(cards.moves.map(row => row.id)).toEqual(['move-local']);
+    expect(resolved['aamaly-control-center-history-v1']).toHaveLength(1);
+  });
+
   it('preserves concurrent local additions and applies explicit remote deletion tombstones', () => {
     const deletedAt = '2026-11-23T12:30:00.000Z';
     const local = {
