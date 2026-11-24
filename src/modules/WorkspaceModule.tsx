@@ -516,8 +516,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (deletedIds.length) recordDeletedIds(deletedIds);
         if (restoredIds.length) restoreDeletedIds(restoredIds);
         const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
-        const skipUndo = localStorage.getItem('aamaly-undo-skip-next-v1') === '1';
-        if (skipUndo) localStorage.removeItem('aamaly-undo-skip-next-v1');
+        const skipUndoValue = Number(localStorage.getItem('aamaly-undo-skip-next-v1'));
+        const skipUndo = Number.isFinite(skipUndoValue) && skipUndoValue > 0 && Date.now() - skipUndoValue < 5000;
+        if (localStorage.getItem('aamaly-undo-skip-next-v1')) localStorage.removeItem('aamaly-undo-skip-next-v1');
         else {
           const undoEntries = buildWorkspaceUndoEntries(previous, all as Record<string, unknown>);
           if (undoEntries.length) {
