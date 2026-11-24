@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
@@ -9,6 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { computePropertyFinancials, computeSmartGoalPlans, readCreditCardStore, shiftYearMonth, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
@@ -450,8 +451,52 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           })
         ]
       : all[section] ?? [];
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); localStorage.setItem('aamaly-demo-seeded-v1', 'yes'); window.dispatchEvent(new Event('aamaly-workspace-updated')); } catch { setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.'))); } }, [all]);
-  useEffect(() => { const refreshFromLedger = () => { const latest = readAll(); setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest); }; window.addEventListener('aamaly-workspace-updated', refreshFromLedger); return () => window.removeEventListener('aamaly-workspace-updated', refreshFromLedger); }, []);
+  const didMountWorkspaceRef = useRef(false);
+  const lastAuditSnapshotRef = useRef('');
+  const skipAuditSnapshotRef = useRef('');
+  useEffect(() => {
+    const serialized = JSON.stringify(all);
+    if (!didMountWorkspaceRef.current) {
+      didMountWorkspaceRef.current = true;
+      lastAuditSnapshotRef.current = serialized;
+      return;
+    }
+    try {
+      if (skipAuditSnapshotRef.current !== serialized) {
+        let previous: Record<string, unknown> = {};
+        try { previous = JSON.parse(lastAuditSnapshotRef.current || '{}') as Record<string, unknown>; } catch { /* Start a fresh audit baseline if the prior snapshot is malformed. */ }
+        const entries = buildWorkspaceAuditEntries(previous, all as Record<string, unknown>);
+        if (entries.length) {
+          try { localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(appendAuditEntries(readAuditLog(), entries))); }
+          catch { /* Audit logging is best-effort and must never block saving business records. */ }
+        }
+      }
+      skipAuditSnapshotRef.current = '';
+      lastAuditSnapshotRef.current = serialized;
+      localStorage.setItem(STORAGE_KEY, serialized);
+      localStorage.setItem('aamaly-demo-seeded-v1', 'yes');
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    } catch {
+      setNotice(text(c('مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بيانات غير لازمة.','Storage is full. Export a backup and remove unnecessary data.')));
+    }
+  }, [all]);
+  useEffect(() => {
+    const refreshFromLedger = () => {
+      const latest = readAll();
+      setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest);
+    };
+    const refreshFromCloud = () => {
+      const incoming = readAll();
+      skipAuditSnapshotRef.current = JSON.stringify(incoming);
+      refreshFromLedger();
+    };
+    window.addEventListener('aamaly-workspace-updated', refreshFromLedger);
+    window.addEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', refreshFromLedger);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
+    };
+  }, []);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
     ...prev,
     [section]: next,
