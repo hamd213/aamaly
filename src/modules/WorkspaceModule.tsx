@@ -327,10 +327,18 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     const todayDate = today();
     const end = profile.scenario === 'leave' ? profile.vacationStart : profile.travelDate;
     const salaryRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
+    const isSalaryRow = (row: RecordItem) => /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '));
+    const leaveMonthEnd = profile.scenario === 'leave' && profile.vacationStart
+      ? new Date(Number(profile.vacationStart.slice(0,4)), Number(profile.vacationStart.slice(5,7)), 0).toISOString().slice(0,10)
+      : end;
+    let hasSalaryPlan = false;
     for (const row of salaryRows) {
+      const isSalary = isSalaryRow(row);
+      if (isSalary) hasSalaryPlan = true;
+      const rowEnd = profile.scenario === 'leave' && isSalary ? leaveMonthEnd : end;
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
-      if (!start || start > end || (row.endDate && row.endDate < todayDate)) continue;
+      if (!start || start > rowEnd || (row.endDate && row.endDate < todayDate)) continue;
       const dueDates: string[] = [];
       if (recurrence === 'once') dueDates.push(row.date || start);
       else {
@@ -340,7 +348,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
         while (cursor <= stop && guard++ < 600) {
           const due = new Date(cursor.getFullYear(), cursor.getMonth(), Math.min(row.dueDay || Number(start.slice(-2)) || 1, new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()));
           const iso = [due.getFullYear(), String(due.getMonth()+1).padStart(2,'0'), String(due.getDate()).padStart(2,'0')].join('-');
-          if (iso >= todayDate && iso <= end && (!row.endDate || iso <= row.endDate)) dueDates.push(iso);
+          if (iso >= todayDate && iso <= rowEnd && (!row.endDate || iso <= row.endDate)) dueDates.push(iso);
           if (recurrence === 'yearly') cursor.setFullYear(cursor.getFullYear()+1); else cursor.setMonth(cursor.getMonth()+1);
         }
       }
@@ -350,7 +358,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
         addCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
-    const commitmentRows = [...new Map([
+    if (profile.scenario === 'leave' && wage > 0 && !hasSalaryPlan) addCurrency(income, 'KWD', wage);\n    const commitmentRows = [...new Map([
       ...(all.commitments || []),
       ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
       ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
@@ -395,7 +403,7 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
-  }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  }, [all.salary, all.commitments, all.installments, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart) : profile.travelDate;
   const serviceDays = dateDaysBetween(profile.serviceStartDate, employmentEndDate);
   const serviceYears = serviceDays / 365.25;
