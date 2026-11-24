@@ -359,7 +359,34 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
         addCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
-    if (profile.scenario === 'leave' && wage > 0 && !hasSalaryPlan) addCurrency(income, 'KWD', wage);\n    const commitmentRows = [...new Map([
+    if (wage > 0) {
+      const targetMonth = (profile.scenario === 'leave' ? profile.vacationStart : end).slice(0,7);
+      const monthCursor = new Date(todayDate.slice(0,7) + '-01T12:00:00');
+      const monthStop = new Date(targetMonth + '-01T12:00:00');
+      let monthGuard = 0;
+      while (monthCursor <= monthStop && monthGuard++ < 240) {
+        const month = monthCursor.getFullYear() + '-' + String(monthCursor.getMonth()+1).padStart(2,'0');
+        const hasPlannedSalary = salaryRows.some(row => {
+          if (!isSalaryRow(row)) return false;
+          const recurrence = row.recurrence || 'once';
+          const startMonth = (row.startDate || row.date || '').slice(0,7);
+          const endMonth = (row.endDate || '9999-12').slice(0,7);
+          return recurrence === 'once' ? (row.date || '').slice(0,7) === month : recurrence === 'yearly'
+            ? startMonth <= month && endMonth >= month && (row.startDate || row.date || '').slice(5,7) === month.slice(5,7)
+            : startMonth <= month && endMonth >= month;
+        });
+        if (!hasPlannedSalary) {
+          const year = monthCursor.getFullYear();
+          const monthNumber = monthCursor.getMonth()+1;
+          const lastDay = new Date(year, monthNumber, 0).getDate();
+          const payday = year + '-' + String(monthNumber).padStart(2,'0') + '-' + String(Math.min(salaryDay, lastDay)).padStart(2,'0');
+          const paydayLimit = profile.scenario === 'leave' && month === targetMonth ? leaveMonthEnd : end;
+          if (payday >= todayDate && payday <= paydayLimit) addCurrency(income, 'KWD', wage);
+        }
+        monthCursor.setMonth(monthCursor.getMonth()+1);
+      }
+    }
+    const commitmentRows = [...new Map([
       ...(all.commitments || []),
       ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
       ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
