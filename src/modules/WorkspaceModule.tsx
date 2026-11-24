@@ -4141,7 +4141,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     {selected === 'warba-credit' && cards.find(card=>card.id==='warba-credit')?.repaymentScheduleCreated && (
       <div className="fc-panel fc-rules-panel fc-warba-schedule">
         <h2>{text('جدول سداد فيزا وربة المرن','Warba flexible repayment schedule')}</h2>
-        <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من الحد الشهري المسجل للبطاقة.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above the card's configured monthly cap automatically reduce the next months’ balance.')}</p>
+        <p>{text('يعرض الرصيد الافتتاحي والمشتريات والسداد الفعلي والمبلغ المطلوب والمتبقي، ويعيد حساب الرصيد تلقائيًا عند سداد مبلغ أكبر من الحد الشهري المسجل للبطاقة.','Tracks opening balance, purchases, actual payments, required repayment and remaining due. Payments above the configured monthly cap automatically reduce the next months’ balance.')}</p>
         <div className="fc-table-wrap">
           <table>
             <thead><tr>
