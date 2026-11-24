@@ -739,8 +739,11 @@ export function computeSmartGoalPlans(
     const start = (row.startDate || row.date || '').slice(0, 7);
     const end = (row.endDate || '').slice(0, 7);
     if (recurrence === 'once') {
-      const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date, salaryDay) : (row.date || '').slice(0, 7);
-      return m === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
+      const dueMonth = row.plannerType === 'commitment' && row.date
+        ? salaryMonthForDueDate(row.date, salaryDay)
+        : (row.date || '').slice(0, 7);
+      const effectiveMonth = dueMonth && dueMonth < month ? month : dueMonth;
+      return effectiveMonth === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
     }
     if (start && start > targetMonth) return 0;
     if (end && end < targetMonth) return 0;
@@ -770,7 +773,8 @@ export function computeSmartGoalPlans(
   const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
   const propertyChargeRows = getUpcomingPropertyCharges(all.installments || []);
   propertyChargeRows.forEach(row => {
-    const dueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+    const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+    const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
     const cur = row.currency || 'KWD';
     const amount = parseFlexibleNumber(row.amount || 0);
     if (dueMonth === month) add(obligations, cur, amount);
@@ -815,7 +819,8 @@ export function computeSmartGoalPlans(
     const rem = installmentRemaining(row);
     if (rem <= 0) return;
     const cur = row.currency || 'KWD';
-    const dueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+    const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
+    const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
     if (dueMonth === month) add(obligations, cur, rem);
     if (monthsWindow.includes(dueMonth)) {
       add(upcoming3mObligations, cur, rem);
