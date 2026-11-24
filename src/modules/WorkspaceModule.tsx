@@ -340,6 +340,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const rate = kwd / egp;
         const updatedAt = data.time_last_update_utc || new Date().toISOString();
         localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify({ rate, updatedAt, nextUpdateUnix: data.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' }));
+        syncNow();
         if (active) { setEgpToKwd(rate); setFxUpdatedAt(updatedAt); }
       } catch { /* retain the last successfully cached rate */ }
     };
