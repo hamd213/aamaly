@@ -228,6 +228,25 @@ describe('selected financial regression coverage', () => {
     expect(reversed.nextWorkspaceData.commitments[0].feeAmount).toBe('10.000');
   });
 
+  it('includes the down payment in property value when no area or asset valuation is available', () => {
+    const summary = computePropertyFinancials(undefined, [{
+      id: 'property-installment-1',
+      title: 'Property installment',
+      amount: '900.000',
+      currency: 'KWD',
+      date: '2026-11-01',
+      status: 'upcoming',
+      scheduleType: 'property',
+      downPayment: '100.000',
+      downPaymentStatus: 'paid',
+    }]);
+
+    expect(summary.propertyValue).toBe(1000);
+    expect(summary.totalCost).toBe(1000);
+    expect(summary.totalPaid).toBe(100);
+    expect(summary.ownerLiability).toBe(900);
+  });
+
   it('reconciles shared property ownership, maintenance deposit, down payment, and partial owner/partner payments consistently', () => {
     const asset: FinanceRecord = {
       id: 'prop-1',
