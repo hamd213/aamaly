@@ -458,30 +458,30 @@ export function computeSalaryMonthKpis(
   const incomeItems = curItems.filter(r => r.plannerType === 'income');
   const commitmentItems = curItems.filter(r => r.plannerType === 'commitment');
 
-  const expectedIncomeTotal = incomeItems.reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-  const receivedIncome = incomeItems
+  const expectedIncomeTotal = sumMoneyValues(incomeItems.map(r => r.amount || 0));
+  const receivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status === 'received')
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
-  const unreceivedIncome = incomeItems
+    .map(r => r.actualAmount ?? r.amount ?? 0));
+  const unreceivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status !== 'received')
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-  const unpostedReceivedIncome = incomeItems
+    .map(r => r.amount || 0));
+  const unpostedReceivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status === 'received' && !r.accountId)
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+    .map(r => r.actualAmount ?? r.amount ?? 0));
 
-  const expectedCommitments = commitmentItems
+  const expectedCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status !== 'paid')
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
-  const paidCommitments = commitmentItems
+    .map(r => r.amount || 0));
+  const paidCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status === 'paid')
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
-  const unpostedPaidCommitments = commitmentItems
+    .map(r => r.actualAmount ?? r.amount ?? 0));
+  const unpostedPaidCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status === 'paid' && !r.accountId)
-    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+    .map(r => r.actualAmount ?? r.amount ?? 0));
 
-  const totalExpectedAvailable = openingBalance + unreceivedIncome + unpostedReceivedIncome;
-  const expectedRemaining = totalExpectedAvailable - expectedCommitments - unpostedPaidCommitments;
-  const actualRemaining = openingBalance + unpostedReceivedIncome - unpostedPaidCommitments;
+  const totalExpectedAvailable = sumMoneyValues([openingBalance, unreceivedIncome, unpostedReceivedIncome]);
+  const expectedRemaining = sumMoneyValues([totalExpectedAvailable, -expectedCommitments, -unpostedPaidCommitments]);
+  const actualRemaining = sumMoneyValues([openingBalance, unpostedReceivedIncome, -unpostedPaidCommitments]);
 
   return {
     openingBalance,
