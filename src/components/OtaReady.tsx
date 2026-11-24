@@ -14,6 +14,7 @@ export default function OtaReady({ children }: { children: ReactNode }) {
   const checkForUpdate = useCallback(async () => {
     if (!Capacitor.isNativePlatform()) return;
     setUpdateState('checking');
+    setBusy(false);
     setError('');
     try {
       const state = await OtaKit.getState();
@@ -66,6 +67,7 @@ export default function OtaReady({ children }: { children: ReactNode }) {
         await OtaKit.apply();
       } else {
         setUpdateState('none');
+        setBusy(false);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Update failed');
