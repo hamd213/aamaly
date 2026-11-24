@@ -112,9 +112,13 @@ function App() {
   const t = (ar: string, en: string) => rtl ? ar : en;
   useEffect(() => {
     try {
-      localStorage.setItem('aamaly-read-alerts', JSON.stringify(readAlertIds));
+      const serialized = JSON.stringify(readAlertIds);
+      if (localStorage.getItem('aamaly-read-alerts') !== serialized) {
+        localStorage.setItem('aamaly-read-alerts', serialized);
+        syncNow();
+      }
     } catch { /* ignore */ }
-  }, [readAlertIds]);
+  }, [readAlertIds, syncNow]);
   useEffect(() => {
     const refreshWorkspace = () => {
       try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
@@ -140,7 +144,15 @@ function App() {
   }, [language, dark, syncNow]);
   useEffect(() => { writePreference('aamaly-show-balances', showBalance); syncNow(); }, [showBalance, syncNow]);
   useEffect(() => { writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules); syncNow(); }, [hiddenDashboardModules, syncNow]);
-  useEffect(() => { try { localStorage.setItem('aamaly-chat-messages', JSON.stringify(chatMessages)); } catch { /* optional local history */ } }, [chatMessages]);
+  useEffect(() => {
+    try {
+      const serialized = JSON.stringify(chatMessages);
+      if (localStorage.getItem('aamaly-chat-messages') !== serialized) {
+        localStorage.setItem('aamaly-chat-messages', serialized);
+        syncNow();
+      }
+    } catch { /* optional local history */ }
+  }, [chatMessages, syncNow]);
   useEffect(() => {
     const locked = menuOpen || quickAddOpen || assistantOpen;
     document.body.classList.toggle('aamaly-scroll-locked', locked);
