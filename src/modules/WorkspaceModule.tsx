@@ -299,7 +299,7 @@ const dateDaysBetween = (from: string, to: string) => {
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
   if (Number.isFinite(amount)) target[currency] = (target[currency] || 0) + amount;
 };
-function EmploymentDecisionPlanner({ all, language }: { all: Record<string, RecordItem[]>; language: Lang }) {
+function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
   const [profile, setProfile] = useState<EmploymentProfile>(readEmploymentProfile);
@@ -331,14 +331,12 @@ function EmploymentDecisionPlanner({ all, language }: { all: Record<string, Reco
     const leaveMonthEnd = profile.scenario === 'leave' && profile.vacationStart
       ? (() => { const year = Number(profile.vacationStart.slice(0,4)); const month = Number(profile.vacationStart.slice(5,7)); const last = new Date(year, month, 0).getDate(); return year + '-' + String(month).padStart(2,'0') + '-' + String(last).padStart(2,'0'); })()
       : end;
-    let hasSalaryPlan = false;
     for (const row of salaryRows) {
       const isSalary = isSalaryRow(row);
       const rowEnd = profile.scenario === 'leave' && isSalary ? leaveMonthEnd : end;
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
       if (!start || start > rowEnd || (row.endDate && row.endDate < todayDate)) continue;
-      if (isSalary) hasSalaryPlan = true;
       const dueDates: string[] = [];
       if (recurrence === 'once') {
         const oneTimeDate = row.date || start;
@@ -3082,7 +3080,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
       </header>
 
-      <EmploymentDecisionPlanner all={all} language={language}/>
+      <EmploymentDecisionPlanner all={all} language={language} salaryDay={salaryDay}/>
 
       <div className="sp-month-wrap">
         <label className="sp-month-card">
