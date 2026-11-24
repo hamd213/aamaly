@@ -1800,14 +1800,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if ((row.scheduleId ?? row.id) !== editingSchedule.id) return row;
         const isUnpaidRegular = row.status !== 'paid' && row.rowType !== 'maintenance' && !row.tranches?.length;
         const nextAmount = overrideAmt !== null && isUnpaidRegular ? overrideAmt.toFixed(3) : row.amount;
+        const hasOwnerPayment = row.payments?.some(payment => (payment.payer ?? 'owner') === 'owner') ?? false;
+        const hasHistoricalOwnerPayment = row.status === 'paid' || hasOwnerPayment;
         return {
           ...row,
           related: editingSchedule.scheduleType === 'property' ? cleanTitle : row.related,
           title: row.scheduleType === 'property' ? row.title : cleanTitle,
           scheduleType: editingSchedule.scheduleType,
           currency: editingSchedule.scheduleType === 'association' ? 'EGP' : editingSchedule.currency,
-          accountId: row.status === 'paid' || row.payments?.length ? row.accountId : editingSchedule.accountId || undefined,
-          accountName: row.status === 'paid' || row.payments?.length ? row.accountName : linkedAcc?.title,
+          accountId: hasHistoricalOwnerPayment ? row.accountId : editingSchedule.accountId || undefined,
+          accountName: hasHistoricalOwnerPayment ? row.accountName : linkedAcc?.title,
           area: editingSchedule.scheduleType === 'property' ? editingSchedule.area : undefined,
           pricePerMeter: editingSchedule.scheduleType === 'property' ? editingSchedule.pricePerMeter : undefined,
           downPayment: editingSchedule.scheduleType === 'property' ? editingSchedule.downPayment : undefined,
