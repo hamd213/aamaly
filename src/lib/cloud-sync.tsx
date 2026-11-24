@@ -531,6 +531,19 @@ async function pushCloudSnapshotWithRetry(
   throw new Error('Cloud data kept changing during sync. Local changes were retained for retry.');
 }
 
+/** Replace a user's cloud snapshot only if it has not changed since it was read. */
+export async function replaceCloudSnapshot(
+  userId: string,
+  data: Record<string, unknown>,
+): Promise<CloudSnapshot> {
+  const current = await readCloudSnapshot(userId);
+  const result = await compareAndSwapCloudSnapshot(userId, data, current?.updatedAt ?? null);
+  if (!result.accepted || !result.snapshot) {
+    throw new Error('Cloud data changed during restore. Reload the latest data and try again.');
+  }
+  return result.snapshot;
+}
+
 export function CloudSyncProvider({ user, children }: { user: User; children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
