@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { collectLinkedRecordDeletionIds } from '../domain/record-relations';
 import {
   parseStoredValue,
+  clearUserLocalStorage,
   mergeLocalAndCloudData,
   mergeWorkspaceData,
   mergeCreditCardStores,
@@ -56,6 +57,30 @@ describe('cloud-sync helpers', () => {
       expect(values.get('aamaly-language')).toBe('"ar"');
       expect(values.has('aamaly-dashboard-order-v1')).toBe(false);
       expect(values.get('aamaly-cloud-owner-id')).toBe('user-1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('preserves dirty local data on sign-out but clears it when switching accounts', () => {
+    const storage: Record<string, unknown> & {
+      getItem: (key: string) => string | null;
+      setItem: (key: string, value: string) => void;
+      removeItem: (key: string) => void;
+    } = {
+      'aamaly-cloud-dirty-v1': '1',
+      'aamaly-workspace-v1': '{"money":[{"id":"account-1"}]}',
+      'aamaly-cloud-owner-id': 'user-1',
+      getItem(key) { return typeof this[key] === 'string' ? this[key] as string : null; },
+      setItem(key, value) { this[key] = value; },
+      removeItem(key) { delete this[key]; },
+    };
+    vi.stubGlobal('localStorage', storage);
+    try {
+      expect(clearUserLocalStorage()).toBe(false);
+      expect(storage['aamaly-workspace-v1']).toContain('account-1');
+      expect(clearUserLocalStorage(true)).toBe(true);
+      expect(Object.keys(storage).filter(key => key.startsWith('aamaly-'))).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
     }
