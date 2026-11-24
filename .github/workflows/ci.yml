@@ -31,7 +31,7 @@ jobs:
       - name: Report dependency vulnerabilities
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const r=require('./npm-audit.json'); console.log('npm audit totals: ' + JSON.stringify(r.metadata?.vulnerabilities || {})); for (const [name,v] of Object.entries(r.vulnerabilities || {})) console.log(name + ' | ' + v.severity + ' | direct=' + v.isDirect + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable) + ' | via=' + JSON.stringify(v.via));"
+          node -e "const r=require('./npm-audit.json'); if (r.error || !r.metadata?.vulnerabilities) { console.error('npm audit did not return a valid report'); process.exit(1); } const totals=r.metadata.vulnerabilities; console.log('npm audit totals: ' + JSON.stringify(totals)); for (const [name,v] of Object.entries(r.vulnerabilities || {})) console.log(name + ' | ' + v.severity + ' | direct=' + v.isDirect + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable) + ' | via=' + JSON.stringify(v.via)); if (totals.total > 0) process.exit(1);"
       - name: Run unit tests
         run: npm test
       - name: Type-check and build
