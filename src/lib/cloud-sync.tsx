@@ -103,11 +103,12 @@ export function recordDeletedIds(ids: string[]): void {
   } catch { /* ignore storage errors */ }
 }
 export function restoreDeletedIds(ids: string[]) {
-  if (!ids.length) return;
-  const deleted = readDeletedTombstones();
-  const remove = new Set(ids);
-  const next = deleted.filter(entry => !remove.has(entry.id));
-  try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(next)); } catch { /* Best effort; active records remain saved. */ }
+  if (!ids.length || typeof localStorage === 'undefined') return;
+  try {
+    const deleted = readDeletedTombstones();
+    for (const id of ids) delete deleted[id];
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(deleted));
+  } catch { /* Best effort; active records remain saved. */ }
 }
 
 
