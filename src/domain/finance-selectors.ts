@@ -1,5 +1,12 @@
 import { parseFlexibleNumber } from './money';
 
+function localIsoDate(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export interface FinanceRecord {
   id: string;
   title: string;
@@ -317,7 +324,7 @@ export function computeCurrencyTotals(moneyRows: FinanceRecord[]): Record<string
 }
 
 export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?: string) {
-  const month = targetMonth || new Date().toISOString().slice(0, 7);
+  const month = targetMonth || localIsoDate().slice(0, 7);
   const byCurrency: Record<string, { income: number; expense: number; net: number }> = {};
   const expenseByCategory: Record<string, Record<string, number>> = {};
 
@@ -909,7 +916,7 @@ export function buildFinancialContextForAI(
   const moneyRows = real('money');
   const accounts = computeAccountBalanceList(moneyRows);
   const currencyTotals = computeCurrencyTotals(moneyRows);
-  const todayStr = referenceDate || new Date().toISOString().slice(0, 10);
+  const todayStr = referenceDate || localIsoDate();
   const currentMonth = todayStr.slice(0, 7);
   const prevMonth = shiftYearMonth(currentMonth, -1);
   const cashFlow = computeMonthlyCashFlow(moneyRows, currentMonth);
@@ -978,7 +985,10 @@ export function buildFinancialContextForAI(
       const label = m.kind === 'transfer'
         ? `${m.fromAccount || ''} -> ${m.toAccount || ''}`.trim() || m.title
         : m.title;
-      lines.push(`- ${m.date} | ${m.kind} | ${label}: ${fmtNum(amt, m.currency || 'KWD')}`);
+      const amountLabel = m.kind === 'transfer' && m.toCurrency && m.toCurrency !== m.currency && m.convertedAmount
+        ? `${fmtNum(amt, m.currency || 'KWD')} -> ${fmtNum(parseFlexibleNumber(m.convertedAmount), m.toCurrency)}`
+        : fmtNum(amt, m.currency || 'KWD');
+      lines.push(`- ${m.date} | ${m.kind} | ${label}: ${amountLabel}`);
     }
   }
 
