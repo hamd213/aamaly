@@ -7499,3 +7499,28 @@
   .fc-carousel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
   .fc-card.fc-credit-compact { flex: initial; max-width: 390px; }
 }
+
+
+/* Keep all five primary finance tabs inside the available viewport. */
+.aw-finance-main-tabs{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow:visible;
+}
+.aw-finance-main-tabs button{
+  min-width:0;
+  width:100%;
+  flex:initial;
+  padding:8px 5px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:center;
+  line-height:1.25;
+}
+@media(max-width:720px){
+  .aw-finance-main-tabs{gap:3px;padding:4px}
+  .aw-finance-main-tabs button{min-height:42px;padding:7px 3px;font-size:clamp(9px,2.7vw,11px)}
+}
