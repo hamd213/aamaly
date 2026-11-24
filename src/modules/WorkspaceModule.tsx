@@ -715,7 +715,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [records, query, section]);
   const totals = useMemo(() => records.reduce((acc, r) => {
     if (section === 'installments' && r.status === 'paid') return acc;
-    if (r.amount.trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = (acc[r.currency] ?? 0) + parseFlexibleNumber(r.amount);
+    if (r.amount.trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = sumMoneyValues([acc[r.currency] ?? 0, r.amount]);
     return acc;
   }, {} as Record<string, number>), [records, section]);
   const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
@@ -725,12 +725,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const property = computePropertyFinancials(asset as FinanceRecord, linkedRows as FinanceRecord[]);
     acc[currency] = sumMoneyValues([acc[currency] ?? 0, property.propertyValue * share]);
     return acc;
-  }, {} as Record<string, number>), [all.wealth]);
+  }, {} as Record<string, number>), [all.wealth, all.installments]);
   const wealthLiabilities = useMemo(() => {
     const assets = (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed');
-    const schedules = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property' && row.assetId);
     return assets.reduce((acc, asset) => {
-      const linkedRows = schedules.filter(row => row.assetId === asset.id);
+      const linkedRows = (all.installments ?? []).filter(row =>
+        row.assetId === asset.id ||
+        (row.scheduleType === 'property' && (row.related || '').trim().toLocaleLowerCase() === asset.title.trim().toLocaleLowerCase())
+      );
       const financials = computePropertyFinancials(
         asset as unknown as FinanceRecord,
         linkedRows as unknown as FinanceRecord[],
