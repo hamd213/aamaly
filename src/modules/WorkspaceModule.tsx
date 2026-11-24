@@ -1939,6 +1939,28 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         paymentMethod: downMethodVal,
         kind: 'down',
       }] : []),
+      ...(isProperty && adminFeesAmount > 0 ? [{
+        id: '__admin-fees__',
+        title: text(c('المصاريف الإدارية للعقار','Property administrative fees')),
+        amount: String(adminFeesAmount),
+        currency: cur,
+        date: selectedGroup.head.adminFeesDate || linkedProperty?.adminFeesDate || selectedGroup.head.date,
+        status: adminFeesIsPaid ? 'paid' : 'upcoming',
+        paidDate: adminFeesIsPaid ? (selectedGroup.head.adminFeesDate || linkedProperty?.adminFeesDate || selectedGroup.head.date) : '',
+        paymentMethod: selectedGroup.head.accountName || '',
+        kind: 'property-charge',
+      }] : []),
+      ...(isProperty && insuranceFeeAmount > 0 ? [{
+        id: '__insurance-fee__',
+        title: text(c('تأمين العقار','Property insurance')),
+        amount: String(insuranceFeeAmount),
+        currency: cur,
+        date: selectedGroup.head.insuranceDate || linkedProperty?.insuranceDate || selectedGroup.head.date,
+        status: insuranceIsPaid ? 'paid' : 'upcoming',
+        paidDate: insuranceIsPaid ? (selectedGroup.head.insuranceDate || linkedProperty?.insuranceDate || selectedGroup.head.date) : '',
+        paymentMethod: selectedGroup.head.accountName || '',
+        kind: 'property-charge',
+      }] : []),
       ...selectedGroup.rows.slice().sort((a, b) => a.date.localeCompare(b.date)).map(row => ({ ...row, kind: row.rowType === 'maintenance' ? 'maintenance-row' : 'installment' })),
       ...(isProperty && maintenanceDepositAmount > 0 && !hasExplicitMaintenanceRow ? [{
         id: '__maintenance-deposit__',
@@ -1954,7 +1976,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     ] as (RecordItem & { kind: string })[];
 
     let runningRemaining = isProperty ? totalPropertyCost : selectedGroup.totalAmount;
-    const computedRows = rawLedgerRows.map((row, index) => {
+    const computedRows = rawLedgerRows.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).map((row, index) => {
       const amount = parseFlexibleNumber(row.amount);
       runningRemaining = Math.max(0, runningRemaining - amount);
       const isPaid = row.status === 'paid';
