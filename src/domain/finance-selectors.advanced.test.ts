@@ -156,6 +156,51 @@ describe('selected financial regression coverage', () => {
     expect(plans.deployableCash.KWD).toBe(70);
   });
 
+  it('reserves overdue unpaid one-time commitments, installments and property charges in current deployable cash', () => {
+    const plans = computeSmartGoalPlans({
+      money: [{ id: 'cash-overdue', title: 'Cash', kind: 'cash', amount: '1000.000', openingBalance: '1000.000', currency: 'KWD', date: '2026-11-01' }],
+      commitments: [{
+        id: 'old-commitment',
+        title: 'Overdue bill',
+        amount: '100.000',
+        currency: 'KWD',
+        date: '2026-10-12',
+        status: 'upcoming',
+        plannerType: 'commitment',
+        recurrence: 'once',
+      }],
+      installments: [
+        {
+          id: 'old-installment',
+          title: 'Overdue installment',
+          amount: '50.000',
+          currency: 'KWD',
+          date: '2026-10-15',
+          status: 'upcoming',
+          scheduleType: 'other',
+        },
+        {
+          id: 'old-property',
+          title: 'Apartment',
+          amount: '500.000',
+          currency: 'KWD',
+          date: '2027-05-28',
+          status: 'upcoming',
+          scheduleId: 'old-property',
+          scheduleType: 'property',
+          adminFees: '30.000',
+          adminFeesDate: '2026-10-20',
+          adminFeesStatus: 'upcoming',
+        },
+      ],
+      goals: [],
+    }, { 'cash-overdue': 1000 }, { cards: [], moves: [] }, '2026-11-24', 0.25, 25);
+
+    expect(plans.obligations.KWD).toBe(180);
+    expect(plans.upcoming3mObligations.KWD).toBe(180);
+    expect(plans.deployableCash.KWD).toBe(570);
+  });
+
   it('counts an explicit maintenance installment once instead of duplicating its property metadata', () => {
     const propertyRows: FinanceRecord[] = [
       {
