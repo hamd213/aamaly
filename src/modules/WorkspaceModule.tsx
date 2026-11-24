@@ -3268,13 +3268,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div className="aw-import-actions"><button type="button" className="aw-primary" disabled={!propertyImportTitle.trim()||!propertyImportValue.trim()||!propertyPasteText.trim()} onClick={()=>{
           const lines=propertyPasteText.replace(/\r/g,'').split('\n').map(line=>line.split('\t'));
           const normalize=(v:string)=>v.trim().toLocaleLowerCase().replace(/[ًٌٍَُِّْ]/g,'').replace(/\s+/g,' ');
-          const headerIndex=lines.findIndex(row=>{const h=row.map(normalize);return h.some(x=>/تاريخ القسط|installment date|due date/.test(x))&&h.some(x=>/مبلغ القسط|installment amount|amount/.test(x));});
+          const headerIndex=lines.findIndex(row=>{const h=row.map(normalize);return h.some(x=>/تاريخ القسط|installment date|due date/.test(x))&&h.some(x=>/مبلغ القسط|installment amount/.test(x));});
           if(headerIndex<0){setPropertyImportStatus(text(c('لم أجد صف عناوين واضحًا. تأكد أن الجدول يحتوي على «تاريخ القسط» و«مبلغ القسط»، ثم انسخه مرة أخرى.','Could not find a clear header row. Make sure the table includes “Installment date” and “Installment amount”, then copy it again.')));return;}
           const headers=lines[headerIndex].map(normalize);
-          const dateIndex=headers.findIndex(x=>/تاريخ القسط|installment date|due date/.test(x));
-          const amountIndex=headers.findIndex(x=>/مبلغ القسط|installment amount|amount/.test(x));
+          const dateCandidates=headers.map((x,i)=>/تاريخ القسط|installment date|due date/.test(x)?i:-1).filter(i=>i>=0);
+          const amountCandidates=headers.map((x,i)=>/مبلغ القسط|installment amount/.test(x)?i:-1).filter(i=>i>=0);
+          // A pasted worksheet can contain a ledger on the left and an installment schedule on the right.
+          // Select the closest explicit date/amount columns, preferring the pair near a status column.
           const statusIndex=headers.findIndex(x=>/الحالة|status/.test(x));
-          const numberIndex=headers.findIndex(x=>/^#|رقم|no\.?$/.test(x));
+          const pairs=dateCandidates.flatMap(date=>amountCandidates.map(amount=>({date,amount,score:Math.abs(date-amount)+(statusIndex>=0?Math.abs(amount-statusIndex)*0.15:0)}))).sort((a,b)=>a.score-b.score);
+          const selectedPair=pairs[0];
+          const dateIndex=selectedPair?.date ?? -1;
+          const amountIndex=selectedPair?.amount ?? -1;
+          const numberIndex=headers.findIndex(x=>/^#|رقم|no\\.?$/.test(x));
           const parseDate=(raw:string)=>{const value=raw.trim();let m=value.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);if(m){let year=Number(m[3]);if(year<100)year+=2000;return year+'-'+String(Number(m[2])).padStart(2,'0')+'-'+String(Number(m[1])).padStart(2,'0');}const iso=value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);return iso?iso[1]+'-'+String(Number(iso[2])).padStart(2,'0')+'-'+String(Number(iso[3])).padStart(2,'0'):'';};
           const parsed=lines.slice(headerIndex+1).flatMap((row,index)=>{const date=parseDate(row[dateIndex]||'');const amount=parseFlexibleNumber((row[amountIndex]||'').replace(/[,٬]/g,''));if(!date||!Number.isFinite(amount)||amount<=0)return[];const state=normalize(row[statusIndex]||'');const paid=/مدفوع|paid|collected/.test(state);const seq=Number((row[numberIndex]||'').trim())||index+1;return [{date,amount,status:paid?'paid' as const:'upcoming' as const,seq}];});
           if(!parsed.length){setPropertyImportStatus(text(c('تم العثور على العناوين لكن لم أجد صفوف أقساط صالحة. راجع تنسيق التاريخ والمبلغ.','Headers were found, but no valid installment rows were detected. Check the date and amount formats.')));return;}
