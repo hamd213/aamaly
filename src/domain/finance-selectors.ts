@@ -21,12 +21,15 @@ export interface FinanceRecord {
   toAccountId?: string;
   scheduleId?: string;
   scheduleType?: 'property' | 'association' | 'other';
+  rowType?: 'regular' | 'annual' | 'maintenance';
   assetId?: string;
   area?: string;
   pricePerMeter?: string;
   downPayment?: string;
   downPaymentStatus?: 'paid' | 'upcoming';
   maintenanceDeposit?: string;
+  maintenanceDepositStatus?: 'paid' | 'upcoming';
+  ownershipSharePercent?: string;
   liabilityAmount?: string;
   plannerType?: 'income' | 'commitment';
   plannerCategory?: string;
@@ -34,11 +37,15 @@ export interface FinanceRecord {
   startDate?: string;
   endDate?: string;
   dueDay?: number;
+  priority?: 'essential' | 'important' | 'flexible';
+  paidDate?: string;
   actualAmount?: string;
+  goalSavedAmount?: string;
+  goalDeadline?: string;
+  sourceGoalId?: string;
   occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
   payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
-  ownershipSharePercent?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
 }
@@ -53,6 +60,16 @@ export interface CreditCardAccountLite {
   active?: boolean;
 }
 
+export interface KfhCommitmentAllocation {
+  commitmentId: string;
+  previousStatus: string;
+  previousAmount: string;
+  previousActualAmount?: string;
+  previousPaidDate?: string;
+  previousAccountId?: string;
+  appliedAmount: number;
+}
+
 export interface CreditCardMoveLite {
   id: string;
   cardId: string;
@@ -61,6 +78,7 @@ export interface CreditCardMoveLite {
   date: string;
   note?: string;
   accountId?: string;
+  kfhAllocations?: KfhCommitmentAllocation[];
 }
 
 export interface CreditCardStore {
@@ -77,10 +95,83 @@ export interface AccountBalanceItem {
   balance: number;
 }
 
+export interface PropertyFinancialSummary {
+  propertyValue: number;
+  downPayment: number;
+  downPaymentPaid: number;
+  maintenanceDeposit: number;
+  maintenancePaid: number;
+  hasExplicitMaintenanceRow: boolean;
+  installmentsTotal: number;
+  installmentsPaidTotal: number;
+  totalCost: number;
+  totalPaid: number;
+  totalRemaining: number;
+  ownerShare: number;
+  ownerPaidInstallments: number;
+  ownerTotalCost: number;
+  ownerTotalPaid: number;
+  ownerLiability: number;
+}
+
+export interface SalaryMonthKpis {
+  openingBalance: number;
+  expectedIncomeTotal: number;
+  unreceivedIncome: number;
+  receivedIncome: number;
+  unpostedReceivedIncome: number;
+  expectedCommitments: number;
+  paidCommitments: number;
+  unpostedPaidCommitments: number;
+  totalExpectedAvailable: number;
+  expectedRemaining: number;
+  actualRemaining: number;
+}
+
+export interface SmartGoalOption {
+  tier: 'comfortable' | 'balanced' | 'cash_boosted';
+  upfrontFromCash: number;
+  monthlyContribution: number;
+  months: number | null;
+  estimatedCompletion: string | null;
+}
+
+export interface SmartGoalPlan {
+  goal: FinanceRecord;
+  currency: string;
+  target: number;
+  saved: number;
+  remaining: number;
+  monthlyAmount: number;
+  months: number | null;
+  completion: Date | null;
+  options: SmartGoalOption[];
+  adoptedCommitmentId: string | null;
+}
+
 const CLOSED_STATUSES = new Set(['paid', 'received', 'done', 'completed', 'closed', 'collected', 'disposed']);
 
 export function isRecordOpen(row: { status?: string }): boolean {
   return !CLOSED_STATUSES.has((row.status ?? '').trim().toLowerCase());
+}
+
+/**
+ * Shared salary-cycle mapping:
+ * Due dates on or before the 25th belong to the previous salary month;
+ * due dates after the 25th belong to the same calendar month.
+ */
+export function salaryMonthForDueDate(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const [year, month, day] = date.split('-').map(Number);
+  const target = new Date(year, month - 1 - (day <= 25 ? 1 : 0), 1);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function shiftYearMonth(ym: string, deltaMonths: number): string {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return ym;
+  const [year, month] = ym.split('-').map(Number);
+  const target = new Date(year, month - 1 + deltaMonths, 1);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /**
@@ -178,6 +269,259 @@ export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?:
   return { month, byCurrency, expenseByCategory };
 }
 
+/**
+ * Single source of truth for property cost, paid totals, remaining balance, and owner-share liability.
+ * Prevents divergence between Wealth cards, Installment details, PDF/Excel exports, and AI snapshots.
+ */
+export function computePropertyFinancials(
+  asset: FinanceRecord | undefined,
+  linkedRows: FinanceRecord[]
+): PropertyFinancialSummary {
+  const head = linkedRows[0];
+  const ownerShare = Math.max(0, Math.min(100, parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'))) / 100;
+  const installmentsTotal = linkedRows.reduce((sum, row) => {
+    if (row.tranches?.length) {
+      return sum + row.tranches.reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0);
+    }
+    return sum + parseFlexibleNumber(row.amount || 0);
+  }, 0);
+
+  const installmentsPaidTotal = linkedRows.reduce((sum, row) => {
+    if (row.payments?.length) {
+      return sum + row.payments.reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
+    }
+    if (row.tranches?.length) {
+      return sum + row.tranches.filter(tr => tr.status === 'collected').reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0);
+    }
+    return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0);
+  }, 0);
+
+  const area = parseFlexibleNumber(head?.area || asset?.area || 0);
+  const pricePerMeter = parseFlexibleNumber(head?.pricePerMeter || asset?.pricePerMeter || 0);
+  const computedAreaValue = area > 0 && pricePerMeter > 0 ? area * pricePerMeter : 0;
+  const propertyValue = computedAreaValue || parseFlexibleNumber(asset?.amount || 0) || installmentsTotal;
+
+  const hasExplicitMaintenanceRow = linkedRows.some(row => row.rowType === 'maintenance');
+  const rawMaintenanceDeposit = parseFlexibleNumber(head?.maintenanceDeposit || asset?.maintenanceDeposit || 0);
+  const maintenanceDeposit = hasExplicitMaintenanceRow ? 0 : rawMaintenanceDeposit;
+  const maintenanceIsPaid = !hasExplicitMaintenanceRow &&
+    (head?.maintenanceDepositStatus === 'paid' || asset?.maintenanceDepositStatus === 'paid');
+  const maintenancePaid = maintenanceIsPaid ? maintenanceDeposit : 0;
+
+  const downPayment = parseFlexibleNumber(head?.downPayment || asset?.downPayment || 0);
+  const downPaymentIsPaid = head?.downPaymentStatus === 'paid' || asset?.downPaymentStatus === 'paid';
+  const downPaymentPaid = downPaymentIsPaid ? downPayment : 0;
+
+  const totalCost = linkedRows.length > 0
+    ? propertyValue + maintenanceDeposit
+    : parseFlexibleNumber(asset?.liabilityAmount || 0);
+
+  const totalPaid = downPaymentPaid + maintenancePaid + installmentsPaidTotal;
+  const totalRemaining = linkedRows.length > 0
+    ? Math.max(0, totalCost - totalPaid)
+    : Math.max(0, parseFlexibleNumber(asset?.liabilityAmount || 0));
+
+  const ownerPaidInstallments = linkedRows.reduce((sum, row) => {
+    if (row.payments?.length) {
+      return sum + row.payments
+        .filter(payment => payment.payer === 'owner')
+        .reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
+    }
+    if (row.tranches?.length) {
+      return sum + row.tranches
+        .filter(tr => tr.status === 'collected')
+        .reduce((part, tr) => part + parseFlexibleNumber(tr.amount || 0), 0) * ownerShare;
+    }
+    return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0);
+  }, 0);
+
+  const ownerTotalCost = totalCost * ownerShare;
+  const ownerTotalPaid = downPaymentPaid * ownerShare + maintenancePaid * ownerShare + ownerPaidInstallments;
+  const ownerLiability = linkedRows.length > 0
+    ? Math.max(0, ownerTotalCost - ownerTotalPaid)
+    : Math.max(0, parseFlexibleNumber(asset?.liabilityAmount || 0) * ownerShare);
+
+  return {
+    propertyValue,
+    downPayment,
+    downPaymentPaid,
+    maintenanceDeposit: rawMaintenanceDeposit,
+    maintenancePaid,
+    hasExplicitMaintenanceRow,
+    installmentsTotal,
+    installmentsPaidTotal,
+    totalCost,
+    totalPaid,
+    totalRemaining,
+    ownerShare,
+    ownerPaidInstallments,
+    ownerTotalCost,
+    ownerTotalPaid,
+    ownerLiability,
+  };
+}
+
+/**
+ * Computes Salary & Planning KPIs without double-counting already-posted bank/cash movements.
+ * Since `openingBalance` is already the current bank/cash balance (which includes all posted income & expense rows
+ * that carry an `accountId`), only unreceived income and unposted actuals are added/subtracted.
+ */
+export function computeSalaryMonthKpis(
+  openingBalance: number,
+  monthItems: FinanceRecord[],
+  currency: string
+): SalaryMonthKpis {
+  const curItems = monthItems.filter(r => (r.currency || 'KWD') === currency);
+  const incomeItems = curItems.filter(r => r.plannerType === 'income');
+  const commitmentItems = curItems.filter(r => r.plannerType === 'commitment');
+
+  const expectedIncomeTotal = incomeItems.reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+  const receivedIncome = incomeItems
+    .filter(r => r.status === 'received')
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+  const unreceivedIncome = incomeItems
+    .filter(r => r.status !== 'received')
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+  const unpostedReceivedIncome = incomeItems
+    .filter(r => r.status === 'received' && !r.accountId)
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+
+  const expectedCommitments = commitmentItems
+    .filter(r => r.status !== 'paid')
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+  const paidCommitments = commitmentItems
+    .filter(r => r.status === 'paid')
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+  const unpostedPaidCommitments = commitmentItems
+    .filter(r => r.status === 'paid' && !r.accountId)
+    .reduce((sum, r) => sum + parseFlexibleNumber(r.actualAmount ?? r.amount ?? 0), 0);
+
+  const totalExpectedAvailable = openingBalance + unreceivedIncome + unpostedReceivedIncome;
+  const expectedRemaining = totalExpectedAvailable - expectedCommitments - unpostedPaidCommitments;
+  const actualRemaining = openingBalance + unpostedReceivedIncome - unpostedPaidCommitments;
+
+  return {
+    openingBalance,
+    expectedIncomeTotal,
+    unreceivedIncome,
+    receivedIncome,
+    unpostedReceivedIncome,
+    expectedCommitments,
+    paidCommitments,
+    unpostedPaidCommitments,
+    totalExpectedAvailable,
+    expectedRemaining,
+    actualRemaining,
+  };
+}
+
+/**
+ * Chronologically allocates a credit card repayment against unpaid KFH card obligations
+ * and returns reversible allocation snapshots so deleting the repayment restores commitments atomically.
+ */
+export function allocateKfhCardPayment<T extends FinanceRecord>(
+  commitments: T[],
+  cardPrefix: string,
+  paymentAmount: number,
+  paymentDate: string,
+  fundingAccountId: string
+): { nextCommitments: T[]; allocations: KfhCommitmentAllocation[] } {
+  const unpaidCandidates = commitments
+    .filter(row => row.related?.startsWith(cardPrefix) && row.status !== 'paid' && parseFlexibleNumber(row.amount || 0) > 0)
+    .slice()
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id.localeCompare(b.id));
+
+  let remaining = paymentAmount;
+  const updates = new Map<string, Partial<FinanceRecord>>();
+  const allocations: KfhCommitmentAllocation[] = [];
+
+  for (const row of unpaidCandidates) {
+    if (remaining <= 0.0001) break;
+    const due = parseFlexibleNumber(row.amount || 0);
+    if (due <= 0) continue;
+    const applied = Math.min(due, remaining);
+    remaining -= applied;
+    const left = Math.max(0, due - applied);
+    allocations.push({
+      commitmentId: row.id,
+      previousStatus: row.status || 'active',
+      previousAmount: row.amount,
+      previousActualAmount: row.actualAmount,
+      previousPaidDate: row.paidDate,
+      previousAccountId: row.accountId,
+      appliedAmount: Number(applied.toFixed(3)),
+    });
+    updates.set(
+      row.id,
+      left <= 0.0005
+        ? { status: 'paid', actualAmount: due.toFixed(3), paidDate: paymentDate, accountId: fundingAccountId }
+        : { amount: left.toFixed(3), status: 'active' }
+    );
+  }
+
+  const nextCommitments = commitments.map(row => {
+    const patch = updates.get(row.id);
+    return patch ? ({ ...row, ...patch } as T) : row;
+  });
+
+  return { nextCommitments, allocations };
+}
+
+/**
+ * Atomically reverses a credit card move:
+ * - Removes the move from `moves`
+ * - Removes its linked ledger expense (`card-payment-${moveId}` or `sourceCardMoveId === moveId`) from `money`
+ * - Restores any KFH commitments modified by this payment via its saved `kfhAllocations`
+ */
+export function reverseCreditCardMove<M extends CreditCardMoveLite, R extends FinanceRecord>(
+  moves: M[],
+  workspaceData: Record<string, R[]>,
+  moveId: string
+): { nextMoves: M[]; nextWorkspaceData: Record<string, R[]>; reversedLedger: boolean; restoredCommitments: number } {
+  const target = moves.find(m => m.id === moveId);
+  const nextMoves = moves.filter(m => m.id !== moveId);
+  if (!target) {
+    return { nextMoves, nextWorkspaceData: workspaceData, reversedLedger: false, restoredCommitments: 0 };
+  }
+
+  const prevMoney = Array.isArray(workspaceData.money) ? workspaceData.money : [];
+  const nextMoney = prevMoney.filter(row => row.id !== `card-payment-${moveId}` && row.sourceCardMoveId !== moveId);
+  const reversedLedger = nextMoney.length !== prevMoney.length;
+
+  const allocations = Array.isArray(target.kfhAllocations) ? target.kfhAllocations : [];
+  let restoredCommitments = 0;
+  const prevCommitments = Array.isArray(workspaceData.commitments) ? workspaceData.commitments : [];
+  let nextCommitments = prevCommitments;
+
+  if (allocations.length > 0) {
+    const byId = new Map(allocations.map(a => [a.commitmentId, a] as const));
+    nextCommitments = prevCommitments.map(row => {
+      const snap = byId.get(row.id);
+      if (!snap) return row;
+      restoredCommitments += 1;
+      return {
+        ...row,
+        status: snap.previousStatus,
+        amount: snap.previousAmount,
+        actualAmount: snap.previousActualAmount,
+        paidDate: snap.previousPaidDate,
+        accountId: snap.previousAccountId,
+      };
+    });
+  }
+
+  return {
+    nextMoves,
+    nextWorkspaceData: {
+      ...workspaceData,
+      money: nextMoney,
+      commitments: nextCommitments,
+    },
+    reversedLedger,
+    restoredCommitments,
+  };
+}
+
 export function readCreditCardStore(): CreditCardStore {
   try {
     const raw = localStorage.getItem('aamaly-credit-cards-v1');
@@ -217,6 +561,198 @@ export function computeCreditCardSummary(store: CreditCardStore) {
   return { cards, totalOutstanding, totalDue };
 }
 
+/**
+ * Smart financial goal planner using real cash balances + future obligations/installments/credit cards.
+ * Generates 3 actionable plans per goal (Comfortable, Balanced, Cash-Boosted) without mutating records.
+ */
+export function computeSmartGoalPlans(
+  all: Record<string, FinanceRecord[]>,
+  availableBalances: Record<string, number>,
+  cardStore: CreditCardStore = { cards: [], moves: [] },
+  todayIso?: string,
+  emergencyReserveRatio = 0.25
+) {
+  const refDate = todayIso || new Date().toISOString().slice(0, 10);
+  const month = refDate.slice(0, 7);
+
+  const monthlyFor = (row: FinanceRecord, targetMonth: string) => {
+    const recurrence = row.recurrence || 'once';
+    const start = (row.startDate || row.date || '').slice(0, 7);
+    const end = (row.endDate || '').slice(0, 7);
+    if (recurrence === 'once') {
+      const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date) : (row.date || '').slice(0, 7);
+      return m === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
+    }
+    if (start && start > targetMonth) return 0;
+    if (end && end < targetMonth) return 0;
+    const amount = parseFlexibleNumber(row.amount || 0);
+    return recurrence === 'yearly' ? amount / 12 : amount;
+  };
+
+  const income: Record<string, number> = {};
+  const obligations: Record<string, number> = {};
+  const upcoming3mObligations: Record<string, number> = {};
+
+  const add = (map: Record<string, number>, currency: string, value: number) => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    map[currency] = (map[currency] || 0) + value;
+  };
+
+  const salaryIncomeRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
+  salaryIncomeRows.forEach(row => add(income, row.currency || 'KWD', monthlyFor(row, month)));
+
+  const commitmentMap = new Map<string, FinanceRecord>();
+  [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')]
+    .filter(row => !row.isDemo && !row.sourceGoalId)
+    .forEach(row => commitmentMap.set(row.id, row));
+
+  const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
+
+  commitmentMap.forEach(row => {
+    if (!isRecordOpen(row)) return;
+    const cur = row.currency || 'KWD';
+    add(obligations, cur, monthlyFor(row, month));
+    for (const m of monthsWindow) {
+      add(upcoming3mObligations, cur, monthlyFor(row, m));
+    }
+  });
+
+  const installmentRemaining = (row: FinanceRecord) => {
+    if (row.payments?.length) {
+      return Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, p) => sum + parseFlexibleNumber(p.amount || 0), 0));
+    }
+    if (row.tranches?.length) {
+      return row.tranches.filter(part => part.status !== 'collected').reduce((sum, part) => sum + parseFlexibleNumber(part.amount || 0), 0);
+    }
+    return row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
+  };
+
+  (all.installments || []).filter(row => !row.isDemo && row.status !== 'paid').forEach(row => {
+    const rem = installmentRemaining(row);
+    if (rem <= 0) return;
+    const cur = row.currency || 'KWD';
+    const dueMonth = salaryMonthForDueDate(row.date || '') || (row.date || '').slice(0, 7);
+    if (dueMonth === month) add(obligations, cur, rem);
+    if (monthsWindow.includes(dueMonth)) add(upcoming3mObligations, cur, rem);
+  });
+
+  // Include active credit card monthly dues in KWD obligations
+  const cardSummary = computeCreditCardSummary(cardStore);
+  if (cardSummary.totalDue > 0) {
+    add(obligations, 'KWD', cardSummary.totalDue);
+    add(upcoming3mObligations, 'KWD', Math.min(cardSummary.totalOutstanding, cardSummary.totalDue * 3));
+  }
+
+  const cash: Record<string, number> = {};
+  (all.money || [])
+    .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
+    .forEach(account => {
+      const cur = account.currency || 'KWD';
+      cash[cur] = (cash[cur] || 0) + (availableBalances[account.id] || 0);
+    });
+
+  const deployableCash: Record<string, number> = {};
+  for (const cur of Object.keys(cash)) {
+    const reserve = Math.max(0, (cash[cur] || 0) * emergencyReserveRatio);
+    const bufferNeeded = Math.max(reserve, obligations[cur] || 0);
+    deployableCash[cur] = Math.max(0, (cash[cur] || 0) - bufferNeeded);
+  }
+
+  const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
+  const weights: Record<string, number> = {};
+  activeGoals.forEach(goal => {
+    const cur = goal.currency || 'KWD';
+    const w = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
+    weights[cur] = (weights[cur] || 0) + w;
+  });
+
+  const surplusByCurrency = Object.fromEntries(
+    Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(cur => [
+      cur,
+      Math.max(0, (income[cur] || 0) - (obligations[cur] || 0)),
+    ])
+  ) as Record<string, number>;
+
+  const adoptedByGoalId = new Map<string, string>();
+  (all.commitments || []).filter(r => !r.isDemo && r.sourceGoalId).forEach(r => {
+    if (r.sourceGoalId) adoptedByGoalId.set(r.sourceGoalId, r.id);
+  });
+
+  const roundCur = (val: number, cur: string) => Number(val.toFixed(cur === 'KWD' ? 3 : 2));
+
+  const plans: SmartGoalPlan[] = activeGoals.map(goal => {
+    const currency = goal.currency || 'KWD';
+    const target = parseFlexibleNumber(goal.amount || 0);
+    const saved = parseFlexibleNumber(goal.goalSavedAmount || 0);
+    const remaining = Math.max(0, target - saved);
+    const surplus = surplusByCurrency[currency] || 0;
+    const freeCash = deployableCash[currency] || 0;
+    const weight = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
+    const shareFactor = weights[currency] ? weight / weights[currency] : 0;
+
+    const balancedMonthly = roundCur(Math.min(remaining, surplus * shareFactor), currency);
+    const comfortableMonthly = roundCur(Math.min(remaining, balancedMonthly * 0.65), currency);
+    const upfrontFromCash = roundCur(Math.min(remaining * 0.5, freeCash * shareFactor), currency);
+    const afterCashRemaining = Math.max(0, remaining - upfrontFromCash);
+    const boostedMonthly = roundCur(
+      afterCashRemaining > 0
+        ? Math.min(afterCashRemaining, Math.max(balancedMonthly, surplus * Math.min(1, shareFactor * 1.15)))
+        : 0,
+      currency
+    );
+
+    const makeOption = (
+      tier: SmartGoalOption['tier'],
+      upfront: number,
+      monthly: number
+    ): SmartGoalOption => {
+      const remAfterUpfront = Math.max(0, remaining - upfront);
+      const months = remAfterUpfront <= 0.0005 ? 0 : monthly > 0 ? Math.ceil(remAfterUpfront / monthly) : null;
+      const completionYm = months !== null ? shiftYearMonth(month, months) : null;
+      return {
+        tier,
+        upfrontFromCash: upfront,
+        monthlyContribution: monthly,
+        months,
+        estimatedCompletion: completionYm,
+      };
+    };
+
+    const months = balancedMonthly > 0 ? Math.ceil(remaining / balancedMonthly) : null;
+    const completion = months !== null
+      ? new Date(new Date(month + '-01T12:00:00').getFullYear(), new Date(month + '-01T12:00:00').getMonth() + months, 1)
+      : null;
+
+    return {
+      goal,
+      currency,
+      target,
+      saved,
+      remaining,
+      monthlyAmount: balancedMonthly,
+      months,
+      completion,
+      options: [
+        makeOption('comfortable', 0, comfortableMonthly),
+        makeOption('balanced', 0, balancedMonthly),
+        makeOption('cash_boosted', upfrontFromCash, boostedMonthly),
+      ],
+      adoptedCommitmentId: adoptedByGoalId.get(goal.id) ?? null,
+    };
+  });
+
+  return {
+    month,
+    income,
+    obligations,
+    upcoming3mObligations,
+    cash,
+    deployableCash,
+    surplus: surplusByCurrency,
+    plans,
+  };
+}
+
 function fmtNum(value: number, currency: string): string {
   const digits = currency === 'KWD' ? 3 : 2;
   return `${value.toFixed(digits)} ${currency}`;
@@ -224,22 +760,26 @@ function fmtNum(value: number, currency: string): string {
 
 /**
  * Builds a complete, grounded, size-bounded financial snapshot for the AI assistant.
- * Covers accounts, currency totals, monthly cash flow & categories, recent transactions/transfers,
- * credit cards, open commitments & installments, salary items, wealth/net worth, and goals.
+ * Covers accounts, currency totals, current vs previous month cash flow & categories,
+ * recent transactions/transfers, credit cards, open commitments & installments,
+ * salary items + 3-month cash-flow projections, wealth/net worth, and goals.
  */
 export function buildFinancialContextForAI(
   workspaceData: Record<string, FinanceRecord[]>,
   cardStore: CreditCardStore,
-  language: 'ar' | 'en'
+  language: 'ar' | 'en',
+  referenceDate?: string
 ): string {
   const ar = language === 'ar';
   const real = (sec: string) => (workspaceData[sec] ?? []).filter(r => !r.isDemo);
   const moneyRows = real('money');
   const accounts = computeAccountBalanceList(moneyRows);
   const currencyTotals = computeCurrencyTotals(moneyRows);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = referenceDate || new Date().toISOString().slice(0, 10);
   const currentMonth = todayStr.slice(0, 7);
+  const prevMonth = shiftYearMonth(currentMonth, -1);
   const cashFlow = computeMonthlyCashFlow(moneyRows, currentMonth);
+  const prevCashFlow = computeMonthlyCashFlow(moneyRows, prevMonth);
   const cardSummary = computeCreditCardSummary(cardStore);
 
   const lines: string[] = [];
@@ -262,21 +802,33 @@ export function buildFinancialContextForAI(
     }
   }
 
-  // 2. Current Month Cash Flow & Expense Categories
-  lines.push(ar ? `\n[2] التدفق النقدي للشهر ${currentMonth}:` : `\n[2] Cash Flow for ${currentMonth}:`);
-  const cfEntries = Object.entries(cashFlow.byCurrency);
-  if (cfEntries.length) {
-    for (const [cur, totals] of cfEntries) {
+  // 2. Current Month vs Previous Month Cash Flow & Expense Categories
+  lines.push(ar
+    ? `\n[2] التدفق النقدي للشهر ${currentMonth} ومقارنته مع ${prevMonth}:`
+    : `\n[2] Cash Flow for ${currentMonth} vs ${prevMonth}:`);
+  const allCfCurrencies = Array.from(new Set([...Object.keys(cashFlow.byCurrency), ...Object.keys(prevCashFlow.byCurrency)]));
+  if (allCfCurrencies.length) {
+    for (const cur of allCfCurrencies) {
+      const curTotals = cashFlow.byCurrency[cur] ?? { income: 0, expense: 0, net: 0 };
+      const prevTotals = prevCashFlow.byCurrency[cur];
+      let comparison = '';
+      if (prevTotals) {
+        const expDiff = curTotals.expense - prevTotals.expense;
+        const pct = prevTotals.expense > 0 ? ` (${expDiff >= 0 ? '+' : ''}${((expDiff / prevTotals.expense) * 100).toFixed(1)}%)` : '';
+        comparison = ar
+          ? ` | الشهر السابق (${prevMonth}): مصروف ${fmtNum(prevTotals.expense, cur)}، فرق المصروف ${expDiff >= 0 ? '+' : ''}${fmtNum(expDiff, cur)}${pct}`
+          : ` | Prev (${prevMonth}): Expense ${fmtNum(prevTotals.expense, cur)}, delta ${expDiff >= 0 ? '+' : ''}${fmtNum(expDiff, cur)}${pct}`;
+      }
       lines.push(ar
-        ? `- ${cur}: دخل ${fmtNum(totals.income, cur)} | مصروف ${fmtNum(totals.expense, cur)} | صافي ${fmtNum(totals.net, cur)}`
-        : `- ${cur}: Income ${fmtNum(totals.income, cur)} | Expense ${fmtNum(totals.expense, cur)} | Net ${fmtNum(totals.net, cur)}`);
-      const cats = Object.entries(cashFlow.expenseByCategory[cur] ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        ? `- ${cur}: دخل ${fmtNum(curTotals.income, cur)} | مصروف ${fmtNum(curTotals.expense, cur)} | صافي ${fmtNum(curTotals.net, cur)}${comparison}`
+        : `- ${cur}: Income ${fmtNum(curTotals.income, cur)} | Expense ${fmtNum(curTotals.expense, cur)} | Net ${fmtNum(curTotals.net, cur)}${comparison}`);
+      const cats = Object.entries(cashFlow.expenseByCategory[cur] ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
       if (cats.length) {
         lines.push((ar ? '  أبرز فئات المصروف: ' : '  Top expense categories: ') + cats.map(([k, v]) => `${k}: ${fmtNum(v, cur)}`).join('، '));
       }
     }
   } else {
-    lines.push(ar ? '- لا توجد حركات دخل أو مصروف مسجلة هذا الشهر.' : '- No income or expense transactions recorded this month.');
+    lines.push(ar ? '- لا توجد حركات دخل أو مصروف مسجلة في الشهر الحالي أو السابق.' : '- No income or expense transactions recorded for current or previous month.');
   }
 
   // 3. Recent Transactions & Transfers
@@ -284,7 +836,7 @@ export function buildFinancialContextForAI(
     .filter(r => r.kind === 'income' || r.kind === 'expense' || r.kind === 'transfer')
     .slice()
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-    .slice(0, 8);
+    .slice(0, 7);
   if (recentMoves.length) {
     lines.push(ar ? '\n[3] أحدث الحركات والتحويلات:' : '\n[3] Recent Transactions & Transfers:');
     for (const m of recentMoves) {
@@ -318,23 +870,104 @@ export function buildFinancialContextForAI(
   lines.push(ar
     ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
     : `\n[5] Open Obligations & Installments (${openCommitments.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
-  for (const row of upcomingAll.slice(0, 12)) {
+  for (const row of upcomingAll.slice(0, 10)) {
     const amt = parseFlexibleNumber(row.amount || 0);
     const tag = row.date < todayStr ? (ar ? ' [متأخر]' : ' [OVERDUE]') : '';
     lines.push(`- ${row.date}${tag} | ${row.title}: ${fmtNum(amt, row.currency || 'KWD')}`);
   }
 
-  // 6. Salary Plan
+  // Critical forward obligations are placed early so they survive the context size cap.
+  // De-duplicate salary-plan commitments against the commitments module by record id.
+  const uniqueCommitments = Array.from(new Map([
+    ...openCommitments,
+    ...real('salary').filter(r => r.plannerType === 'commitment'),
+  ].map(row => [row.id, row])).values());
+  const criticalObligations = [...uniqueCommitments, ...openInstallments]
+    .filter(row => (row.date || row.startDate) && parseFlexibleNumber(row.amount || 0) > 0)
+    .sort((a, b) => (a.date || a.startDate || '').localeCompare(b.date || b.startDate || ''));
+  lines.push(ar
+    ? '\\n[5A] قائمة الاستحقاقات القادمة — راجعها قبل أي حكم أو توصية:'
+    : '\\n[5A] Upcoming due items — review before any assessment or recommendation:');
+  const dueTotals = new Map<string, number>();
+  for (const row of criticalObligations) {
+    const dueDate = row.date || row.startDate || '';
+    const dueMonth = row.recurrence && row.recurrence !== 'once'
+      ? (row.startDate || dueDate).slice(0, 7)
+      : (row.plannerType === 'commitment' ? (salaryMonthForDueDate(dueDate) || dueDate.slice(0, 7)) : dueDate.slice(0, 7));
+    const cur = row.currency || 'KWD';
+    const key = `${dueMonth}|${cur}`;
+    dueTotals.set(key, (dueTotals.get(key) || 0) + parseFlexibleNumber(row.amount || 0));
+  }
+  for (const [key, total] of dueTotals) {
+    const [month, cur] = key.split('|');
+    lines.push(`- ${ar ? 'إجمالي مسجل' : 'Recorded total'} ${month} (${cur}): ${fmtNum(total, cur)}`);
+  }
+  for (const row of criticalObligations.slice(0, 45)) {
+    const dueDate = row.date || row.startDate || '-';
+    const cur = row.currency || 'KWD';
+    const recurrence = row.recurrence && row.recurrence !== 'once' ? `, ${row.recurrence}` : '';
+    const type = row.scheduleType ? `, ${row.scheduleType}` : '';
+    lines.push(`- ${dueDate} | ${row.title} | ${fmtNum(parseFlexibleNumber(row.amount || 0), cur)} | ${row.status || 'open'}${recurrence}${type}`);
+  }
+  if (criticalObligations.length > 45) {
+    lines.push(ar
+      ? `- تنبيه: عُرض أقرب 45 استحقاقًا من أصل ${criticalObligations.length}؛ لا تعتبر القائمة كاملة.`
+      : `- Warning: first 45 of ${criticalObligations.length} due items shown; list is not complete.`);
+  }
+  if (!criticalObligations.length) {
+    lines.push(ar ? '- لا توجد استحقاقات بتاريخ/بداية مسجلة في البيانات المرسلة.' : '- No dated due items found in the supplied data.');
+  }
+
+  // 6. Salary Plan & 3-Month Cash-Flow Projection
   const salaryRows = real('salary');
-  if (salaryRows.length) {
-    lines.push(ar ? '\n[6] بنود الراتب والتخطيط:' : '\n[6] Salary & Planning Items:');
-    for (const s of salaryRows.slice(0, 8)) {
+  const next3Months = [currentMonth, shiftYearMonth(currentMonth, 1), shiftYearMonth(currentMonth, 2)];
+  const projCurrencies = Array.from(new Set([
+    ...salaryRows.map(r => r.currency || 'KWD'),
+    ...openCommitments.map(r => r.currency || 'KWD'),
+    ...openInstallments.map(r => r.currency || 'KWD'),
+  ]));
+
+  if (salaryRows.length || openCommitments.length || openInstallments.length) {
+    lines.push(ar ? '\n[6] خطة الراتب وتوقعات التدفق النقدي لـ 3 أشهر قادمة:' : '\n[6] Salary Plan & 3-Month Cash-Flow Projection:');
+    for (const s of salaryRows.slice(0, 6)) {
       const amt = parseFlexibleNumber(s.amount || 0);
       lines.push(`- ${s.title} (${s.plannerType || 'income'}, ${s.recurrence || 'monthly'}): ${fmtNum(amt, s.currency || 'KWD')}`);
     }
+    const occursIn = (row: FinanceRecord, targetMonth: string) => {
+      const rec = row.recurrence || 'once';
+      const start = (row.startDate || row.date || '').slice(0, 7);
+      const end = (row.endDate || '').slice(0, 7);
+      if (rec === 'once') {
+        const m = row.plannerType === 'commitment' && row.date ? salaryMonthForDueDate(row.date) : (row.date || '').slice(0, 7);
+        return m === targetMonth;
+      }
+      if (start && start > targetMonth) return false;
+      if (end && end < targetMonth) return false;
+      if (rec === 'yearly') return (row.startDate || row.date || '').slice(5, 7) === targetMonth.slice(5, 7);
+      return true;
+    };
+
+    for (const cur of projCurrencies.slice(0, 3)) {
+      const monthSummaries = next3Months.map(m => {
+        const inc = salaryRows
+          .filter(r => (r.currency || 'KWD') === cur && r.plannerType === 'income' && occursIn(r, m))
+          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+        const com = [...openCommitments, ...salaryRows.filter(r => r.plannerType === 'commitment')]
+          .filter((row, idx, arr) => arr.findIndex(x => x.id === row.id) === idx)
+          .filter(r => (r.currency || 'KWD') === cur && occursIn(r, m))
+          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+        const inst = openInstallments
+          .filter(r => (r.currency || 'KWD') === cur && (salaryMonthForDueDate(r.date || '') || (r.date || '').slice(0, 7)) === m)
+          .reduce((sum, r) => sum + parseFlexibleNumber(r.amount || 0), 0);
+        const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
+        const out = com + inst + cardDue;
+        return `${m}: +${inc.toFixed(cur === 'KWD' ? 3 : 2)} / -${out.toFixed(cur === 'KWD' ? 3 : 2)} (${(inc - out).toFixed(cur === 'KWD' ? 3 : 2)})`;
+      });
+      lines.push(`- ${cur} (${ar ? 'توقع 3 أشهر: دخل / التزامات (صافي)' : '3-mo projection: in / out (net)'}): ${monthSummaries.join(' | ')}`);
+    }
   }
 
-  // 7. Wealth, Liabilities & Goals
+  // 7. Wealth, Liabilities & Goals (using unified computePropertyFinancials)
   const assets = real('wealth').filter(r => r.status !== 'disposed');
   const assetsByCur: Record<string, number> = {};
   const liabByCur: Record<string, number> = {};
@@ -344,24 +977,11 @@ export function buildFinancialContextForAI(
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
     assetsByCur[cur] = (assetsByCur[cur] ?? 0) + parseFlexibleNumber(asset.amount || 0) * share;
     const linked = propertySchedules.filter(r => r.assetId === asset.id);
-    let liab = parseFlexibleNumber(asset.liabilityAmount || 0) * share;
-    if (linked.length) {
-      const head = linked[0];
-      const propVal = parseFlexibleNumber(head.area || asset.area || 0) * parseFlexibleNumber(head.pricePerMeter || asset.pricePerMeter || 0) || parseFlexibleNumber(asset.amount || 0);
-      const maint = parseFlexibleNumber(head.maintenanceDeposit || asset.maintenanceDeposit || 0);
-      const dp = parseFlexibleNumber(head.downPayment || asset.downPayment || 0);
-      const dpPaid = head.downPaymentStatus === 'paid' || asset.downPaymentStatus === 'paid' ? dp * share : 0;
-      const ownerPaid = linked.reduce((sum, row) => {
-        if (row.payments?.length) return sum + row.payments.filter(payment => payment.payer === 'owner').reduce((part, payment) => part + parseFlexibleNumber(payment.amount || 0), 0);
-        if (row.tranches?.length) return sum + row.tranches.filter(tranche => tranche.status === 'collected').reduce((part, tranche) => part + parseFlexibleNumber(tranche.amount || 0), 0) * share;
-        return sum + (row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * share : 0);
-      }, 0);
-      liab = Math.max(0, (propVal + maint) * share - dpPaid - ownerPaid);
-    }
-    liabByCur[cur] = (liabByCur[cur] ?? 0) + liab;
+    const propFin = computePropertyFinancials(asset, linked);
+    liabByCur[cur] = (liabByCur[cur] ?? 0) + propFin.ownerLiability;
   }
   const goals = real('goals');
-  lines.push(ar ? '\n[7] الثروة والأصول والأهداف:' : '\n[7] Wealth, Liabilities & Goals:');
+  lines.push(ar ? '\n[7] الأصول والأهداف:' : '\n[7] Assets, Liabilities & Goals:');
   const allWealthCurrencies = Array.from(new Set([...Object.keys(assetsByCur), ...Object.keys(liabByCur)]));
   if (allWealthCurrencies.length) {
     for (const cur of allWealthCurrencies) {
@@ -376,9 +996,69 @@ export function buildFinancialContextForAI(
   }
   lines.push(ar ? `- عدد الأهداف المالية: ${goals.length}` : `- Financial goals count: ${goals.length}`);
   for (const g of goals.slice(0, 5)) {
-    lines.push(`  * ${g.title}: ${fmtNum(parseFlexibleNumber(g.amount || 0), g.currency || 'KWD')} (${g.date || '-'})`);
+    const saved = parseFlexibleNumber(g.goalSavedAmount || 0);
+    lines.push(`  * ${g.title}: ${fmtNum(parseFlexibleNumber(g.amount || 0), g.currency || 'KWD')}${saved > 0 ? ` (${ar ? 'مدخر' : 'saved'}: ${fmtNum(saved, g.currency || 'KWD')})` : ''} (${g.goalDeadline || g.date || '-'})`);
+  }
+
+  // Detailed, privacy-filtered records for the financial modules.
+  // Free-text notes, account numbers, document contents, family details and settings are excluded.
+  const detailedSections: Array<[string, string]> = [
+    ['money', ar ? 'تفاصيل الحسابات والحركات' : 'Accounts and transactions'],
+    ['people', ar ? 'الأشخاص والجهات والأرصدة' : 'People, entities and balances'],
+    ['commitments', ar ? 'تفاصيل الالتزامات' : 'Commitments'],
+    ['installments', ar ? 'تفاصيل الأقساط' : 'Installments'],
+    ['salary', ar ? 'تفاصيل خطة الراتب' : 'Salary plan'],
+    ['wealth', ar ? 'تفاصيل الأصول' : 'Assets'],
+    ['goals', ar ? 'تفاصيل الأهداف' : 'Goals'],
+  ];
+  for (const [section, heading] of detailedSections) {
+    const rows = real(section);
+    lines.push(`\n[${heading}] (${rows.length} ${ar ? 'سجل' : 'records'}):`);
+    for (const row of rows.slice(0, 120)) {
+      const fields = [
+        row.title,
+        row.kind ? `type=${row.kind}` : '',
+        row.category ? `category=${row.category}` : '',
+        row.date ? `date=${row.date}` : '',
+        row.amount ? `amount=${fmtNum(parseFlexibleNumber(row.amount), row.currency || 'KWD')}` : '',
+        row.status ? `status=${row.status}` : '',
+        row.plannerType ? `plan=${row.plannerType}` : '',
+        row.recurrence ? `recurrence=${row.recurrence}` : '',
+        row.priority ? `priority=${row.priority}` : '',
+        row.startDate ? `start=${row.startDate}` : '',
+        row.endDate ? `end=${row.endDate}` : '',
+        row.goalDeadline ? `deadline=${row.goalDeadline}` : '',
+        row.goalSavedAmount ? `saved=${fmtNum(parseFlexibleNumber(row.goalSavedAmount), row.currency || 'KWD')}` : '',
+        row.ownershipSharePercent ? `ownership=${row.ownershipSharePercent}%` : '',
+        row.liabilityAmount ? `liability=${fmtNum(parseFlexibleNumber(row.liabilityAmount), row.currency || 'KWD')}` : '',
+        row.area ? `area=${row.area}` : '',
+      ].filter(Boolean);
+      if (fields.length) {
+        lines.push(`- ${fields.join(' | ')}`);
+      }
+    }
+    if (rows.length > 120) lines.push(ar ? `- تم عرض أول 120 سجلًا فقط من هذا القسم.` : '- First 120 records shown for this section.');
+  }
+
+  // Non-financial personal modules are represented only by counts/status totals.
+  // Their names, notes, document metadata and private details are not sent to the AI provider.
+  const privateSections: Array<[string, string]> = [
+    ['family', ar ? 'السجلات العائلية' : 'Family records'],
+    ['life', ar ? 'الفواتير والمهام المنزلية' : 'Bills and household tasks'],
+    ['documents', ar ? 'فهرس المستندات' : 'Document index'],
+    ['reports', ar ? 'التقارير المحفوظة' : 'Saved reports'],
+  ];
+  lines.push(ar ? '\n[أقسام شخصية ببيانات إجمالية فقط]' : '\n[Personal modules: aggregate counts only]');
+  for (const [section, heading] of privateSections) {
+    const rows = real(section);
+    const statuses = new Map<string, number>();
+    for (const row of rows) {
+      const status = row.status || (ar ? 'غير محدد' : 'unspecified');
+      statuses.set(status, (statuses.get(status) || 0) + 1);
+    }
+    lines.push(`- ${heading}: ${rows.length} ${ar ? 'سجل' : 'records'}${statuses.size ? ` (${[...statuses].map(([k,v]) => `${k}: ${v}`).join('، ')})` : ''}`);
   }
 
   const fullText = lines.join('\n');
-  return fullText.length > 5500 ? fullText.slice(0, 5450) + '\n...' : fullText;
+  return fullText.length > 18000 ? fullText.slice(0, 17850) + '\n[تم اختصار السياق للحفاظ على حدود الطلب]' : fullText;
 }
