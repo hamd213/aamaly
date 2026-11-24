@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { recordDeletedIds, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
+import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
@@ -285,14 +285,11 @@ function App() {
     }
     const cloudData = validatedBackup.parsedData;
     try {
+      // Pause background sync while the local restore and cloud compare-and-swap are in progress.
+      localStorage.setItem('aamaly-local-clear-mode', '1');
       for (const key of STORAGE_KEYS) localStorage.removeItem(key);
       entries.forEach(([key,value]) => localStorage.setItem(key, value as string));
-      const { error: cloudError } = await supabase.from('user_data').upsert({
-        user_id: authData.user.id,
-        data: cloudData,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
-      if (cloudError) throw cloudError;
+      await replaceCloudSnapshot(authData.user.id, cloudData);
       localStorage.removeItem('aamaly-cloud-dirty-v1');
       localStorage.removeItem('aamaly-local-clear-mode');
       window.location.reload();
@@ -300,6 +297,7 @@ function App() {
       try {
         for (const key of STORAGE_KEYS) localStorage.removeItem(key);
         Object.entries(currentData).forEach(([key,value]) => localStorage.setItem(key, value));
+        localStorage.removeItem('aamaly-local-clear-mode');
       } catch { /* Best effort rollback; the cloud safety snapshot remains available. */ }
       throw error;
     }
