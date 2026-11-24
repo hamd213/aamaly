@@ -317,7 +317,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
   };
   const [egpToKwd, setEgpToKwd] = useState<number | null>(() => {
-    try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) ? parsed.rate : null; }
+    try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) && parsed.rate > 0 ? parsed.rate : null; }
     catch { return null; }
   });
   const [fxUpdatedAt, setFxUpdatedAt] = useState<string>(() => {
@@ -615,7 +615,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
         const savedRate = localStorage.getItem('aamaly-fx-egp-kwd-v1');
         const parsedRate = savedRate ? JSON.parse(savedRate) as { rate?: number; updatedAt?: string } : null;
-        setEgpToKwd(parsedRate?.rate && Number.isFinite(parsedRate.rate) ? parsedRate.rate : null);
+        setEgpToKwd(parsedRate?.rate && Number.isFinite(parsedRate.rate) && parsedRate.rate > 0 ? parsedRate.rate : null);
         setFxUpdatedAt(parsedRate?.updatedAt || '');
       } catch { /* Keep the current planner preferences if remote values are malformed. */ }
     };
