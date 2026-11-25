@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import CryptoKit
+import WebKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -8,14 +9,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        resetStaleOtaCacheIfNativeAssetsChanged()
+        Self.resetStaleOtaCacheIfNativeAssetsChanged()
         return true
     }
 
     /// Clears previously downloaded OtaKit bundles whenever a freshly built native
     /// app (e.g. from Mac/Xcode) ships updated embedded web assets, preventing an
     /// older cached Codemagic OTA from overriding the newly installed build.
-    private func resetStaleOtaCacheIfNativeAssetsChanged() {
+    static func resetStaleOtaCacheIfNativeAssetsChanged() {
         let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         var rawParts = "v=\(shortVersion)|b=\(buildNumber)"
@@ -37,14 +38,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             let stateFile = appSupport.appendingPathComponent("otakit-state.json")
             let bundlesDir = appSupport.appendingPathComponent("otakit_bundles", isDirectory: true)
+            let filesDir = appSupport.appendingPathComponent("otakit_files", isDirectory: true)
             try? fileManager.removeItem(at: stateFile)
             try? fileManager.removeItem(at: bundlesDir)
+            try? fileManager.removeItem(at: filesDir)
         }
 
         defaults.removeObject(forKey: "otakit_current_bundle_id")
         defaults.removeObject(forKey: "otakit_fallback_bundle_id")
         defaults.removeObject(forKey: "otakit_staged_bundle_id")
         defaults.removeObject(forKey: "otakit_last_resolved_runtime_key")
+        defaults.removeObject(forKey: "otakit_override_channel")
+        defaults.removeObject(forKey: "otakit_preview")
+        KeyValueStore.standard["serverBasePath"] = nil as String?
+
+        let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+        WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) {}
+
         defaults.set(fingerprint, forKey: key)
     }
 

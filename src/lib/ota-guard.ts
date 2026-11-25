@@ -7,13 +7,24 @@ export const OTA_IGNORED_RELEASES_KEY = 'aamaly_ota_ignored_releases';
 export interface ParsedVersion {
   core: number[];
   prerelease: string | null;
+  otaSequence: number | null;
+}
+
+function parseOtaSequence(buildMetadata: string | undefined): number | null {
+  if (!buildMetadata) return null;
+  const match = buildMetadata.match(/(?:^|\.)(\d+)$/);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function parseVersion(raw: string | null | undefined): ParsedVersion | null {
   if (!raw) return null;
   const cleaned = raw.trim().replace(/^v/i, '');
   if (!cleaned) return null;
-  const withoutBuild = cleaned.split('+')[0] ?? '';
+  const plusIdx = cleaned.indexOf('+');
+  const withoutBuild = plusIdx === -1 ? cleaned : cleaned.slice(0, plusIdx);
+  const buildMetadata = plusIdx === -1 ? undefined : cleaned.slice(plusIdx + 1);
   const dashIdx = withoutBuild.indexOf('-');
   const coreStr = dashIdx === -1 ? withoutBuild : withoutBuild.slice(0, dashIdx);
   const prerelease = dashIdx === -1 ? null : withoutBuild.slice(dashIdx + 1) || null;
@@ -24,11 +35,12 @@ export function parseVersion(raw: string | null | undefined): ParsedVersion | nu
   return {
     core: segments.map(seg => Number.parseInt(seg, 10)),
     prerelease,
+    otaSequence: parseOtaSequence(buildMetadata),
   };
 }
 
 /**
- * Compares two version strings (e.g. "1.6", "1.6.1", "v1.6.2-beta.1").
+ * Compares two version strings (e.g. "1.6", "1.6.1", "1.6.0+otk.f11a0aac38b7.29").
  * Returns -1 if a < b, 0 if equal, 1 if a > b, or null if either is unparseable.
  */
 export function compareVersions(a: string | null | undefined, b: string | null | undefined): -1 | 0 | 1 | null {
@@ -114,6 +126,12 @@ export function evaluateOtaCandidate(input: OtaCandidateInput): OtaCandidateDeci
     // never prompt to overwrite it with an OTA carrying the same version.
     if (!input.currentStatus || input.currentStatus === 'builtin') {
       return { allow: false, reason: 'older_or_same', effectiveCurrentVersion };
+    }
+    // When already running an OTA on the same semver, allow a higher OtaKit build sequence.
+    const latestSeq = parseVersion(input.latestVersion)?.otaSequence ?? null;
+    const currentSeq = parseVersion(input.currentVersion)?.otaSequence ?? null;
+    if (latestSeq !== null && currentSeq !== null && latestSeq > currentSeq) {
+      return { allow: true, reason: 'newer', effectiveCurrentVersion };
     }
     return { allow: false, reason: 'older_or_same', effectiveCurrentVersion };
   }

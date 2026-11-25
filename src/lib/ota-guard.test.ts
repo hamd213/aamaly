@@ -94,4 +94,28 @@ describe('ota-guard', () => {
     expect(shouldRunAutoOtaCheck({ buildOrigin: 'local', userPreference: 'on' })).toBe(true);
     expect(shouldRunAutoOtaCheck({ buildOrigin: 'ci', userPreference: 'off' })).toBe(false);
   });
+
+  it('handles OtaKit +otk.<hash>.<seq> release strings accurately', () => {
+    expect(
+      evaluateOtaCandidate({
+        latestVersion: '1.6.0+otk.f11a0aac38b7.29',
+        releaseId: 'rel-29',
+        embeddedVersion: '1.6.1',
+        builtinVersion: '1.6.1',
+        currentVersion: '1.6.1',
+        currentStatus: 'builtin',
+      }).allow
+    ).toBe(false);
+
+    expect(
+      evaluateOtaCandidate({
+        latestVersion: '1.6.1+otk.def456.31',
+        releaseId: 'rel-31',
+        embeddedVersion: '1.6.1',
+        builtinVersion: '1.6.1',
+        currentVersion: '1.6.1+otk.abc123.30',
+        currentStatus: 'success',
+      }).allow
+    ).toBe(true);
+  });
 });
