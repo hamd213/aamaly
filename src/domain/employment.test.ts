@@ -3,9 +3,11 @@ import {
   addDaysToIsoDate,
   computeEmploymentEntitlements,
   computeEmploymentProjection,
+  computeNextResignationMilestone,
   createDefaultEmploymentProfile,
   dateDaysBetween,
   EMPLOYMENT_PROFILE_STORAGE_KEY,
+  formatServiceDurationParts,
   isValidIsoDate,
   roundKwd,
   type EmploymentProfile,
@@ -227,5 +229,29 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     // Target end month 2026-12 includes estimated settlement
     const dec = proj.months.find(m => m.month === '2026-12')!;
     expect(dec.income.KWD).toBeCloseTo(1300 + entitlements.totalEstimatedSettlement, 3);
+  });
+
+  it('formats calendar service duration parts accurately and computes next Article 53 resignation milestone', () => {
+    expect(formatServiceDurationParts('2021-01-15', '2026-04-20')).toEqual({ years: 5, months: 3, days: 5 });
+    expect(formatServiceDurationParts('2026-05-01', '2026-04-01')).toEqual({ years: 0, months: 0, days: 0 });
+
+    const profile = makeProfile({
+      serviceStartDate: '2022-01-01',
+      targetEndDate: '2026-06-01',
+      contractType: 'unlimited',
+      separationType: 'resignation',
+      monthlyWage: '1300',
+    });
+    const entitlements = computeEmploymentEntitlements(profile, '2026-06-01');
+    const milestone = computeNextResignationMilestone(profile, entitlements, '2026-06-01');
+    expect(milestone).not.toBeNull();
+    expect(milestone!.targetYears).toBe(5);
+    expect(milestone!.milestoneDate).toBe('2027-01-01');
+    expect(milestone!.additionalIndemnity).toBeGreaterThan(0);
+
+    // No milestone when employer terminates (already 100%)
+    const employerProfile = makeProfile({ ...profile, separationType: 'employer_termination' });
+    const employerEnt = computeEmploymentEntitlements(employerProfile, '2026-06-01');
+    expect(computeNextResignationMilestone(employerProfile, employerEnt, '2026-06-01')).toBeNull();
   });
 });

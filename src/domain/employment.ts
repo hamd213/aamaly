@@ -130,6 +130,104 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
   ].join('-');
 }
 
+export interface ServiceDurationParts {
+  years: number;
+  months: number;
+  days: number;
+}
+
+export function formatServiceDurationParts(startIso: string, endIso: string): ServiceDurationParts {
+  if (!isValidIsoDate(startIso) || !isValidIsoDate(endIso) || endIso < startIso) {
+    return { years: 0, months: 0, days: 0 };
+  }
+  const [sy, sm, sd] = startIso.split('-').map(Number);
+  const [ey, em, ed] = endIso.split('-').map(Number);
+  let years = ey - sy;
+  let months = em - sm;
+  let days = ed - sd;
+  if (days < 0) {
+    const prevMonthLastDay = new Date(Date.UTC(ey, em - 1, 0)).getUTCDate();
+    days += prevMonthLastDay;
+    months -= 1;
+  }
+  if (months < 0) {
+    months += 12;
+    years -= 1;
+  }
+  return {
+    years: Math.max(0, years),
+    months: Math.max(0, months),
+    days: Math.max(0, days),
+  };
+}
+
+export interface ResignationMilestoneHint {
+  targetYears: 3 | 5 | 10;
+  targetFactor: number;
+  milestoneDate: string;
+  daysRemaining: number;
+  projectedIndemnity: number;
+  additionalIndemnity: number;
+}
+
+/**
+ * For an unlimited contract with employee resignation below 10 years of service,
+ * computes the next Kuwait Labor Law Art. 53 tier (3yr = 50%, 5yr = 2/3, 10yr = 100%)
+ * and how much additional indemnity is unlocked by waiting until that date.
+ */
+export function computeNextResignationMilestone(
+  profile: EmploymentProfile,
+  entitlements: EmploymentEntitlementSummary,
+  todayIso: string,
+): ResignationMilestoneHint | null {
+  if (
+    profile.contractType !== 'unlimited' ||
+    profile.separationType !== 'resignation' ||
+    entitlements.wage <= 0 ||
+    !isValidIsoDate(entitlements.serviceStartDate)
+  ) {
+    return null;
+  }
+
+  let targetYears: 3 | 5 | 10 | null = null;
+  let targetFactor = 1;
+  if (entitlements.serviceYears < 3) {
+    targetYears = 3;
+    targetFactor = 0.5;
+  } else if (entitlements.serviceYears < 5) {
+    targetYears = 5;
+    targetFactor = 2 / 3;
+  } else if (entitlements.serviceYears < 10) {
+    targetYears = 10;
+    targetFactor = 1;
+  } else {
+    return null;
+  }
+
+  const [sy, sm, sd] = entitlements.serviceStartDate.split('-').map(Number);
+  const targetYear = sy + targetYears;
+  const maxDayInTargetMonth = new Date(Date.UTC(targetYear, sm, 0)).getUTCDate();
+  const clampedDay = Math.min(sd, maxDayInTargetMonth);
+  const milestoneDate = `${targetYear}-${String(sm).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+  const daysRemaining = dateDaysBetween(entitlements.employmentEndDate, milestoneDate);
+  if (daysRemaining <= 0) return null;
+
+  const atMilestone = computeEmploymentEntitlements(
+    { ...profile, targetEndDate: milestoneDate },
+    todayIso,
+  );
+  const additionalIndemnity = roundKwd(Math.max(0, atMilestone.indemnity - entitlements.indemnity));
+
+  return {
+    targetYears,
+    targetFactor,
+    milestoneDate,
+    daysRemaining,
+    projectedIndemnity: atMilestone.indemnity,
+    additionalIndemnity,
+  };
+}
+
 export function createDefaultEmploymentProfile(
   todayIso: string,
   detectedMonthlySalary: number,

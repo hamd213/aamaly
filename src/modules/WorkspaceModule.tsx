@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, EMPLOYMENT_PROFILE_STORAGE_KEY, isValidIsoDate } from '../domain/employment';
+import { computeEmploymentEntitlements, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -25,6 +25,7 @@ import {
   type StyledPdfSummaryMetric,
   type StyledPdfTableRow,
 } from '../lib/styled-export';
+import { PropertyExcelImporter } from './PropertyExcelImporter';
 
 type ModuleSection = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'settings';
 type Section = ModuleSection | 'finance';
@@ -104,69 +105,6 @@ const config: Record<ModuleSection, {
 };
 
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
-type PropertyImportRow = { date: string; amount: number; status: 'paid' | 'upcoming'; seq: number };
-
-function parsePropertyImportRows(raw: string): PropertyImportRow[] {
-  const lines = raw.replace(/\r/g, '').split('\n').map(line => line.split('\t'));
-  const normalize = (value: string) => value.trim().toLocaleLowerCase()
-    .replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
-  const dateHeader = (value: string) => /تاريخ.*(?:قسط|استحقاق)?|موعد.*(?:قسط|سداد)|installment date|due date|payment date|^date$/.test(value);
-  const amountHeader = (value: string) => /مبلغ.*(?:قسط|الاقساط)?|قيمه.*(?:قسط|الاقساط)?|installment amount|amount due|payment amount|^amount$/.test(value);
-  const statusHeader = (value: string) => /الحاله|حاله السداد|status|payment status/.test(value);
-  const headerIndex = lines.findIndex(row => {
-    const headers = row.map(normalize);
-    return headers.some(dateHeader) && headers.some(amountHeader);
-  });
-  if (headerIndex < 0) return [];
-  const headers = lines[headerIndex].map(normalize);
-  const dateCandidates = headers.map((value, index) => dateHeader(value) ? index : -1).filter(index => index >= 0);
-  const amountCandidates = headers.map((value, index) => amountHeader(value) ? index : -1).filter(index => index >= 0);
-  const statusIndex = headers.findIndex(statusHeader);
-  const pairs = dateCandidates.flatMap(date => amountCandidates.map(amount => ({
-    date, amount,
-    score: Math.abs(date - amount)
-      + (statusIndex >= 0 ? Math.abs(amount - statusIndex) * 0.35 : 0)
-      - (/(قسط|installment)/.test(headers[date]) ? 3 : 0)
-      - (/(قسط|installment)/.test(headers[amount]) ? 3 : 0),
-  }))).sort((a, b) => a.score - b.score);
-  const selected = pairs[0];
-  if (!selected) return [];
-  const numberIndex = headers.findIndex(value => /^#|رقم|no\.?$/.test(value));
-  const parseDate = (rawDate: string) => {
-    const value = rawDate.trim().replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
-    if (/^\d{1,6}(?:\.0+)?$/.test(value)) {
-      const serial = Number(value);
-      if (serial >= 1 && serial <= 100000) {
-        const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
-        return date.toISOString().slice(0, 10);
-      }
-    }
-    const dmy = value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
-    if (dmy) {
-      let year = Number(dmy[3]); if (year < 100) year += 2000;
-      const day = Number(dmy[1]), month = Number(dmy[2]);
-      const date = new Date(Date.UTC(year, month - 1, day));
-      return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : '';
-    }
-    const iso = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (iso) {
-      const year = Number(iso[1]), month = Number(iso[2]), day = Number(iso[3]);
-      const date = new Date(Date.UTC(year, month - 1, day));
-      return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : '';
-    }
-    return '';
-  };
-  return lines.slice(headerIndex + 1).flatMap((row, index) => {
-    const date = parseDate(row[selected.date] || '');
-    const amount = parseFlexibleNumber((row[selected.amount] || '').replace(/[،,٬]/g, ''));
-    if (!date || !Number.isFinite(amount) || amount <= 0) return [];
-    const state = normalize(statusIndex >= 0 ? row[statusIndex] || '' : '');
-    const unpaid = /غير مدفوع|غير مسدد|لم يسدد|مستحق|متبقي|unpaid|upcoming|due/.test(state);
-    const paid = !unpaid && /مدفوع|مسدد|تم السداد|paid|collected|settled/.test(state);
-    const seq = Number((numberIndex >= 0 ? row[numberIndex] || '' : '').trim()) || index + 1;
-    return [{ date, amount, status: paid ? 'paid' as const : 'upcoming' as const, seq }];
-  });
-}
 
 const calculateInstallmentDate = (date: string, periods: number, frequency: string, direction: 1 | -1 = 1) => {
   const base = new Date(date + 'T12:00:00');
@@ -368,11 +306,30 @@ const addCurrency = (target: Record<string, number>, currency: string, amount: n
 function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
-  const [profile, setProfile] = useState<EmploymentProfile>(readEmploymentProfile);
+  const detectedSalary = useMemo(() => {
+    const candidates = (all.salary || []).filter(
+      row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD' &&
+        /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '))
+    );
+    const monthly = candidates.find(row => (row.recurrence || 'monthly') === 'monthly') || candidates[0];
+    const parsed = monthly ? parseFlexibleNumber(monthly.amount || 0) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [all.salary]);
+  const [profile, setProfile] = useState<EmploymentProfile>(() => {
+    const initial = readEmploymentProfile();
+    if (!initial.wage && detectedSalary > 0) {
+      return { ...initial, wage: String(detectedSalary) };
+    }
+    return initial;
+  });
   const [saved, setSaved] = useState(true);
   const [coreEditing, setCoreEditing] = useState(() => {
     const initial = readEmploymentProfile();
-    return !(initial.serviceStartDate && initial.wage);
+    return !(initial.serviceStartDate && (initial.wage || detectedSalary > 0));
+  });
+  const [showVacationDates, setShowVacationDates] = useState(() => {
+    const initial = readEmploymentProfile();
+    return Boolean(initial.vacationStart || initial.vacationEnd || parseFlexibleNumber(initial.vacationDays || 0) > 0);
   });
   const skipProfileWriteRef = useRef(true);
   useEffect(() => {
@@ -397,7 +354,27 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     }
   }, [profile]);
   const update = <K extends keyof EmploymentProfile,>(key: K, value: EmploymentProfile[K]) =>
-    setProfile(prev => ({ ...prev, [key]: value, updatedAt: new Date().toISOString() }));
+    setProfile(prev => {
+      const next: EmploymentProfile = { ...prev, [key]: value, updatedAt: new Date().toISOString() };
+      if (key === 'contractType' && value === 'unlimited' && prev.terminationReason === 'expiry') {
+        next.terminationReason = 'resignation';
+      }
+      if ((key === 'vacationStart' || key === 'vacationEnd')) {
+        const vStart = key === 'vacationStart' ? String(value) : prev.vacationStart;
+        const vEnd = key === 'vacationEnd' ? String(value) : prev.vacationEnd;
+        if (isValidIsoDate(vStart) && isValidIsoDate(vEnd) && vEnd >= vStart) {
+          next.vacationDays = String(dateDaysBetween(vStart, vEnd) + 1);
+        }
+      }
+      return next;
+    });
+  const clearVacationDates = () => setProfile(prev => ({
+    ...prev,
+    vacationStart: '',
+    vacationEnd: '',
+    vacationDays: '0',
+    updatedAt: new Date().toISOString(),
+  }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
   const cardSummary = computeCreditCardSummary(readCreditCardStore());
   const cash = useMemo(() => {
@@ -429,9 +406,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       const dueDates: string[] = [];
       if (recurrence === 'once') {
         const oneTimeDate = row.date || start;
-        if (oneTimeDate <= rowEnd) dueDates.push(oneTimeDate);
-      }
-      else {
+        if (oneTimeDate >= todayDate && oneTimeDate <= rowEnd) dueDates.push(oneTimeDate);
+      } else {
         const cursor = new Date(start + 'T12:00:00');
         const stop = new Date(rowEnd + 'T12:00:00');
         let guard = 0;
@@ -478,11 +454,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
         }
       }
     }
+    // Avoid double-counting credit card repayment plans already captured in cardSummary.totalDue / totalOutstanding.
+    const isCardPrincipalPlanRow = (row: RecordItem) =>
+      /^credit-card-obligation:[^:]+:(?:kfh-card-plan:|card-repayment-plan:)/.test(String(row.related || '')) && !isCardFeeRecord(row);
     const commitmentRows = [...new Map([
       ...(all.commitments || []),
       ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
       ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
-    ].filter(row => !row.isDemo).map(row => [row.id, row] as const)).values()];
+    ].filter(row => !row.isDemo && !isCardPrincipalPlanRow(row)).map(row => [row.id, row] as const)).values()];
     for (const row of commitmentRows) {
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
@@ -490,8 +469,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       const dueDates: string[] = [];
       if (recurrence === 'once') {
         const oneTimeDate = row.date || start;
-        if (oneTimeDate <= end) dueDates.push(oneTimeDate);
-        else if (row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        if (oneTimeDate >= todayDate && oneTimeDate <= end) dueDates.push(oneTimeDate);
+        else if (oneTimeDate > end && row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       } else {
         if (start > end) continue;
         const cursor = new Date(start + 'T12:00:00');
@@ -525,10 +504,13 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
   }, [all.money, all.salary, all.commitments, all.installments, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
-  const entitlements = useMemo(() => computeEmploymentEntitlements({
+  const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
+    ? 'resignation'
+    : profile.terminationReason;
+  const domainProfile = useMemo(() => ({
     serviceStartDate: profile.serviceStartDate,
     contractType: profile.contractType,
-    separationType: profile.terminationReason === 'employer' ? 'employer_termination' : profile.terminationReason === 'expiry' ? 'contract_expiry' : 'resignation',
+    separationType: (effectiveTerminationReason === 'employer' ? 'employer_termination' : effectiveTerminationReason === 'expiry' ? 'contract_expiry' : 'resignation') as 'resignation' | 'employer_termination' | 'contract_expiry',
     monthlyWage: profile.wage,
     basicSalary: '',
     fixedAllowances: '',
@@ -540,24 +522,34 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
-  }, today()), [profile, employmentEndDate]);
-  const serviceDays = entitlements.serviceDays;
+  }), [profile, effectiveTerminationReason, employmentEndDate]);
+  const entitlements = useMemo(() => computeEmploymentEntitlements(domainProfile, today()), [domainProfile]);
+  const durationParts = useMemo(
+    () => formatServiceDurationParts(entitlements.serviceStartDate, entitlements.employmentEndDate),
+    [entitlements.serviceStartDate, entitlements.employmentEndDate]
+  );
+  const milestoneHint = useMemo(
+    () => profile.scenario === 'termination' ? computeNextResignationMilestone(domainProfile, entitlements, today()) : null,
+    [profile.scenario, domainProfile, entitlements]
+  );
   const indemnityReviewRequired = entitlements.indemnityReviewRequired;
   const indemnity = entitlements.indemnity;
   const noticeDeduction = profile.scenario === 'termination' ? entitlements.noticeDeduction : 0;
+  const netIndemnity = profile.scenario === 'termination' ? entitlements.netIndemnity : 0;
   const remainingLeave = entitlements.projectedLeaveDays;
-  const leaveCash = profile.scenario === 'termination' ? entitlements.leaveEncashment : 0;
+  const leaveCash = entitlements.leaveEncashment;
+  const totalSettlement = profile.scenario === 'termination' ? entitlements.totalEstimatedSettlement : 0;
   const visibleWarnings = entitlements.validationWarnings.filter(w =>
     w.code !== 'invalid_wage' || Boolean(profile.wage.trim())
   );
+  const vacationDaysEntered = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
+  const vacationDaysIgnoredHint = vacationDaysEntered > 0 && !isValidIsoDate(profile.vacationStart);
   const projectedCash: Record<string, number> = { ...cash };
   for (const [cur, amount] of Object.entries(projection.income)) addCurrency(projectedCash, cur, amount);
   for (const [cur, amount] of Object.entries(projection.dueCommitments)) addCurrency(projectedCash, cur, -amount);
   for (const [cur, amount] of Object.entries(projection.dueInstallments)) addCurrency(projectedCash, cur, -amount);
   if (profile.scenario === 'termination') {
-    addCurrency(projectedCash, 'KWD', indemnity);
-    addCurrency(projectedCash, 'KWD', leaveCash);
-    addCurrency(projectedCash, 'KWD', -noticeDeduction);
+    addCurrency(projectedCash, 'KWD', totalSettlement);
   }
   const cashAfterCloseAll: Record<string, number> = { ...projectedCash };
   for (const cur of new Set([...Object.keys(projectedCash), ...Object.keys(projection.outstandingInstallments), ...Object.keys(projection.futureCommitments)])) {
@@ -567,75 +559,476 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue]));
     addCurrency(cashAfterCloseAll, cur, -sumMoneyValues([futureInstallments, remainingCardDebt, projection.futureCommitments[cur] || 0]));
   }
-  const vacationMonthSalary = wage;
-  const format = (amount: number, currency: string) => new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', { minimumFractionDigits: currency === 'KWD' ? 3 : 2, maximumFractionDigits: currency === 'KWD' ? 3 : 2 }).format(amount) + ' ' + currency;
-  const currencies = Array.from(new Set([...Object.keys(cash), ...Object.keys(projection.income), ...Object.keys(projection.dueCommitments), ...Object.keys(projection.dueInstallments), ...Object.keys(projection.futureCommitments), 'KWD']));
-  return <section className="aw-panel aw-employment-planner">
-    <div className="aw-panel-heading"><div><h2>{text('حاسبة السفر والإجازات ونهاية الخدمة','Travel, leave & end-of-service planner')}</h2><p>{text('قارن بين إجازة والعودة للكويت أو إنهاء الخدمة نهائياً. الحساب تقديري ويعتمد على البيانات التي تدخلها والسجلات المسجلة في أعمالي.','Compare annual leave with returning to Kuwait or permanently ending employment. Estimates use your inputs and records in Aamaly.')}</p></div><span className="aw-footnote">{saved ? text('الإعدادات محفوظة ومزامنة','Settings saved & synced') : text('تعذر حفظ الإعدادات','Could not save settings')}</span></div>
-    <div className="aw-employment-core-card">
-      <div className="aw-employment-detail-heading aw-employment-core-heading">
-        <div><h3>{text('بيانات العقد والراتب','Contract & salary details')}</h3><p>{text('تُحفظ البيانات وتظل ثابتة، ولا يمكن تغييرها إلا بعد الضغط على تعديل.','These details are saved and locked until you choose to edit them.')}</p></div>
-        {coreEditing
-          ? <button type="button" className="aw-primary-button" onClick={()=>setCoreEditing(false)}>{text('حفظ البيانات','Save details')}</button>
-          : <button type="button" className="aw-secondary-button" onClick={()=>setCoreEditing(true)}>{text('تعديل','Edit')}</button>}
-      </div>
-      <div className="aw-employment-core aw-form-grid">
-        <label>{text('السيناريو','Scenario')}<select value={profile.scenario} onChange={e=>update('scenario',e.target.value as EmploymentScenario)}><option value="termination">{text('إنهاء خدمة نهائي','Permanent termination')}</option><option value="leave">{text('إجازة سنوية والعودة للكويت','Annual leave and return')}</option></select></label>
-        <label>{text('تاريخ السفر / الإنهاء','Travel / termination date')}<input type="date" value={profile.travelDate} onChange={e=>update('travelDate',e.target.value)}/></label>
-        <label>{text('تاريخ بداية العمل','Employment start date')}<input type="date" disabled={!coreEditing} value={profile.serviceStartDate} onChange={e=>update('serviceStartDate',e.target.value)}/></label>
-        <label>{text('آخر راتب شهري شامل للعناصر الثابتة','Last monthly wage incl. regular components')}<input inputMode="decimal" disabled={!coreEditing} value={profile.wage} onChange={e=>update('wage',e.target.value)} placeholder="0.000"/></label>
-      </div>
+  const format = (amount: number, currency = 'KWD') =>
+    new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', {
+      minimumFractionDigits: currency === 'KWD' ? 3 : 2,
+      maximumFractionDigits: currency === 'KWD' ? 3 : 2,
+    }).format(amount) + ' ' + currency;
+  const formatNum = (amount: number, digits = 3) =>
+    new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(amount);
+  const activeCurrencies = useMemo(() => {
+    const set = new Set<string>(['KWD']);
+    for (const bucket of [cash, projection.income, projection.dueCommitments, projection.dueInstallments, projection.futureCommitments, projection.outstandingInstallments]) {
+      for (const [cur, val] of Object.entries(bucket)) {
+        if (Math.abs(val || 0) >= 0.0005) set.add(cur);
+      }
+    }
+    return Array.from(set);
+  }, [cash, projection]);
+  const formatDurationLabel = () => {
+    if (!entitlements.serviceStartDate) return '—';
+    const { years, months, days } = durationParts;
+    if (rtl) {
+      const parts: string[] = [];
+      if (years > 0) parts.push(years === 1 ? 'سنة' : years === 2 ? 'سنتان' : `${years} ${years <= 10 ? 'سنوات' : 'سنة'}`);
+      if (months > 0) parts.push(months === 1 ? 'شهر' : months === 2 ? 'شهران' : `${months} ${months <= 10 ? 'أشهر' : 'شهراً'}`);
+      if (!parts.length) parts.push(`${days} يوم`);
+      return parts.join(' و ');
+    }
+    const parts: string[] = [];
+    if (years > 0) parts.push(`${years}y`);
+    if (months > 0) parts.push(`${months}m`);
+    if (!parts.length) parts.push(`${days}d`);
+    return parts.join(' ');
+  };
+  const ratioLabel = (() => {
+    if (profile.scenario === 'leave') return text('الخدمة مستمرة', 'Employment continues');
+    if (indemnityReviewRequired) return text('مراجعة المادة 47', 'Article 47 review');
+    if (entitlements.indemnityFactor === 0) return text('0% (أقل من 3 سنوات)', '0% (under 3 yrs)');
+    if (entitlements.indemnityFactor === 0.5) return text('50% (3 إلى 5 سنوات)', '50% (3–5 yrs)');
+    if (Math.abs(entitlements.indemnityFactor - 2 / 3) < 0.01) return text('66.7% (5 إلى 10 سنوات)', '66.7% (5–10 yrs)');
+    return text('100% (استحقاق كامل)', '100% (full)');
+  })();
+  const contractLabel = profile.contractType === 'fixed' ? text('محدد المدة', 'Fixed term') : text('غير محدد المدة', 'Unlimited');
+  const kwdProjected = projectedCash.KWD || 0;
+  const kwdAfterCloseAll = cashAfterCloseAll.KWD || 0;
+
+  return <div className="eos-page">
+    <div className="eos-scenario-bar" role="tablist" aria-label={text('نوع التخطيط','Planning scenario')}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={profile.scenario === 'termination'}
+        className={'eos-scenario-tab' + (profile.scenario === 'termination' ? ' is-active' : '')}
+        onClick={() => update('scenario', 'termination')}
+      >
+        {text('إنهاء خدمة نهائي','Permanent end of service')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={profile.scenario === 'leave'}
+        className={'eos-scenario-tab' + (profile.scenario === 'leave' ? ' is-active' : '')}
+        onClick={() => update('scenario', 'leave')}
+      >
+        {text('إجازة سنوية والعودة','Annual leave & return')}
+      </button>
     </div>
-    <div className="aw-employment-detail-grid">
-      <section className="aw-employment-detail-card">
-        <div className="aw-employment-detail-heading"><h3>{text('الإجازة السنوية','Annual leave')}</h3><p>{text('بيانات مستقلة لحساب الرصيد المتبقي ومقابل الإجازات غير المستخدمة. اترك تواريخ الإجازة فارغة إذا لم تكن تريد احتسابها.','Separate inputs for leave balance and unused leave. Leave the vacation dates blank if you do not want them included.')}</p></div>
-        <div className="aw-form-grid">
-          <label>{text('رصيد الإجازات الحالي (يوم)','Current annual leave balance (days)')}<input inputMode="decimal" value={profile.leaveBalance} onChange={e=>update('leaveBalance',e.target.value)}/></label>
-          <label>{text('تاريخ الرصيد الحالي','Balance as of')}<input type="date" value={profile.leaveBalanceDate} onChange={e=>update('leaveBalanceDate',e.target.value)}/></label>
-          <label>{text('بداية الإجازة (اختياري)','Vacation start (optional)')}<input type="date" value={profile.vacationStart} onChange={e=>update('vacationStart',e.target.value)}/></label>
-          <label>{text('تاريخ العودة (اختياري)','Return date (optional)')}<input type="date" value={profile.vacationEnd} onChange={e=>update('vacationEnd',e.target.value)}/></label>
-          <label>{text('عدد أيام الإجازة المستخدمة','Vacation days used')}<input inputMode="numeric" value={profile.vacationDays} onChange={e=>update('vacationDays',e.target.value)}/></label>
-        </div>
-      </section>
-      <section className="aw-employment-detail-card">
-        <div className="aw-employment-detail-heading"><h3>{text('نهاية الخدمة','End of service')}</h3><p>{text('بيانات العقد والإخطار اللازمة لتقدير مكافأة نهاية الخدمة.','Contract and notice details used to estimate end-of-service indemnity.')}</p></div>
-        <div className="aw-form-grid">
-          <label>{text('نوع العقد','Contract type')}<select disabled={!coreEditing} value={profile.contractType} onChange={e=>update('contractType',e.target.value as EmploymentProfile['contractType'])}><option value="unlimited">{text('غير محدد المدة','Unlimited')}</option><option value="fixed">{text('محدد المدة','Fixed term')}</option></select></label>
-          {profile.scenario === 'termination' && <label>{text('سبب انتهاء الخدمة','Reason for termination')}<select value={profile.terminationReason} onChange={e=>update('terminationReason',e.target.value as EmploymentProfile['terminationReason'])}><option value="resignation">{text('استقالة من جانبي','Employee resignation')}</option><option value="expiry">{text('انتهاء العقد المحدد','Fixed-term expiry')}</option><option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option></select></label>}
-          {profile.scenario === 'termination' && profile.contractType === 'unlimited' && profile.terminationReason === 'resignation' && <label>{text('مدة الإخطار المستوفاة (بالشهور)','Notice period served (months)')}<input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e=>update('noticeMonthsServed',e.target.value)}/></label>}
-        </div>
-      </section>
+
+    <div className="sp-kpi-grid">
+      <article className="sp-kpi-card">
+        <span className="sp-kpi-label">{profile.scenario === 'termination' ? text('صافي المستحقات التقديرية','Net estimated settlement') : text('قيمة رصيد الإجازات','Leave balance value')}</span>
+        <strong className="sp-kpi-val is-bronze">
+          {profile.scenario === 'termination'
+            ? (indemnityReviewRequired ? formatNum(leaveCash) : formatNum(totalSettlement))
+            : formatNum(leaveCash)}
+        </strong>
+        <span className="sp-kpi-sub">
+          {profile.scenario === 'termination'
+            ? (indemnityReviewRequired ? text('بدل إجازات فقط · المكافأة للمراجعة','Leave only · review indemnity') : text('مكافأة + إجازات (د.ك)','Indemnity + leave (KWD)'))
+            : text('للمرجع فقط · الخدمة مستمرة','Reference only · active service')}
+        </span>
+      </article>
+      <article className="sp-kpi-card">
+        <span className="sp-kpi-label">{text('صافي السيولة المتوقعة','Projected net liquidity')}</span>
+        <strong className={'sp-kpi-val ' + (kwdProjected < 0 ? 'is-negative' : 'is-ink')}>{formatNum(kwdProjected)}</strong>
+        <span className="sp-kpi-sub">{text('بالدينار الكويتي حتى ','KWD through ')}{employmentEndDate || '—'}</span>
+      </article>
+      <article className="sp-kpi-card">
+        <span className="sp-kpi-label">{text('مدة الخدمة الفعلية','Service duration')}</span>
+        <strong className="sp-kpi-val is-ink eos-kpi-text">{formatDurationLabel()}</strong>
+        <span className="sp-kpi-sub">{ratioLabel}</span>
+      </article>
+      <article className="sp-kpi-card">
+        <span className="sp-kpi-label">{text('رصيد الإجازات المتوقع','Projected leave balance')}</span>
+        <strong className="sp-kpi-val is-bronze">{formatNum(remainingLeave, 1)}</strong>
+        <span className="sp-kpi-sub">{text('يوم · قيمة اليوم ','days · daily ')}{formatNum(entitlements.dailyWage)}</span>
+      </article>
     </div>
+
+    <section className="sp-cashflow-card" aria-label={text('ملخص القرار المالي','Financial decision overview')}>
+      <div className="sp-cashflow-head">
+        <h2>{profile.scenario === 'termination' ? text('ملخص التصفية والسيولة','Settlement & liquidity overview') : text('ملخص السيولة قبل السفر','Pre-travel liquidity overview')}</h2>
+        <p className="sp-cashflow-sub">
+          {profile.scenario === 'termination'
+            ? text('مقارنة السيولة عند الموعد مقابل الصافي بعد إغلاق كل الأقساط والبطاقات المسجلة.','Projected cash at termination vs. net cash after closing all installments and cards.')
+            : text('السيولة المتاحة حتى بداية الإجازة مع راتب شهر الإجازة كمرجع.','Available liquidity through vacation start with leave-month salary reference.')}
+        </p>
+      </div>
+      <div className="sp-cashflow-rows">
+        <div className="sp-cashflow-split">
+          <div className="sp-cashflow-col">
+            <span className="sp-cashflow-col-label">{profile.scenario === 'termination' ? text('السيولة المتوقعة - KWD','Projected cash - KWD') : text('الكاش المتوقع قبل السفر - KWD','Expected cash before travel - KWD')}</span>
+            <strong className={'sp-cashflow-val is-bronze' + (kwdProjected < 0 ? ' is-negative' : '')}>{formatNum(kwdProjected)}</strong>
+            <span className="sp-cashflow-formula">
+              {profile.scenario === 'termination'
+                ? text('شامل المستحقات بعد الالتزامات المستحقة','Includes settlement after due bills')
+                : text('كاش حالي + دخل متوقع − التزامات مستحقة','Current cash + income − due bills')}
+            </span>
+          </div>
+          <div className="sp-cashflow-col">
+            <span className="sp-cashflow-col-label">{profile.scenario === 'termination' ? text('بعد إغلاق كل الأقساط والبطاقات','After closing all installments & cards') : text('راتب شهر الإجازة (للمرجع)','Leave month salary (reference)')}</span>
+            <strong className={'sp-cashflow-val is-ink' + (profile.scenario === 'termination' && kwdAfterCloseAll < 0 ? ' is-negative' : '')}>
+              {profile.scenario === 'termination' ? formatNum(kwdAfterCloseAll) : formatNum(wage)}
+            </strong>
+            <span className="sp-cashflow-formula">
+              {profile.scenario === 'termination'
+                ? text('بعد خصم كامل المديونيات المتبقية','After settling remaining balances')
+                : text('لا يُضاف مرتين على الدخل المتوقع','Not double-counted in income')}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="sp-cashflow-bar" aria-hidden="true" />
+    </section>
+
+    <section className="eos-card">
+      <div className="eos-card-head">
+        <div>
+          <h3>{text('بيانات العقد والراتب','Contract & salary details')}</h3>
+          <p>{saved ? text('محفوظة تلقائياً ومزامنة مع حسابك','Automatically saved & synced') : text('تعذر الحفظ على الجهاز','Could not save locally')}</p>
+        </div>
+        <button
+          type="button"
+          className={coreEditing ? 'eos-btn-primary' : 'eos-btn-secondary'}
+          onClick={() => setCoreEditing(prev => !prev)}
+        >
+          {coreEditing ? text('حفظ','Save') : text('تعديل','Edit')}
+        </button>
+      </div>
+      {!coreEditing ? (
+        <div className="eos-summary-strip">
+          <div className="eos-summary-item">
+            <span>{text('بداية الخدمة','Service start')}</span>
+            <strong>{profile.serviceStartDate || '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
+            <span>{text('الأجر الشهري الشامل','Monthly wage')}</span>
+            <strong className="eos-num">{wage > 0 ? format(wage, 'KWD') : '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
+            <span>{text('نوع العقد','Contract')}</span>
+            <strong>{contractLabel}</strong>
+          </div>
+        </div>
+      ) : (
+        <div className="eos-form-grid">
+          <label className="eos-field">
+            <span>{text('تاريخ بداية العمل','Employment start date')}</span>
+            <input type="date" value={profile.serviceStartDate} onChange={e => update('serviceStartDate', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span className="eos-field-label-row">
+              <span>{text('آخر راتب شهري شامل (د.ك)','Last monthly wage (KWD)')}</span>
+              {detectedSalary > 0 && Math.abs(wage - detectedSalary) > 0.001 && (
+                <button type="button" className="eos-inline-link" onClick={() => update('wage', String(detectedSalary))}>
+                  {text('استيراد ','Import ')}{formatNum(detectedSalary, 0)}
+                </button>
+              )}
+            </span>
+            <input inputMode="decimal" value={profile.wage} onChange={e => update('wage', e.target.value)} placeholder="1290.000" />
+          </label>
+          <label className="eos-field eos-field-full">
+            <span>{text('نوع العقد','Contract type')}</span>
+            <select value={profile.contractType} onChange={e => update('contractType', e.target.value as EmploymentProfile['contractType'])}>
+              <option value="unlimited">{text('عقد غير محدد المدة','Unlimited contract')}</option>
+              <option value="fixed">{text('عقد محدد المدة','Fixed-term contract')}</option>
+            </select>
+          </label>
+        </div>
+      )}
+    </section>
+
+    <section className="eos-card">
+      <div className="eos-card-head">
+        <div>
+          <h3>{profile.scenario === 'termination' ? text('تفاصيل إنهاء الخدمة','Termination details') : text('تاريخ السفر والإجازة','Travel & leave dates')}</h3>
+          <p>{profile.scenario === 'termination' ? text('عدّل التاريخ أو السبب للمقارنة الفورية بين السيناريوهات','Adjust date or reason to compare scenarios instantly') : text('حدد تاريخ السفر لحساب السيولة ورصيد الإجازات حتى العودة','Set travel dates to estimate cash and remaining leave')}</p>
+        </div>
+      </div>
+      <div className="eos-form-grid">
+        <label className="eos-field">
+          <span>{profile.scenario === 'termination' ? text('تاريخ نهاية الخدمة المستهدف','Target end date') : text('تاريخ السفر','Travel date')}</span>
+          <input type="date" value={profile.travelDate} onChange={e => update('travelDate', e.target.value)} />
+        </label>
+        {profile.scenario === 'termination' && (
+          <label className="eos-field">
+            <span>{text('سبب انتهاء الخدمة','Reason for separation')}</span>
+            <select value={effectiveTerminationReason} onChange={e => update('terminationReason', e.target.value as EmploymentProfile['terminationReason'])}>
+              <option value="resignation">{profile.contractType === 'fixed' ? text('استقالة قبل نهاية العقد','Early resignation') : text('استقالة من جانبي','Employee resignation')}</option>
+              {profile.contractType === 'fixed' && <option value="expiry">{text('انتهاء مدة العقد المحدد','Fixed-term expiry')}</option>}
+              <option value="employer">{text('إنهاء من صاحب العمل','Employer termination')}</option>
+            </select>
+          </label>
+        )}
+        {profile.scenario === 'termination' && profile.contractType === 'unlimited' && effectiveTerminationReason === 'resignation' && (
+          <label className="eos-field eos-field-full">
+            <span>{text('أشهر مهلة الإخطار المستوفاة (المطلوب قانوناً 3 أشهر)','Notice months served (3 months required)')}</span>
+            <input inputMode="decimal" value={profile.noticeMonthsServed} onChange={e => update('noticeMonthsServed', e.target.value)} />
+          </label>
+        )}
+      </div>
+      {milestoneHint && milestoneHint.additionalIndemnity > 0 && (
+        <div className="eos-insight">
+          <p>
+            {text(
+              `إذا انتظرت حتى ${milestoneHint.milestoneDate} لإتمام ${milestoneHint.targetYears} سنوات (متبقي ${milestoneHint.daysRemaining} يوماً)، ترتفع نسبة الاستحقاق إلى ${milestoneHint.targetFactor === 1 ? '100%' : milestoneHint.targetFactor === 0.5 ? '50%' : '66.7%'} وتزيد مكافأتك بمقدار ${format(milestoneHint.additionalIndemnity, 'KWD')}.`,
+              `Waiting until ${milestoneHint.milestoneDate} to reach ${milestoneHint.targetYears} years (${milestoneHint.daysRemaining} days left) raises your tier to ${milestoneHint.targetFactor === 1 ? '100%' : milestoneHint.targetFactor === 0.5 ? '50%' : '66.7%'} and adds ${format(milestoneHint.additionalIndemnity, 'KWD')}.`
+            )}
+          </p>
+          <button type="button" className="eos-inline-link" onClick={() => update('travelDate', milestoneHint.milestoneDate)}>
+            {text('جرّب هذا التاريخ','Try this date')}
+          </button>
+        </div>
+      )}
+    </section>
+
+    <section className="eos-card">
+      <div className="eos-card-head">
+        <div>
+          <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
+          <p>{text('الاستحقاق يُحسب بواقع 30 يوماً سنوياً من تاريخ آخر رصيد HR مسجّل','Accrues at 30 days/year from your recorded HR balance date')}</p>
+        </div>
+        <button
+          type="button"
+          className="eos-btn-secondary"
+          onClick={() => {
+            if (showVacationDates) {
+              clearVacationDates();
+              setShowVacationDates(false);
+            } else {
+              setShowVacationDates(true);
+            }
+          }}
+        >
+          {showVacationDates ? text('إزالة إجازة مخططة','Clear leave dates') : text('إضافة إجازة مخططة','Plan vacation')}
+        </button>
+      </div>
+      <div className="eos-form-grid">
+        <label className="eos-field">
+          <span>{text('رصيد الإجازات الحالي (يوم)','Current leave balance (days)')}</span>
+          <input inputMode="decimal" value={profile.leaveBalance} onChange={e => update('leaveBalance', e.target.value)} />
+        </label>
+        <label className="eos-field">
+          <span>{text('تاريخ الرصيد المسجّل','Balance reference date')}</span>
+          <input type="date" value={profile.leaveBalanceDate} onChange={e => update('leaveBalanceDate', e.target.value)} />
+        </label>
+        {showVacationDates && <>
+          <label className="eos-field">
+            <span>{text('بداية الإجازة','Vacation start')}</span>
+            <input type="date" value={profile.vacationStart} onChange={e => update('vacationStart', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('تاريخ العودة','Return date')}</span>
+            <input type="date" value={profile.vacationEnd} onChange={e => update('vacationEnd', e.target.value)} />
+          </label>
+          <label className="eos-field eos-field-full">
+            <span>{text('أيام الإجازة المخصومة من الرصيد (تُحسب تلقائياً ويمكن تعديلها)','Leave days deducted (auto-calculated, editable)')}</span>
+            <input inputMode="numeric" value={profile.vacationDays} onChange={e => update('vacationDays', e.target.value)} />
+          </label>
+        </>}
+      </div>
+      {vacationDaysIgnoredHint && (
+        <p className="eos-field-hint">
+          {text('أدخل تاريخ بداية الإجازة حتى تُخصم هذه الأيام تلقائياً من الرصيد المتبقي.','Enter a vacation start date so these days are deducted from your projected balance.')}
+        </p>
+      )}
+    </section>
+
     {visibleWarnings.length > 0 && (
-      <div className="aw-notice" role="status">
+      <div className="eos-warning-box" role="status">
         {visibleWarnings.map(w => <div key={w.code}>{text(w.ar, w.en)}</div>)}
       </div>
     )}
-    <div className="aw-report-list">
-      <div><span>{text(profile.scenario === 'leave' ? 'مدة الخدمة حتى العودة' : 'مدة الخدمة حتى تاريخ الإنهاء',profile.scenario === 'leave' ? 'Service period through return' : 'Service period to termination')}</span><strong>{profile.serviceStartDate ? (serviceDays / 365.25).toFixed(2) + ' ' + text('سنة','years') : '—'}</strong></div>
-      <div><span>{text('رصيد الإجازات المتوقع','Projected annual leave balance')}</span><strong>{remainingLeave.toFixed(2)} {text('يوم','days')}</strong></div>
-      {parseFlexibleNumber(profile.vacationDays || 0) > 0 && isValidIsoDate(profile.vacationStart) && profile.vacationStart <= employmentEndDate && <div><span>{text('الراتب المتوقع في شهر الإجازة (للمراجعة، لا يُضاف مرتين)','Expected salary in leave month (reference; not double-counted)')}</span><strong>{format(vacationMonthSalary, 'KWD')}</strong></div>}
-      {profile.scenario === 'leave' ? <>
-        <div><span>{text('مكافأة نهاية الخدمة','End-of-service indemnity')}</span><strong>{text('لا تُحتسب؛ الخدمة مستمرة','Not included; employment continues')}</strong></div>
-      </> : <>
-        <div><span>{text('مكافأة نهاية الخدمة التقديرية','Estimated end-of-service indemnity')}</span><strong>{indemnityReviewRequired ? text('تحتاج مراجعة العقد (المادة 47)','Contract review required (Article 47)') : format(indemnity, 'KWD')}</strong></div>
-        <div><span>{text('مقابل رصيد الإجازات','Cash for unused annual leave')}</span><strong>{format(leaveCash, 'KWD')}</strong></div>
-        {noticeDeduction > 0 && <div><span>{text('خصم بدل مهلة الإخطار غير المستوفاة','Unserved notice-period deduction')}</span><strong>− {format(noticeDeduction, 'KWD')}</strong></div>}
-      </>}
-    </div>
-    <h3>{text('تقدير السيولة عند التاريخ المحدد','Projected liquidity on selected date')}</h3>
-    <div className="aw-report-list">
-      {currencies.map(cur=><div key={cur}><span>{text('الكاش الحالي','Current cash')} · {cur}</span><strong>{format(cash[cur] || 0,cur)}</strong></div>)}
-      {currencies.map(cur=><div key={'income-'+cur}><span>{text('رواتب / إيرادات متوقعة حتى التاريخ','Expected income through date')} · {cur}</span><strong>{format(projection.income[cur] || 0,cur)}</strong></div>)}
-      {currencies.map(cur=><div key={'due-'+cur}><span>{text('التزامات وأقساط مستحقة حتى التاريخ','Commitments and installments due through date')} · {cur}</span><strong>− {format(sumMoneyValues([projection.dueCommitments[cur] || 0, projection.dueInstallments[cur] || 0]),cur)}</strong></div>)}
-      {currencies.map(cur=><div className="aw-total" key={'net-'+cur}><span>{text('صافي الكاش المتوقع','Projected cash')} · {cur}</span><strong>{format(projectedCash[cur] || 0,cur)}</strong></div>)}
-      {profile.scenario === 'termination' && <><div><span>{text('إجمالي الأقساط ومديونية البطاقات غير المسددة','All unpaid installments and card balances')}</span><strong>{Object.entries(projection.outstandingInstallments).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div><div className="aw-total"><span>{text('صافي الكاش لو قفلت كل الأقساط والبطاقات والالتزامات المسجلة','Cash after closing all installments, cards and recorded one-time commitments')}</span><strong>{Object.entries(cashAfterCloseAll).map(([cur,amount])=>format(amount,cur)).join(' · ') || '—'}</strong></div></>}
-    </div>
-    <p className="aw-footnote">{text('تنبيه: التقدير لا ينشئ أو يسدد أي حركة. رصيد الإجازات تقديري على أساس 30 يوم عمل سنوياً، ويُفضّل إدخال رصيد HR الفعلي؛ واستحقاق إجازة السنة الأولى مرتبط بإكمال 6 أشهر وفق تعديل المادة 70. يشمل المستحق الحالي للبطاقات، لكن لا يشمل القروض غير المسجلة كالتزامات/أقساط. مكافأة نهاية الخدمة محسوبة مبدئياً للعامل الشهري وفق المواد 51–53. الاستقالة من عقد غير محدد المدة تتطلب إخطاراً 3 أشهر للعامل الشهري وفق المادة 44، ويُقدّر بدل الجزء غير المستوفى. والاستقالة من عقد محدد المدة قبل انتهائه قد يترتب عليها تعويض وفق المادة 47. الحساب للعامل الشهري في القطاع الأهلي، وقيمة اليوم تقريبية على أساس 26 يوم عمل بالشهر؛ راجع العقد والقوى العاملة قبل الاعتماد النهائي.','Estimate only: no transactions are created or paid. Leave accrual is an estimate based on 30 working days per year; enter the actual HR balance where available. First-year entitlement is subject to the six-month rule under amended Article 70. Current credit-card dues are included; loans are not included unless recorded as obligations/installments. Indemnity is a preliminary monthly-worker estimate under Articles 51–53. A monthly-paid employee on an unlimited contract generally owes three months’ notice under Article 44; the unserved portion is estimated here. Resigning from a fixed-term contract before expiry may trigger compensation under Article 47. This is for monthly-paid private-sector workers and uses an approximate 26-working-day month for daily rates; verify the contract and applicable rules.')}</p>
-  </section>;
+
+    <section className="sp-budget-section" aria-label={text('تفاصيل حساب المستحقات','Entitlement calculation breakdown')}>
+      <div className="sp-budget-head">
+        <div className="sp-budget-title-group">
+          <span className="sp-budget-kicker">{text('قانون العمل الكويتي رقم 6 لسنة 2010','KUWAIT LABOR LAW NO. 6 OF 2010')}</span>
+          <h2>{text('تفاصيل حساب المستحقات','Entitlement Breakdown')}</h2>
+          <span className="sp-budget-brand">{text('حساب تفصيلي بالدينار الكويتي (KWD)','Detailed calculation in KWD')}</span>
+        </div>
+      </div>
+      <div className="sp-table-frame">
+        <div className="sp-table-wrap">
+          <table className="sp-table eos-table">
+            <thead>
+              <tr>
+                <th className="sp-col-item">{text('البند','Component')}</th>
+                <th>{text('الأساس / المعادلة','Basis')}</th>
+                <th>{text('القيمة (د.ك)','Amount (KWD)')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="sp-row-opening">
+                <th className="sp-col-item"><span className="sp-item-label"><span>{text('الأجر اليومي (المادة 51)','Daily wage (Art. 51)')}</span></span></th>
+                <td className="eos-col-basis">{formatNum(wage)} ÷ 26</td>
+                <td>{formatNum(entitlements.dailyWage)}</td>
+              </tr>
+              {profile.scenario === 'termination' ? <>
+                <tr className="sp-row-income-item">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('مكافأة أول 5 سنوات','First 5 years indemnity')}</span></span></th>
+                  <td className="eos-col-basis">{formatNum(entitlements.first5Years, 2)} {text('سنة × 15 يوماً','yrs × 15d')}</td>
+                  <td>{formatNum(entitlements.first5Years * 15 * entitlements.dailyWage)}</td>
+                </tr>
+                {entitlements.remainingYears > 0 && (
+                  <tr className="sp-row-income-item">
+                    <th className="sp-col-item"><span className="sp-item-label"><span>{text('مكافأة ما بعد 5 سنوات','Years after first 5')}</span></span></th>
+                    <td className="eos-col-basis">{formatNum(entitlements.remainingYears, 2)} {text('سنة × راتب كامل','yrs × 1 mo')}</td>
+                    <td>{formatNum(entitlements.remainingYears * wage)}</td>
+                  </tr>
+                )}
+                {entitlements.capApplied && (
+                  <tr className="sp-row-income-item">
+                    <th className="sp-col-item"><span className="sp-item-label"><span>{text('تطبيق السقف القانوني (18 شهراً)','18-month legal cap applied')}</span></span></th>
+                    <td className="eos-col-basis">18 × {formatNum(wage)}</td>
+                    <td>{formatNum(entitlements.grossIndemnity)}</td>
+                  </tr>
+                )}
+                <tr className="sp-row-income-total">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('المكافأة المستحقة','Entitled indemnity')}</span></span></th>
+                  <td className="eos-col-basis">{ratioLabel}</td>
+                  <td>{indemnityReviewRequired ? text('للمراجعة','Review') : formatNum(indemnity)}</td>
+                </tr>
+                {noticeDeduction > 0 && (
+                  <tr className="sp-row-expense-item">
+                    <th className="sp-col-item"><span className="sp-item-label"><span>{text('خصم مهلة الإخطار غير المستوفاة','Unserved notice deduction')}</span></span></th>
+                    <td className="eos-col-basis">{formatNum(entitlements.noticeShortfallMonths, 1)} {text('شهر × الراتب','mo × wage')}</td>
+                    <td className="is-expense">−{formatNum(noticeDeduction)}</td>
+                  </tr>
+                )}
+                <tr className="sp-row-income-item">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('بدل رصيد الإجازات','Unused annual leave cash')}</span></span></th>
+                  <td className="eos-col-basis">
+                    {formatNum(entitlements.leaveBalanceAtRef, 1)} + {formatNum(entitlements.accruedSinceRef, 1)}
+                    {entitlements.leaveDaysUsed > 0 ? ` − ${formatNum(entitlements.leaveDaysUsed, 1)}` : ''} = {formatNum(remainingLeave, 1)} {text('يوم','d')}
+                  </td>
+                  <td>{formatNum(leaveCash)}</td>
+                </tr>
+                <tr className="sp-row-net-total">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('صافي المستحقات التقديرية','Net estimated settlement')}</span></span></th>
+                  <td className="eos-col-basis">{indemnityReviewRequired ? text('بدون مكافأة (مراجعة العقد)','Excl. indemnity review') : text('صافي المكافأة + بدل الإجازات','Net indemnity + leave')}</td>
+                  <td>{formatNum(indemnityReviewRequired ? leaveCash : sumMoneyValues([netIndemnity, leaveCash]))}</td>
+                </tr>
+              </> : <>
+                <tr className="sp-row-income-item">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('رصيد الإجازات المتوقع','Projected leave balance')}</span></span></th>
+                  <td className="eos-col-basis">
+                    {formatNum(entitlements.leaveBalanceAtRef, 1)} + {formatNum(entitlements.accruedSinceRef, 1)}
+                    {entitlements.leaveDaysUsed > 0 ? ` − ${formatNum(entitlements.leaveDaysUsed, 1)}` : ''} = {formatNum(remainingLeave, 1)} {text('يوم','d')}
+                  </td>
+                  <td>{formatNum(leaveCash)}</td>
+                </tr>
+                <tr className="sp-row-net-total">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('مكافأة نهاية الخدمة','End-of-service indemnity')}</span></span></th>
+                  <td className="eos-col-basis">{text('الخدمة مستمرة ولا تُصرف في الإجازة','Not paid during active leave')}</td>
+                  <td>0.000</td>
+                </tr>
+              </>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section className="sp-budget-section" aria-label={text('تقدير السيولة عند الموعد','Projected liquidity on target date')}>
+      <div className="sp-budget-head">
+        <div className="sp-budget-title-group">
+          <span className="sp-budget-kicker">{text('التدفق النقدي المتوقع','PROJECTED LIQUIDITY')}</span>
+          <h2>{text('تقدير السيولة عند الموعد','Liquidity at Target Date')}</h2>
+          <span className="sp-budget-brand">{employmentEndDate || today()}</span>
+        </div>
+      </div>
+      <div className="sp-table-frame">
+        <div className="sp-table-wrap">
+          <table className="sp-table eos-table">
+            <thead>
+              <tr>
+                <th className="sp-col-item">{text('البند','Item')}</th>
+                {activeCurrencies.map(cur => <th key={cur}>{cur}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="sp-row-opening">
+                <th className="sp-col-item"><span className="sp-item-label"><span>{text('الكاش الحالي في الحسابات','Current account cash')}</span></span></th>
+                {activeCurrencies.map(cur => <td key={cur}>{formatNum(cash[cur] || 0, cur === 'KWD' ? 3 : 2)}</td>)}
+              </tr>
+              <tr className="sp-row-income-item">
+                <th className="sp-col-item"><span className="sp-item-label"><span>{text('رواتب وإيرادات متوقعة حتى الموعد','Expected income through date')}</span></span></th>
+                {activeCurrencies.map(cur => <td key={cur}>{formatNum(projection.income[cur] || 0, cur === 'KWD' ? 3 : 2)}</td>)}
+              </tr>
+              {profile.scenario === 'termination' && (
+                <tr className="sp-row-income-item">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('صافي مستحقات نهاية الخدمة والإجازات','Net settlement & leave cash')}</span></span></th>
+                  {activeCurrencies.map(cur => <td key={cur}>{cur === 'KWD' ? formatNum(indemnityReviewRequired ? leaveCash : totalSettlement) : '—'}</td>)}
+                </tr>
+              )}
+              <tr className="sp-row-expense-item">
+                <th className="sp-col-item"><span className="sp-item-label"><span>{text('التزامات وأقساط مستحقة حتى الموعد','Commitments & installments due')}</span></span></th>
+                {activeCurrencies.map(cur => {
+                  const dueTotal = sumMoneyValues([projection.dueCommitments[cur] || 0, projection.dueInstallments[cur] || 0]);
+                  return <td key={cur} className="is-expense">{dueTotal > 0 ? '−' + formatNum(dueTotal, cur === 'KWD' ? 3 : 2) : '0'}</td>;
+                })}
+              </tr>
+              <tr className="sp-row-net-total">
+                <th className="sp-col-item"><span className="sp-item-label"><span>{text('صافي السيولة المتوقعة','Projected net cash')}</span></span></th>
+                {activeCurrencies.map(cur => {
+                  const val = projectedCash[cur] || 0;
+                  return <td key={cur} className={val < 0 ? 'is-negative' : ''}>{formatNum(val, cur === 'KWD' ? 3 : 2)}</td>;
+                })}
+              </tr>
+              {profile.scenario === 'termination' && <>
+                <tr className="sp-row-expense-item">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('إجمالي الأقساط والبطاقات المتبقية','Remaining unpaid installments & cards')}</span></span></th>
+                  {activeCurrencies.map(cur => {
+                    const cardOutstanding = cur === 'KWD' ? cardSummary.totalOutstanding : 0;
+                    const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
+                    const futureInstallments = Math.max(0, sumMoneyValues([projection.outstandingInstallments[cur] || 0, -cardOutstanding, -(projection.dueInstallments[cur] || 0)]));
+                    const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue]));
+                    const closeAmount = sumMoneyValues([futureInstallments, remainingCardDebt, projection.futureCommitments[cur] || 0]);
+                    return <td key={cur} className="is-expense">{closeAmount > 0 ? '−' + formatNum(closeAmount, cur === 'KWD' ? 3 : 2) : '0'}</td>;
+                  })}
+                </tr>
+                <tr className="sp-row-income-total">
+                  <th className="sp-col-item"><span className="sp-item-label"><span>{text('الصافي لو أغلقت كل الأقساط والبطاقات','Net after closing all debt')}</span></span></th>
+                  {activeCurrencies.map(cur => {
+                    const val = cashAfterCloseAll[cur] || 0;
+                    return <td key={cur} className={val < 0 ? 'is-negative' : ''}>{formatNum(val, cur === 'KWD' ? 3 : 2)}</td>;
+                  })}
+                </tr>
+              </>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <details className="eos-legal-details">
+      <summary>{text('الأساس القانوني وملاحظات الحساب (قانون العمل الكويتي رقم 6 لسنة 2010)','Legal basis & calculation notes (Kuwait Labor Law No. 6 of 2010)')}</summary>
+      <p>
+        {text(
+          'التقدير استرشادي فقط ولا ينشئ أو يسدد أي حركة مالية. مكافأة العامل الشهري تُحسب وفق المواد 51–53 (15 يوماً عن كل سنة من أول 5 سنوات وشهر كامل عما بعدها بحد أقصى 18 شهراً، والأجر اليومي = الراتب ÷ 26). الاستقالة من عقد غير محدد المدة تستحق نصف المكافأة من 3 إلى أقل من 5 سنوات، وثلثيها من 5 إلى أقل من 10 سنوات، وكاملها من 10 سنوات فأكثر، مع مهلة إخطار 3 أشهر (المادة 44). الاستقالة قبل نهاية العقد محدد المدة تخضع للمادة 47. رصيد الإجازات تقديري بواقع 30 يوماً سنوياً بعد إتمام 6 أشهر خدمة (المادة 70). راجع عقدك وإدارة الموارد البشرية قبل الاعتماد النهائي.',
+          'Estimate only: no financial transactions are created or settled. Monthly-worker indemnity follows Articles 51–53 (15 days/yr for the first 5 years and 1 month/yr thereafter, capped at 18 months; daily wage = monthly wage / 26). Resignation from an unlimited contract earns 50% (3–5 yrs), 2/3 (5–10 yrs), or 100% (10+ yrs), subject to 3 months notice (Art. 44). Early resignation from a fixed-term contract falls under Art. 47. Annual leave accrues at 30 days/yr after 6 months of service (Art. 70). Confirm final figures with HR and your contract.'
+        )}
+      </p>
+    </details>
+  </div>;
 }
 
-function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled, salarySubview = 'planning' }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void; salarySubview?: 'planning' | 'end-service' }) {
+function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddType = '', onCreateSignalHandled, salarySubview = 'planning', onOpenInstallmentsSchedule }: { section: ModuleSection; language: Lang; openCreateSignal?: number; quickAddType?: string; onCreateSignalHandled?: (signal: number) => void; salarySubview?: 'planning' | 'end-service'; onOpenInstallmentsSchedule?: (scheduleId: string) => void }) {
   const { syncNow, ready: cloudReady, syncing: cloudSyncing, offline: cloudOffline } = useCloudSync();
   const rtl = language === 'ar';
   const text = (v: Copy) => rtl ? v.ar : v.en;
@@ -779,16 +1172,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
   const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
-  const [propertyPasteText, setPropertyPasteText] = useState('');
-  const [propertyImportTitle, setPropertyImportTitle] = useState('');
-  const [propertyImportValue, setPropertyImportValue] = useState('');
-  const [propertyImportCurrency, setPropertyImportCurrency] = useState('EGP');
-  const [propertyImportStatus, setPropertyImportStatus] = useState('');
-  const [propertyImportPreview, setPropertyImportPreview] = useState<{ date: string; amount: number; status: 'paid' | 'upcoming'; seq: number }[]>([]);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
     if (section !== 'wealth') return null;
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
   });
+  useEffect(() => {
+    if (section !== 'installments') return;
+    try {
+      const saved = localStorage.getItem('aamaly-last-open-schedule');
+      if (saved) setSelectedScheduleId(saved);
+    } catch { /* optional navigation state */ }
+  }, [section]);
   useEffect(() => {
     if (section === 'salary') return;
     try {
@@ -4310,54 +4704,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       </>;
     })() : <>
       <header className="aw-hero"><div className="aw-icon"><Icon size={25}/></div><div className="aw-heading"><span className="aw-eyebrow">{text(cfg.eyebrow)}</span><h1>{text(cfg.title)}</h1><p>{text(cfg.description)}</p></div><button className="aw-primary aw-head-action" onClick={openCreate}><Plus size={17}/>{text(cfg.action)}</button></header>
-      {section === 'wealth' && <section className="aw-panel aw-property-paste-import">
-        <div className="aw-property-import-head">
-          <div className="aw-property-import-icon"><Upload size={21}/></div>
-          <div><span className="aw-property-import-kicker">{text(c('إضافة أصل جديد','ADD A NEW ASSET'))}</span><h2>{text(c('استيراد عقار من Excel','Import a property from Excel'))}</h2><p>{text(c('الصق جدول الأقساط مباشرة. سنكتشف أعمدة التاريخ والمبلغ والحالة حتى لو كان بجانبها جدول آخر، ثم نعرض مراجعة قبل الحفظ.','Paste your spreadsheet. We detect installment date, amount and status columns—even beside another table—and show a review before saving.'))}</p></div>
-        </div>
-        <div className="aw-property-import-fields">
-          <label><span>{text(c('اسم العقار','Property name'))}</span><input value={propertyImportTitle} onChange={e=>{setPropertyImportTitle(e.target.value);setPropertyImportPreview([]);}} placeholder={text(c('مثال: شقة العاصمة الإدارية','e.g. New Capital apartment'))}/></label>
-          <label><span>{text(c('القيمة الحالية للعقار','Current property value'))}</span><input inputMode="decimal" value={propertyImportValue} onChange={e=>{setPropertyImportValue(e.target.value);setPropertyImportPreview([]);}} placeholder="0"/></label>
-          <label><span>{text(c('العملة','Currency'))}</span><select value={propertyImportCurrency} onChange={e=>setPropertyImportCurrency(e.target.value)}>{['EGP','KWD','USD','SAR','AED','EUR','GBP'].map(cur=><option key={cur}>{cur}</option>)}</select></label>
-        </div>
-        <label className="aw-property-paste-box"><span>{text(c('جدول الأقساط المنسوخ','Pasted installment table'))}<small>{text(c('انسخ من Excel ثم الصق داخل المربع','Copy from Excel, then paste here'))}</small></span><textarea rows={7} value={propertyPasteText} onChange={e=>{setPropertyPasteText(e.target.value);setPropertyImportStatus('');setPropertyImportPreview([]);}} placeholder={text(c('رقم القسط    تاريخ القسط    مبلغ القسط    الحالة','Installment #    Due date    Amount    Status'))}/></label>
-        <div className="aw-property-import-footer">
-          <span>{text(c('لن يتم حفظ أي بيانات قبل تأكيدك بعد المعاينة.','Nothing is saved until you confirm after preview.'))}</span>
-          <div className="aw-import-actions">
-            <button type="button" className="aw-primary" disabled={!propertyPasteText.trim()} onClick={()=>{
-              setPropertyImportStatus('');
-              const parsed = parsePropertyImportRows(propertyPasteText);
-              if (!parsed.length) {
-                setPropertyImportPreview([]);
-                setPropertyImportStatus(text(c('لم أتعرف على صفوف الأقساط. تأكد من وجود عناوين مثل «تاريخ القسط» و«مبلغ القسط»، وأن كل قسط في صف مستقل.','No installment rows were recognized. Check for headers such as “Due date” and “Installment amount”, with one installment per row.')));
-                return;
-              }
-              setPropertyImportPreview(parsed);
-              setPropertyImportStatus(text(c('تم تجهيز المعاينة. راجع البيانات ثم أكد الاستيراد.','Preview is ready. Review the rows, then confirm the import.')));
-            }}><Check size={16}/>{text(c('معاينة الأقساط','Preview installments'))}</button>
-            <button type="button" className="aw-secondary" onClick={()=>{setPropertyPasteText('');setPropertyImportStatus('');setPropertyImportPreview([]);}}>{text(c('مسح','Clear'))}</button>
-          </div>
-        </div>
-        {propertyImportPreview.length > 0 && <div className="aw-property-preview">
-          <div className="aw-property-preview-head"><div><strong>{text(c('مراجعة الأقساط قبل الاستيراد','Review before importing'))}</strong><small>{text(c('تأكد من التواريخ والمبالغ والحالات','Verify dates, amounts and statuses'))}</small></div><span>{propertyImportPreview.length} {text(c('قسط','installments'))}</span></div>
-          <div className="aw-property-preview-metrics">
-            <div><small>{text(c('إجمالي الأقساط','Installment total'))}</small><strong>{propertyImportPreview.reduce((sum,row)=>sum+row.amount,0).toLocaleString(rtl?'ar-EG':'en-US',{minimumFractionDigits:2,maximumFractionDigits:3})} {propertyImportCurrency}</strong></div>
-            <div><small>{text(c('مدفوع','Paid'))}</small><strong>{propertyImportPreview.filter(row=>row.status==='paid').length}</strong></div>
-            <div><small>{text(c('متبقي','Remaining'))}</small><strong>{propertyImportPreview.filter(row=>row.status!=='paid').length}</strong></div>
-          </div>
-          <div className="aw-property-preview-table-wrap"><table className="aw-property-preview-table"><thead><tr><th>#</th><th>{text(c('تاريخ القسط','Due date'))}</th><th>{text(c('المبلغ','Amount'))}</th><th>{text(c('الحالة','Status'))}</th></tr></thead><tbody>{propertyImportPreview.slice(0,20).map((row,index)=><tr key={row.seq+'-'+index}><td>{row.seq}</td><td>{row.date}</td><td>{row.amount.toLocaleString(rtl?'ar-EG':'en-US',{minimumFractionDigits:2,maximumFractionDigits:3})}</td><td><span className={'aw-property-status '+(row.status==='paid'?'is-paid':'is-upcoming')}>{text(row.status==='paid'?c('مدفوع','Paid'):c('متبقي','Remaining'))}</span></td></tr>)}</tbody></table></div>
-          {propertyImportPreview.length>20 && <small className="aw-property-preview-more">{text(c('يتم عرض أول 20 قسطًا فقط في المعاينة. سيتم استيراد جميع الأقساط.','Showing the first 20 rows only. All installments will be imported.'))}</small>}
-          <button type="button" className="aw-primary aw-property-confirm" disabled={!propertyImportTitle.trim()||!propertyImportValue.trim()||parseFlexibleNumber(propertyImportValue)<=0} onClick={()=>{
-            const parsed=propertyImportPreview;
-            const stamp=Date.now();const assetId='asset-import-'+stamp;const scheduleId='property-import-'+stamp;const title=propertyImportTitle.trim();const total=parsed.reduce((sum,row)=>sum+row.amount,0);
-            const asset:RecordItem={id:assetId,title,amount:parseFlexibleNumber(propertyImportValue).toFixed(3),purchaseAmount:total.toFixed(3),purchaseDate:parsed[0].date,currency:propertyImportCurrency,date:parsed[0].date,status:'owned',details:text(c('تم الاستيراد من جدول Excel بالنسخ واللصق.','Imported from a pasted Excel schedule.')),related:'',assetType:'property',liabilityAmount:parsed.filter(row=>row.status!=='paid').reduce((sum,row)=>sum+row.amount,0).toFixed(3)};
-            const installments:RecordItem[]=parsed.map((row,index)=>({id:scheduleId+'-'+index,title,amount:row.amount.toFixed(3),currency:propertyImportCurrency,date:row.date,status:row.status,paidDate:row.status==='paid'?row.date:undefined,details:'Imported from Excel · row '+row.seq,related:title,scheduleId,scheduleType:'property',scheduleTotal:total.toFixed(3),scheduleCount:parsed.length,assetId,rowType:'regular'}));
-            setAll(prev=>({...prev,wealth:[asset,...(prev.wealth||[])],installments:[...installments,...(prev.installments||[])]}));
-            setSelectedAssetId(assetId);setPropertyImportStatus(text(c('تم استيراد العقار وربط '+parsed.length+' قسطًا به.','Property imported with '+parsed.length+' linked installments.')));setPropertyPasteText('');setPropertyImportPreview([]);
-          }}><Upload size={16}/>{text(c('تأكيد استيراد العقار','Confirm property import'))}</button>
-        </div>}
-        {propertyImportStatus&&<p className="aw-notice" role="status">{propertyImportStatus}</p>}
-      </section>}
+      {section === 'wealth' && (
+        <PropertyExcelImporter
+          language={language}
+          onImport={({ asset, installments }) => {
+            setAll(prev => ({
+              ...prev,
+              wealth: [asset, ...(prev.wealth || [])],
+              installments: [...installments, ...(prev.installments || [])],
+            }));
+            setSelectedAssetId(asset.id);
+          }}
+          onOpenSchedule={onOpenInstallmentsSchedule}
+        />
+      )}
       {section === 'wealth' ? <div className="aw-metrics"><article><span>{text(c('عدد الأصول','Assets'))}</span><strong>{records.filter(r=>!r.isDemo&&r.status!=='disposed').length}</strong></article><article><span>{text(c('القيمة السوقية لنصيبك من الأصول','Your share of current asset values'))}</span><strong>{Object.keys(wealthTotals).length?Object.entries(wealthTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الأرصدة النقدية والبنكية','Cash & bank balances'))}</span><strong>{Object.keys(wealthCashTotals).length?Object.entries(wealthCashTotals).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article><span>{text(c('الالتزامات المتبقية','Outstanding liabilities'))}</span><strong>{Object.keys(wealthLiabilities).length?Object.entries(wealthLiabilities).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article><article className="aw-total"><span>{text(c('صافي الثروة','Net worth'))}</span><strong>{Object.keys(wealthNetWorth).length?Object.entries(wealthNetWorth).map(([cur,value])=>currencyFormat(String(value),cur,language)).join(' · '):'—'}</strong></article></div> : <div className="aw-metrics"><article><span>{text(c('إجمالي السجلات','Total records'))}</span><strong>{count}</strong></article><article><span>{text(c('المكتمل','Completed'))}</span><strong>{paid}</strong></article><article className="aw-total"><span>{text(c('القيم المسجلة حسب العملة','Recorded amounts by currency'))}</span><strong>{Object.keys(totals).length ? Object.entries(totals).map(([cur, amount]) => currencyFormat(String(amount), cur, language)).join(' · ') : '—'}</strong></article></div>}
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
@@ -4512,7 +4872,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         </div>
         {linkedRows.length > 0 && <div className="aw-asset-linked-section">
           <h3>{text(c('الأقساط المرتبطة','Linked installments'))}</h3>
-          <div className="aw-report-list aw-asset-detail-list">{linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div key={row.id}><span><strong>{row.title}</strong><small>{row.date} · {text(c(row.status==='paid'?'مدفوع':'مستحق',row.status==='paid'?'Paid':'Due'))}</small></span><strong>{currencyFormat(row.amount, row.currency, language)}</strong></div>)}</div>
+          <div className="aw-report-list aw-asset-detail-list">{linkedRows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div key={row.id}><span><strong>{row.title}</strong><small>{[row.date, text(c(row.status==='paid'?'مدفوع':row.status==='overdue'?'متأخر':'مستحق', row.status==='paid'?'Paid':row.status==='overdue'?'Overdue':'Due')), row.paidDate ? text(c('تاريخ الدفع: ','Paid: ')) + row.paidDate : '', row.paymentMethod || ''].filter(Boolean).join(' · ')}</small></span><strong>{currencyFormat(row.amount, row.currency, language)}</strong></div>)}</div>
         </div>}
       </div>;
     })()}
@@ -5846,7 +6206,7 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
         <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
         <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
       </nav>}
-      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled} salarySubview={salarySubview}/>}
+      {tab !== 'cards' && <WorkspaceSection section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled} salarySubview={salarySubview} onOpenInstallmentsSchedule={(scheduleId) => { try { localStorage.setItem('aamaly-last-open-schedule', scheduleId); } catch { /* optional */ } setTab('installments'); }}/>}
     </div>
   </div>;
 }
