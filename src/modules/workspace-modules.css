@@ -7928,6 +7928,14 @@
 .sp-paid-toggle svg { display: block; }
 
 /* Salary KPI micro-subtitles & Cash-flow formula captions */
+.sp-salary-screen {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
 .sp-kpi-sub {
   display: block;
   margin-top: 3px;
@@ -7935,6 +7943,7 @@
   font-weight: 600;
   color: #7A6B72;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .sp-cashflow-formula {
@@ -7944,6 +7953,7 @@
   color: #7A6B72;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .theme-dark .sp-kpi-sub,
@@ -7954,14 +7964,22 @@
 /* Planned vs. Actual Variance Report Section */
 .sp-variance-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-top: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .sp-variance-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sp-variance-metric {
@@ -7973,6 +7991,8 @@
   border: 1px solid #E6DED1;
   box-shadow: 0 6px 18px rgba(45, 22, 36, 0.045);
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .sp-variance-metric-label {
@@ -7983,13 +8003,14 @@
 }
 
 .sp-variance-metric-val {
-  font-size: clamp(16px, 4.4vw, 20px);
+  font-size: clamp(15px, 4.2vw, 20px);
   font-weight: 800;
   color: #23141D;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
   direction: ltr;
   text-align: start;
+  overflow-wrap: anywhere;
 }
 
 [dir="rtl"] .sp-variance-metric-val {
@@ -8011,6 +8032,7 @@
   font-weight: 700;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .sp-variance-metric-diff.is-good {
@@ -8025,6 +8047,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sp-variance-filter-btn {
