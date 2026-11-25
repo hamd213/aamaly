@@ -1978,7 +1978,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : row)
       }));
     } else if (section === 'commitments' && editing?.kind === 'expense') {
-      setAll(prev => ({ ...prev, money: (prev.money ?? []).map(row => row.id === editing.id ? record : row) }));
+      setAll(prev => {
+        const storedInCommitments = (prev.commitments ?? []).some(row => row.id === editing.id);
+        const storedInMoney = (prev.money ?? []).some(row => row.id === editing.id);
+        return {
+          ...prev,
+          commitments: storedInCommitments || !storedInMoney
+            ? (prev.commitments ?? []).map(row => row.id === editing.id ? record : row)
+            : (prev.commitments ?? []),
+          money: storedInMoney
+            ? (prev.money ?? []).map(row => row.id === editing.id ? record : row)
+            : (prev.money ?? [])
+        };
+      });
     } else {
       updateRecords(editing ? (all[section] ?? []).map(r => r.id === editing.id ? record : r) : [record, ...(all[section] ?? [])]);
     }
