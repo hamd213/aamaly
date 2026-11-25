@@ -7902,3 +7902,27 @@
   text-overflow: clip;
   font-variant-numeric: tabular-nums;
 }
+
+
+.sp-paid-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  margin-inline-start: 5px;
+  padding: 0;
+  border: 1px solid var(--aw-border, #d7dce2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--aw-muted, #8b929c);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.sp-paid-toggle.is-paid {
+  border-color: #23865b;
+  background: #23865b;
+  color: #fff;
+}
+.sp-paid-toggle svg { display: block; }
