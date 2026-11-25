@@ -2895,17 +2895,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : row.tranches?.length
             ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
             : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
-        if (outstanding <= 0) return [];
+        const paidOccurrence = row.occurrences?.[targetMonth];
+        if (outstanding <= 0 && paidOccurrence?.status !== 'paid') return [];
+        const plannedAmount = outstanding > 0 ? outstanding : parseFlexibleNumber(row.amount || 0);
         return [{
           ...row,
           sourceInstallmentId: row.id,
-          amount: outstanding.toFixed(3),
+          amount: plannedAmount.toFixed(3),
+          actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || plannedAmount.toFixed(3)) : undefined,
+          paidDate: paidOccurrence?.paidDate,
           plannerType: 'commitment' as const,
           plannerCategory: row.scheduleType === 'association' ? 'جمعية' : 'قسط',
           recurrence: 'once' as const,
           startDate: row.date,
           dueDay: Number(row.date.slice(-2)) || 1,
-          status: 'expected',
+          status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
           details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
         }];
       });
@@ -2913,19 +2917,22 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const date = row.downPaymentDate || row.date;
         const amount = parseFlexibleNumber(row.downPayment || 0);
         if (!date || !isDueInPlanningMonthOrOverdue(date, targetMonth) || amount <= 0 || (row.downPaymentStatus === 'paid' && row.accountId)) return [];
+        const paidOccurrence = row.occurrences?.[targetMonth];
         return [{
           ...row,
           related: row.related || row.title,
           id: 'down-payment-plan-' + row.id,
           title: 'مقدم العقار · ' + row.title,
           amount: amount.toFixed(3),
+          actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || amount.toFixed(3)) : undefined,
+          paidDate: paidOccurrence?.paidDate,
           date,
           plannerType: 'commitment' as const,
           plannerCategory: 'مقدم عقار',
           recurrence: 'once' as const,
           startDate: date,
           dueDay: Number(date.slice(-2)) || 1,
-          status: row.downPaymentStatus === 'paid' ? 'paid' : 'expected',
+          status: paidOccurrence?.status === 'paid' || row.downPaymentStatus === 'paid' ? 'paid' : 'expected',
           sourceDownPaymentId: row.id,
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
@@ -2933,12 +2940,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const propertyChargeItems: RecordItem[] = getUpcomingPropertyCharges(all.installments ?? [])
         .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
           Boolean(row.scheduleId) && isDueInPlanningMonthOrOverdue(row.date || '', targetMonth))
-        .map((row): RecordItem => ({
-          ...row,
-          related: row.related || row.title,
-          status: 'expected',
-          details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
-        }));
+        .map((row): RecordItem => {
+          const paidOccurrence = row.occurrences?.[targetMonth];
+          return {
+            ...row,
+            related: row.related || row.title,
+            status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
+            actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || row.amount) : undefined,
+            paidDate: paidOccurrence?.paidDate,
+            details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
+          };
+        });
       // Warba has a flexible monthly repayment, not a pre-generated fixed installment schedule.
       // Forecast the monthly cap against the rolling balance, carrying forward any extra payment.
       let warbaItems: RecordItem[] = [];
@@ -3039,6 +3051,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       });
       return [...manualItems, ...getInstallmentSalaryItems(month).filter(row => row.currency === 'KWD')];
     });
+    const toggleProjectionPayment = (month: string, candidates: RecordItem[]) => {
+      const payable = candidates.filter(item => item.plannerType === 'commitment' && item.kind !== 'expense');
+      if (!payable.length) return;
+      const markPaid = !payable.every(item => item.status === 'paid');
+      const updates = new Map<string, string>();
+      payable.forEach(item => {
+        const sourceId = item.sourceInstallmentId || item.sourceDownPaymentId || item.sourcePropertyChargeId || item.id;
+        updates.set(sourceId, (item.actualAmount || item.amount || '0').toString());
+      });
+      const applyOccurrence = (row: RecordItem): RecordItem => {
+        const amount = updates.get(row.id);
+        if (amount === undefined) return row;
+        const occurrences = { ...(row.occurrences || {}) };
+        if (markPaid) occurrences[month] = { status: 'paid', actualAmount: amount, paidDate: today() };
+        else delete occurrences[month];
+        return { ...row, occurrences };
+      };
+      setAll(prev => ({
+        ...prev,
+        salary: (prev.salary || []).map(applyOccurrence),
+        commitments: (prev.commitments || []).map(applyOccurrence),
+        installments: (prev.installments || []).map(applyOccurrence),
+      }));
+    };
     const salaryDetailKey = (item: RecordItem) => {
       const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       const cardPlan = String(item.related || '').match(/^credit-card-obligation:([^:]+):((?:kfh-card-plan:[^:]+)|(?:card-repayment-plan:[^:]+:[^:]+))/);
@@ -3299,7 +3335,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           <strong className="sp-kpi-val is-bronze">{currencies.length ? currencies.map(cur => money(salaryKpisFor(cur).expectedCommitments, cur)).join(' · ') : '0'}</strong>
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('المدفوع من الالتزامات','Commitments paid'))}</span>
+          <span className="sp-kpi-label">{text(c('إجمالي المدفوع الفعلي','Total actually paid'))}</span>
           <strong className="sp-kpi-val is-ink">{currencies.length ? currencies.map(cur => money(salaryKpisFor(cur).paidCommitments, cur)).join(' · ') : '0'}</strong>
         </article>
       </div>
@@ -3387,7 +3423,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         typeof value === 'number' && value < 0 ? 'is-negative' : '',
                         line.kind === 'expense-item' || line.kind === 'expense-total' ? 'is-expense' : ''
                       ].filter(Boolean).join(' ')}>
-                        {value === null ? '—' : plannerAmount(line.kind === 'expense-item' || line.kind === 'expense-total' ? -Math.abs(value) : value, line.currency)}
+                        {value === null ? '—' : <>
+                          {plannerAmount(line.kind === 'expense-item' || line.kind === 'expense-total' ? -Math.abs(value) : value, line.currency)}
+                          {line.kind === 'expense-item' && (() => {
+                            const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, ''));
+                            const payable = matching.filter(candidate => candidate.plannerType === 'commitment' && candidate.kind !== 'expense');
+                            if (!payable.length) return null;
+                            const isPaid = payable.every(candidate => candidate.status === 'paid');
+                            return <button type="button" className={'sp-paid-toggle' + (isPaid ? ' is-paid' : '')}
+                              aria-label={text(isPaid ? c('إلغاء تحديد المدفوع فعلياً','Undo actual payment') : c('تحديد كمدفوع فعلياً','Mark as actually paid'))}
+                              title={text(isPaid ? c('مدفوع فعلياً — اضغط لإلغاء التحديد','Actually paid — tap to undo') : c('اضغط لتحديده كمدفوع فعلياً','Tap to mark as actually paid'))}
+                              onClick={() => toggleProjectionPayment(projectionMonths[index], matching)}><Check size={12}/></button>;
+                          })()}
+                        </>}
                       </td>
                     ))}
                   </tr>
