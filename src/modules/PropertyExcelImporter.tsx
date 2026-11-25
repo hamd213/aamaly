@@ -2,46 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ClipboardPaste, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 import { parseFlexibleNumber } from '../domain/money';
 import {
+  buildImportedPropertyPayload,
   parsePropertyImportTable,
+  type ImportedPropertyAssetInput,
+  type ImportedPropertyInstallmentInput,
   type PropertyImportColumnRole,
   type PropertyImportDateOrder,
   type PropertyImportRow,
+  type PropertyImportSpecialChoice,
   type PropertyImportStatus,
 } from '../domain/property-import';
 
-export type ImportedPropertyAssetInput = {
-  id: string;
-  title: string;
-  amount: string;
-  purchaseAmount: string;
-  purchaseDate: string;
-  currency: string;
-  date: string;
-  status: 'owned';
-  details: string;
-  related: string;
-  assetType: 'property';
-  liabilityAmount: string;
-};
-
-export type ImportedPropertyInstallmentInput = {
-  id: string;
-  title: string;
-  amount: string;
-  currency: string;
-  date: string;
-  status: PropertyImportStatus;
-  paidDate?: string;
-  paymentMethod?: string;
-  details: string;
-  related: string;
-  scheduleId: string;
-  scheduleType: 'property';
-  scheduleTotal: string;
-  scheduleCount: number;
-  assetId: string;
-  rowType: 'regular' | 'annual' | 'maintenance';
-};
+export type { ImportedPropertyAssetInput, ImportedPropertyInstallmentInput };
 
 type Props = {
   language: 'ar' | 'en';
@@ -50,24 +22,18 @@ type Props = {
     installments: ImportedPropertyInstallmentInput[];
   }) => void;
   onOpenSchedule?: (scheduleId: string) => void;
+  onViewAsset?: (assetId: string) => void;
 };
 
 const CURRENCIES = ['EGP', 'KWD', 'USD', 'SAR', 'AED', 'EUR', 'GBP'] as const;
 
-const todayIso = () => {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
-};
-
-export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Props) {
+export function PropertyExcelImporter({ language, onImport, onOpenSchedule, onViewAsset }: Props) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => (rtl ? ar : en);
 
   const [propertyTitle, setPropertyTitle] = useState('');
+  const [titleTouched, setTitleTouched] = useState(false);
+  const [propertyArea, setPropertyArea] = useState('');
   const [propertyValue, setPropertyValue] = useState('');
   const [valueTouched, setValueTouched] = useState(false);
   const [currency, setCurrency] = useState<string>('EGP');
@@ -78,6 +44,12 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
   const [mappingOpen, setMappingOpen] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
 
+  // Down payment & maintenance deposit configuration (pick a row from the table OR enter manually)
+  const [dpChoice, setDpChoice] = useState<PropertyImportSpecialChoice>({ mode: 'none', status: 'paid' });
+  const [dpTouched, setDpTouched] = useState(false);
+  const [maintChoice, setMaintChoice] = useState<PropertyImportSpecialChoice>({ mode: 'none', status: 'upcoming' });
+  const [maintTouched, setMaintTouched] = useState(false);
+
   // Per-row interactive overrides before confirm (status toggle, missing date fill, or exclusion)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, PropertyImportStatus>>({});
   const [dateOverrides, setDateOverrides] = useState<Record<string, string>>({});
@@ -87,9 +59,11 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
     kind: 'success' | 'error' | 'info';
     message: string;
     scheduleId?: string;
+    assetId?: string;
   } | null>(null);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
 
   const parsed = useMemo(
     () =>
@@ -114,19 +88,61 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
     [parsed.rows, excludedIds, statusOverrides, dateOverrides]
   );
 
+  // Sync auto-detected down payment & maintenance rows unless user manually chose
+  useEffect(() => {
+    if (!dpTouched) {
+      if (parsed.detectedDownPaymentRowId && !excludedIds[parsed.detectedDownPaymentRowId]) {
+        setDpChoice({ mode: 'row', rowId: parsed.detectedDownPaymentRowId, status: 'paid' });
+      } else {
+        setDpChoice({ mode: 'none', status: 'paid' });
+      }
+    }
+  }, [parsed.detectedDownPaymentRowId, dpTouched, excludedIds]);
+
+  useEffect(() => {
+    if (!maintTouched) {
+      if (parsed.detectedMaintenanceRowId && !excludedIds[parsed.detectedMaintenanceRowId]) {
+        setMaintChoice({ mode: 'row', rowId: parsed.detectedMaintenanceRowId, status: 'upcoming' });
+      } else {
+        setMaintChoice({ mode: 'none', status: 'upcoming' });
+      }
+    }
+  }, [parsed.detectedMaintenanceRowId, maintTouched, excludedIds]);
+
   const excludedCount = parsed.rows.length - activeRows.length;
 
-  const regularTotal = useMemo(
-    () =>
-      activeRows
-        .filter(row => row.rowType !== 'maintenance')
-        .reduce((sum, row) => sum + row.amount, 0),
-    [activeRows]
-  );
+  const selectedDpRow =
+    dpChoice.mode === 'row' && dpChoice.rowId
+      ? activeRows.find(row => row.id === dpChoice.rowId)
+      : undefined;
+
+  const selectedMaintRow =
+    maintChoice.mode === 'row' && maintChoice.rowId && maintChoice.rowId !== selectedDpRow?.id
+      ? activeRows.find(row => row.id === maintChoice.rowId)
+      : undefined;
+
+  const maintenanceTotal = useMemo(() => {
+    if (selectedMaintRow) return selectedMaintRow.amount;
+    if (maintChoice.mode === 'manual') return Math.max(0, parseFlexibleNumber(maintChoice.amount || 0));
+    return 0;
+  }, [selectedMaintRow, maintChoice]);
+
+  const manualDpAmount =
+    dpChoice.mode === 'manual' ? Math.max(0, parseFlexibleNumber(dpChoice.amount || 0)) : 0;
+
+  const regularTotal = useMemo(() => {
+    const rowsExclMaint = activeRows
+      .filter(row => row.id !== selectedMaintRow?.id && (maintChoice.mode !== 'none' || row.rowType !== 'maintenance'))
+      .reduce((sum, row) => sum + row.amount, 0);
+    return rowsExclMaint + manualDpAmount;
+  }, [activeRows, selectedMaintRow, maintChoice.mode, manualDpAmount]);
 
   const grandTotal = useMemo(
-    () => activeRows.reduce((sum, row) => sum + row.amount, 0),
-    [activeRows]
+    () =>
+      activeRows.reduce((sum, row) => sum + row.amount, 0) +
+      manualDpAmount +
+      (maintChoice.mode === 'manual' ? maintenanceTotal : 0),
+    [activeRows, manualDpAmount, maintChoice.mode, maintenanceTotal]
   );
 
   const paidRows = useMemo(
@@ -138,15 +154,36 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
     [activeRows]
   );
   const paidSum = useMemo(
-    () => paidRows.reduce((sum, row) => sum + row.amount, 0),
-    [paidRows]
+    () =>
+      paidRows.reduce((sum, row) => sum + row.amount, 0) +
+      (dpChoice.mode === 'manual' && dpChoice.status === 'paid' ? manualDpAmount : 0) +
+      (maintChoice.mode === 'manual' && maintChoice.status === 'paid' ? maintenanceTotal : 0),
+    [paidRows, dpChoice, manualDpAmount, maintChoice, maintenanceTotal]
   );
   const unpaidSum = useMemo(
-    () => unpaidRows.reduce((sum, row) => sum + row.amount, 0),
-    [unpaidRows]
+    () =>
+      unpaidRows.reduce((sum, row) => sum + row.amount, 0) +
+      (dpChoice.mode === 'manual' && dpChoice.status !== 'paid' ? manualDpAmount : 0) +
+      (maintChoice.mode === 'manual' && maintChoice.status !== 'paid' ? maintenanceTotal : 0),
+    [unpaidRows, dpChoice, manualDpAmount, maintChoice, maintenanceTotal]
   );
 
-  // Auto-suggest property value from parsed regular installments if user hasn't manually typed one
+  const effectiveUnitValue = useMemo(() => {
+    const entered = parseFlexibleNumber(propertyValue);
+    return entered > 0 ? entered : regularTotal;
+  }, [propertyValue, regularTotal]);
+
+  const areaNum = parseFlexibleNumber(propertyArea);
+  const computedPricePerMeter = areaNum > 0 && effectiveUnitValue > 0 ? effectiveUnitValue / areaNum : 0;
+
+  // Auto-suggest property title from an optional title line above Excel headers
+  useEffect(() => {
+    if (!titleTouched && parsed.suggestedTitle) {
+      setPropertyTitle(parsed.suggestedTitle);
+    }
+  }, [parsed.suggestedTitle, titleTouched]);
+
+  // Auto-suggest property value (unit price excluding maintenance deposit) if user hasn't manually typed one
   useEffect(() => {
     if (!valueTouched && regularTotal > 0) {
       const decimals = currency === 'KWD' ? 3 : 2;
@@ -183,6 +220,8 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
     setStatusOverrides({});
     setDateOverrides({});
     setExcludedIds({});
+    setDpTouched(false);
+    setMaintTouched(false);
     setShowAllRows(false);
     setFeedback(null);
   };
@@ -268,20 +307,19 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
   };
 
   const handleConfirmImport = () => {
-    const cleanTitle = propertyTitle.trim();
-    if (!cleanTitle) {
-      setFeedback({
-        kind: 'error',
-        message: text(
-          'أدخل اسم العقار أولاً ثم اضغط تأكيد الاستيراد.',
-          'Enter the property name first, then confirm the import.'
-        ),
-      });
-      titleInputRef.current?.focus();
-      return;
-    }
+    const payload = buildImportedPropertyPayload({
+      propertyTitle,
+      suggestedTitle: parsed.suggestedTitle,
+      propertyValue,
+      area: propertyArea,
+      currency,
+      activeRows,
+      downPaymentChoice: dpChoice,
+      maintenanceChoice: maintChoice,
+      language,
+    });
 
-    if (!activeRows.length) {
+    if (!payload) {
       setFeedback({
         kind: 'error',
         message: text(
@@ -292,98 +330,43 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
       return;
     }
 
-    const enteredValue = parseFlexibleNumber(propertyValue);
-    const effectiveAssetValue =
-      enteredValue > 0 ? enteredValue : regularTotal > 0 ? regularTotal : grandTotal;
-
-    const validDates = activeRows
-      .map(r => r.date || r.paidDate)
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b));
-    const earliestDate = validDates[0] || todayIso();
-
-    const stamp = Date.now();
-    const assetId = `asset-import-${stamp}`;
-    const scheduleId = `property-import-${stamp}`;
-
-    const asset: ImportedPropertyAssetInput = {
-      id: assetId,
-      title: cleanTitle,
-      amount: effectiveAssetValue.toFixed(3),
-      purchaseAmount: (regularTotal > 0 ? regularTotal : grandTotal).toFixed(3),
-      purchaseDate: earliestDate,
-      currency,
-      date: earliestDate,
-      status: 'owned',
-      details: text(
-        `تم الاستيراد من Excel (${activeRows.length} قسط · ${paidRows.length} مدفوع · ${unpaidRows.length} متبقي).`,
-        `Imported from Excel (${activeRows.length} rows · ${paidRows.length} paid · ${unpaidRows.length} remaining).`
-      ),
-      related: '',
-      assetType: 'property',
-      liabilityAmount: unpaidSum.toFixed(3),
-    };
-
-    const installments: ImportedPropertyInstallmentInput[] = activeRows.map((row, index) => {
-      const rowLabel = row.label
-        ? `${cleanTitle} · ${row.label}`
-        : `${cleanTitle} · ${text('قسط', 'Inst.')} ${row.seq}`;
-
-      const extraPairs = Object.entries(row.extra)
-        .filter(([, val]) => Boolean(val))
-        .map(([key, val]) => `${key}: ${val}`);
-
-      const detailParts = [
-        row.notes,
-        ...extraPairs,
-        `${text('صف إكسل', 'Excel row')} #${row.seq}`,
-      ].filter(Boolean);
-
-      const resolvedDate = row.date || row.paidDate || earliestDate;
-      const resolvedPaidDate =
-        row.status === 'paid' ? row.paidDate || undefined : undefined;
-
-      return {
-        id: `${scheduleId}-${index}`,
-        title: rowLabel,
-        amount: row.amount.toFixed(3),
-        currency,
-        date: resolvedDate,
-        status: row.status,
-        paidDate: resolvedPaidDate,
-        paymentMethod: row.paymentMethod || undefined,
-        details: detailParts.join(' · '),
-        related: cleanTitle,
-        scheduleId,
-        scheduleType: 'property',
-        scheduleTotal: grandTotal.toFixed(3),
-        scheduleCount: activeRows.length,
-        assetId,
-        rowType: row.rowType,
-      };
-    });
-
-    onImport({ asset, installments });
+    onImport({ asset: payload.asset, installments: payload.installments });
 
     setFeedback({
       kind: 'success',
-      message: text(
-        `تم استيراد «${cleanTitle}» بنجاح وربط ${activeRows.length} قسط (${paidRows.length} مدفوع · ${unpaidRows.length} متبقي).`,
-        `Imported "${cleanTitle}" with ${activeRows.length} linked installments (${paidRows.length} paid · ${unpaidRows.length} remaining).`
-      ),
-      scheduleId,
+      message: payload.usedFallbackTitle
+        ? text(
+            `تم استيراد «${payload.resolvedTitle}» بنجاح وربط ${payload.installments.length} قسط (${payload.paidCount} مدفوع · ${payload.unpaidCount} متبقي). يمكنك تعديل الاسم في أي وقت.`,
+            `Imported "${payload.resolvedTitle}" with ${payload.installments.length} linked installments (${payload.paidCount} paid · ${payload.unpaidCount} remaining). You can rename it anytime.`
+          )
+        : text(
+            `تم استيراد «${payload.resolvedTitle}» بنجاح وربط ${payload.installments.length} قسط (${payload.paidCount} مدفوع · ${payload.unpaidCount} متبقي).`,
+            `Imported "${payload.resolvedTitle}" with ${payload.installments.length} linked installments (${payload.paidCount} paid · ${payload.unpaidCount} remaining).`
+          ),
+      scheduleId: payload.installments[0]?.scheduleId,
+      assetId: payload.asset.id,
     });
 
     setPasteText('');
     setPropertyTitle('');
+    setTitleTouched(false);
+    setPropertyArea('');
     setPropertyValue('');
     setValueTouched(false);
+    setDpChoice({ mode: 'none', status: 'paid' });
+    setDpTouched(false);
+    setMaintChoice({ mode: 'none', status: 'upcoming' });
+    setMaintTouched(false);
     setColumnOverrides({});
     setStatusOverrides({});
     setDateOverrides({});
     setExcludedIds({});
     setMappingOpen(false);
     setShowAllRows(false);
+
+    requestAnimationFrame(() => {
+      feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   };
 
   // Determine which optional columns should appear in the review table
@@ -439,6 +422,39 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
         </div>
       </div>
 
+      {/* Visible status / success feedback right below the header */}
+      {feedback && (
+        <div
+          ref={feedbackRef}
+          className={`imp-feedback is-${feedback.kind}`}
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+        >
+          <span>{feedback.message}</span>
+          {feedback.kind === 'success' && (
+            <div className="imp-feedback-actions">
+              {feedback.assetId && onViewAsset && (
+                <button
+                  type="button"
+                  className="eos-inline-link"
+                  onClick={() => onViewAsset(feedback.assetId!)}
+                >
+                  {text('عرض تفاصيل العقار', 'View property')}
+                </button>
+              )}
+              {feedback.scheduleId && onOpenSchedule && (
+                <button
+                  type="button"
+                  className="eos-inline-link"
+                  onClick={() => onOpenSchedule(feedback.scheduleId!)}
+                >
+                  {text('فتح جدول الأقساط', 'Open schedule')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Step 1: Property metadata */}
       <div className="eos-form-grid imp-fields-grid">
         <label className="eos-field eos-field-full">
@@ -449,9 +465,10 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
             value={propertyTitle}
             onChange={e => {
               setPropertyTitle(e.target.value);
+              setTitleTouched(true);
               if (feedback?.kind === 'error') setFeedback(null);
             }}
-            placeholder={text('مثال: شقة العاصمة الإدارية', 'e.g. New Capital apartment')}
+            placeholder={text('مثال: شقة العاصمة الإدارية (اختياري)', 'e.g. New Capital apartment (optional)')}
           />
         </label>
 
@@ -485,6 +502,17 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
         </label>
 
         <label className="eos-field">
+          <span>{text('المساحة (م²)', 'Area (m²)')}</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={propertyArea}
+            onChange={e => setPropertyArea(e.target.value)}
+            placeholder={text('مثال: 115', 'e.g. 115')}
+          />
+        </label>
+
+        <label className="eos-field">
           <span>{text('العملة', 'Currency')}</span>
           <select value={currency} onChange={e => setCurrency(e.target.value)}>
             {CURRENCIES.map(cur => (
@@ -494,6 +522,15 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
             ))}
           </select>
         </label>
+
+        {computedPricePerMeter > 0 && (
+          <div className="eos-field">
+            <span>{text('سعر المتر دون الوديعة (تلقائي)', 'Price per m² (auto)')}</span>
+            <div className="imp-readonly-pill" dir="ltr">
+              {fmtAmount(computedPricePerMeter)} {currency} / {text('م²', 'm²')}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Step 2: Paste area */}
@@ -655,21 +692,27 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
           {/* 2x2 KPI Grid — identical to Salary Planning & End of Service */}
           <div className="sp-kpi-grid" aria-label={text('ملخص الأقساط المستوردة', 'Imported schedule summary')}>
             <article className="sp-kpi-card">
-              <span className="sp-kpi-label">{text('إجمالي الأقساط', 'Total installments')}</span>
+              <span className="sp-kpi-label">{text('قيمة الشقة دون الوديعة', 'Unit price (excl. deposit)')}</span>
               <strong className="sp-kpi-val is-bronze">
-                {fmtAmount(grandTotal)}
+                {fmtAmount(effectiveUnitValue)}
               </strong>
-              <span className="imp-kpi-sub">{currency}</span>
+              <span className="imp-kpi-sub">
+                {computedPricePerMeter > 0
+                  ? `${fmtAmount(computedPricePerMeter)} ${currency}/${text('م²', 'm²')}`
+                  : currency}
+              </span>
             </article>
 
             <article className="sp-kpi-card">
-              <span className="sp-kpi-label">{text('الصفوف الجاهزة', 'Rows ready')}</span>
-              <strong className="sp-kpi-val is-ink">{activeRows.length}</strong>
+              <span className="sp-kpi-label">{text('وديعة الصيانة', 'Maintenance deposit')}</span>
+              <strong className="sp-kpi-val is-ink">{fmtAmount(maintenanceTotal)}</strong>
               <span className="imp-kpi-sub">
-                {text(
-                  `${paidRows.length} مدفوع · ${unpaidRows.length} متبقي`,
-                  `${paidRows.length} paid · ${unpaidRows.length} remaining`
-                )}
+                {maintenanceTotal > 0
+                  ? text(
+                      `الإجمالي شامل الوديعة: ${fmtAmount(effectiveUnitValue + maintenanceTotal)}`,
+                      `Total incl. deposit: ${fmtAmount(effectiveUnitValue + maintenanceTotal)}`
+                    )
+                  : text('اخترها من الجدول أو أدخلها أدناه', 'Pick from table or enter below')}
               </span>
             </article>
 
@@ -688,6 +731,152 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
                 {text(`${unpaidRows.length} قسط`, `${unpaidRows.length} rows`)}
               </span>
             </article>
+          </div>
+
+          {/* Dedicated Down Payment & Maintenance Deposit picker (from table OR manual) */}
+          <div className="imp-special-panel">
+            <div className="imp-special-card">
+              <label className="eos-field">
+                <span>{text('الدفعة المقدمة (المقدم)', 'Down payment')}</span>
+                <select
+                  value={dpChoice.mode === 'row' ? `row:${dpChoice.rowId || ''}` : dpChoice.mode}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setDpTouched(true);
+                    if (val === 'none') {
+                      setDpChoice({ mode: 'none', status: 'paid' });
+                    } else if (val === 'manual') {
+                      setDpChoice(prev => ({ ...prev, mode: 'manual', rowId: undefined, status: prev.status || 'paid' }));
+                    } else if (val.startsWith('row:')) {
+                      const rowId = val.slice(4);
+                      setDpChoice({ mode: 'row', rowId, status: 'paid' });
+                      if (maintChoice.mode === 'row' && maintChoice.rowId === rowId) {
+                        setMaintChoice({ mode: 'none', status: 'upcoming' });
+                      }
+                    }
+                  }}
+                >
+                  <option value="none">{text('غير محدد (بدون فصل مقدم)', 'Not specified')}</option>
+                  <option value="manual">{text('إدخال قيمة المقدم يدوياً', 'Enter manually')}</option>
+                  <optgroup label={text('اختيار صف من الجدول المستورد', 'Pick a row from table')}>
+                    {activeRows.map(row => (
+                      <option key={row.id} value={`row:${row.id}`}>
+                        #{row.seq} · {row.label ? `${row.label} · ` : ''}{row.date || '—'} · {fmtAmount(row.amount)} {currency}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+
+              {dpChoice.mode === 'manual' && (
+                <div className="imp-special-manual-grid">
+                  <label className="eos-field">
+                    <span>{text('قيمة المقدم', 'Amount')}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={dpChoice.amount || ''}
+                      onChange={e => setDpChoice(prev => ({ ...prev, amount: e.target.value }))}
+                      placeholder="0"
+                    />
+                  </label>
+                  <label className="eos-field">
+                    <span>{text('الحالة', 'Status')}</span>
+                    <select
+                      value={dpChoice.status || 'paid'}
+                      onChange={e => setDpChoice(prev => ({ ...prev, status: e.target.value as 'paid' | 'upcoming' }))}
+                    >
+                      <option value="paid">{text('مدفوع', 'Paid')}</option>
+                      <option value="upcoming">{text('غير مدفوع', 'Unpaid')}</option>
+                    </select>
+                  </label>
+                  <label className="eos-field">
+                    <span>{text('تاريخ دفع المقدم', 'Payment date')}</span>
+                    <input
+                      type="date"
+                      value={dpChoice.date || ''}
+                      onChange={e => setDpChoice(prev => ({ ...prev, date: e.target.value }))}
+                    />
+                  </label>
+                  <label className="eos-field">
+                    <span>{text('طريقة الدفع', 'Method')}</span>
+                    <input
+                      type="text"
+                      value={dpChoice.paymentMethod || ''}
+                      onChange={e => setDpChoice(prev => ({ ...prev, paymentMethod: e.target.value }))}
+                      placeholder={text('تحويل بنكي / كاش', 'Bank transfer / cash')}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <div className="imp-special-card">
+              <label className="eos-field">
+                <span>{text('وديعة الصيانة', 'Maintenance deposit')}</span>
+                <select
+                  value={maintChoice.mode === 'row' ? `row:${maintChoice.rowId || ''}` : maintChoice.mode}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setMaintTouched(true);
+                    if (val === 'none') {
+                      setMaintChoice({ mode: 'none', status: 'upcoming' });
+                    } else if (val === 'manual') {
+                      setMaintChoice(prev => ({ ...prev, mode: 'manual', rowId: undefined, status: prev.status || 'upcoming' }));
+                    } else if (val.startsWith('row:')) {
+                      const rowId = val.slice(4);
+                      setMaintChoice({ mode: 'row', rowId, status: 'upcoming' });
+                      if (dpChoice.mode === 'row' && dpChoice.rowId === rowId) {
+                        setDpChoice({ mode: 'none', status: 'paid' });
+                      }
+                    }
+                  }}
+                >
+                  <option value="none">{text('غير محددة', 'Not specified')}</option>
+                  <option value="manual">{text('إدخال وديعة الصيانة يدوياً', 'Enter manually')}</option>
+                  <optgroup label={text('اختيار صف من الجدول المستورد', 'Pick a row from table')}>
+                    {activeRows.map(row => (
+                      <option key={row.id} value={`row:${row.id}`}>
+                        #{row.seq} · {row.label ? `${row.label} · ` : ''}{row.date || '—'} · {fmtAmount(row.amount)} {currency}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+
+              {maintChoice.mode === 'manual' && (
+                <div className="imp-special-manual-grid">
+                  <label className="eos-field">
+                    <span>{text('قيمة الوديعة', 'Amount')}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={maintChoice.amount || ''}
+                      onChange={e => setMaintChoice(prev => ({ ...prev, amount: e.target.value }))}
+                      placeholder="0"
+                    />
+                  </label>
+                  <label className="eos-field">
+                    <span>{text('الحالة', 'Status')}</span>
+                    <select
+                      value={maintChoice.status || 'upcoming'}
+                      onChange={e => setMaintChoice(prev => ({ ...prev, status: e.target.value as 'paid' | 'upcoming' }))}
+                    >
+                      <option value="upcoming">{text('غير مدفوعة', 'Unpaid')}</option>
+                      <option value="paid">{text('مدفوعة', 'Paid')}</option>
+                    </select>
+                  </label>
+                  <label className="eos-field">
+                    <span>{text('تاريخ الوديعة', 'Deposit date')}</span>
+                    <input
+                      type="date"
+                      value={maintChoice.date || ''}
+                      onChange={e => setMaintChoice(prev => ({ ...prev, date: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
           </div>
 
           {missingDateCount > 0 && (
@@ -750,16 +939,26 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
                   </thead>
                   <tbody>
                     {visibleRows.map(row => {
-                      const rowTypeBadge =
-                        row.rowType === 'maintenance'
-                          ? text('صيانة', 'Maint.')
+                      const isDpRow = selectedDpRow?.id === row.id;
+                      const isMaintRow =
+                        selectedMaintRow?.id === row.id ||
+                        (maintChoice.mode === 'none' && row.rowType === 'maintenance');
+                      const rowTypeBadge = isDpRow
+                        ? text('مقدم', 'Down pmt')
+                        : isMaintRow
+                          ? text('وديعة صيانة', 'Maint.')
                           : row.rowType === 'annual'
                             ? text('سنوي', 'Annual')
                             : '';
 
                       return (
                         <tr key={row.id}>
-                          <td className="imp-col-seq">{row.seq}</td>
+                          <td className="imp-col-seq">
+                            <span>{row.seq}</span>
+                            {!hasLabelCol && rowTypeBadge && (
+                              <small className="imp-row-type">{rowTypeBadge}</small>
+                            )}
+                          </td>
                           {hasLabelCol && (
                             <td className="imp-col-label">
                               <span>{row.label || '—'}</span>
@@ -892,17 +1091,32 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
 
           {/* Confirm CTA */}
           <div className="imp-confirm-bar">
-            <span className="imp-confirm-note">
-              {!propertyTitle.trim()
-                ? text(
-                    'أدخل اسم العقار في الأعلى لتفعيل الحفظ.',
-                    'Enter the property name above to save.'
-                  )
-                : text(
-                    'سيتم إنشاء العقار وربط جميع الصفوف الظاهرة بحالاتها وتواريخ دفعها.',
-                    'The property and all rows above will be saved with their statuses and payment dates.'
+            {!propertyTitle.trim() ? (
+              <label className="eos-field imp-inline-title-field">
+                <span>
+                  {text(
+                    'اسم العقار (اختياري — يُحفظ تلقائياً باسم افتراضي إن تُرك فارغاً)',
+                    'Property name (optional — auto-named if left blank)'
                   )}
-            </span>
+                </span>
+                <input
+                  type="text"
+                  value={propertyTitle}
+                  onChange={e => {
+                    setPropertyTitle(e.target.value);
+                    setTitleTouched(true);
+                  }}
+                  placeholder={text('مثال: شقة العاصمة الإدارية', 'e.g. New Capital apartment')}
+                />
+              </label>
+            ) : (
+              <span className="imp-confirm-note">
+                {text(
+                  `سيتم إنشاء «${propertyTitle.trim()}» وربط جميع الصفوف الظاهرة بحالاتها وتواريخ دفعها.`,
+                  `"${propertyTitle.trim()}" and all rows above will be saved with their statuses and payment dates.`
+                )}
+              </span>
+            )}
             <button
               type="button"
               className="eos-btn-primary imp-confirm-btn"
@@ -918,25 +1132,6 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule }: Pr
               </span>
             </button>
           </div>
-        </div>
-      )}
-
-      {/* Status / success feedback */}
-      {feedback && (
-        <div
-          className={`imp-feedback is-${feedback.kind}`}
-          role={feedback.kind === 'error' ? 'alert' : 'status'}
-        >
-          <span>{feedback.message}</span>
-          {feedback.kind === 'success' && feedback.scheduleId && onOpenSchedule && (
-            <button
-              type="button"
-              className="eos-inline-link"
-              onClick={() => onOpenSchedule(feedback.scheduleId!)}
-            >
-              {text('فتح جدول الأقساط', 'Open schedule')}
-            </button>
-          )}
         </div>
       )}
     </section>

@@ -1799,6 +1799,7 @@
 .sch-hero-edit-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -8606,11 +8607,16 @@
 
 .imp-confirm-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 4px;
+}
+
+.imp-inline-title-field {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .imp-confirm-note {
@@ -8619,6 +8625,7 @@
   color: #74666D;
   flex: 1 1 200px;
   line-height: 1.45;
+  align-self: center;
 }
 
 .imp-confirm-btn {
@@ -8647,6 +8654,13 @@
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.5;
+}
+
+.imp-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .imp-feedback.is-success {
@@ -9236,6 +9250,139 @@
 
   .sp-variance-metric-val {
     font-size: 14.5px;
+  }
+}
+
+/* Property Excel Importer — Auto Price/m² pill & Down Payment / Maintenance Deposit selectors */
+.imp-readonly-pill {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(152, 115, 68, 0.45);
+  background: linear-gradient(180deg, #FBF8F3 0%, #F4ECE1 100%);
+  color: #3A2330;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.imp-special-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.imp-special-card {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #FDFBF8 0%, #F7F1E8 100%);
+  border: 1px solid rgba(208, 192, 174, 0.85);
+}
+
+.imp-special-manual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.imp-row-type.is-down {
+  color: #6E4E25;
+  font-weight: 800;
+}
+
+.imp-row-type.is-maint {
+  color: #6C3456;
+  font-weight: 800;
+}
+
+/* Schedule Table — Overdue quick reschedule link & Maintenance remaining stack */
+.sch-reschedule-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(178, 57, 48, 0.28);
+  background: rgba(252, 230, 228, 0.55);
+  color: #9E3028;
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.sch-reschedule-link:hover {
+  background: rgba(252, 230, 228, 0.9);
+  border-color: rgba(178, 57, 48, 0.48);
+}
+
+.sch-reschedule-link:active {
+  transform: scale(0.95);
+}
+
+.sch-maint-rem-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.sch-maint-rem-sub {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  color: #8A6A42;
+  line-height: 1.2;
+}
+
+.theme-dark .imp-readonly-pill {
+  background: rgba(154, 113, 70, 0.14);
+  border-color: rgba(214, 178, 132, 0.34);
+  color: #F2DFC6;
+}
+
+.theme-dark .imp-special-card {
+  background: #1B151B;
+  border-color: rgba(255, 240, 226, 0.12);
+}
+
+.theme-dark .imp-row-type.is-down {
+  color: #E2BE8E;
+}
+
+.theme-dark .imp-row-type.is-maint {
+  color: #E2A8C9;
+}
+
+.theme-dark .sch-reschedule-link {
+  background: rgba(182, 59, 50, 0.18);
+  border-color: rgba(255, 148, 155, 0.32);
+  color: #FFA6AC;
+}
+
+.theme-dark .sch-maint-rem-sub {
+  color: #D8B484;
+}
+
+@media (max-width: 720px) {
+  .imp-special-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .imp-special-manual-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -56,6 +56,63 @@ export type PropertyImportResult = {
   headerRowIndex: number;
   detectedDateOrder: 'dmy' | 'mdy';
   delimiter: '\t' | ';' | ',' | 'spaces';
+  suggestedTitle: string;
+  detectedDownPaymentRowId: string;
+  detectedMaintenanceRowId: string;
+};
+
+export type ImportedPropertyAssetInput = {
+  id: string;
+  title: string;
+  amount: string;
+  purchaseAmount: string;
+  purchaseDate: string;
+  currency: string;
+  date: string;
+  status: 'owned';
+  details: string;
+  related: string;
+  assetType: 'property';
+  liabilityAmount: string;
+  area?: string;
+  pricePerMeter?: string;
+  downPayment?: string;
+  downPaymentDate?: string;
+  downPaymentStatus?: 'paid' | 'upcoming';
+  downPaymentPaymentMethod?: string;
+  downPaymentNotes?: string;
+  maintenanceDeposit?: string;
+  maintenanceDate?: string;
+  maintenanceDepositStatus?: 'paid' | 'upcoming';
+};
+
+export type ImportedPropertyInstallmentInput = {
+  id: string;
+  title: string;
+  amount: string;
+  currency: string;
+  date: string;
+  status: PropertyImportStatus;
+  paidDate?: string;
+  paymentMethod?: string;
+  details: string;
+  related: string;
+  scheduleId: string;
+  scheduleType: 'property';
+  scheduleTotal: string;
+  scheduleCount: number;
+  assetId: string;
+  rowType: 'regular' | 'annual' | 'maintenance';
+  area?: string;
+  pricePerMeter?: string;
+  downPayment?: string;
+  downPaymentDate?: string;
+  downPaymentStatus?: 'paid' | 'upcoming';
+  downPaymentPaymentMethod?: string;
+  downPaymentNotes?: string;
+  maintenanceDeposit?: string;
+  maintenanceDate?: string;
+  maintenanceDepositStatus?: 'paid' | 'upcoming';
 };
 
 const BIDI_AND_ZERO_WIDTH = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
@@ -317,7 +374,7 @@ export function parseSpreadsheetAmount(raw: string): number {
   // Strip currency names/symbols and whitespace around numbers
   let cleaned = ascii
     .replace(/\b(?:egp|kwd|usd|sar|aed|eur|gbp|le|l\.e\.|kd|sr|dh)\b/gi, '')
-    .replace(/(?:ج\.?م\.?|جنيه(?:ا|اً|ات)?|د\.?ك\.?|دينار|ريال|درهم|دولار|[$€£])/g, '')
+    .replace(/(?:ج\.?م\.?|جنيه(?:ا|اً|ات)?\s*(?:مصري(?:ا|اً)?)?|د\.?ك\.?|دينار\s*(?:كويتي)?|ريال\s*(?:سعودي)?|درهم\s*(?:إماراتي|اماراتي)?|دولار\s*(?:أمريكي|امريكي)?|[$€£])/g, '')
     .replace(/٬/g, ',')
     .replace(/،/g, ',')
     .replace(/٫/g, '.')
@@ -346,9 +403,13 @@ export function parseSpreadsheetAmount(raw: string): number {
     return Number.isFinite(value) ? value : Number.NaN;
   }
 
-  // Fallback for Arabic word amounts
-  const fallback = parseFlexibleNumber(raw);
-  return fallback > 0 ? fallback : Number.NaN;
+  // Fallback ONLY for pure Arabic number words (never extract digits from codes/labels like "B12" or "قسط 1")
+  if (!/\d/.test(ascii) && /(?:مليون|آلاف|الاف|ألف|الف|مائة|مئة|مئتين|مائتين|ميتين|ثلاثمائة|تلتمية|أربعمائة|خمسمائة|خمسمئة|ستمائة|سبعمائة|ثمانمائة|تسعمائة)/.test(ascii)) {
+    const fallback = parseFlexibleNumber(raw);
+    return fallback > 0 ? fallback : Number.NaN;
+  }
+
+  return Number.NaN;
 }
 
 function classifyHeaderRole(normalizedHeader: string): PropertyImportColumnRole | null {
@@ -374,7 +435,7 @@ function classifyHeaderRole(normalizedHeader: string): PropertyImportColumnRole 
 
   // 3. Status
   if (
-    /الحاله|حاله.*(?:قسط|سداد|دفع|دفعه)?|موقف.*سداد|الوضع|مسدد\??|مدفوع\??|status|payment status|^state$|paid\?|^is paid$/.test(
+    /الحاله|حاله.*(?:قسط|سداد|دفع|دفعه|تحصيل)?|موقف.*(?:سداد|قسط|دفع)?|^الموقف$|^السداد$|^الدفع$|^التحصيل$|تم.*(?:دفع|سداد)|الوضع|مسدد\??|مدفوع\??|status|payment status|paid status|^state$|paid\?|^is paid$/.test(
       normalizedHeader
     )
   ) {
@@ -404,7 +465,7 @@ function classifyHeaderRole(normalizedHeader: string): PropertyImportColumnRole 
     /متبقي|رصيد|تراكمي|remaining|balance|cumulative|left|outstanding/.test(normalizedHeader);
   if (
     !isBalanceOrRemaining &&
-    /مبلغ.*(?:قسط|الاقساط|مستحق|دفعه)?|قيمه.*(?:قسط|الاقساط|دفعه)?|^المبلغ$|^القيمه$|^مبلغ$|^المستحق$|installment amount|amount due|payment amount|^amount$|^value$|^installment value$/.test(
+    /مبلغ.*(?:قسط|الاقساط|مستحق|دفعه|مطلوب|سداد)?|قيمه.*(?:قسط|الاقساط|دفعه|مطلوبه)?|^المبلغ$|^القيمه$|^قيمه$|^مبلغ$|^المستحق$|^قسط$|^القسط الشهري$|^السعر$|installment amount|amount due|payment amount|^amount$|^value$|^installment value$|^price$/.test(
       normalizedHeader
     )
   ) {
@@ -441,22 +502,27 @@ function classifyStatusCell(rawStatus: string): PropertyImportStatus | null {
     return 'overdue';
   }
 
-  // Check negative/unpaid BEFORE positive so "غير مدفوع" doesn't match "مدفوع"
+  // Explicit negation MUST come before positive paid keywords ("غير مدفوع" / "لم يسدد" / "unpaid")
   if (
-    /غير مدفوع|غير مسدد|لم يسدد|لم يدفع|مش مدفوع|مستحق|متبقي|قادم|مؤجل|معلق|مفتوح|unpaid|not paid|upcoming|pending|due|remaining|open|^no$|^false$|^لا$|^x$|[✗✘×]/.test(
+    /غير مدفوع|غير مسدد|غير محصل|لم يسدد|لم يدفع|لم يتم|مش مدفوع|لم يحن|unpaid|not paid|^no$|^false$|^لا$|^x$|[✗✘×]/.test(
       norm
     )
   ) {
     return 'upcoming';
   }
 
-  // Positive / paid
+  // Positive / paid (checked BEFORE soft unpaid labels like "متبقي" so "مدفوع - متبقي 0" resolves as paid)
   if (
-    /مدفوع|مسدد|تم السداد|تم الدفع|تم التحصيل|خالص|مكتمل|سدد|دفع|^تم$|^نعم$|paid|collected|settled|done|completed|^yes$|^true$|^ok$|[✓✔☑✅]/.test(
+    /مدفوع|مسدد|تم السداد|تم الدفع|تم التحصيل|تم دفع|تم سداد|محصل|خالص|مكتمل|اتدفع|اندفع|سدد|دفع|^تم$|^تمت$|(?:^|\s)نعم(?:\s|$)|paid|collected|settled|done|completed|(?:^|\s)yes(?:\s|$)|^true$|^ok$|[✓✔☑✅]/.test(
       norm
     )
   ) {
     return 'paid';
+  }
+
+  // Soft unpaid / scheduled labels
+  if (/مستحق|متبقي|قادم|مؤجل|معلق|مفتوح|اجل|تحت التحصيل|upcoming|pending|due|remaining|open|scheduled/.test(norm)) {
+    return 'upcoming';
   }
 
   return null;
@@ -472,11 +538,18 @@ function isSummaryRow(cells: string[]): boolean {
   );
 }
 
-function classifyRowType(label: string, seq: string, notes: string): PropertyImportRowType {
-  const combined = normalizeArabicHeader([label, seq, notes].filter(Boolean).join(' '));
-  if (/صيانه|وديعه صيانه|maintenance/.test(combined)) return 'maintenance';
+function classifyRowType(label: string, seq: string, notes: string, extraValues: string[] = []): PropertyImportRowType {
+  const combined = normalizeArabicHeader([label, seq, notes, ...extraValues].filter(Boolean).join(' '));
+  if (/صيانه|وديعه|مصاريف صيانه|maintenance|service deposit/.test(combined)) return 'maintenance';
   if (/سنوي|سنويه|annual|yearly/.test(combined)) return 'annual';
   return 'regular';
+}
+
+function isDownPaymentText(label: string, seq: string, notes: string, extraValues: string[] = []): boolean {
+  const combined = normalizeArabicHeader([label, seq, notes, ...extraValues].filter(Boolean).join(' '));
+  if (!combined) return false;
+  if (/صيانه|وديعه|maintenance/.test(combined)) return false;
+  return /مقدم|دفعه مقدمه|مقدمه|تعاقد|جديه حجز|^حجز$|دفعه حجز|down\s*payment|downpayment|booking|reservation/.test(combined);
 }
 
 function looksLikeHeaderRow(cells: string[]): { isHeader: boolean; score: number; matchedRoles: Set<PropertyImportColumnRole> } {
@@ -566,17 +639,31 @@ function inferRolesFromData(dataRows: string[][], colCount: number): PropertyImp
     };
   });
 
-  // 1. Identify date columns (most filled -> dueDate; second date column -> paidDate)
-  const dateCols = stats
+  // 1. Identify date columns (most filled -> dueDate; second date column -> paidDate, allowing sparse payment dates!)
+  const primaryDateCols = stats
     .filter(s => s.nonEmpty > 0 && s.dateCount >= Math.max(1, Math.ceil(s.nonEmpty * 0.45)))
     .sort((a, b) => b.dateCount - a.dateCount || a.index - b.index);
 
-  if (dateCols[0]) roles[dateCols[0].index] = 'dueDate';
-  if (dateCols[1]) roles[dateCols[1].index] = 'paidDate';
+  if (primaryDateCols[0]) roles[primaryDateCols[0].index] = 'dueDate';
+  if (primaryDateCols[1]) {
+    roles[primaryDateCols[1].index] = 'paidDate';
+  } else {
+    // Allow a sparse payment-date column (e.g. only 2-3 paid rows have dates, rest say "-" or "لم يدفع")
+    const sparsePaidDateCol = stats
+      .filter(s => roles[s.index] === 'extra' && s.dateCount >= 1 && s.amountCount === 0)
+      .sort((a, b) => b.dateCount - a.dateCount || a.index - b.index)[0];
+    if (sparsePaidDateCol) roles[sparsePaidDateCol.index] = 'paidDate';
+  }
 
-  // 2. Identify status column
+  // 2. Identify status column (also allow sparse status columns where only paid rows are marked)
   const statusCols = stats
-    .filter(s => roles[s.index] === 'extra' && s.nonEmpty > 0 && s.statusCount >= Math.max(1, Math.ceil(s.nonEmpty * 0.4)))
+    .filter(
+      s =>
+        roles[s.index] === 'extra' &&
+        s.nonEmpty > 0 &&
+        s.amountCount === 0 &&
+        (s.statusCount >= Math.max(1, Math.ceil(s.nonEmpty * 0.2)) || (s.statusCount >= 1 && s.dateCount === 0 && s.textCount <= s.statusCount * 4))
+    )
     .sort((a, b) => b.statusCount - a.statusCount);
   if (statusCols[0]) roles[statusCols[0].index] = 'status';
 
@@ -721,6 +808,9 @@ export function parsePropertyImportTable(
       headerRowIndex: -1,
       detectedDateOrder: 'dmy',
       delimiter,
+      suggestedTitle: '',
+      detectedDownPaymentRowId: '',
+      detectedMaintenanceRowId: '',
     };
   }
 
@@ -743,6 +833,25 @@ export function parsePropertyImportTable(
   }
 
   const hasHeader = headerRowIndex >= 0;
+  // Detect an optional title line sitting above the header row (e.g., "شقة العاصمة الإدارية")
+  let suggestedTitle = '';
+  if (headerRowIndex > 0) {
+    for (let i = 0; i < headerRowIndex; i += 1) {
+      const nonEmpty = gridRows[i].cells.map(cleanSpreadsheetCell).filter(Boolean);
+      if (nonEmpty.length === 1 || nonEmpty.length === 2) {
+        const candidate = nonEmpty.join(' · ').trim();
+        if (
+          candidate.length >= 2 &&
+          candidate.length <= 80 &&
+          !parseSpreadsheetDate(candidate) &&
+          !Number.isFinite(parseSpreadsheetAmount(candidate))
+        ) {
+          suggestedTitle = candidate;
+          break;
+        }
+      }
+    }
+  }
   const headerCells = hasHeader ? gridRows[headerRowIndex].cells : [];
   const dataGridRows = gridRows.filter((r, idx) => {
     if (idx <= headerRowIndex) {
@@ -778,6 +887,9 @@ export function parsePropertyImportTable(
       headerRowIndex,
       detectedDateOrder: 'dmy',
       delimiter,
+      suggestedTitle,
+      detectedDownPaymentRowId: '',
+      detectedMaintenanceRowId: '',
     };
   }
 
@@ -852,20 +964,19 @@ export function parsePropertyImportTable(
     const rawDueDate = dueDateCol >= 0 ? cells[dueDateCol] || '' : '';
     const rawPaidDate = paidDateCol >= 0 ? cells[paidDateCol] || '' : '';
     const parsedDueDate = rawDueDate ? parseSpreadsheetDate(rawDueDate, detectedDateOrder) : '';
-    const parsedPaidDate = rawPaidDate ? parseSpreadsheetDate(rawPaidDate, detectedDateOrder) : '';
-
-    // If dueDate is blank (e.g., down payment only has payment date), gracefully use paidDate!
-    const finalDate = parsedDueDate || parsedPaidDate || '';
+    let parsedPaidDate = rawPaidDate ? parseSpreadsheetDate(rawPaidDate, detectedDateOrder) : '';
 
     const rawStatus = statusCol >= 0 ? cells[statusCol] || '' : '';
-    const explicitStatus = rawStatus ? classifyStatusCell(rawStatus) : null;
+    let explicitStatus = rawStatus ? classifyStatusCell(rawStatus) : null;
 
-    // Logical status resolution:
-    // 1. Explicit status from Excel always wins.
-    // 2. If status is empty/missing and an actual payment date is present -> infer 'paid'!
-    // 3. Otherwise default to 'upcoming'.
-    const status: PropertyImportStatus =
-      explicitStatus ?? (parsedPaidDate ? 'paid' : 'upcoming');
+    // If the status column itself holds an actual payment date (e.g., "2026-05-31"), treat as paid!
+    if (!explicitStatus && rawStatus) {
+      const statusAsDate = parseSpreadsheetDate(rawStatus, detectedDateOrder);
+      if (statusAsDate) {
+        explicitStatus = 'paid';
+        if (!parsedPaidDate) parsedPaidDate = statusAsDate;
+      }
+    }
 
     const rawSeq = seqCol >= 0 ? cleanSpreadsheetCell(cells[seqCol] || '') : '';
     const seq = rawSeq || String(parsedRows.length + 1);
@@ -880,8 +991,30 @@ export function parsePropertyImportTable(
         extra[col.header] = val;
       }
     }
+    const extraValues = Object.values(extra);
 
-    const rowType = classifyRowType(label, rawSeq, notes);
+    // Fallback scan across extra/notes cells if no status column was matched but a cell clearly says paid/overdue
+    if (!explicitStatus && !parsedPaidDate) {
+      for (const candidate of [...extraValues, notes]) {
+        const candidateStatus = classifyStatusCell(candidate);
+        if (candidateStatus === 'paid' || candidateStatus === 'overdue') {
+          explicitStatus = candidateStatus;
+          break;
+        }
+      }
+    }
+
+    // If dueDate is blank (e.g., down payment only has payment date), gracefully use paidDate!
+    const finalDate = parsedDueDate || parsedPaidDate || '';
+
+    // Logical status resolution:
+    // 1. Explicit status from Excel always wins.
+    // 2. If status is empty/missing and an actual payment date is present -> infer 'paid'!
+    // 3. Otherwise default to 'upcoming'.
+    const status: PropertyImportStatus =
+      explicitStatus ?? (parsedPaidDate ? 'paid' : 'upcoming');
+
+    const rowType = classifyRowType(label, rawSeq, notes, extraValues);
 
     parsedRows.push({
       id: `imp-${gridRow.lineNumber}-${parsedRows.length + 1}`,
@@ -904,6 +1037,15 @@ export function parsePropertyImportTable(
     .filter(col => parsedRows.some(row => Boolean(row.extra[col.header])))
     .map(col => col.header);
 
+  const detectedDownPaymentRowId =
+    parsedRows.find(row =>
+      row.rowType !== 'maintenance' &&
+      isDownPaymentText(row.label, row.seq, row.notes, Object.values(row.extra))
+    )?.id || '';
+
+  const detectedMaintenanceRowId =
+    parsedRows.find(row => row.rowType === 'maintenance')?.id || '';
+
   return {
     rows: parsedRows,
     columns,
@@ -913,5 +1055,268 @@ export function parsePropertyImportTable(
     headerRowIndex,
     detectedDateOrder,
     delimiter,
+    suggestedTitle,
+    detectedDownPaymentRowId,
+    detectedMaintenanceRowId,
+  };
+}
+
+function formatTodayIso(now: Date): string {
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+export type PropertyImportSpecialChoice = {
+  mode: 'none' | 'row' | 'manual';
+  rowId?: string;
+  amount?: string;
+  date?: string;
+  status?: 'paid' | 'upcoming';
+  paymentMethod?: string;
+  notes?: string;
+};
+
+export function buildImportedPropertyPayload(params: {
+  propertyTitle: string;
+  suggestedTitle?: string;
+  propertyValue: string;
+  area?: string;
+  currency: string;
+  activeRows: PropertyImportRow[];
+  downPaymentChoice?: PropertyImportSpecialChoice;
+  maintenanceChoice?: PropertyImportSpecialChoice;
+  language: 'ar' | 'en';
+  now?: Date;
+}): {
+  asset: ImportedPropertyAssetInput;
+  installments: ImportedPropertyInstallmentInput[];
+  resolvedTitle: string;
+  usedFallbackTitle: boolean;
+  paidCount: number;
+  unpaidCount: number;
+} | null {
+  const { activeRows, currency, language } = params;
+  if (!activeRows.length) return null;
+
+  const rtl = language === 'ar';
+  const text = (ar: string, en: string) => (rtl ? ar : en);
+  const now = params.now ?? new Date();
+  const today = formatTodayIso(now);
+
+  const explicitTitle = params.propertyTitle.trim();
+  const fallbackSuggested = (params.suggestedTitle || '').trim();
+  const resolvedTitle =
+    explicitTitle ||
+    fallbackSuggested ||
+    text(`عقار مستورد · ${today}`, `Imported property · ${today}`);
+  const usedFallbackTitle = !explicitTitle;
+
+  const dpChoice = params.downPaymentChoice;
+  const maintChoice = params.maintenanceChoice;
+
+  // Identify selected Down Payment row (moved into dedicated downPayment metadata so it's never double-counted)
+  const dpRow =
+    dpChoice?.mode === 'row' && dpChoice.rowId
+      ? activeRows.find(row => row.id === dpChoice.rowId)
+      : undefined;
+
+  // Identify selected Maintenance Deposit row (stays in installments with rowType='maintenance')
+  const maintRowId =
+    maintChoice?.mode === 'row' && maintChoice.rowId && maintChoice.rowId !== dpRow?.id
+      ? maintChoice.rowId
+      : '';
+
+  // Effective installment rows (exclude dpRow since it lives in the dedicated Down Payment slot)
+  const effectiveRows = activeRows
+    .filter(row => row.id !== dpRow?.id)
+    .map(row => {
+      if (maintChoice?.mode === 'row') {
+        if (row.id === maintRowId) return { ...row, rowType: 'maintenance' as const };
+        if (row.rowType === 'maintenance') return { ...row, rowType: 'regular' as const };
+      } else if (maintChoice?.mode === 'manual' || maintChoice?.mode === 'none') {
+        if (row.rowType === 'maintenance') return { ...row, rowType: 'regular' as const };
+      }
+      return row;
+    });
+
+  // Resolve Down Payment metadata
+  let downPaymentNum = 0;
+  let downPaymentDate = '';
+  let downPaymentStatus: 'paid' | 'upcoming' = 'upcoming';
+  let downPaymentPaymentMethod = '';
+  let downPaymentNotes = '';
+
+  if (dpRow) {
+    downPaymentNum = dpRow.amount;
+    downPaymentStatus = dpRow.status === 'paid' ? 'paid' : 'upcoming';
+    downPaymentDate = dpRow.paidDate || dpRow.date || '';
+    downPaymentPaymentMethod = dpRow.paymentMethod || '';
+    downPaymentNotes = dpRow.notes || dpRow.label || '';
+  } else if (dpChoice?.mode === 'manual') {
+    const manualDp = parseFlexibleNumber(dpChoice.amount || 0);
+    if (manualDp > 0) {
+      downPaymentNum = manualDp;
+      downPaymentStatus = dpChoice.status === 'paid' ? 'paid' : 'upcoming';
+      downPaymentDate = dpChoice.date || '';
+      downPaymentPaymentMethod = (dpChoice.paymentMethod || '').trim();
+      downPaymentNotes = (dpChoice.notes || '').trim();
+    }
+  }
+
+  // Resolve Maintenance Deposit metadata
+  const maintRow = effectiveRows.find(row => row.rowType === 'maintenance');
+  let maintenanceNum = 0;
+  let maintenanceDate = '';
+  let maintenanceDepositStatus: 'paid' | 'upcoming' = 'upcoming';
+
+  if (maintRow) {
+    maintenanceNum = maintRow.amount;
+    maintenanceDate = maintRow.paidDate || maintRow.date || '';
+    maintenanceDepositStatus = maintRow.status === 'paid' ? 'paid' : 'upcoming';
+  } else if (maintChoice?.mode === 'manual') {
+    const manualMaint = parseFlexibleNumber(maintChoice.amount || 0);
+    if (manualMaint > 0) {
+      maintenanceNum = manualMaint;
+      maintenanceDate = maintChoice.date || '';
+      maintenanceDepositStatus = maintChoice.status === 'paid' ? 'paid' : 'upcoming';
+    }
+  }
+
+  const regularInstallmentsTotal = effectiveRows
+    .filter(row => row.rowType !== 'maintenance')
+    .reduce((sum, row) => sum + row.amount, 0);
+
+  // Unit price WITHOUT maintenance deposit = regular installments + down payment
+  const unitPriceWithoutDeposit = regularInstallmentsTotal + downPaymentNum;
+  const grandTotal =
+    effectiveRows.reduce((sum, row) => sum + row.amount, 0) +
+    downPaymentNum +
+    (!maintRow && maintenanceNum > 0 ? maintenanceNum : 0);
+
+  const paidRows = effectiveRows.filter(row => row.status === 'paid');
+  const unpaidRows = effectiveRows.filter(row => row.status !== 'paid');
+  const paidCount = paidRows.length + (downPaymentNum > 0 && downPaymentStatus === 'paid' ? 1 : 0);
+  const unpaidCount =
+    unpaidRows.length +
+    (downPaymentNum > 0 && downPaymentStatus !== 'paid' ? 1 : 0) +
+    (!maintRow && maintenanceNum > 0 && maintenanceDepositStatus !== 'paid' ? 1 : 0);
+  const unpaidSum =
+    unpaidRows.reduce((sum, row) => sum + row.amount, 0) +
+    (downPaymentNum > 0 && downPaymentStatus !== 'paid' ? downPaymentNum : 0) +
+    (!maintRow && maintenanceNum > 0 && maintenanceDepositStatus !== 'paid' ? maintenanceNum : 0);
+
+  const enteredValue = parseFlexibleNumber(params.propertyValue);
+  const effectiveAssetValue =
+    enteredValue > 0 ? enteredValue : unitPriceWithoutDeposit > 0 ? unitPriceWithoutDeposit : grandTotal;
+
+  const areaNum = parseFlexibleNumber(params.area || 0);
+  const cleanArea = areaNum > 0 ? String(Number(areaNum.toFixed(2))) : '';
+  const computedPricePerMeter =
+    areaNum > 0 && effectiveAssetValue > 0
+      ? String(Number((effectiveAssetValue / areaNum).toFixed(6)))
+      : '';
+
+  const validDates = activeRows
+    .map(r => r.date || r.paidDate)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+  const earliestDate = validDates[0] || today;
+
+  const stamp = now.getTime();
+  const assetId = `asset-import-${stamp}`;
+  const scheduleId = `property-import-${stamp}`;
+
+  const sharedPropertyMeta = {
+    ...(cleanArea ? { area: cleanArea } : {}),
+    ...(computedPricePerMeter ? { pricePerMeter: computedPricePerMeter } : {}),
+    ...(downPaymentNum > 0
+      ? {
+          downPayment: downPaymentNum.toFixed(3),
+          downPaymentDate: downPaymentDate || earliestDate,
+          downPaymentStatus,
+          downPaymentPaymentMethod,
+          downPaymentNotes,
+        }
+      : {}),
+    ...(maintenanceNum > 0
+      ? {
+          maintenanceDeposit: maintenanceNum.toFixed(3),
+          maintenanceDate: maintenanceDate || earliestDate,
+          maintenanceDepositStatus,
+        }
+      : {}),
+  };
+
+  const asset: ImportedPropertyAssetInput = {
+    id: assetId,
+    title: resolvedTitle,
+    amount: effectiveAssetValue.toFixed(3),
+    purchaseAmount: (unitPriceWithoutDeposit > 0 ? unitPriceWithoutDeposit : grandTotal).toFixed(3),
+    purchaseDate: earliestDate,
+    currency,
+    date: earliestDate,
+    status: 'owned',
+    details: text(
+      `تم الاستيراد من Excel (${activeRows.length} بند · ${paidCount} مدفوع · ${unpaidCount} متبقي).`,
+      `Imported from Excel (${activeRows.length} items · ${paidCount} paid · ${unpaidCount} remaining).`
+    ),
+    related: '',
+    assetType: 'property',
+    liabilityAmount: unpaidSum.toFixed(3),
+    ...sharedPropertyMeta,
+  };
+
+  const installments: ImportedPropertyInstallmentInput[] = effectiveRows.map((row, index) => {
+    const rowLabel = row.label
+      ? `${resolvedTitle} · ${row.label}`
+      : row.rowType === 'maintenance'
+        ? `${resolvedTitle} · ${text('وديعة الصيانة', 'Maintenance deposit')}`
+        : `${resolvedTitle} · ${text('قسط', 'Inst.')} ${row.seq}`;
+
+    const extraPairs = Object.entries(row.extra)
+      .filter(([, val]) => Boolean(val))
+      .map(([key, val]) => `${key}: ${val}`);
+
+    const detailParts = [
+      row.notes,
+      ...extraPairs,
+      `${text('صف إكسل', 'Excel row')} #${row.seq}`,
+    ].filter(Boolean);
+
+    const resolvedDate = row.date || row.paidDate || earliestDate;
+    const resolvedPaidDate =
+      row.status === 'paid' ? row.paidDate || undefined : undefined;
+
+    return {
+      id: `${scheduleId}-${index}`,
+      title: rowLabel,
+      amount: row.amount.toFixed(3),
+      currency,
+      date: resolvedDate,
+      status: row.status,
+      paidDate: resolvedPaidDate,
+      paymentMethod: row.paymentMethod || undefined,
+      details: detailParts.join(' · '),
+      related: resolvedTitle,
+      scheduleId,
+      scheduleType: 'property',
+      scheduleTotal: grandTotal.toFixed(3),
+      scheduleCount: effectiveRows.length,
+      assetId,
+      rowType: row.rowType,
+      ...sharedPropertyMeta,
+    };
+  });
+
+  return {
+    asset,
+    installments,
+    resolvedTitle,
+    usedFallbackTitle,
+    paidCount,
+    unpaidCount,
   };
 }
