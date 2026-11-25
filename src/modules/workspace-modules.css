@@ -7882,3 +7882,23 @@
 .aw-property-paste-import .aw-notice{margin:0;padding:10px 12px;border-radius:10px;background:var(--aw-tint,rgba(74,120,170,.08));font-size:11px;line-height:1.6}
 @media(max-width:720px){.aw-property-import-fields{grid-template-columns:1fr 1fr}.aw-property-import-fields label:first-child{grid-column:1/-1}.aw-property-import-footer{align-items:stretch}.aw-property-import-footer .aw-import-actions{width:100%}.aw-property-import-footer button{flex:1}.aw-property-preview-metrics{grid-template-columns:1fr 1fr}.aw-property-preview-metrics>div:first-child{grid-column:1/-1}.aw-property-confirm{width:100%}}
 @media(max-width:420px){.aw-property-paste-import{padding:13px;gap:13px}.aw-property-import-fields{grid-template-columns:1fr}.aw-property-import-fields label:first-child{grid-column:auto}.aw-property-paste-box>span{align-items:flex-start;flex-direction:column;gap:3px}.aw-property-preview{padding:10px}}
+
+
+/* Credit-card balances: show the complete KWD amount instead of truncating it. */
+.fc-credit-compact .fc-metric-box {
+  container-type: inline-size;
+}
+.fc-credit-compact .fc-metric-box strong {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: clamp(9px, 6.5cqi, 14px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
