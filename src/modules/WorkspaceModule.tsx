@@ -4680,7 +4680,10 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
         const month = shiftYearMonth(currentMonth, offset);
         const annualDue = annual > 0 && Number(month.slice(5, 7)) === Number(card.annualFeeMonth);
         const oneTimeDue = oneTime > 0 && month === oneTimeMonth;
-        const amount = monthly + (annualDue ? annual : 0) + (oneTimeDue ? oneTime : 0);
+        // A one-time fee that repeats the monthly fee amount in the same month
+        // is treated as the same charge, not added a second time.
+        const oneTimeIsDuplicateMonthly = oneTimeDue && monthly > 0 && Math.abs(oneTime - monthly) < 0.0005;
+        const amount = monthly + (annualDue ? annual : 0) + (oneTimeDue && !oneTimeIsDuplicateMonthly ? oneTime : 0);
         if (amount <= 0) continue;
         const id = 'card-fee:' + card.id + ':' + month;
         const previous = existingById.get(id);
