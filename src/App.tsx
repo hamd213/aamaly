@@ -23,8 +23,8 @@ type Language = 'ar' | 'en';
 type ChatMessage = { id?: string; createdAt?: string; role: 'user' | 'assistant'; content: string };
 type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
-const APP_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.1';
-const APP_BUILD = '2026.11.25-01';
+const APP_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.2';
+const APP_BUILD = '2026.11.25-02';
 const OTA_BUILD_ORIGIN = typeof __OTA_BUILD_ORIGIN__ === 'string' ? __OTA_BUILD_ORIGIN__ : 'local';
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', desc: 'الحسابات والأرصدة والالتزامات والأقساط والرواتب والتخطيط النقدي', icon: Wallet, tone: 'mint' },

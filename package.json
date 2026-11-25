@@ -1,7 +1,7 @@
 {
   "name": "aamaly",
   "private": true,
-  "version": "1.6.1",
+  "version": "1.6.2",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -10,8 +10,8 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run src",
     "test:watch": "vitest",
-    "ios": "npm run build && npx cap sync ios",
-    "ios:mac": "npm run build && npx cap sync ios"
+    "ios": "rm -rf dist ios/App/App/public && npm run build && npx cap sync ios && touch ios/App/App/public",
+    "ios:mac": "rm -rf dist ios/App/App/public && npm run build && npx cap sync ios && touch ios/App/App/public"
   },
   "dependencies": {
     "@capacitor/core": "^8.0.0",

@@ -27,12 +27,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             rawParts += "|html=\(htmlDigest)"
         }
 
+        if let assetsUrl = Bundle.main.resourceURL?.appendingPathComponent("public/assets", isDirectory: true),
+           let assetNames = try? FileManager.default.contentsOfDirectory(atPath: assetsUrl.path) {
+            rawParts += "|assets=\(assetNames.sorted().joined(separator: ","))"
+        }
+
         let fingerprint = SHA256.hash(data: Data(rawParts.utf8)).map { String(format: "%02x", $0) }.joined()
         let defaults = UserDefaults.standard
         let key = "aamaly_native_web_fingerprint"
         let previous = defaults.string(forKey: key)
 
+        #if !DEBUG
         guard previous != fingerprint else { return }
+        #endif
 
         let fileManager = FileManager.default
         if let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
@@ -44,18 +51,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             try? fileManager.removeItem(at: filesDir)
         }
 
+        if let libUrl = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            let snapshotsDir = libUrl.appendingPathComponent("NoCloud/ionic_built_snapshots", isDirectory: true)
+            try? fileManager.removeItem(at: snapshotsDir)
+        }
+
         defaults.removeObject(forKey: "otakit_current_bundle_id")
         defaults.removeObject(forKey: "otakit_fallback_bundle_id")
         defaults.removeObject(forKey: "otakit_staged_bundle_id")
+        defaults.removeObject(forKey: "otakit_last_failed_bundle_info")
         defaults.removeObject(forKey: "otakit_last_resolved_runtime_key")
+        defaults.removeObject(forKey: "otakit_last_check_timestamp")
         defaults.removeObject(forKey: "otakit_override_channel")
         defaults.removeObject(forKey: "otakit_preview")
         KeyValueStore.standard["serverBasePath"] = nil as String?
 
-        let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
-        WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) {}
-
-        defaults.set(fingerprint, forKey: key)
+        if previous != fingerprint {
+            let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+            WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) {}
+            defaults.set(fingerprint, forKey: key)
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
