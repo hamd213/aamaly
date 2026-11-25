@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import CryptoKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,8 +8,44 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        resetStaleOtaCacheIfNativeAssetsChanged()
         return true
+    }
+
+    /// Clears previously downloaded OtaKit bundles whenever a freshly built native
+    /// app (e.g. from Mac/Xcode) ships updated embedded web assets, preventing an
+    /// older cached Codemagic OTA from overriding the newly installed build.
+    private func resetStaleOtaCacheIfNativeAssetsChanged() {
+        let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        var rawParts = "v=\(shortVersion)|b=\(buildNumber)"
+
+        if let indexUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "public"),
+           let htmlData = try? Data(contentsOf: indexUrl) {
+            let htmlDigest = SHA256.hash(data: htmlData).map { String(format: "%02x", $0) }.joined()
+            rawParts += "|html=\(htmlDigest)"
+        }
+
+        let fingerprint = SHA256.hash(data: Data(rawParts.utf8)).map { String(format: "%02x", $0) }.joined()
+        let defaults = UserDefaults.standard
+        let key = "aamaly_native_web_fingerprint"
+        let previous = defaults.string(forKey: key)
+
+        guard previous != fingerprint else { return }
+
+        let fileManager = FileManager.default
+        if let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let stateFile = appSupport.appendingPathComponent("otakit-state.json")
+            let bundlesDir = appSupport.appendingPathComponent("otakit_bundles", isDirectory: true)
+            try? fileManager.removeItem(at: stateFile)
+            try? fileManager.removeItem(at: bundlesDir)
+        }
+
+        defaults.removeObject(forKey: "otakit_current_bundle_id")
+        defaults.removeObject(forKey: "otakit_fallback_bundle_id")
+        defaults.removeObject(forKey: "otakit_staged_bundle_id")
+        defaults.removeObject(forKey: "otakit_last_resolved_runtime_key")
+        defaults.set(fingerprint, forKey: key)
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

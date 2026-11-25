@@ -6,6 +6,7 @@ import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } fr
 import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { parseFlexibleNumber } from './domain/money';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
@@ -22,8 +23,9 @@ type Language = 'ar' | 'en';
 type ChatMessage = { id?: string; createdAt?: string; role: 'user' | 'assistant'; content: string };
 type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
-const APP_VERSION = '0.1.5';
-const APP_BUILD = '2026.11.22-01';
+const APP_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.1';
+const APP_BUILD = '2026.11.25-01';
+const OTA_BUILD_ORIGIN = typeof __OTA_BUILD_ORIGIN__ === 'string' ? __OTA_BUILD_ORIGIN__ : 'local';
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
   { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', desc: 'الحسابات والأرصدة والالتزامات والأقساط والرواتب والتخطيط النقدي', icon: Wallet, tone: 'mint' },
   { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', desc: 'دفاتر الأفراد والشركات وكشوف الحساب والتسويات', icon: Users, tone: 'blue' },
@@ -108,6 +110,13 @@ function App() {
   const [cloudBackupSnapshotHash, setCloudBackupSnapshotHash] = useState('');
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
+  const [otaAutoCheckPref, setOtaAutoCheckPref] = useState<OtaAutoCheckPref>(() => readOtaAutoCheckPref());
+  const otaAutoCheckEnabled = shouldRunAutoOtaCheck({ buildOrigin: OTA_BUILD_ORIGIN, userPreference: otaAutoCheckPref });
+  const toggleOtaAutoCheck = () => {
+    const next: OtaAutoCheckPref = otaAutoCheckEnabled ? 'off' : 'on';
+    writeOtaAutoCheckPref(next);
+    setOtaAutoCheckPref(next);
+  };
   const [fxInfo, setFxInfo] = useState<{rate:number;updatedAt:string;provider?:string} | null>(() => {
     const saved = readPreference<{rate:number;updatedAt:string;provider?:string} | null>('aamaly-fx-egp-kwd-v1', null);
     return saved && Number.isFinite(saved.rate) && saved.rate > 0 ? saved : null;
@@ -575,7 +584,8 @@ function App() {
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
           {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الأصول','Assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
         </section>}
-        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t('أعمالي · نسخة التطبيق المثبتة','Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly-ota-open'))}>{t('فحص التحديثات','Check updates')}</button></div>
+        <div className="app-version-card"><div className="app-version-icon"><ShieldCheck size={19}/></div><div className="app-version-copy"><strong>{t('إصدار التطبيق','App version')}</strong><span>{t(OTA_BUILD_ORIGIN === 'local' ? 'أعمالي · نسخة مبنية محلياً (OTA التلقائي متوقف لحمايتها)' : 'أعمالي · نسخة التطبيق المثبتة', OTA_BUILD_ORIGIN === 'local' ? 'Aamaly · Local build (auto OTA paused)' : 'Aamaly · Installed app build')}</span></div><div className="app-version-number"><strong>v{APP_VERSION}</strong><small>{APP_BUILD}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly-ota-open'))}>{t('فحص التحديثات','Check updates')}</button></div>
+        <div className="surface-card settings-option-row" style={{ marginTop: 12 }}><div><strong>{t('الفحص التلقائي لتحديثات OTA','Automatic OTA update checks')}</strong><small>{t('يُوقف تلقائياً في نسخ الماك حتى لا يصلك تحديث قديم من Codemagic، ويمكنك تشغيله متى شئت.','Paused by default on local Mac builds so older Codemagic OTAs never override them.')}</small></div><button type="button" className={'settings-toggle'+(otaAutoCheckEnabled ? ' active' : '')} onClick={toggleOtaAutoCheck}>{otaAutoCheckEnabled ? t('مفعّل','Enabled') : t('متوقف','Paused')}</button></div>
       </>}
       {active !== 'settings' && <section className="surface-card module-note"><ShieldCheck size={19}/><span>{t('الموديول قيد التأسيس. لن نعرض بيانات مالية افتراضية على أنها بيانات حقيقية.','This module is being established. Sample figures will never be presented as real financial data.')}</span></section>}
     </section>;
