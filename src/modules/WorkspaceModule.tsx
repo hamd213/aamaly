@@ -2170,10 +2170,38 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       accountName: scheduleAccount.title,
       paymentMethod: scheduleAccount.title,
     })) : [];
-    setAll(prev => ({ ...prev, installments: [...rows, ...(prev.installments ?? [])], money: [...(prev.money ?? []), ...initialLedgerEntries, ...initialPropertyChargeLedgerEntries], ...(schedule.type === 'property' ? { wealth: nextWealth } : {}) }));
+    // Persist and verify the complete schedule before closing the form. React state
+    // updates are asynchronous, so relying only on the persistence effect can report
+    // success even when the local write fails.
+    const savedAt = new Date().toISOString();
+    const persistedRows = rows.map(row => ({ ...row, updatedAt: savedAt }));
+    const persistedLedgerEntries = [...initialLedgerEntries, ...initialPropertyChargeLedgerEntries]
+      .map(row => ({ ...row, updatedAt: savedAt }));
+    const nextAll: Record<string, RecordItem[]> = {
+      ...all,
+      installments: [...persistedRows, ...(all.installments ?? [])],
+      money: [...(all.money ?? []), ...persistedLedgerEntries],
+      ...(schedule.type === 'property' ? { wealth: nextWealth } : {}),
+    };
+    try {
+      const serialized = JSON.stringify(nextAll);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      const savedRaw = localStorage.getItem(STORAGE_KEY);
+      if (!savedRaw) throw new Error('Local workspace snapshot is missing after write');
+      const savedSnapshot = JSON.parse(savedRaw) as Record<string, RecordItem[]>;
+      const savedScheduleRows = (savedSnapshot.installments ?? []).filter(row => row.scheduleId === scheduleId);
+      const expectedIds = new Set(persistedRows.map(row => row.id));
+      if (savedScheduleRows.length !== persistedRows.length || persistedRows.some(row => !savedScheduleRows.some(saved => saved.id === row.id && expectedIds.has(saved.id)))) {
+        throw new Error('Installment schedule verification failed');
+      }
+    } catch {
+      setNotice(text(c('تعذر حفظ جدول الأقساط على الجهاز. لم يتم إغلاق النموذج؛ حاول مرة أخرى بعد التأكد من مساحة التخزين.','The installment schedule could not be saved on this device. The form is still open; check available storage and try again.')));
+      return;
+    }
+    setAll(nextAll);
     localStorage.removeItem(CREATE_DRAFT_KEY);
     setModal(false); setSelectedScheduleId(scheduleId);
-    setNotice(text(c('تم إنشاء الجدول وربطه بالتفاصيل. افتح الجدول لمراجعة الأقساط والمدفوع والمتبقي.','Schedule created and linked. Open it to review payments and outstanding amounts.')));
+    setNotice(text(c('تم حفظ جدول الأقساط على الجهاز. جارٍ مزامنته سحابياً.','Installment schedule saved on this device. Cloud sync is in progress.')));
   };
   const remove = (record: RecordItem) => {
     if (record.sourcePropertyChargeId) {
