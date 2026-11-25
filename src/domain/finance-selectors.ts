@@ -153,11 +153,51 @@ export interface SalaryMonthKpis {
   receivedIncome: number;
   unpostedReceivedIncome: number;
   expectedCommitments: number;
+  plannedCommitmentsTotal: number;
+  activeCommitmentsTotal: number;
   paidCommitments: number;
   unpostedPaidCommitments: number;
   totalExpectedAvailable: number;
   expectedRemaining: number;
   actualRemaining: number;
+}
+
+export interface SalaryVarianceRow {
+  key: string;
+  title: string;
+  category: string;
+  plannerType: 'income' | 'commitment';
+  currency: string;
+  plannedAmount: number;
+  actualAmount: number;
+  /**
+   * Income: actual - planned (+ means received more than planned, - means shortfall/unreceived).
+   * Commitment: planned - actual (+ means saved or still unpaid, - means overspent).
+   */
+  variance: number;
+  status: 'matched' | 'saved' | 'overspent' | 'surplus' | 'shortfall' | 'pending' | 'unplanned';
+  isPosted: boolean;
+  isUnplanned?: boolean;
+}
+
+export interface SalaryVarianceSummary {
+  currency: string;
+  openingBalance: number;
+  plannedIncome: number;
+  actualIncome: number;
+  incomeVariance: number;
+  plannedCommitments: number;
+  actualPaidCommitments: number;
+  unpaidPlannedCommitments: number;
+  unplannedLedgerExpenses: number;
+  totalActualSpending: number;
+  commitmentVariance: number;
+  totalSpendingVariance: number;
+  plannedNetRemaining: number;
+  actualNetRemaining: number;
+  netVariance: number;
+  rows: SalaryVarianceRow[];
+  unplannedRows: SalaryVarianceRow[];
 }
 
 export interface SmartGoalOption {
@@ -505,6 +545,13 @@ export function computePropertyFinancials(
   };
 }
 
+const effectiveActualValue = (record: FinanceRecord): string | number => {
+  if (record.actualAmount !== undefined && record.actualAmount !== null && String(record.actualAmount).trim() !== '') {
+    return record.actualAmount;
+  }
+  return record.amount ?? 0;
+};
+
 /**
  * Computes Salary & Planning KPIs without double-counting already-posted bank/cash movements.
  * Since `openingBalance` is already the current bank/cash balance (which includes all posted income & expense rows
@@ -522,26 +569,28 @@ export function computeSalaryMonthKpis(
   const expectedIncomeTotal = sumMoneyValues(incomeItems.map(r => r.amount || 0));
   const receivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status === 'received')
-    .map(r => r.actualAmount ?? r.amount ?? 0));
+    .map(effectiveActualValue));
   const unreceivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status !== 'received')
     .map(r => r.amount || 0));
   const unpostedReceivedIncome = sumMoneyValues(incomeItems
     .filter(r => r.status === 'received' && !r.accountId)
-    .map(r => r.actualAmount ?? r.amount ?? 0));
+    .map(effectiveActualValue));
 
+  const plannedCommitmentsTotal = sumMoneyValues(commitmentItems.map(r => r.amount || 0));
   const expectedCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status !== 'paid')
     .map(r => r.amount || 0));
   const paidCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status === 'paid')
-    .map(r => r.actualAmount ?? r.amount ?? 0));
+    .map(effectiveActualValue));
   const unpostedPaidCommitments = sumMoneyValues(commitmentItems
     .filter(r => r.status === 'paid' && !r.accountId)
-    .map(r => r.actualAmount ?? r.amount ?? 0));
+    .map(effectiveActualValue));
 
+  const activeCommitmentsTotal = sumMoneyValues([expectedCommitments, unpostedPaidCommitments]);
   const totalExpectedAvailable = sumMoneyValues([openingBalance, unreceivedIncome, unpostedReceivedIncome]);
-  const expectedRemaining = sumMoneyValues([totalExpectedAvailable, -expectedCommitments, -unpostedPaidCommitments]);
+  const expectedRemaining = sumMoneyValues([totalExpectedAvailable, -activeCommitmentsTotal]);
   const actualRemaining = sumMoneyValues([openingBalance, unpostedReceivedIncome, -unpostedPaidCommitments]);
 
   return {
@@ -551,11 +600,167 @@ export function computeSalaryMonthKpis(
     receivedIncome,
     unpostedReceivedIncome,
     expectedCommitments,
+    plannedCommitmentsTotal,
+    activeCommitmentsTotal,
     paidCommitments,
     unpostedPaidCommitments,
     totalExpectedAvailable,
     expectedRemaining,
     actualRemaining,
+  };
+}
+
+/**
+ * Computes a Planned vs. Actual Variance Report for a single planning month and currency.
+ * Groups planned budget rows by key (optional keyFn) and optionally includes unplanned ledger expenses
+ * recorded outside the budget plan so the user can compare planned targets against actual spending.
+ */
+export function computeSalaryVarianceReport(
+  openingBalance: number,
+  monthItems: FinanceRecord[],
+  unplannedExpenses: FinanceRecord[],
+  currency: string,
+  keyFn?: (item: FinanceRecord) => { key: string; title: string; category: string }
+): SalaryVarianceSummary {
+  const kpis = computeSalaryMonthKpis(openingBalance, monthItems, currency);
+  const curItems = monthItems.filter(r => (r.currency || 'KWD') === currency);
+  const curUnplanned = unplannedExpenses.filter(r => (r.currency || 'KWD') === currency);
+
+  const grouped = new Map<string, {
+    key: string;
+    title: string;
+    category: string;
+    plannerType: 'income' | 'commitment';
+    planned: number;
+    actual: number;
+    postedCount: number;
+    totalCount: number;
+  }>();
+
+  for (const item of curItems) {
+    const plannerType: 'income' | 'commitment' = item.plannerType === 'income' ? 'income' : 'commitment';
+    const meta = keyFn
+      ? keyFn(item)
+      : {
+          key: `${plannerType}|${item.title.trim().toLocaleLowerCase()}|${currency}`,
+          title: item.title,
+          category: item.plannerCategory || item.category || (plannerType === 'income' ? 'دخل' : 'التزام'),
+        };
+    const existing = grouped.get(meta.key) ?? {
+      key: meta.key,
+      title: meta.title,
+      category: meta.category,
+      plannerType,
+      planned: 0,
+      actual: 0,
+      postedCount: 0,
+      totalCount: 0,
+    };
+    const isPosted = plannerType === 'income' ? item.status === 'received' : item.status === 'paid';
+    existing.planned = sumMoneyValues([existing.planned, item.amount || 0]);
+    if (isPosted) {
+      existing.actual = sumMoneyValues([existing.actual, effectiveActualValue(item)]);
+      existing.postedCount += 1;
+    }
+    existing.totalCount += 1;
+    grouped.set(meta.key, existing);
+  }
+
+  const rows: SalaryVarianceRow[] = [...grouped.values()].map(entry => {
+    const isPosted = entry.postedCount > 0;
+    const variance = entry.plannerType === 'income'
+      ? sumMoneyValues([entry.actual, -entry.planned])
+      : sumMoneyValues([entry.planned, -entry.actual]);
+
+    let status: SalaryVarianceRow['status'];
+    if (!isPosted) {
+      status = 'pending';
+    } else if (Math.abs(variance) < 0.0005) {
+      status = 'matched';
+    } else if (entry.plannerType === 'income') {
+      status = variance > 0 ? 'surplus' : 'shortfall';
+    } else {
+      status = variance > 0 ? 'saved' : 'overspent';
+    }
+
+    return {
+      key: entry.key,
+      title: entry.title,
+      category: entry.category,
+      plannerType: entry.plannerType,
+      currency,
+      plannedAmount: entry.planned,
+      actualAmount: entry.actual,
+      variance,
+      status,
+      isPosted,
+    };
+  });
+
+  // Sort income items first, then commitments
+  rows.sort((a, b) => {
+    if (a.plannerType !== b.plannerType) return a.plannerType === 'income' ? -1 : 1;
+    return a.title.localeCompare(b.title, 'ar');
+  });
+
+  const unplannedRows: SalaryVarianceRow[] = curUnplanned.map(item => {
+    const amount = parseFlexibleNumber(item.amount || 0);
+    return {
+      key: `unplanned-${item.id}`,
+      title: item.title,
+      category: item.category || item.plannerCategory || 'مصروف خارج الخطة',
+      plannerType: 'commitment',
+      currency,
+      plannedAmount: 0,
+      actualAmount: amount,
+      variance: -amount,
+      status: 'unplanned',
+      isPosted: true,
+      isUnplanned: true,
+    };
+  });
+
+  const plannedIncome = kpis.expectedIncomeTotal;
+  const actualIncome = kpis.receivedIncome;
+  const incomeVariance = sumMoneyValues([actualIncome, -plannedIncome]);
+
+  const plannedCommitments = kpis.plannedCommitmentsTotal;
+  const actualPaidCommitments = kpis.paidCommitments;
+  const unpaidPlannedCommitments = kpis.expectedCommitments;
+  const unplannedLedgerExpenses = sumMoneyValues(unplannedRows.map(r => r.actualAmount));
+  const totalActualSpending = sumMoneyValues([actualPaidCommitments, unplannedLedgerExpenses]);
+  const commitmentVariance = sumMoneyValues([plannedCommitments, -actualPaidCommitments]);
+  const totalSpendingVariance = sumMoneyValues([plannedCommitments, -totalActualSpending]);
+
+  // Planned net remaining using original planned amounts (before actual over/under deviations)
+  const unpostedPlannedIncome = sumMoneyValues(curItems
+    .filter(r => r.plannerType === 'income' && !(r.status === 'received' && r.accountId))
+    .map(r => r.amount || 0));
+  const unpostedPlannedCommitments = sumMoneyValues(curItems
+    .filter(r => r.plannerType === 'commitment' && !(r.status === 'paid' && r.accountId))
+    .map(r => r.amount || 0));
+  const plannedNetRemaining = sumMoneyValues([openingBalance, unpostedPlannedIncome, -unpostedPlannedCommitments]);
+  const actualNetRemaining = kpis.actualRemaining;
+  const netVariance = sumMoneyValues([actualNetRemaining, -plannedNetRemaining]);
+
+  return {
+    currency,
+    openingBalance,
+    plannedIncome,
+    actualIncome,
+    incomeVariance,
+    plannedCommitments,
+    actualPaidCommitments,
+    unpaidPlannedCommitments,
+    unplannedLedgerExpenses,
+    totalActualSpending,
+    commitmentVariance,
+    totalSpendingVariance,
+    plannedNetRemaining,
+    actualNetRemaining,
+    netVariance,
+    rows,
+    unplannedRows,
   };
 }
 

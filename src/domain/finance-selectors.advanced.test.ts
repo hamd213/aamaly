@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeSalaryMonthKpis,
+  computeSalaryVarianceReport,
   computePropertyFinancials,
   allocateKfhCardPayment,
   reverseCreditCardMove,
@@ -578,6 +579,73 @@ describe('selected financial regression coverage', () => {
     expect(context).not.toContain('\\n[5A]');
     expect(context).toContain('\n[5A]');
     expect(context).toContain('Property Liabilities 200000.00 EGP | Net Assets 800000.00 EGP');
+  });
+
+  it('keeps actual paid at zero and cash-flow consistent when no budget items are checked off yet', () => {
+    const items: FinanceRecord[] = [
+      { id: 'sal-1', title: 'الراتب', plannerType: 'income', amount: '1290.000', currency: 'KWD', date: '2026-11-28', status: 'expected' },
+      { id: 'com-1', title: 'إيجار', plannerType: 'commitment', amount: '482.073', currency: 'KWD', date: '2026-12-01', status: 'expected' },
+      { id: 'com-2', title: 'التزامات شهرية', plannerType: 'commitment', amount: '1000.000', currency: 'KWD', date: '2026-12-05', status: 'expected' },
+    ];
+
+    const kpis = computeSalaryMonthKpis(361.987, items, 'KWD');
+    expect(kpis.totalExpectedAvailable).toBeCloseTo(1651.987, 3);
+    expect(kpis.receivedIncome).toBe(0);
+    expect(kpis.paidCommitments).toBe(0);
+    expect(kpis.activeCommitmentsTotal).toBeCloseTo(1482.073, 3);
+    expect(kpis.expectedRemaining).toBeCloseTo(169.914, 3);
+    expect(kpis.actualRemaining).toBeCloseTo(361.987, 3);
+  });
+
+  it('updates actual cash-flow accurately when income and commitments are toggled via checkmarks and handles empty actualAmount', () => {
+    const items: FinanceRecord[] = [
+      { id: 'sal-1', title: 'الراتب', plannerType: 'income', amount: '1290.000', actualAmount: '', currency: 'KWD', date: '2026-11-28', status: 'received' },
+      { id: 'com-1', title: 'إيجار', plannerType: 'commitment', amount: '300.000', actualAmount: '300.000', currency: 'KWD', date: '2026-12-01', status: 'paid' },
+      { id: 'com-2', title: 'التزامات أخرى', plannerType: 'commitment', amount: '1182.073', currency: 'KWD', date: '2026-12-05', status: 'expected' },
+    ];
+
+    const kpis = computeSalaryMonthKpis(361.987, items, 'KWD');
+    expect(kpis.receivedIncome).toBeCloseTo(1290, 3);
+    expect(kpis.paidCommitments).toBeCloseTo(300, 3);
+    expect(kpis.expectedCommitments).toBeCloseTo(1182.073, 3);
+    expect(kpis.activeCommitmentsTotal).toBeCloseTo(1482.073, 3);
+    expect(kpis.totalExpectedAvailable).toBeCloseTo(1651.987, 3);
+    expect(kpis.expectedRemaining).toBeCloseTo(169.914, 3);
+    expect(kpis.actualRemaining).toBeCloseTo(1351.987, 3);
+  });
+
+  it('computes Planned vs. Actual Variance Report including overspending, savings, income surplus, and unplanned ledger expenses', () => {
+    const items: FinanceRecord[] = [
+      { id: 'sal-1', title: 'الراتب', plannerType: 'income', amount: '1290.000', actualAmount: '1340.000', currency: 'KWD', date: '2026-11-28', status: 'received' },
+      { id: 'com-1', title: 'إيجار', plannerType: 'commitment', amount: '300.000', actualAmount: '300.000', currency: 'KWD', date: '2026-12-01', status: 'paid' },
+      { id: 'com-2', title: 'مصاريف البيت', plannerType: 'commitment', amount: '400.000', actualAmount: '450.000', currency: 'KWD', date: '2026-12-02', status: 'paid' },
+      { id: 'com-3', title: 'فواتير', plannerType: 'commitment', amount: '100.000', actualAmount: '80.000', currency: 'KWD', date: '2026-12-03', status: 'paid' },
+      { id: 'com-4', title: 'قسط قادم', plannerType: 'commitment', amount: '200.000', currency: 'KWD', date: '2026-12-10', status: 'expected' },
+    ];
+    const unplanned: FinanceRecord[] = [
+      { id: 'exp-1', title: 'صيانة طارئة', kind: 'expense', amount: '75.000', currency: 'KWD', date: '2026-11-26', status: 'completed' },
+    ];
+
+    const report = computeSalaryVarianceReport(300, items, unplanned, 'KWD');
+    expect(report.plannedIncome).toBeCloseTo(1290, 3);
+    expect(report.actualIncome).toBeCloseTo(1340, 3);
+    expect(report.incomeVariance).toBeCloseTo(50, 3);
+
+    expect(report.plannedCommitments).toBeCloseTo(1000, 3);
+    expect(report.actualPaidCommitments).toBeCloseTo(830, 3);
+    expect(report.unpaidPlannedCommitments).toBeCloseTo(200, 3);
+    expect(report.unplannedLedgerExpenses).toBeCloseTo(75, 3);
+    expect(report.totalActualSpending).toBeCloseTo(905, 3);
+    expect(report.totalSpendingVariance).toBeCloseTo(95, 3);
+
+    expect(report.rows.find(r => r.title === 'الراتب')?.status).toBe('surplus');
+    expect(report.rows.find(r => r.title === 'إيجار')?.status).toBe('matched');
+    expect(report.rows.find(r => r.title === 'مصاريف البيت')?.status).toBe('overspent');
+    expect(report.rows.find(r => r.title === 'فواتير')?.status).toBe('saved');
+    expect(report.rows.find(r => r.title === 'قسط قادم')?.status).toBe('pending');
+    expect(report.unplannedRows).toHaveLength(1);
+    expect(report.unplannedRows[0].status).toBe('unplanned');
+    expect(report.unplannedRows[0].variance).toBeCloseTo(-75, 3);
   });
 
 });

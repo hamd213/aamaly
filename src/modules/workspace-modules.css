@@ -7926,3 +7926,343 @@
   color: #fff;
 }
 .sp-paid-toggle svg { display: block; }
+
+/* Salary KPI micro-subtitles & Cash-flow formula captions */
+.sp-kpi-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #7A6B72;
+  line-height: 1.35;
+}
+
+.sp-cashflow-formula {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7A6B72;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-dark .sp-kpi-sub,
+.theme-dark .sp-cashflow-formula {
+  color: #B4A5AD;
+}
+
+/* Planned vs. Actual Variance Report Section */
+.sp-variance-section {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.sp-variance-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sp-variance-metric {
+  display: grid;
+  gap: 4px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF7F2 100%);
+  border: 1px solid #E6DED1;
+  box-shadow: 0 6px 18px rgba(45, 22, 36, 0.045);
+  min-width: 0;
+}
+
+.sp-variance-metric-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B5D64;
+  line-height: 1.35;
+}
+
+.sp-variance-metric-val {
+  font-size: clamp(16px, 4.4vw, 20px);
+  font-weight: 800;
+  color: #23141D;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  text-align: start;
+}
+
+[dir="rtl"] .sp-variance-metric-val {
+  text-align: right;
+}
+
+.sp-variance-metric-val small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #82737A;
+}
+
+.sp-variance-metric-val.is-negative {
+  color: #B63B32;
+}
+
+.sp-variance-metric-diff {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-variance-metric-diff.is-good {
+  color: #16734F;
+}
+
+.sp-variance-metric-diff.is-bad {
+  color: #B63B32;
+}
+
+.sp-variance-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-variance-filter-btn {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #DFD5C6;
+  background: #FAF7F1;
+  color: #5C4B54;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.sp-variance-filter-btn.is-active {
+  background: linear-gradient(135deg, #6E5129 0%, #987344 100%);
+  border-color: #7D5E33;
+  color: #FFFFFF;
+}
+
+.sp-variance-table th.sp-col-item {
+  min-width: 155px;
+}
+
+.sp-variance-table td.is-positive {
+  color: #16734F;
+  font-weight: 800;
+}
+
+.sp-variance-table td.is-negative {
+  color: #B63B32;
+  font-weight: 800;
+}
+
+.sp-variance-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sp-variance-item-cell .sp-paid-toggle {
+  margin-inline-start: 0;
+  flex-shrink: 0;
+}
+
+.sp-variance-item-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sp-variance-item-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: inherit;
+  line-height: 1.3;
+}
+
+.sp-variance-item-copy small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7B6C73;
+}
+
+.sp-variance-actual-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.sp-variance-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid #DFD5C6;
+  background: rgba(255, 255, 255, 0.72);
+  color: #6B5A63;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sp-variance-edit-btn:hover {
+  border-color: #987344;
+  color: #2D1624;
+}
+
+.sp-variance-inline-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+}
+
+.sp-variance-inline-edit input {
+  width: 78px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid #987344;
+  background: #FFFFFF;
+  color: #21121B;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-inline-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid #DFD5C6;
+  background: #FAF7F1;
+  color: #5C4B54;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sp-inline-act.is-save {
+  border-color: #1F7A52;
+  background: #1F7A52;
+  color: #FFFFFF;
+}
+
+.sp-variance-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sp-variance-pill.is-good {
+  background: #E4F4EB;
+  color: #16734F;
+}
+
+.sp-variance-pill.is-bad {
+  background: #FAE9E7;
+  color: #B63B32;
+}
+
+.sp-variance-pill.is-muted {
+  background: #F1ECE2;
+  color: #7A634A;
+}
+
+.sp-variance-row-unplanned td,
+.sp-variance-row-unplanned th {
+  background: rgba(182, 59, 50, 0.045);
+}
+
+.sp-variance-empty {
+  text-align: center;
+  padding: 20px 12px !important;
+  color: #7A6B72;
+  font-weight: 600;
+}
+
+.theme-dark .sp-variance-metric {
+  background: linear-gradient(180deg, #251A21 0%, #1E151B 100%);
+  border-color: rgba(201, 162, 107, 0.22);
+}
+
+.theme-dark .sp-variance-metric-label,
+.theme-dark .sp-variance-item-copy small {
+  color: #B4A5AD;
+}
+
+.theme-dark .sp-variance-metric-val {
+  color: #F4ECE4;
+}
+
+.theme-dark .sp-variance-metric-val small {
+  color: #A898A1;
+}
+
+.theme-dark .sp-variance-metric-diff.is-good,
+.theme-dark .sp-variance-table td.is-positive {
+  color: #6CE0AE;
+}
+
+.theme-dark .sp-variance-metric-diff.is-bad,
+.theme-dark .sp-variance-table td.is-negative {
+  color: #F59D96;
+}
+
+.theme-dark .sp-variance-filter-btn {
+  background: #241920;
+  border-color: rgba(201, 162, 107, 0.26);
+  color: #D8CAD1;
+}
+
+.theme-dark .sp-variance-filter-btn.is-active {
+  background: linear-gradient(135deg, #987344 0%, #6E5129 100%);
+  color: #FFFFFF;
+}
+
+.theme-dark .sp-variance-edit-btn {
+  background: #2A1E26;
+  border-color: rgba(201, 162, 107, 0.28);
+  color: #DFC8B0;
+}
+
+.theme-dark .sp-variance-inline-edit input {
+  background: #1B1218;
+  border-color: #C9A26B;
+  color: #F6EFE7;
+}
+
+.theme-dark .sp-variance-pill.is-good {
+  background: rgba(35, 134, 91, 0.24);
+  color: #7BE3B5;
+}
+
+.theme-dark .sp-variance-pill.is-bad {
+  background: rgba(182, 59, 50, 0.24);
+  color: #F6A6A0;
+}
+
+.theme-dark .sp-variance-pill.is-muted {
+  background: rgba(201, 162, 107, 0.16);
+  color: #DFC39B;
+}
+
+@media (min-width: 760px) {
+  .sp-variance-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
