@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, computeAccountBalances, computeSalaryMonthKpis, computeSalaryVarianceReport, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, EMPLOYMENT_PROFILE_STORAGE_KEY, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -1025,6 +1025,22 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
     };
   }, []);
+  useEffect(() => {
+    if (section !== 'salary' && section !== 'commitments' && section !== 'reports') return;
+    const syncStoredCardFees = () => {
+      try {
+        const raw = localStorage.getItem(CREDIT_CARDS_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { cards?: CreditCardAccount[] };
+        if (Array.isArray(parsed?.cards) && parsed.cards.length > 0) {
+          syncCardFeeCommitments(parsed.cards);
+        }
+      } catch { /* Keep salary planner responsive if card storage is unreadable. */ }
+    };
+    syncStoredCardFees();
+    window.addEventListener('aamaly-cloud-data-updated', syncStoredCardFees);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', syncStoredCardFees);
+  }, [section]);
   const updateRecords = (next: RecordItem[]) => setAll(prev => ({
     ...prev,
     [section]: next,
@@ -2870,12 +2886,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       .map(convertSalaryItemToKwd);
     const seenSalarySignatures = new Set<string>();
     const salaryItems = salaryItemsRaw.filter(item => {
+      const cardFeeOnce = item.recurrence === 'once' && isCardFeeRecord(item);
       const sig = [
         item.title.trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
         item.plannerType || 'commitment',
         item.currency,
         item.recurrence || 'once',
-        item.recurrence === 'once' ? (item.date || '') : String(item.dueDay || 1),
+        item.recurrence === 'once' ? (cardFeeOnce ? (item.date || '').slice(0, 7) : (item.date || '')) : String(item.dueDay || 1),
         parseFlexibleNumber(item.amount || 0).toFixed(3)
       ].join('|');
       if (seenSalarySignatures.has(sig)) return false;
@@ -2897,7 +2914,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     );
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
       const scheduled = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
-        if (!isDueInPlanningMonthOrOverdue(row.date, targetMonth)) return [];
+        const matchesMonth = isCardFeeRecord(row)
+          ? (row.date || '').slice(0, 7) === targetMonth
+          : isDueInPlanningMonthOrOverdue(row.date, targetMonth);
+        if (!matchesMonth) return [];
         const outstanding = row.payments?.length
           ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
           : row.tranches?.length
@@ -3032,6 +3052,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const dueMonth = isCommitment && Number(r.dueDay || 1) <= salaryDay ? nextMonth(targetMonth) : targetMonth;
       const dueMonthEnd = new Date(Number(dueMonth.slice(0, 4)), Number(dueMonth.slice(5, 7)), 0).getDate();
       const dueDate = dueMonth + '-' + String(Math.min(Number(r.dueDay || 1), dueMonthEnd)).padStart(2, '0');
+      if (isManagedCardFeeRecord(r) || (r.recurrence === 'once' && isCardFeeRecord(r))) {
+        return (r.date || start).slice(0, 7) === targetMonth;
+      }
       if (r.recurrence === 'once') return isCommitment ? (r.status !== 'paid' && isDueInPlanningMonthOrOverdue(r.date || start, targetMonth)) || salaryMonthForDueDate(r.date || start) === targetMonth : (r.date || start).slice(0, 7) === targetMonth;
       if (dueDate < start || dueDate > end) return false;
       if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
@@ -3433,7 +3456,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (Math.abs(val) < 0.0005) return '0';
       return (val > 0 ? '+' : '−') + money(Math.abs(val), cur);
     };
-    const allVarianceRows = [...varianceReport.rows, ...varianceReport.unplannedRows];
+    const projectionRowOrderMap = new Map(
+      orderedProjectionTableLines
+        .filter(line => line.kind === 'income-item' || line.kind === 'expense-item')
+        .map((line, idx) => [line.key.replace(/^detail-/, ''), idx] as const)
+    );
+    const allVarianceRows = [...varianceReport.rows, ...varianceReport.unplannedRows].sort((a, b) => {
+      if (a.plannerType !== b.plannerType) return a.plannerType === 'income' ? -1 : 1;
+      if (Boolean(a.isUnplanned) !== Boolean(b.isUnplanned)) return a.isUnplanned ? 1 : -1;
+      const ai = projectionRowOrderMap.get(a.key);
+      const bi = projectionRowOrderMap.get(b.key);
+      if (ai !== undefined && bi !== undefined) return ai - bi;
+      if (ai !== undefined) return -1;
+      if (bi !== undefined) return 1;
+      return a.title.localeCompare(b.title, 'ar');
+    });
     const filteredVarianceRows = allVarianceRows.filter(row => {
       if (varianceFilter === 'income') return row.plannerType === 'income';
       if (varianceFilter === 'commitment') return row.plannerType === 'commitment';
@@ -3705,8 +3742,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         typeof value === 'number' && value < 0 ? 'is-negative' : '',
                         line.kind === 'expense-item' || line.kind === 'expense-total' ? 'is-expense' : ''
                       ].filter(Boolean).join(' ')}>
-                        {value === null ? '—' : <>
-                          {plannerAmount(line.kind === 'expense-item' || line.kind === 'expense-total' ? -Math.abs(value) : value, line.currency)}
+                        {value === null ? '—' : <span className="sp-cell-amount-wrap">
+                          <span>{plannerAmount(line.kind === 'expense-item' || line.kind === 'expense-total' ? -Math.abs(value) : value, line.currency)}</span>
                           {line.kind === 'income-item' && (() => {
                             const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, ''));
                             const receivable = matching.filter(candidate => candidate.plannerType === 'income');
@@ -3715,7 +3752,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                             return <button type="button" className={'sp-paid-toggle' + (isReceived ? ' is-paid' : '')}
                               aria-label={text(isReceived ? c('إلغاء تحديد المستلم فعلياً','Undo actual receipt') : c('تحديد كمستلم فعلياً','Mark as actually received'))}
                               title={text(isReceived ? c('تم الاستلام فعلياً — اضغط لإلغاء التحديد','Actually received — tap to undo') : c('اضغط لتحديده كمستلم فعلياً','Tap to mark as actually received'))}
-                              onClick={() => toggleProjectionStatus(projectionMonths[index], matching, 'income')}><Check size={12}/></button>;
+                              onClick={event => { event.stopPropagation(); toggleProjectionStatus(projectionMonths[index], matching, 'income'); }}><Check size={14} strokeWidth={2.6}/></button>;
                           })()}
                           {line.kind === 'expense-item' && (() => {
                             const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, ''));
@@ -3725,9 +3762,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                             return <button type="button" className={'sp-paid-toggle' + (isPaid ? ' is-paid' : '')}
                               aria-label={text(isPaid ? c('إلغاء تحديد المدفوع فعلياً','Undo actual payment') : c('تحديد كمدفوع فعلياً','Mark as actually paid'))}
                               title={text(isPaid ? c('مدفوع فعلياً — اضغط لإلغاء التحديد','Actually paid — tap to undo') : c('اضغط لتحديده كمدفوع فعلياً','Tap to mark as actually paid'))}
-                              onClick={() => toggleProjectionStatus(projectionMonths[index], matching, 'commitment')}><Check size={12}/></button>;
+                              onClick={event => { event.stopPropagation(); toggleProjectionStatus(projectionMonths[index], matching, 'commitment'); }}><Check size={14} strokeWidth={2.6}/></button>;
                           })()}
-                        </>}
+                        </span>}
                       </td>
                     ))}
                   </tr>
@@ -3740,11 +3777,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <p className="sp-budget-note">{text(c('الأقساط تُحسب تلقائياً من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، وما بعد يوم 25 على راتب نفس الشهر. اضغط على العلامة الخضراء أمام الدخل أو الالتزام لتسجيله كمستلم أو مدفوع فعلياً.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month. Tap the green checkmark next to any income or commitment to mark it as actually received or paid.'))}</p>
       </section>
 
-      <section className="sp-variance-section" aria-label={text(c('تقرير الفرق بين المخطط والفعلي','Planned vs. Actual Variance Report'))}>
+      <section className="sp-budget-section sp-variance-section" aria-label={text(c('تقرير الفرق بين المخطط والفعلي','Planned vs. Actual Variance Report'))}>
         <div className="sp-budget-head">
           <div className="sp-budget-title-group">
-            <span className="sp-budget-kicker">{text(c('تحليل الأداء المالي','BUDGET VARIANCE REPORT'))}</span>
-            <h2>{text(c('تقرير الفرق بين المخطط والفعلي','Planned vs. Actual Report'))}</h2>
+            <span className="sp-budget-kicker">{text(c('تحليل الأداء المالي','BUDGET VARIANCE'))}</span>
+            <h2>{text(c('المخطط مقابل الفعلي','Planned vs. Actual'))}</h2>
             <span className="sp-budget-brand">{formatPlanningMonthLabel(planningMonth)} · {planningMonth}</span>
           </div>
           <div className="sp-budget-tools">
@@ -3758,13 +3795,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
         <div className="sp-variance-summary">
           <article className="sp-variance-metric">
-            <span className="sp-variance-metric-label">{text(c('الدخل (المفروض / المستلم)','Income (Planned / Received)'))}</span>
+            <span className="sp-variance-metric-label">{text(c('الدخل (المستلم / المفروض)','Income (Actual / Planned)'))}</span>
             <strong className="sp-variance-metric-val">
               {money(varianceReport.actualIncome, varianceReport.currency)}
               <small> / {money(varianceReport.plannedIncome, varianceReport.currency)}</small>
             </strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.incomeVariance >= 0 ? 'is-good' : 'is-bad')}>
-              {text(c('الفرق: ','Variance: '))}{formatSignedVariance(varianceReport.incomeVariance, varianceReport.currency)}
+              {text(c('الفرق: ','Diff: '))}{formatSignedVariance(varianceReport.incomeVariance, varianceReport.currency)}
             </span>
           </article>
           <article className="sp-variance-metric">
@@ -3774,28 +3811,28 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               <small> / {money(varianceReport.plannedCommitments, varianceReport.currency)}</small>
             </strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.commitmentVariance >= 0 ? 'is-good' : 'is-bad')}>
-              {text(c('متبقي/وفر: ','Remaining/Saved: '))}{formatSignedVariance(varianceReport.commitmentVariance, varianceReport.currency)}
+              {text(c('وفر/متبقي: ','Saved/Left: '))}{formatSignedVariance(varianceReport.commitmentVariance, varianceReport.currency)}
             </span>
           </article>
           <article className="sp-variance-metric">
-            <span className="sp-variance-metric-label">{text(c('إجمالي الصرف الفعلي','Total actual spending'))}</span>
+            <span className="sp-variance-metric-label">{text(c('الصرف الفعلي','Actual spending'))}</span>
             <strong className="sp-variance-metric-val">
               {money(varianceReport.totalActualSpending, varianceReport.currency)}
             </strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.totalSpendingVariance >= 0 ? 'is-good' : 'is-bad')}>
               {varianceReport.unplannedLedgerExpenses > 0
-                ? text(c('يشمل خارج الخطة: ','Incl. unplanned: ')) + money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)
-                : text(c('الفرق عن المخطط: ','Vs. planned: ')) + formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
+                ? text(c('خارج الخطة: ','Unplanned: ')) + money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)
+                : text(c('الفرق: ','Diff: ')) + formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
             </span>
           </article>
           <article className="sp-variance-metric">
-            <span className="sp-variance-metric-label">{text(c('صافي المتبقي (فعلي / مفروض)','Net remaining (Actual / Planned)'))}</span>
+            <span className="sp-variance-metric-label">{text(c('صافي المتبقي','Net remaining'))}</span>
             <strong className={'sp-variance-metric-val' + (varianceReport.actualNetRemaining < 0 ? ' is-negative' : '')}>
               {money(varianceReport.actualNetRemaining, varianceReport.currency)}
               <small> / {money(varianceReport.plannedNetRemaining, varianceReport.currency)}</small>
             </strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.netVariance >= 0 ? 'is-good' : 'is-bad')}>
-              {text(c('الفرق الصافي: ','Net diff: '))}{formatSignedVariance(varianceReport.netVariance, varianceReport.currency)}
+              {text(c('الفرق: ','Diff: '))}{formatSignedVariance(varianceReport.netVariance, varianceReport.currency)}
             </span>
           </article>
         </div>
@@ -3804,8 +3841,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           {([
             ['all', text(c('الكل','All'))],
             ['income', text(c('الدخل','Income'))],
-            ['commitment', text(c('الالتزامات والمصروفات','Commitments'))],
-            ['variance', text(c('الفروقات فقط','Variances only'))],
+            ['commitment', text(c('الالتزامات','Commitments'))],
+            ['variance', text(c('الفروقات فقط','Variances'))],
           ] as const).map(([key, label]) => (
             <button
               key={key}
@@ -3828,127 +3865,194 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   <th className="sp-col-item">{text(c('البند','Item'))}</th>
                   <th>{text(c('المفروض','Planned'))}</th>
                   <th>{text(c('الفعلي','Actual'))}</th>
-                  <th>{text(c('الفرق','Variance'))}</th>
-                  <th>{text(c('الحالة','Status'))}</th>
+                  <th>{text(c('الفرق','Diff'))}</th>
+                  <th className="sp-col-status">{text(c('الحالة','Status'))}</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredVarianceRows.length > 0 ? filteredVarianceRows.map(row => {
-                  const statusMeta = varianceStatusMeta(row);
-                  const matchingMonthItems = row.isUnplanned
-                    ? []
-                    : monthItems.filter(candidate => salaryDetailKey(candidate) === row.key);
-                  const isEditingThis = editingVarianceKey === row.key;
-                  const diffTone = !row.isPosted
-                    ? ''
-                    : Math.abs(row.variance) < 0.0005
+                {(() => {
+                  const incomeVarianceRows = filteredVarianceRows.filter(row => row.plannerType === 'income');
+                  const expenseVarianceRows = filteredVarianceRows.filter(row => row.plannerType !== 'income');
+                  const renderVarianceRow = (row: (typeof filteredVarianceRows)[number]) => {
+                    const statusMeta = varianceStatusMeta(row);
+                    const matchingMonthItems = row.isUnplanned
+                      ? []
+                      : monthItems.filter(candidate => salaryDetailKey(candidate) === row.key);
+                    const isEditingThis = editingVarianceKey === row.key;
+                    const isExpenseRow = row.plannerType !== 'income';
+                    const diffTone = !row.isPosted
                       ? ''
-                      : row.variance > 0
-                        ? 'is-positive'
-                        : 'is-negative';
-                  return (
-                    <tr key={row.key} className={row.isUnplanned ? 'sp-variance-row-unplanned' : ''}>
-                      <th className="sp-col-item">
-                        <div className="sp-variance-item-cell">
-                          {!row.isUnplanned && (
-                            <button
-                              type="button"
-                              className={'sp-paid-toggle' + (row.isPosted ? ' is-paid' : '')}
-                              aria-label={row.plannerType === 'income'
-                                ? text(row.isPosted ? c('إلغاء تحديد المستلم','Undo receipt') : c('تحديد كمستلم فعلياً','Mark received'))
-                                : text(row.isPosted ? c('إلغاء تحديد المدفوع','Undo payment') : c('تحديد كمدفوع فعلياً','Mark paid'))}
-                              onClick={() => toggleProjectionStatus(planningMonth, matchingMonthItems, row.plannerType)}
-                            >
-                              <Check size={12}/>
-                            </button>
-                          )}
-                          <div className="sp-variance-item-copy">
-                            <strong>{row.title}</strong>
-                            <small>{row.category}</small>
-                          </div>
-                        </div>
-                      </th>
-                      <td>{row.isUnplanned ? '0' : money(row.plannedAmount, row.currency)}</td>
-                      <td>
-                        {isEditingThis ? (
-                          <div className="sp-variance-inline-edit">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              autoFocus
-                              value={varianceActualDraft}
-                              onChange={e => setVarianceActualDraft(e.target.value)}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
-                                } else if (e.key === 'Escape') {
-                                  setEditingVarianceKey(null);
-                                  setVarianceActualDraft('');
-                                }
-                              }}
-                              aria-label={text(c('المبلغ الفعلي','Actual amount'))}
-                            />
-                            <button
-                              type="button"
-                              className="sp-inline-act is-save"
-                              aria-label={text(c('حفظ','Save'))}
-                              onClick={() => saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)}
-                            ><Check size={12}/></button>
-                            <button
-                              type="button"
-                              className="sp-inline-act"
-                              aria-label={text(c('إلغاء','Cancel'))}
-                              onClick={() => { setEditingVarianceKey(null); setVarianceActualDraft(''); }}
-                            ><X size={12}/></button>
-                          </div>
-                        ) : (
-                          <span className="sp-variance-actual-cell">
-                            <span>{money(row.actualAmount, row.currency)}</span>
-                            {!row.isUnplanned && (
+                      : Math.abs(row.variance) < 0.0005
+                        ? ''
+                        : row.variance > 0
+                          ? 'is-positive'
+                          : 'is-negative';
+                    return (
+                      <tr key={row.key} className={(isExpenseRow ? 'sp-row-expense-item' : 'sp-row-income-item') + (row.isUnplanned ? ' sp-variance-row-unplanned' : '')}>
+                        <th className="sp-col-item">
+                          <span className="sp-item-label">
+                            <span>{row.title}</span>
+                          </span>
+                        </th>
+                        <td className={isExpenseRow ? 'is-expense' : ''}>
+                          {row.isUnplanned ? '0' : plannerAmount(isExpenseRow ? -Math.abs(row.plannedAmount) : row.plannedAmount, row.currency)}
+                        </td>
+                        <td className={isExpenseRow ? 'is-expense' : ''}>
+                          {isEditingThis ? (
+                            <div className="sp-variance-inline-edit">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                autoFocus
+                                value={varianceActualDraft}
+                                onChange={e => setVarianceActualDraft(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingVarianceKey(null);
+                                    setVarianceActualDraft('');
+                                  }
+                                }}
+                                aria-label={text(c('المبلغ الفعلي','Actual amount'))}
+                              />
                               <button
                                 type="button"
-                                className="sp-variance-edit-btn"
-                                title={text(c('تعديل المبلغ الفعلي','Edit actual amount'))}
-                                aria-label={text(c('تعديل المبلغ الفعلي','Edit actual amount'))}
-                                onClick={() => {
-                                  setEditingVarianceKey(row.key);
-                                  setVarianceActualDraft(String(row.isPosted ? row.actualAmount : row.plannedAmount));
-                                }}
-                              ><Pencil size={12}/></button>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                      <td className={diffTone}>{formatSignedVariance(row.variance, row.currency)}</td>
-                      <td><span className={'sp-variance-pill ' + statusMeta.tone}>{statusMeta.label}</span></td>
-                    </tr>
+                                className="sp-inline-act is-save"
+                                aria-label={text(c('حفظ','Save'))}
+                                onClick={() => saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)}
+                              ><Check size={12}/></button>
+                              <button
+                                type="button"
+                                className="sp-inline-act"
+                                aria-label={text(c('إلغاء','Cancel'))}
+                                onClick={() => { setEditingVarianceKey(null); setVarianceActualDraft(''); }}
+                              ><X size={12}/></button>
+                            </div>
+                          ) : (
+                            <span className="sp-cell-amount-wrap sp-variance-actual-cell">
+                              <span>{row.actualAmount > 0 ? plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency) : '0'}</span>
+                              {!row.isUnplanned && (
+                                <button
+                                  type="button"
+                                  className={'sp-paid-toggle' + (row.isPosted ? ' is-paid' : '')}
+                                  aria-label={row.plannerType === 'income'
+                                    ? text(row.isPosted ? c('إلغاء تحديد المستلم','Undo receipt') : c('تحديد كمستلم فعلياً','Mark received'))
+                                    : text(row.isPosted ? c('إلغاء تحديد المدفوع','Undo payment') : c('تحديد كمدفوع فعلياً','Mark paid'))}
+                                  onClick={event => { event.stopPropagation(); toggleProjectionStatus(planningMonth, matchingMonthItems, row.plannerType); }}
+                                >
+                                  <Check size={13} strokeWidth={2.6}/>
+                                </button>
+                              )}
+                              {!row.isUnplanned && (
+                                <button
+                                  type="button"
+                                  className="sp-variance-edit-btn"
+                                  title={text(c('تعديل المبلغ الفعلي','Edit actual amount'))}
+                                  aria-label={text(c('تعديل المبلغ الفعلي','Edit actual amount'))}
+                                  onClick={event => {
+                                    event.stopPropagation();
+                                    setEditingVarianceKey(row.key);
+                                    setVarianceActualDraft(String(row.isPosted ? row.actualAmount : row.plannedAmount));
+                                  }}
+                                ><Pencil size={12}/></button>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                        <td className={diffTone}>{formatSignedVariance(row.variance, row.currency)}</td>
+                        <td className="sp-col-status"><span className={'sp-variance-pill ' + statusMeta.tone}>{statusMeta.label}</span></td>
+                      </tr>
+                    );
+                  };
+
+                  if (!filteredVarianceRows.length) {
+                    return (
+                      <tr>
+                        <td colSpan={5} className="sp-variance-empty">
+                          {text(c('لا توجد بنود مطابقة للتصفية الحالية في هذا الشهر.','No items match the current filter for this month.'))}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return (
+                    <>
+                      {varianceFilter === 'all' && (
+                        <tr className="sp-row-opening">
+                          <th className="sp-col-item">
+                            <span className="sp-item-label">
+                              <span>{text(c('الرصيد الافتتاحي','Opening balance'))}</span>
+                            </span>
+                          </th>
+                          <td>{plannerAmount(varianceReport.openingBalance, varianceReport.currency)}</td>
+                          <td>{plannerAmount(varianceReport.openingBalance, varianceReport.currency)}</td>
+                          <td>0</td>
+                          <td className="sp-col-status"><span className="sp-variance-pill is-muted">{text(c('افتتاحي','Opening'))}</span></td>
+                        </tr>
+                      )}
+                      {incomeVarianceRows.map(renderVarianceRow)}
+                      {incomeVarianceRows.length > 0 && (
+                        <tr className="sp-row-income-total">
+                          <th className="sp-col-item">
+                            <span className="sp-item-label">
+                              <span>{text(c('إجمالي الدخل','Total income'))}</span>
+                              <span className="sp-row-badge is-plus" aria-hidden="true">+</span>
+                            </span>
+                          </th>
+                          <td>{plannerAmount(varianceReport.plannedIncome, varianceReport.currency)}</td>
+                          <td>{plannerAmount(varianceReport.actualIncome, varianceReport.currency)}</td>
+                          <td className={varianceReport.incomeVariance < 0 ? 'is-negative' : 'is-positive'}>{formatSignedVariance(varianceReport.incomeVariance, varianceReport.currency)}</td>
+                          <td className="sp-col-status">
+                            <span className={'sp-variance-pill ' + (varianceReport.incomeVariance >= 0 ? 'is-good' : 'is-bad')}>
+                              {varianceReport.incomeVariance >= 0 ? text(c('مكتمل','On target')) : text(c('متبقي','Shortfall'))}
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      {expenseVarianceRows.map(renderVarianceRow)}
+                      {expenseVarianceRows.length > 0 && (
+                        <tr className="sp-row-expense-total">
+                          <th className="sp-col-item">
+                            <span className="sp-item-label">
+                              <span>{text(c('إجمالي الالتزامات','Total commitments'))}</span>
+                              <span className="sp-row-badge is-minus" aria-hidden="true">−</span>
+                            </span>
+                          </th>
+                          <td className="is-expense">{plannerAmount(-Math.abs(varianceReport.plannedCommitments), varianceReport.currency)}</td>
+                          <td className="is-expense">{plannerAmount(-Math.abs(varianceReport.totalActualSpending), varianceReport.currency)}</td>
+                          <td className={varianceReport.totalSpendingVariance < 0 ? 'is-negative' : 'is-positive'}>{formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}</td>
+                          <td className="sp-col-status">
+                            <span className={'sp-variance-pill ' + (varianceReport.totalSpendingVariance >= 0 ? 'is-good' : 'is-bad')}>
+                              {varianceReport.totalSpendingVariance >= 0 ? text(c('ضمن الخطة','Within plan')) : text(c('تجاوز','Over plan'))}
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      {allVarianceRows.length > 0 && (
+                        <tr className="sp-row-net-total">
+                          <th className="sp-col-item">
+                            <span className="sp-item-label">
+                              <span>{text(c('صافي المتبقي','Net remaining'))}</span>
+                            </span>
+                          </th>
+                          <td>{plannerAmount(varianceReport.plannedNetRemaining, varianceReport.currency)}</td>
+                          <td className={varianceReport.actualNetRemaining < 0 ? 'is-negative' : ''}>{plannerAmount(varianceReport.actualNetRemaining, varianceReport.currency)}</td>
+                          <td className={varianceReport.netVariance < 0 ? 'is-negative' : 'is-positive'}>{formatSignedVariance(varianceReport.netVariance, varianceReport.currency)}</td>
+                          <td className="sp-col-status">{varianceReport.netVariance >= 0 ? text(c('أفضل','Better')) : text(c('أقل','Below'))}</td>
+                        </tr>
+                      )}
+                    </>
                   );
-                }) : (
-                  <tr>
-                    <td colSpan={5} className="sp-variance-empty">
-                      {text(c('لا توجد بنود مطابقة للتصفية الحالية في هذا الشهر.','No items match the current filter for this month.'))}
-                    </td>
-                  </tr>
-                )}
+                })()}
               </tbody>
-              {allVarianceRows.length > 0 && (
-                <tfoot>
-                  <tr className="sp-row-net-total">
-                    <th className="sp-col-item">{text(c('إجمالي الصرف مقابل المخطط','Total spending vs. planned'))}</th>
-                    <td>{money(varianceReport.plannedCommitments, varianceReport.currency)}</td>
-                    <td>{money(varianceReport.totalActualSpending, varianceReport.currency)}</td>
-                    <td className={varianceReport.totalSpendingVariance < 0 ? 'is-negative' : ''}>{formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}</td>
-                    <td>{varianceReport.totalSpendingVariance >= 0 ? text(c('ضمن الخطة','Within plan')) : text(c('تجاوز الخطة','Over plan'))}</td>
-                  </tr>
-                </tfoot>
-              )}
             </table>
           </div>
         </div>
         <p className="sp-budget-note">
           {text(
-            c('اضغط على أيقونة التعديل بجانب المبلغ الفعلي لإدخال القيمة الحقيقية التي تم استلامها أو صرفها ومقارنتها مباشرة بالمخطط.','Tap the edit icon next to any actual amount to enter the exact value received or spent and compare it directly against your plan.')
+            c('اضغط على أيقونة التعديل بجانب المبلغ الفعلي لإدخال القيمة الحقيقية ومقارنتها مباشرة بالمخطط.','Tap the edit icon next to any actual amount to enter the exact value and compare it against your plan.')
           )}
         </p>
       </section>
@@ -5220,67 +5324,12 @@ function syncCardFeeCommitments(cards: CreditCardAccount[]) {
     const all = raw ? JSON.parse(raw) as Record<string, RecordItem[]> : {};
     const rows = Array.isArray(all.commitments) ? all.commitments : [];
     const currentMonth = today().slice(0, 7);
-    const existingFees = rows.filter(row => row.sourceCardFeeType === 'monthly+annual' || row.sourceCardFeeType === 'one-time');
-    const existingById = new Map(existingFees.map(row => [row.id, row]));
-    const keepPast = existingFees.filter(row => row.date < currentMonth + '-01' || row.status === 'paid' || row.status === 'completed');
-    const generated: RecordItem[] = [];
-    for (const card of cards.filter(item => item.active !== false)) {
-      const monthly = Math.max(0, Number(card.monthlyFee) || 0);
-      const annual = Math.max(0, Number(card.annualFee) || 0);
-      const oneTime = Math.max(0, Number(card.oneTimeFee) || 0);
-      const oneTimeMonth = (card.oneTimeFeeDate || '').slice(0, 7);
-      for (let offset = 0; offset < 12; offset++) {
-        const month = shiftYearMonth(currentMonth, offset);
-        const annualDue = annual > 0 && Number(month.slice(5, 7)) === Number(card.annualFeeMonth);
-        const oneTimeDue = oneTime > 0 && month === oneTimeMonth;
-        // A one-time fee that repeats the monthly fee amount in the same month
-        // is treated as the same charge, not added a second time.
-        const oneTimeIsDuplicateMonthly = oneTimeDue && monthly > 0 && Math.abs(oneTime - monthly) < 0.0005;
-        const amount = monthly + (annualDue ? annual : 0) + (oneTimeDue && !oneTimeIsDuplicateMonthly ? oneTime : 0);
-        if (amount <= 0) continue;
-        const id = 'card-fee:' + card.id + ':' + month;
-        const previous = existingById.get(id);
-        generated.push({
-          id,
-          title: 'مصروفات بطاقة ' + card.bank,
-          amount: amount.toFixed(3),
-          currency: 'KWD',
-          date: month + '-01',
-          status: previous?.status || 'due',
-          actualAmount: previous?.actualAmount,
-          paidDate: previous?.paidDate,
-          accountId: previous?.accountId,
-          details: [
-            monthly > 0 ? 'مصروفات شهرية ' + monthly.toFixed(3) : '',
-            annualDue ? 'مصروفات سنوية ' + annual.toFixed(3) : '',
-            oneTimeDue ? 'مصروفات دفعة واحدة ' + oneTime.toFixed(3) : '',
-          ].filter(Boolean).join(' + '),
-          related: CARD_COMMITMENT_PREFIX + card.id + ':fees',
-          category: 'رسوم بطاقات ائتمانية',
-          plannerType: 'commitment',
-          plannerCategory: 'مصروفات بطاقة',
-          recurrence: 'once',
-          startDate: month + '-01',
-          endDate: month + '-01',
-          dueDay: 1,
-          priority: 'important',
-          sourceCardId: card.id,
-          sourceCardFeeType: 'monthly+annual',
-        });
-      }
-      if (oneTime > 0 && oneTimeMonth && oneTimeMonth < currentMonth) {
-        const id = 'card-fee:' + card.id + ':' + oneTimeMonth;
-        if (!existingById.has(id)) generated.push({
-          id, title: 'مصروفات بطاقة ' + card.bank, amount: oneTime.toFixed(3), currency: 'KWD',
-          date: oneTimeMonth + '-01', status: 'due', details: 'مصروفات دفعة واحدة ' + oneTime.toFixed(3),
-          related: CARD_COMMITMENT_PREFIX + card.id + ':fees', category: 'رسوم بطاقات ائتمانية',
-          plannerType: 'commitment', plannerCategory: 'مصروفات بطاقة', recurrence: 'once',
-          startDate: oneTimeMonth + '-01', endDate: oneTimeMonth + '-01', dueDay: 1,
-          priority: 'important', sourceCardId: card.id, sourceCardFeeType: 'one-time',
-        });
-      }
-    }
-    const nextRows = [...rows.filter(row => row.sourceCardFeeType !== 'monthly+annual' && row.sourceCardFeeType !== 'one-time'), ...keepPast, ...generated];
+    const nextRows = buildSyncedCardFeeCommitments(
+      rows as unknown as FinanceRecord[],
+      cards,
+      currentMonth,
+      CARD_COMMITMENT_PREFIX
+    ) as unknown as RecordItem[];
     if (JSON.stringify(rows) !== JSON.stringify(nextRows)) {
       all.commitments = nextRows;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(all));

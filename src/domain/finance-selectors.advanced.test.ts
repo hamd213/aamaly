@@ -12,6 +12,8 @@ import {
   sumMoneyValues,
   computeSmartGoalPlans,
   getUpcomingPropertyCharges,
+  buildSyncedCardFeeCommitments,
+  isCardFeeRecord,
   type FinanceRecord,
   type CreditCardMoveLite,
 } from './finance-selectors';
@@ -648,5 +650,90 @@ describe('selected financial regression coverage', () => {
     expect(report.unplannedRows[0].variance).toBeCloseTo(-75, 3);
   });
 
+  it('prevents Month-1 credit card fee doubling from duplicate one-time fees, stale 16.666 rows, and legacy duplicates', () => {
+    const staleRows: FinanceRecord[] = [
+      {
+        id: 'card-fee:warba-credit:2026-11',
+        title: 'مصروفات بطاقة وربة',
+        amount: '16.666',
+        actualAmount: '16.666',
+        currency: 'KWD',
+        date: '2026-11-01',
+        status: 'due',
+        related: 'credit-card-obligation:warba-credit:fees',
+        sourceCardId: 'warba-credit',
+        sourceCardFeeType: 'monthly+annual',
+      },
+      {
+        id: 'legacy-fee-dup',
+        title: 'مصروفات بطاقة وربة',
+        amount: '8.333',
+        currency: 'KWD',
+        date: '2026-11-15',
+        status: 'due',
+        related: 'credit-card-obligation:warba-credit:fees',
+        sourceCardId: 'warba-credit',
+      },
+      {
+        id: 'regular-rent',
+        title: 'إيجار الشقة',
+        amount: '300.000',
+        currency: 'KWD',
+        date: '2026-11-01',
+        status: 'due',
+      },
+    ];
+
+    const synced = buildSyncedCardFeeCommitments(
+      staleRows,
+      [{
+        id: 'warba-credit',
+        bank: 'وربة',
+        limit: 1000,
+        repayment: 'capped',
+        monthlyCap: 166.667,
+        monthlyFee: 8.333,
+        oneTimeFee: 8.33,
+        oneTimeFeeDate: '2026-11-25',
+        annualFee: 0,
+        annualFeeMonth: 0,
+        active: true,
+      }],
+      '2026-11'
+    );
+
+    const novFees = synced.filter(row => row.sourceCardId === 'warba-credit' && row.date.startsWith('2026-11'));
+    expect(novFees).toHaveLength(1);
+    expect(novFees[0].amount).toBe('8.333');
+    expect(novFees[0].actualAmount).toBeUndefined();
+    expect(synced.some(row => row.id === 'regular-rent')).toBe(true);
+  });
+
+  it('recognizes all credit card fee formats so Month-1 does not combine previous and next month fees', () => {
+    expect(isCardFeeRecord({ id: 'card-fee:kfh:2026-11', title: 'مصروفات بطاقة بيت التمويل' })).toBe(true);
+    expect(isCardFeeRecord({ id: 'plan-1:fee:0', title: 'فوائد/رسوم خطة فيزا بيت التمويل', related: 'credit-card-obligation:kfh:plan-1:fees', category: 'رسوم بطاقات ائتمانية' })).toBe(true);
+    expect(isCardFeeRecord({ id: 'manual-1', title: 'مصروفات الفيزا' })).toBe(true);
+    expect(isCardFeeRecord({ id: 'rent-1', title: 'إيجار الشقة', category: 'سكن' })).toBe(false);
+
+    const plans = computeSmartGoalPlans(
+      {
+        money: [{ id: 'bank-1', title: 'البنك', kind: 'bank', amount: '1000.000', currency: 'KWD', date: '2026-11-01', status: 'active' }],
+        commitments: [
+          { id: 'card-fee:warba:2026-11', title: 'مصروفات بطاقة وربة', amount: '8.333', currency: 'KWD', date: '2026-11-01', status: 'due', plannerType: 'commitment', recurrence: 'once', sourceCardFeeType: 'monthly+annual' },
+          { id: 'card-fee:warba:2026-12', title: 'مصروفات بطاقة وربة', amount: '8.333', currency: 'KWD', date: '2026-12-01', status: 'due', plannerType: 'commitment', recurrence: 'once', sourceCardFeeType: 'monthly+annual' },
+        ],
+        goals: [{ id: 'g-1', title: 'هدف', amount: '500.000', currency: 'KWD', date: '2026-11-01', status: 'active' }],
+      },
+      { 'bank-1': 1000 },
+      { cards: [], moves: [] },
+      '2026-11-25',
+      0.25,
+      25
+    );
+    // Only the 2026-11 card fee (8.333) should count in current-month obligations, not 2026-11 + 2026-12 (16.666)
+    expect(plans.obligations.KWD).toBeCloseTo(8.333, 3);
+  });
+
 });
+
 

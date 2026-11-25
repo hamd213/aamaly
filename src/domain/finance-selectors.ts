@@ -70,6 +70,7 @@ export interface FinanceRecord {
   payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
   sourceCardMoveId?: string;
   sourceCardId?: string;
+  sourceCardFeeType?: 'monthly+annual' | 'one-time';
   sourcePropertyChargeId?: string;
   sourcePropertyChargeType?: 'downPayment' | 'adminFees' | 'insurance' | 'maintenanceDeposit';
 }
@@ -80,7 +81,11 @@ export interface CreditCardAccountLite {
   limit: number;
   repayment: 'full' | 'capped';
   monthlyCap: number;
+  monthlyFee?: number;
   annualFee?: number;
+  annualFeeMonth?: number;
+  oneTimeFee?: number;
+  oneTimeFeeDate?: string;
   active?: boolean;
 }
 
@@ -237,6 +242,149 @@ export function salaryMonthForDueDate(date: string, salaryDay = 25): string {
   const [year, month, day] = date.split('-').map(Number);
   const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Identifies credit card fee / card expense records (generated card fees, repayment plan fees,
+ * or manually recorded credit-card fee obligations) whose due date represents the calendar month
+ * of the fee rather than a day-of-month shifted onto the previous salary cycle.
+ */
+export function isCardFeeRecord(row: Pick<FinanceRecord, 'id' | 'title' | 'related' | 'category' | 'plannerCategory' | 'sourceCardFeeType'>): boolean {
+  if (row.sourceCardFeeType === 'monthly+annual' || row.sourceCardFeeType === 'one-time') return true;
+  if (String(row.id || '').startsWith('card-fee:')) return true;
+  if (/^credit-card-obligation:[^:]+:(?:fees|.*:fees)$/.test(String(row.related || ''))) return true;
+  if (row.category === 'رسوم بطاقات ائتمانية') return true;
+  if (row.plannerCategory === 'مصروفات بطاقة' || row.plannerCategory === 'رسوم خطة بطاقة') return true;
+  const normalizedTitle = String(row.title || '').trim();
+  return /^(?:مصروفات|رسوم|فوائد\/رسوم)\s*(?:بطاق[ةه]|فيزا|الفيزا|خطة\s*فيزا)/i.test(normalizedTitle);
+}
+
+/**
+ * Identifies auto-managed monthly/annual/one-time card fee rows owned by `syncCardFeeCommitments`.
+ */
+export function isManagedCardFeeRecord(row: Pick<FinanceRecord, 'id' | 'related' | 'sourceCardFeeType'>): boolean {
+  return (
+    row.sourceCardFeeType === 'monthly+annual' ||
+    row.sourceCardFeeType === 'one-time' ||
+    String(row.id || '').startsWith('card-fee:') ||
+    /^credit-card-obligation:[^:]+:fees$/.test(String(row.related || ''))
+  );
+}
+
+/**
+ * Rebuilds the 12-month recurring/annual/one-time fee commitment rows for active credit cards,
+ * deduplicating any one-time fee that repeats the monthly fee in the same month and preventing
+ * duplicate rows for the same card and calendar month.
+ */
+export function buildSyncedCardFeeCommitments<T extends FinanceRecord>(
+  rows: T[],
+  cards: CreditCardAccountLite[],
+  currentMonth: string,
+  cardCommitmentPrefix = 'credit-card-obligation:'
+): T[] {
+  const existingFees = rows.filter(row => isManagedCardFeeRecord(row));
+  const existingById = new Map(existingFees.map(row => [row.id, row]));
+  const keepPast = existingFees.filter(
+    row => (row.date || '') < currentMonth + '-01' || row.status === 'paid' || row.status === 'completed'
+  );
+  const generated: T[] = [];
+
+  for (const card of cards.filter(item => item.active !== false)) {
+    const monthly = Math.max(0, Number(card.monthlyFee) || 0);
+    const annual = Math.max(0, Number(card.annualFee) || 0);
+    const oneTime = Math.max(0, Number(card.oneTimeFee) || 0);
+    const oneTimeMonth = (card.oneTimeFeeDate || '').slice(0, 7);
+
+    for (let offset = 0; offset < 12; offset++) {
+      const month = shiftYearMonth(currentMonth, offset);
+      const annualDue = annual > 0 && Number(month.slice(5, 7)) === Number(card.annualFeeMonth);
+      const oneTimeDue = oneTime > 0 && month === oneTimeMonth;
+      // A one-time fee that repeats the monthly fee amount in the same month (including minor
+      // decimal rounding like 8.33 vs 8.333) is treated as the same charge, not added twice.
+      const oneTimeIsDuplicateMonthly = oneTimeDue && monthly > 0 && Math.abs(oneTime - monthly) < 0.01;
+      const amount = monthly + (annualDue ? annual : 0) + (oneTimeDue && !oneTimeIsDuplicateMonthly ? oneTime : 0);
+      if (amount <= 0) continue;
+
+      const id = 'card-fee:' + card.id + ':' + month;
+      const previous = existingById.get(id);
+      const isAlreadySettled = previous?.status === 'paid' || previous?.status === 'completed';
+      generated.push({
+        ...(previous || {}),
+        id,
+        title: 'مصروفات بطاقة ' + card.bank,
+        amount: amount.toFixed(3),
+        currency: 'KWD',
+        date: month + '-01',
+        status: previous?.status || 'due',
+        actualAmount: isAlreadySettled ? previous?.actualAmount : undefined,
+        paidDate: isAlreadySettled ? previous?.paidDate : undefined,
+        accountId: isAlreadySettled ? previous?.accountId : undefined,
+        details: [
+          monthly > 0 ? 'مصروفات شهرية ' + monthly.toFixed(3) : '',
+          annualDue ? 'مصروفات سنوية ' + annual.toFixed(3) : '',
+          oneTimeDue && !oneTimeIsDuplicateMonthly ? 'مصروفات دفعة واحدة ' + oneTime.toFixed(3) : '',
+        ].filter(Boolean).join(' + '),
+        related: cardCommitmentPrefix + card.id + ':fees',
+        category: 'رسوم بطاقات ائتمانية',
+        plannerType: 'commitment',
+        plannerCategory: 'مصروفات بطاقة',
+        recurrence: 'once',
+        startDate: month + '-01',
+        endDate: month + '-01',
+        dueDay: 1,
+        priority: 'important',
+        sourceCardId: card.id,
+        sourceCardFeeType: 'monthly+annual',
+      } as T);
+    }
+
+    if (oneTime > 0 && oneTimeMonth && oneTimeMonth < currentMonth) {
+      const id = 'card-fee:' + card.id + ':' + oneTimeMonth;
+      if (!existingById.has(id)) {
+        generated.push({
+          id,
+          title: 'مصروفات بطاقة ' + card.bank,
+          amount: oneTime.toFixed(3),
+          currency: 'KWD',
+          date: oneTimeMonth + '-01',
+          status: 'due',
+          details: 'مصروفات دفعة واحدة ' + oneTime.toFixed(3),
+          related: cardCommitmentPrefix + card.id + ':fees',
+          category: 'رسوم بطاقات ائتمانية',
+          plannerType: 'commitment',
+          plannerCategory: 'مصروفات بطاقة',
+          recurrence: 'once',
+          startDate: oneTimeMonth + '-01',
+          endDate: oneTimeMonth + '-01',
+          dueDay: 1,
+          priority: 'important',
+          sourceCardId: card.id,
+          sourceCardFeeType: 'one-time',
+        } as T);
+      }
+    }
+  }
+
+  const generatedIds = new Set(generated.map(row => row.id));
+  const generatedCardMonthKeys = new Set(
+    generated.map(row => `${row.sourceCardId || ''}|${(row.date || '').slice(0, 7)}`)
+  );
+  const seenPastCardMonths = new Set<string>();
+  const uniqueKeepPast = keepPast.filter(row => {
+    if (generatedIds.has(row.id)) return false;
+    const cmKey = `${row.sourceCardId || ''}|${(row.date || '').slice(0, 7)}`;
+    if (row.sourceCardId && (generatedCardMonthKeys.has(cmKey) || seenPastCardMonths.has(cmKey))) {
+      return false;
+    }
+    if (row.sourceCardId) seenPastCardMonths.add(cmKey);
+    return true;
+  });
+
+  return [
+    ...rows.filter(row => !isManagedCardFeeRecord(row)),
+    ...uniqueKeepPast,
+    ...generated,
+  ];
 }
 
 /**
@@ -947,6 +1095,10 @@ export function computeSmartGoalPlans(
     const start = (row.startDate || row.date || '').slice(0, 7);
     const end = (row.endDate || '').slice(0, 7);
     if (recurrence === 'once') {
+      if (isCardFeeRecord(row)) {
+        const feeMonth = (row.date || row.startDate || '').slice(0, 7);
+        return feeMonth === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
+      }
       const dueMonth = row.plannerType === 'commitment' && row.date
         ? salaryMonthForDueDate(row.date, salaryDay)
         : (row.date || '').slice(0, 7);
