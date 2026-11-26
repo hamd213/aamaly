@@ -88,6 +88,7 @@ export default async function handler(req, res) {
   const allowedOrigins = new Set([
     'https://aamaly.vercel.app',
     'capacitor://localhost',
+    'https://localhost',
     'http://localhost',
     'http://localhost:3000',
     'http://localhost:5173',
@@ -144,7 +145,7 @@ export default async function handler(req, res) {
     });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
       contents: [
         {
           role: 'user',
@@ -212,7 +213,14 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ merchant, date, currency, total, items });
   } catch (error) {
+    const status = typeof error?.status === 'number' ? error.status : 502;
     console.error('[api/parse-receipt] error:', error instanceof Error ? error.message : error);
-    return res.status(502).json({ error: 'تعذر قراءة الفاتورة حالياً. حاول مجدداً.' });
+    if (status === 429) {
+      return res.status(429).json({ error: 'تم تجاوز حد الطلبات مؤقتاً. انتظر قليلاً ثم أعد المحاولة.' });
+    }
+    if (status === 401 || status === 403) {
+      return res.status(502).json({ error: 'مفتاح GEMINI_API_KEY على الخادم غير صالح أو لا يملك الصلاحية.' });
+    }
+    return res.status(502).json({ error: 'تعذر قراءة الفاتورة حالياً. تأكد من وضوح الصورة أو الملف وحاول مجدداً.' });
   }
 }

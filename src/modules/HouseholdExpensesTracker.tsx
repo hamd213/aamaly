@@ -28,8 +28,10 @@ import {
   type SalaryBudgetSourceRow,
 } from '../domain/installment-currency';
 import { Capacitor } from '@capacitor/core';
+import { OtaKit } from '@otakit/capacitor-updater';
 import { useCloudSync } from '../lib/cloud-sync';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
+import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
@@ -255,6 +257,28 @@ export function HouseholdExpensesTracker({
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isNativeIos = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  const [nativeIosCameraReady, setNativeIosCameraReady] = useState(!isNativeIos);
+
+  useEffect(() => {
+    if (!isNativeIos) return;
+    let cancelled = false;
+    void OtaKit.getState()
+      .then((state) => {
+        if (!cancelled) {
+          setNativeIosCameraReady(canUseDirectNativeIosCamera(state.builtinVersion));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNativeIosCameraReady(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isNativeIos]);
 
   useEffect(() => {
     const refresh = () => setStore(readStore());
@@ -612,6 +636,23 @@ export function HouseholdExpensesTracker({
 
     try {
       const payload = await fileToBase64Payload(file);
+      if (!payload.dataBase64 || payload.dataBase64.length < 32) {
+        throw new Error(
+          t(
+            'تعذر قراءة الملف المرفق أو أنه فارغ. جرّب اختيار ملف أو صورة أخرى.',
+            'Could not read the selected file or it is empty. Please try another file.',
+          ),
+        );
+      }
+      if (payload.dataBase64.length > 14_000_000) {
+        throw new Error(
+          t(
+            'حجم الفاتورة كبير جداً (الحد الأقصى ~10 ميجابايت). يرجى تصغير حجم الملف أو تصوير الفاتورة مباشرة.',
+            'The receipt file is too large (max ~10 MB). Please reduce its size and try again.',
+          ),
+        );
+      }
+
       setScanPreviewUrl(payload.previewUrl || null);
 
       const requestBody = {
@@ -620,19 +661,34 @@ export function HouseholdExpensesTracker({
         defaultCurrency: activeCurrency,
       };
 
-      const parseViaSameOriginApi = async () => {
-        const response = await fetch('/api/parse-receipt', {
+      const genericReadError = t(
+        'تعذر قراءة الفاتورة حالياً. تأكد من وضوح الملف وحاول مجدداً.',
+        'Could not read the receipt. Please try a clearer image or PDF.',
+      );
+
+      const parseViaHttpApi = async (accessToken?: string) => {
+        const publicBase = Capacitor.isNativePlatform()
+          ? (((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app').replace(/\/+$/, ''))
+          : '';
+        const endpoint = `${publicBase}/api/parse-receipt`;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (accessToken) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+        const response = await fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify(requestBody),
         });
-        const responseData = await response.json().catch(() => ({}));
+        const responseData = (await response.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
         if (!response.ok) {
-          throw new Error(
+          const serverMsg =
             typeof responseData?.error === 'string' && responseData.error.trim()
-              ? responseData.error
-              : t('تعذر قراءة الفاتورة حالياً. تأكد من وضوح الملف وحاول مجدداً.', 'Could not read the receipt. Please try a clearer image or PDF.'),
-          );
+              ? responseData.error.trim()
+              : typeof responseData?.message === 'string' && responseData.message.trim()
+                ? responseData.message.trim()
+                : genericReadError;
+          throw new Error(serverMsg);
         }
         return responseData;
       };
@@ -650,26 +706,31 @@ export function HouseholdExpensesTracker({
         });
 
         if (fnError) {
-          const response = (fnError as unknown as { context?: Response }).context;
-          if (!Capacitor.isNativePlatform() && response?.status === 404) {
-            data = await parseViaSameOriginApi();
-          } else {
-            let messageText =
-              fnError.message ||
-              t('تعذر قراءة الفاتورة حالياً. تأكد من وضوح الملف وحاول مجدداً.', 'Could not read the receipt. Please try a clearer image or PDF.');
-            if (response) {
-              const errorPayload = (await response.clone().json().catch(() => null)) as { error?: unknown } | null;
-              if (typeof errorPayload?.error === 'string' && errorPayload.error.trim()) {
-                messageText = errorPayload.error;
+          const errDetails = await extractSupabaseFunctionError(fnError, genericReadError);
+          if (errDetails.isFetchOrNotFound) {
+            try {
+              data = await parseViaHttpApi(sessionData.session.access_token);
+            } catch (fallbackErr) {
+              const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : '';
+              const isGenericNetworkFail = /failed to fetch|load failed|networkerror|unexpected token/i.test(fallbackMsg);
+              if (fallbackMsg && !isGenericNetworkFail) {
+                throw new Error(fallbackMsg);
               }
+              throw new Error(
+                t(
+                  'تعذر الوصول إلى خدمة قراءة الفواتير (parse-receipt). يرجى نشر الدالة parse-receipt على Supabase وتفعيل GEMINI_API_KEY.',
+                  'Receipt parser service (parse-receipt) is not reachable yet. Please deploy the parse-receipt Supabase Edge Function with GEMINI_API_KEY.',
+                ),
+              );
             }
-            throw new Error(messageText);
+          } else {
+            throw new Error(errDetails.message);
           }
         } else {
           data = fnData;
         }
       } else {
-        data = await parseViaSameOriginApi();
+        data = await parseViaHttpApi();
       }
 
       const normalized = normalizeParsedReceipt(data, activeCurrency);
@@ -1452,14 +1513,16 @@ export function HouseholdExpensesTracker({
               </button>
             </header>
 
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              style={{ display: 'none' }}
-              onChange={(e) => void handleReceiptFileSelected(e)}
-            />
+            {nativeIosCameraReady && (
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleReceiptFileSelected(e)}
+              />
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -1473,11 +1536,25 @@ export function HouseholdExpensesTracker({
                 type="button"
                 className="tr-scan-source-btn is-primary"
                 disabled={scanning}
-                onClick={() => cameraInputRef.current?.click()}
+                onClick={() => {
+                  if (nativeIosCameraReady && cameraInputRef.current) {
+                    cameraInputRef.current.click();
+                  } else {
+                    fileInputRef.current?.click();
+                  }
+                }}
               >
                 <Camera size={22} />
-                <strong>{t('تصوير فاتورة بالكاميرا', 'Take receipt photo')}</strong>
-                <span>{t('فاتورة جمعية، سوبر ماركت، بنزين، صيانة', 'Supermarket, fuel, or service receipt')}</span>
+                <strong>
+                  {nativeIosCameraReady
+                    ? t('تصوير فاتورة بالكاميرا', 'Take receipt photo')
+                    : t('اختيار صورة فاتورة من الصور', 'Pick receipt photo')}
+                </strong>
+                <span>
+                  {nativeIosCameraReady
+                    ? t('فاتورة جمعية، سوبر ماركت، بنزين، صيانة', 'Supermarket, fuel, or service receipt')
+                    : t('آمن على النسخة المثبتة — صوّر الفاتورة ثم اخترها من المعرض', 'Safe on installed iOS build — pick from Photo Library')}
+                </span>
               </button>
               <button
                 type="button"
@@ -1490,6 +1567,15 @@ export function HouseholdExpensesTracker({
                 <span>{t('يدعم JPG / PNG / WEBP / PDF', 'Supports JPG, PNG, WEBP, PDF')}</span>
               </button>
             </div>
+
+            {isNativeIos && !nativeIosCameraReady && (
+              <p className="aw-notice" style={{ marginTop: 10 }}>
+                {t(
+                  'ملاحظة: نسخة iOS المثبتة حالياً لا تحتوي على إذن الكاميرا المباشر، لذلك تم تحويل الزر لاختيار الصور بأمان لمنع إغلاق التطبيق. بعد تثبيت ملف IPA المحدّث سيعمل فتح الكاميرا مباشرة.',
+                  'Note: Your currently installed iOS IPA does not include the camera permission yet, so this button safely opens the photo/file picker to prevent a crash. Install the updated IPA to enable direct camera capture.',
+                )}
+              </p>
+            )}
 
             {scanning && (
               <div className="tr-scan-loading" role="status">

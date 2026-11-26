@@ -5,7 +5,7 @@ import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
 import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { parseFlexibleNumber } from './domain/money';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
@@ -496,13 +496,11 @@ function App() {
         body: { context: financialContext, messages: outgoingMessages },
       });
       if (error) {
-        let messageText = error.message || t('تعذر الاتصال بالمساعد.','The assistant could not connect.');
-        const response = (error as unknown as { context?: Response }).context;
-        if (response) {
-          const payload = await response.clone().json().catch(() => null) as { error?: unknown } | null;
-          if (typeof payload?.error === 'string' && payload.error.trim()) messageText = payload.error;
-        }
-        throw new Error(messageText);
+        const details = await extractSupabaseFunctionError(
+          error,
+          t('تعذر الاتصال بالمساعد.', 'The assistant could not connect.'),
+        );
+        throw new Error(details.message);
       }
       const reply = (data as { reply?: unknown } | null)?.reply;
       if (typeof reply !== 'string' || !reply.trim()) throw new Error(t('وصل رد غير صالح من المساعد. حاول مرة أخرى.','The assistant returned an invalid response. Please try again.'));

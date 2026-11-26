@@ -75,3 +75,50 @@ describe('local Supabase query builder', () => {
     expect(result.error?.message).toBe('quota exceeded');
   });
 });
+
+describe('extractSupabaseFunctionError', () => {
+  it('handles FunctionsFetchError where context is a TypeError without .clone()', async () => {
+    const { extractSupabaseFunctionError } = await import('./supabase');
+    const fetchErr = {
+      name: 'FunctionsFetchError',
+      message: 'Failed to send a request to the Edge Function',
+      context: new TypeError('Load failed'),
+    };
+
+    const details = await extractSupabaseFunctionError(fetchErr, 'fallback');
+    expect(details.isFetchOrNotFound).toBe(true);
+    expect(details.status).toBeUndefined();
+    expect(details.message).toBe('Failed to send a request to the Edge Function');
+  });
+
+  it('extracts JSON error messages from Response contexts and flags 404 responses', async () => {
+    const { extractSupabaseFunctionError } = await import('./supabase');
+    const httpErr503 = {
+      name: 'FunctionsHttpError',
+      message: 'Edge Function returned a non-2xx status code',
+      context: new Response(JSON.stringify({ error: 'مفتاح GEMINI_API_KEY غير مضبوط' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    };
+
+    const details503 = await extractSupabaseFunctionError(httpErr503, 'fallback');
+    expect(details503.status).toBe(503);
+    expect(details503.isFetchOrNotFound).toBe(false);
+    expect(details503.message).toBe('مفتاح GEMINI_API_KEY غير مضبوط');
+
+    const httpErr404 = {
+      name: 'FunctionsHttpError',
+      message: 'Edge Function returned a non-2xx status code',
+      context: new Response(JSON.stringify({ message: 'Function not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    };
+
+    const details404 = await extractSupabaseFunctionError(httpErr404, 'fallback');
+    expect(details404.status).toBe(404);
+    expect(details404.isFetchOrNotFound).toBe(true);
+    expect(details404.message).toBe('Function not found');
+  });
+});

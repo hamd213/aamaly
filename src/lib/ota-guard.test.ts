@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canUseDirectNativeIosCamera,
   compareVersions,
   evaluateOtaCandidate,
   getEffectiveInstalledVersion,
@@ -117,5 +118,15 @@ describe('ota-guard', () => {
         currentStatus: 'success',
       }).allow
     ).toBe(true);
+  });
+
+  it('disables direct native iOS camera capture on native IPAs older than 1.6.3 to prevent missing Info.plist crashes', () => {
+    expect(canUseDirectNativeIosCamera(undefined)).toBe(false);
+    expect(canUseDirectNativeIosCamera('')).toBe(false);
+    expect(canUseDirectNativeIosCamera('1.6.1')).toBe(false);
+    expect(canUseDirectNativeIosCamera('1.6.2')).toBe(false);
+    expect(canUseDirectNativeIosCamera('1.6.3')).toBe(true);
+    expect(canUseDirectNativeIosCamera('1.6.4')).toBe(true);
+    expect(canUseDirectNativeIosCamera('2.0.0')).toBe(true);
   });
 });

@@ -190,6 +190,7 @@ Deno.serve(async (req: Request) => {
     .filter(Boolean);
   const allowedOrigins = new Set([
     "capacitor://localhost",
+    "https://localhost",
     "https://aamaly.vercel.app",
     "http://localhost",
     "http://localhost:3000",
@@ -295,7 +296,7 @@ Deno.serve(async (req: Request) => {
     });
 
     const response = await ai.models.generateContent({
-      model: "gemini-4-hydrogen",
+      model: Deno.env.get("GEMINI_MODEL") || "gemini-4-hydrogen",
       contents: [
         {
           role: "user",
@@ -398,6 +399,13 @@ Deno.serve(async (req: Request) => {
       return json(
         { error: "تم تجاوز حد الطلبات مؤقتاً. انتظر قليلاً ثم أعد المحاولة." },
         429,
+        origin,
+      );
+    }
+    if (status === 401 || status === 403) {
+      return json(
+        { error: "مفتاح GEMINI_API_KEY في Supabase Secrets غير صالح أو لا يملك الصلاحية." },
+        502,
         origin,
       );
     }

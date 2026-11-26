@@ -312,6 +312,90 @@ function createLocalSupabaseClient(): SupabaseClient {
   return localClient as unknown as SupabaseClient;
 }
 
+export interface SupabaseFunctionErrorDetails {
+  message: string;
+  status?: number;
+  isFetchOrNotFound: boolean;
+}
+
+/**
+ * Safely extracts an error message and HTTP status from Supabase `functions.invoke` errors.
+ * Note: `FunctionsHttpError.context` is a Fetch `Response` (with `.clone()`), whereas
+ * `FunctionsFetchError.context` is an `Error`/`TypeError` (with NO `.clone()` method).
+ */
+export async function extractSupabaseFunctionError(
+  fnError: unknown,
+  fallbackMessage: string,
+): Promise<SupabaseFunctionErrorDetails> {
+  const errObj = fnError && typeof fnError === 'object' ? (fnError as Record<string, unknown>) : null;
+  const errName = typeof errObj?.name === 'string' ? errObj.name : '';
+  const rawMessage = typeof errObj?.message === 'string' ? errObj.message.trim() : '';
+  const context = errObj?.context as unknown;
+
+  let status: number | undefined;
+  let message = rawMessage || fallbackMessage;
+
+  if (context && typeof context === 'object') {
+    const ctxRecord = context as Record<string, unknown>;
+    if (typeof ctxRecord.status === 'number' && Number.isFinite(ctxRecord.status)) {
+      status = ctxRecord.status;
+    }
+
+    const canClone = typeof ctxRecord.clone === 'function';
+    const canJson = typeof ctxRecord.json === 'function';
+    const canText = typeof ctxRecord.text === 'function';
+
+    if (canClone || canJson || canText) {
+      let parsedMessage = '';
+      try {
+        const reader = canClone ? (ctxRecord.clone as () => Record<string, unknown>)() : ctxRecord;
+        if (typeof reader.json === 'function') {
+          const payload = (await (reader.json as () => Promise<unknown>)().catch(() => null)) as
+            | { error?: unknown; message?: unknown }
+            | null;
+          if (typeof payload?.error === 'string' && payload.error.trim()) {
+            parsedMessage = payload.error.trim();
+          } else if (typeof payload?.message === 'string' && payload.message.trim()) {
+            parsedMessage = payload.message.trim();
+          }
+        }
+      } catch {
+        // Ignore JSON parsing failure and try text fallback below.
+      }
+
+      if (!parsedMessage) {
+        try {
+          const reader = canClone ? (ctxRecord.clone as () => Record<string, unknown>)() : ctxRecord;
+          if (typeof reader.text === 'function') {
+            const text = (await (reader.text as () => Promise<string>)().catch(() => '')).trim();
+            if (text && !text.startsWith('<')) {
+              parsedMessage = text.slice(0, 300);
+            }
+          }
+        } catch {
+          // Ignore body read failure.
+        }
+      }
+
+      if (parsedMessage) {
+        message = parsedMessage;
+      }
+    }
+  }
+
+  const isFetchError =
+    errName === 'FunctionsFetchError' ||
+    context instanceof Error ||
+    /failed to send a request to the edge function/i.test(rawMessage) ||
+    /load failed|failed to fetch|networkerror/i.test(rawMessage);
+
+  return {
+    message,
+    status,
+    isFetchOrNotFound: isFetchError || status === 404,
+  };
+}
+
 export const supabase: SupabaseClient = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseKey!, {
       auth: {

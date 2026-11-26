@@ -157,6 +157,19 @@ export function shouldRunAutoOtaCheck(input: {
   return input.buildOrigin === 'ci';
 }
 
+/**
+ * Minimum native iOS IPA MARKETING_VERSION that includes NSCameraUsageDescription
+ * in Info.plist. Older native IPAs running an OTA web bundle must not trigger
+ * <input capture="environment">, otherwise iOS TCC terminates the app (SIGABRT)
+ * and OtaKit rolls back to the built-in bundle on next launch.
+ */
+export const MIN_IOS_NATIVE_CAMERA_VERSION = '1.6.3';
+
+export function canUseDirectNativeIosCamera(builtinVersion: string | null | undefined): boolean {
+  const cmp = compareVersions(builtinVersion, MIN_IOS_NATIVE_CAMERA_VERSION);
+  return cmp === 0 || cmp === 1;
+}
+
 export function readOtaAutoCheckPref(): OtaAutoCheckPref {
   try {
     const raw = window.localStorage.getItem(OTA_AUTO_CHECK_PREF_KEY);

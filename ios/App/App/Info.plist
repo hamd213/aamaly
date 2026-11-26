@@ -28,6 +28,12 @@
   <string>نستخدم Face ID لتأكيد هويتك وتسهيل الدخول الآمن إلى حسابك في أعمالي.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>نستخدم موقعك الجغرافي أثناء استخدام التطبيق لحساب مواقيت الصلاة واتجاه القبلة بدقة.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>نستخدم الكاميرا لتصوير الفواتير وقراءة بنودها تلقائياً داخل مصاريف البيت في أعمالي.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>نستخدم مكتبة الصور لاختيار صور الفواتير وقراءتها تلقائياً في أعمالي.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>نستخدم مكتبة الصور لحفظ صور الفواتير والمستندات عند رغبتك في ذلك.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
