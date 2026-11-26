@@ -1138,6 +1138,44 @@ export function computeCreditCardSummary(store: CreditCardStore) {
   return { cards, totalOutstanding, totalDue };
 }
 
+const CARD_REPAYMENT_PLAN_RELATED_RE = /^credit-card-obligation:([^:]+):(?:card-repayment-plan:|kfh-card-plan:)/;
+
+/**
+ * Returns true when an unpaid credit-card principal repayment-plan commitment belongs to a
+ * credit card whose actual current outstanding (used) balance is zero.
+ * Card fees (monthly/annual/one-time) are excluded and remain active regardless of usage.
+ */
+export function isZeroDebtCardRepaymentPlanRow(
+  row: Pick<FinanceRecord, 'id' | 'title' | 'status' | 'related' | 'category' | 'plannerCategory' | 'sourceCardId' | 'sourceCardFeeType' | 'scheduleId'>,
+  cardStore: CreditCardStore
+): boolean {
+  if (row.status === 'paid' || row.status === 'completed') return false;
+  if (isCardFeeRecord(row)) return false;
+
+  const related = String(row.related || '');
+  const relatedMatch = related.match(CARD_REPAYMENT_PLAN_RELATED_RE);
+  const scheduleId = String(row.scheduleId || '');
+  const isPlanSchedule =
+    Boolean(relatedMatch) ||
+    scheduleId.startsWith('card-repayment-plan:') ||
+    scheduleId.startsWith('kfh-card-plan:') ||
+    (Boolean(row.sourceCardId) &&
+      (row.category === 'سداد أصل بطاقات ائتمانية' ||
+        row.plannerCategory === 'أصل سداد بطاقة ائتمانية' ||
+        row.plannerCategory === 'سداد بطاقة ائتمانية' ||
+        /^أصل قسط فيزا|^السداد المتوقع لفيزا/.test(String(row.title || '').trim())));
+
+  if (!isPlanSchedule) return false;
+
+  const cardId = row.sourceCardId || relatedMatch?.[1] || '';
+  if (!cardId) return false;
+
+  const summary = computeCreditCardSummary(cardStore);
+  const card = summary.cards.find(item => item.id === cardId);
+  if (!card) return false;
+  return card.outstanding <= 0.0005;
+}
+
 /**
  * Smart financial goal planner using real cash balances + future obligations/installments/credit cards.
  * Generates 3 actionable plans per goal (Comfortable, Balanced, Cash-Boosted) without mutating records.
@@ -1190,7 +1228,7 @@ export function computeSmartGoalPlans(
 
   const commitmentMap = new Map<string, FinanceRecord>();
   [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')]
-    .filter(row => !row.isDemo && !row.sourceGoalId)
+    .filter(row => !row.isDemo && !row.sourceGoalId && !isZeroDebtCardRepaymentPlanRow(row, cardStore))
     .forEach(row => commitmentMap.set(row.id, row));
 
   const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];

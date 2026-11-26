@@ -135,3 +135,187 @@ export function normalizeParsedReceipt(raw: unknown, fallbackCurrency = 'KWD'): 
 
   return { merchant, date, currency, total, items };
 }
+
+export interface SalaryBudgetSourceRow {
+  id?: string;
+  title?: string;
+  amount?: string;
+  actualAmount?: string;
+  currency?: string;
+  originalCurrency?: string;
+  date?: string;
+  startDate?: string;
+  endDate?: string;
+  dueDay?: number;
+  category?: string;
+  plannerCategory?: string;
+  plannerType?: string;
+  recurrence?: string;
+  status?: string;
+  occurrences?: Record<string, { status?: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
+  isDemo?: boolean;
+}
+
+export interface SalaryHouseholdCandidate {
+  id: string;
+  title: string;
+  category: string;
+  amountKwd: number;
+  currency: string;
+  isHomeMatch: boolean;
+  isCarMatch: boolean;
+}
+
+export interface ExtractedHouseholdBudget {
+  totalBudget: number;
+  carBudget: number;
+  matchedTitles: string[];
+  candidates: SalaryHouseholdCandidate[];
+  usingCustomLinks: boolean;
+}
+
+const HOUSEHOLD_EXCLUDE_RE =
+  /إيجار|ايجار|قسط|أقساط|اقساط|جمعي[ةه]|تحويل|(?:^|[\s\-–·/(])(?:ل|ب)?مصر(?=$|[\s\-–·/)])|فيزا|بطاق[ةه]|ادخار|تأمين|تامين|مقدم\s*عقار|وديع[ةه]|rent|installment|association|transfer|egypt|credit\s*card|visa|saving/i;
+
+const HOUSEHOLD_HOME_RE =
+  /مصروفات\s*ال?بيت|مصاريف\s*ال?بيت|مصروف\s*ال?بيت|مصاريف\s*منزلي[ةه]|مصروفات\s*منزلي[ةه]|مصاريف\s*ال?منزل|مصروفات\s*ال?منزل|البيت|منزل|معيش[ةه]|الأسرة|الاسرة|أسرة|اسرة|تموين|مقاضي|أكل|اكل|غذاء|طعام|سوبر\s*ماركت|مشتريات\s*ال?بيت|احتياجات\s*ال?بيت|نثريات|household|grocer|living|home\s*expense|family\s*expense/i;
+
+const HOUSEHOLD_CAR_RE =
+  /(?:مصاريف|مصروفات|مصروف|صيان[ةه])\s*ال?سيار|بنزين|وقود|بترول|غسيل\s*سيار|car\s*expense|fuel|petrol|gas/i;
+
+function parseNumericAmount(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const cleaned = String(value ?? '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/,/g, '')
+    .trim();
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function nextYearMonthStr(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  const d = new Date(y, m, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function salaryMonthForDate(date: string, salaryDay: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const [year, month, day] = date.split('-').map(Number);
+  const target = new Date(year, month - 1 - (day <= salaryDay ? 1 : 0), 1);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function rowOccursInSalaryMonth(row: SalaryBudgetSourceRow, targetMonth: string, salaryDay: number): boolean {
+  const start = row.startDate || row.date || '';
+  const end = row.endDate || '9999-12-31';
+  const recurrence = row.recurrence || 'monthly';
+  if (recurrence === 'once') {
+    const rawDate = row.date || start;
+    if (!rawDate) return false;
+    return salaryMonthForDate(rawDate, salaryDay) === targetMonth || rawDate.slice(0, 7) === targetMonth;
+  }
+  const dueDay = Math.max(1, Math.min(31, Number(row.dueDay || Number(start.slice(-2)) || 1)));
+  const dueMonth = dueDay <= salaryDay ? nextYearMonthStr(targetMonth) : targetMonth;
+  const [dy, dm] = dueMonth.split('-').map(Number);
+  if (!dy || !dm) return false;
+  const dueMonthEnd = new Date(dy, dm, 0).getDate();
+  const dueDate = `${dueMonth}-${String(Math.min(dueDay, dueMonthEnd)).padStart(2, '0')}`;
+  if (start && dueDate < start) return false;
+  if (end && dueDate > end) return false;
+  if (recurrence === 'yearly' && start) {
+    return start.slice(5, 7) === dueMonth.slice(5, 7);
+  }
+  return true;
+}
+
+/**
+ * Extracts the monthly Household & Car budget directly from the Salary Plan rows for the
+ * selected `month`, matching the Salary Table's recurrence, salary-day shift, and per-month
+ * occurrence overrides. Supports optional user-selected `linkedIds` for custom row names.
+ */
+export function extractHouseholdBudgetFromSalaryPlan({
+  month,
+  salaryRecords,
+  commitmentRecords,
+  salaryDay = 25,
+  egpToKwd = null,
+  linkedIds,
+}: {
+  month: string;
+  salaryRecords: SalaryBudgetSourceRow[];
+  commitmentRecords: SalaryBudgetSourceRow[];
+  salaryDay?: number;
+  egpToKwd?: number | null;
+  linkedIds?: string[];
+}): ExtractedHouseholdBudget {
+  const dedupedById = new Map<string, SalaryBudgetSourceRow>();
+  for (const row of [...(salaryRecords ?? []), ...(commitmentRecords ?? [])]) {
+    if (!row || row.isDemo) continue;
+    const inferredType = row.plannerType || (/راتب|salary|wage/i.test(String(row.title ?? '')) ? 'income' : 'commitment');
+    if (inferredType === 'income') continue;
+    const key = row.id || `${row.title ?? ''}|${row.date ?? ''}|${row.amount ?? ''}`;
+    if (!dedupedById.has(key)) dedupedById.set(key, row);
+  }
+
+  const seenSigs = new Set<string>();
+  const candidates: SalaryHouseholdCandidate[] = [];
+
+  for (const [id, row] of dedupedById.entries()) {
+    if (!rowOccursInSalaryMonth(row, month, salaryDay)) continue;
+
+    const occ = row.occurrences?.[month];
+    const rawAmount =
+      occ?.actualAmount !== undefined && occ?.actualAmount !== null && String(occ.actualAmount).trim() !== ''
+        ? occ.actualAmount
+        : row.status === 'paid' && row.actualAmount && String(row.actualAmount).trim() !== ''
+          ? row.actualAmount
+          : row.amount;
+    const amt = parseNumericAmount(rawAmount);
+    if (amt <= 0) continue;
+
+    const cur = String(row.currency || 'KWD').trim().toUpperCase();
+    const sig = `${String(row.title ?? '').trim().toLowerCase()}|${cur}|${amt.toFixed(3)}`;
+    if (seenSigs.has(sig)) continue;
+    seenSigs.add(sig);
+
+    const amountKwd = cur === 'EGP' && egpToKwd && egpToKwd > 0 ? amt * egpToKwd : amt;
+    const title = String(row.title ?? '').trim();
+    const category = String(row.plannerCategory || row.category || '').trim();
+    const textBlob = `${title} ${category}`;
+    const excluded = HOUSEHOLD_EXCLUDE_RE.test(textBlob);
+    const isCarMatch = !excluded && HOUSEHOLD_CAR_RE.test(textBlob);
+    const isHomeMatch = !excluded && !isCarMatch && HOUSEHOLD_HOME_RE.test(textBlob);
+
+    candidates.push({
+      id,
+      title: title || category || id,
+      category,
+      amountKwd: Math.round(amountKwd * 1000) / 1000,
+      currency: cur,
+      isHomeMatch,
+      isCarMatch,
+    });
+  }
+
+  const customLinkSet = Array.isArray(linkedIds) && linkedIds.length > 0 ? new Set(linkedIds) : null;
+  const matched = customLinkSet
+    ? candidates.filter((c) => customLinkSet.has(c.id))
+    : candidates.filter((c) => c.isHomeMatch || c.isCarMatch);
+
+  const totalBudget = Math.round(matched.reduce((sum, c) => sum + c.amountKwd, 0) * 1000) / 1000;
+  const carBudget = Math.round(
+    matched.filter((c) => c.isCarMatch).reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+  ) / 1000;
+
+  return {
+    totalBudget,
+    carBudget,
+    matchedTitles: matched.map((c) => c.title),
+    candidates,
+    usingCustomLinks: Boolean(customLinkSet),
+  };
+}
+

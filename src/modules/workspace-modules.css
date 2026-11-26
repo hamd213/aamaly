@@ -8073,25 +8073,28 @@
 }
 
 
-/* Credit cards: restore a landscape bank-card layout while keeping all details visible. */
+/* Credit cards: full-width 2x2 KPI metrics with large, crisp balances and clean brand header. */
 .fc-card.fc-credit-compact {
-  flex: 0 0 min(88vw, 420px);
-  width: min(88vw, 420px);
+  flex: 0 0 min(90vw, 440px);
+  width: min(90vw, 440px);
   max-width: 100%;
-  min-height: 276px;
-  aspect-ratio: 1.48 / 1;
+  min-height: 318px;
+  aspect-ratio: auto;
   height: auto;
 }
 .fc-credit-compact .fc-card-inner {
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto;
   align-content: space-between;
-  gap: 7px 12px;
-  min-height: 276px;
-  padding: 14px 15px;
+  gap: 10px 12px;
+  min-height: 318px;
+  height: 100%;
+  padding: 16px 18px;
 }
 .fc-credit-compact .fc-card-top,
+.fc-credit-compact .fc-metrics-grid,
 .fc-credit-compact .fc-usage-track,
 .fc-credit-compact .fc-card-footer {
   grid-column: 1 / -1;
@@ -8103,31 +8106,56 @@
 .fc-credit-compact .fc-card-chip-row {
   grid-column: 1;
   grid-row: 2;
-  align-self: end;
+  align-self: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 34px;
+  margin: 0;
 }
 .fc-credit-compact .fc-card-digits {
-  grid-column: 1;
-  grid-row: 3;
-  align-self: start;
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
 }
 .fc-credit-compact .fc-metrics-grid {
-  grid-column: 2;
-  grid-row: 2 / 4;
+  grid-row: 3;
   align-self: stretch;
+  min-width: 0;
+  min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(48px, 1fr);
-  gap: 6px;
+  grid-template-rows: repeat(2, minmax(64px, 1fr));
+  align-content: stretch;
+  gap: 10px;
 }
 .fc-credit-compact .fc-metric-box {
-  min-height: 48px;
-  padding: 7px 8px;
-  gap: 3px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 64px;
+  height: 100%;
+  padding: 10px 12px;
+  gap: 6px;
+  justify-content: space-between;
+  overflow: hidden;
 }
 .fc-credit-compact .fc-metric-box span {
-  font-size: 10px;
+  display: block;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 .fc-credit-compact .fc-metric-box strong {
-  font-size: clamp(12px, 3.2vw, 15px);
+  display: block;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-top: auto;
+  font-size: clamp(16.5px, 4.4vw, 21px);
+  font-weight: 850;
+  line-height: 1.15;
 }
 .fc-credit-compact .fc-usage-track {
   grid-row: 4;
@@ -8136,71 +8164,39 @@
 .fc-credit-compact .fc-card-footer {
   grid-row: 5;
   margin-top: 0;
-  padding-top: 7px;
-  gap: 6px;
+  padding-top: 10px;
+  gap: 8px;
 }
 .fc-credit-compact .fc-card-meta-line {
-  font-size: 10px;
-  line-height: 1.3;
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 .fc-credit-compact .fc-select-btn {
-  min-height: 34px;
-  font-size: 11px;
+  min-height: 40px;
+  font-size: 13.5px;
+  font-weight: 700;
 }
 .fc-credit-compact:only-child {
-  flex-basis: min(100%, 420px);
-  width: min(100%, 420px);
-  max-width: 420px;
+  flex-basis: min(100%, 440px);
+  width: min(100%, 440px);
+  max-width: 440px;
 }
 @media (max-width: 360px) {
   .fc-card.fc-credit-compact {
-    min-height: 264px;
-    aspect-ratio: 1.28 / 1;
+    min-height: 300px;
   }
   .fc-credit-compact .fc-card-inner {
-    min-height: 264px;
-    padding: 12px;
-    gap: 6px 8px;
+    min-height: 300px;
+    padding: 14px 13px;
+    gap: 8px 10px;
+  }
+  .fc-credit-compact .fc-metric-box {
+    min-height: 60px;
+    padding: 9px 10px;
   }
   .fc-credit-compact .fc-metric-box span {
-    font-size: 9px;
+    font-size: 11px;
   }
-}
-
-/* Fix metric values clipping below their boxes in the landscape credit card. */
-.fc-credit-compact .fc-card-inner {
-  box-sizing: border-box;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
-  min-height: 276px;
-  height: 100%;
-}
-.fc-credit-compact .fc-metrics-grid {
-  min-width: 0;
-  min-height: 0;
-  grid-template-rows: repeat(2, minmax(54px, 1fr));
-  align-content: stretch;
-}
-.fc-credit-compact .fc-metric-box {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 54px;
-  height: 100%;
-  justify-content: flex-start;
-  overflow: hidden;
-}
-.fc-credit-compact .fc-metric-box span {
-  display: block;
-  flex: 0 0 auto;
-  line-height: 1.2;
-}
-.fc-credit-compact .fc-metric-box strong {
-  display: block;
-  flex: 0 0 auto;
-  max-width: 100%;
-  margin-top: auto;
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 
@@ -8789,7 +8785,7 @@
 }
 
 
-/* Credit-card balances: show the complete KWD amount instead of truncating it. */
+/* Credit-card balances: large, crisp KWD amounts inside full-width metric boxes. */
 .fc-credit-compact .fc-metric-box {
   container-type: inline-size;
 }
@@ -8799,13 +8795,115 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  font-size: clamp(9px, 6.5cqi, 14px);
-  line-height: 1.2;
-  letter-spacing: -0.035em;
+  font-size: clamp(15.5px, 10.6cqi, 21px);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   white-space: nowrap;
   overflow: visible;
   text-overflow: clip;
   font-variant-numeric: tabular-nums;
+}
+
+.fc-saved-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fc-saved-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(139, 107, 74, 0.25);
+  background: rgba(139, 107, 74, 0.06);
+}
+.fc-saved-plan-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.fc-saved-plan-info strong {
+  font-size: 13.5px;
+  color: var(--ink, #231921);
+}
+.fc-saved-plan-info span {
+  font-size: 12px;
+  color: var(--muted, #6a5b64);
+}
+.fc-saved-plan-row .fc-row-del-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tr-salary-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(110, 82, 99, 0.18);
+  background: rgba(110, 82, 99, 0.04);
+  margin-bottom: 6px;
+}
+.tr-salary-link-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink, #231921);
+}
+.tr-salary-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.tr-salary-link-option {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(110, 82, 99, 0.14);
+  background: #ffffff;
+  cursor: pointer;
+  margin: 0 !important;
+}
+.tr-salary-link-option.is-checked {
+  border-color: rgba(139, 107, 74, 0.55);
+  background: rgba(139, 107, 74, 0.08);
+}
+.tr-salary-link-option input[type="checkbox"] {
+  width: 16px !important;
+  height: 16px !important;
+  flex-shrink: 0;
+  accent-color: #6b475d;
+}
+.tr-salary-link-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink, #231921);
+}
+.tr-salary-link-option strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5b3a4f;
+  white-space: nowrap;
 }
 
 

@@ -21,9 +21,11 @@ import {
 import { parseFlexibleNumber } from '../domain/money';
 import { shiftYearMonth } from '../domain/finance-selectors';
 import {
+  extractHouseholdBudgetFromSalaryPlan,
   normalizeParsedReceipt,
   type HouseholdCategoryId,
   type ParsedReceiptItem,
+  type SalaryBudgetSourceRow,
 } from '../domain/installment-currency';
 import { Capacitor } from '@capacitor/core';
 import { useCloudSync } from '../lib/cloud-sync';
@@ -58,23 +60,16 @@ export interface HouseholdMonthBudget {
   budgetAmount: number;
   carBudgetAmount?: number;
   currency: string;
+  manualOverride?: boolean;
 }
 
 interface HouseholdStore {
   months: Record<string, HouseholdMonthBudget>;
   items: HouseholdExpenseItem[];
+  linkedSalaryIds?: string[];
 }
 
-interface WorkspaceLikeRecord {
-  id?: string;
-  title?: string;
-  amount?: string;
-  currency?: string;
-  category?: string;
-  plannerCategory?: string;
-  plannerType?: string;
-  isDemo?: boolean;
-}
+type WorkspaceLikeRecord = SalaryBudgetSourceRow;
 
 interface ReviewReceiptItem extends ParsedReceiptItem {
   id: string;
@@ -121,6 +116,9 @@ const readStore = (): HouseholdStore => {
     return {
       months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
       items: Array.isArray(parsed.items) ? parsed.items : [],
+      linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
+        ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : undefined,
     };
   } catch {
     return { months: {}, items: [] };
@@ -208,10 +206,12 @@ async function fileToBase64Payload(file: File): Promise<{ mimeType: string; data
 export function HouseholdExpensesTracker({
   language,
   egpToKwd,
+  salaryDay = 25,
   workspaceRecords,
 }: {
   language: 'ar' | 'en';
   egpToKwd: number | null;
+  salaryDay?: number;
   workspaceRecords: Record<string, WorkspaceLikeRecord[]>;
 }) {
   const rtl = language === 'ar';
@@ -228,6 +228,7 @@ export function HouseholdExpensesTracker({
   const [budgetAmountDraft, setBudgetAmountDraft] = useState('');
   const [carBudgetDraft, setCarBudgetDraft] = useState('');
   const [budgetCurrencyDraft, setBudgetCurrencyDraft] = useState('KWD');
+  const [linkedIdsDraft, setLinkedIdsDraft] = useState<string[]>([]);
 
   // Manual item modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -274,47 +275,34 @@ export function HouseholdExpensesTracker({
     });
   };
 
-  // Auto-detect monthly Household & Car budget from Salary / Commitments
-  const detectedBudget = useMemo(() => {
-    const candidates = [
-      ...(workspaceRecords.salary ?? []),
-      ...(workspaceRecords.commitments ?? []),
-    ].filter((row) => !row.isDemo && row.plannerType !== 'income');
+  // Auto-pull monthly Household & Car budget directly from the Salary Plan for the active month
+  const detectedBudget = useMemo(
+    () =>
+      extractHouseholdBudgetFromSalaryPlan({
+        month,
+        salaryRecords: workspaceRecords.salary ?? [],
+        commitmentRecords: workspaceRecords.commitments ?? [],
+        salaryDay,
+        egpToKwd,
+        linkedIds: store.linkedSalaryIds,
+      }),
+    [month, workspaceRecords, salaryDay, egpToKwd, store.linkedSalaryIds],
+  );
 
-    const homePattern = /مصاريف\s*البيت|مصروف\s*البيت|البيت|تموين|مقاضي|أكل|غذاء|household|grocer/i;
-    const carPattern = /سيار|بنزين|وقود|car|fuel/i;
-
-    let homeKwd = 0;
-    let carKwd = 0;
-
-    for (const row of candidates) {
-      const textBlob = `${row.title ?? ''} ${row.category ?? ''} ${row.plannerCategory ?? ''}`;
-      const amt = parseFlexibleNumber(row.amount || 0);
-      if (amt <= 0) continue;
-      const cur = (row.currency || 'KWD').toUpperCase();
-      const kwdAmt = cur === 'EGP' && egpToKwd && egpToKwd > 0 ? amt * egpToKwd : amt;
-      if (homePattern.test(textBlob)) {
-        homeKwd += kwdAmt;
-      } else if (carPattern.test(textBlob)) {
-        carKwd += kwdAmt;
-      }
-    }
-
-    return {
-      totalBudget: Math.round((homeKwd + carKwd) * 1000) / 1000,
-      carBudget: Math.round(carKwd * 1000) / 1000,
-    };
-  }, [workspaceRecords, egpToKwd]);
+  const savedMonthBudget = store.months[month];
+  const isUsingSalaryAutoBudget =
+    !savedMonthBudget ||
+    (!savedMonthBudget.manualOverride && detectedBudget.totalBudget > 0);
 
   const monthBudget: HouseholdMonthBudget = useMemo(() => {
-    const saved = store.months[month];
-    if (saved) return saved;
+    if (!isUsingSalaryAutoBudget && savedMonthBudget) return savedMonthBudget;
     return {
       budgetAmount: detectedBudget.totalBudget,
       carBudgetAmount: detectedBudget.carBudget,
       currency: 'KWD',
+      manualOverride: false,
     };
-  }, [store.months, month, detectedBudget]);
+  }, [isUsingSalaryAutoBudget, savedMonthBudget, detectedBudget]);
 
   const activeCurrency = monthBudget.currency || 'KWD';
 
@@ -406,26 +394,84 @@ export function HouseholdExpensesTracker({
     setBudgetAmountDraft(monthBudget.budgetAmount ? String(monthBudget.budgetAmount) : '');
     setCarBudgetDraft(monthBudget.carBudgetAmount ? String(monthBudget.carBudgetAmount) : '');
     setBudgetCurrencyDraft(activeCurrency);
+    const initialLinked =
+      store.linkedSalaryIds && store.linkedSalaryIds.length > 0
+        ? store.linkedSalaryIds
+        : detectedBudget.candidates.filter((c) => c.isHomeMatch || c.isCarMatch).map((c) => c.id);
+    setLinkedIdsDraft(initialLinked);
     setEditingBudget(true);
+  };
+
+  const toggleLinkedSalaryCandidate = (id: string) => {
+    setLinkedIdsDraft((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      const nextTotal = Math.round(
+        detectedBudget.candidates
+          .filter((c) => next.includes(c.id))
+          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+      ) / 1000;
+      const nextCar = Math.round(
+        detectedBudget.candidates
+          .filter((c) => next.includes(c.id) && c.isCarMatch)
+          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+      ) / 1000;
+      setBudgetAmountDraft(nextTotal > 0 ? String(nextTotal) : '');
+      setCarBudgetDraft(nextCar > 0 ? String(nextCar) : '');
+      return next;
+    });
+  };
+
+  const syncBudgetFromSalaryPlan = () => {
+    const nextLinked = linkedIdsDraft.length > 0 ? linkedIdsDraft : undefined;
+    persistStore((prev) => {
+      const nextMonths = { ...prev.months };
+      delete nextMonths[month];
+      return {
+        ...prev,
+        months: nextMonths,
+        linkedSalaryIds: nextLinked,
+      };
+    });
+    setEditingBudget(false);
+    setNotice(t('تم ربط ميزانية مصاريف البيت تلقائياً بجدول الراتب.', 'Household budget is now auto-synced from the Salary Plan.'));
   };
 
   const saveBudget = (e: FormEvent) => {
     e.preventDefault();
     const budgetAmount = Math.max(0, parseFlexibleNumber(budgetAmountDraft));
     const carBudgetAmount = Math.max(0, parseFlexibleNumber(carBudgetDraft));
-    persistStore((prev) => ({
-      ...prev,
-      months: {
-        ...prev.months,
-        [month]: {
+    const nextLinked = linkedIdsDraft.length > 0 ? linkedIdsDraft : undefined;
+    const autoSum = Math.round(
+      detectedBudget.candidates
+        .filter((c) => (nextLinked ? nextLinked.includes(c.id) : c.isHomeMatch || c.isCarMatch))
+        .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+    ) / 1000;
+    const matchesSalaryAuto = (budgetCurrencyDraft || 'KWD') === 'KWD' && autoSum > 0 && Math.abs(budgetAmount - autoSum) < 0.001;
+
+    persistStore((prev) => {
+      const nextMonths = { ...prev.months };
+      if (matchesSalaryAuto) {
+        delete nextMonths[month];
+      } else {
+        nextMonths[month] = {
           budgetAmount,
           carBudgetAmount,
           currency: budgetCurrencyDraft || 'KWD',
-        },
-      },
-    }));
+          manualOverride: true,
+        };
+      }
+      return {
+        ...prev,
+        months: nextMonths,
+        linkedSalaryIds: nextLinked,
+      };
+    });
     setEditingBudget(false);
-    setNotice(t('تم حفظ ميزانية مصاريف البيت والسيارة.', 'Household & car budget saved.'));
+    setNotice(
+      matchesSalaryAuto
+        ? t('تم ربط ميزانية مصاريف البيت تلقائياً بجدول الراتب.', 'Household budget linked automatically to the Salary Plan.')
+        : t('تم حفظ ميزانية مصاريف البيت والسيارة.', 'Household & car budget saved.'),
+    );
   };
 
   const openAddModal = (presetName = '', presetCat: HouseholdCategoryId = 'groceries') => {
@@ -898,11 +944,19 @@ export function HouseholdExpensesTracker({
             </button>
           </div>
         </div>
-        {detectedBudget.totalBudget > 0 && !store.months[month] && (
+        {detectedBudget.totalBudget > 0 && isUsingSalaryAutoBudget && (
           <p className="tr-autodetect-hint">
             {t(
-              `تم سحب ميزانية مصاريف البيت تلقائياً من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD). يمكنك تعديلها من زر "تعديل الميزانية".`,
-              `Household budget auto-detected from your Salary plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD).`,
+              `تم سحب ميزانية مصروفات البيت تلقائياً من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${detectedBudget.matchedTitles.length ? ` · ${detectedBudget.matchedTitles.join(' + ')}` : ''}).`,
+              `Household budget auto-synced from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${detectedBudget.matchedTitles.length ? ` · ${detectedBudget.matchedTitles.join(' + ')}` : ''}).`,
+            )}
+          </p>
+        )}
+        {detectedBudget.totalBudget <= 0 && isUsingSalaryAutoBudget && detectedBudget.candidates.length > 0 && (
+          <p className="tr-autodetect-hint">
+            {t(
+              'لم يتم العثور على بند باسم "مصروفات البيت" في جدول الراتب لهذا الشهر. اضغط "تعديل الميزانية" لاختيار البند المرتبط من جدول الراتب.',
+              'No "Household expenses" row was auto-matched in this month’s Salary Plan. Open "Edit budget" to link the matching Salary Plan row.',
             )}
           </p>
         )}
@@ -917,7 +971,9 @@ export function HouseholdExpensesTracker({
           </div>
           <strong className="sp-kpi-value">{formatAmt(kpis.budget, activeCurrency)}</strong>
           <span className="sp-kpi-sub">
-            {t(`المصروف منه ${kpis.usedPct}%`, `${kpis.usedPct}% spent`)}
+            {isUsingSalaryAutoBudget && detectedBudget.totalBudget > 0
+              ? t(`من جدول الراتب · المصروف ${kpis.usedPct}%`, `From Salary Plan · ${kpis.usedPct}% spent`)
+              : t(`المصروف منه ${kpis.usedPct}%`, `${kpis.usedPct}% spent`)}
           </span>
         </article>
 
@@ -1183,6 +1239,29 @@ export function HouseholdExpensesTracker({
                 <X size={20} />
               </button>
             </header>
+            {detectedBudget.candidates.length > 0 && (
+              <div className="tr-salary-link-box">
+                <span className="tr-salary-link-title">
+                  {t('البنود المسحوبة تلقائياً من جدول الراتب لهذا الشهر:', 'Linked Salary Plan rows for this month:')}
+                </span>
+                <div className="tr-salary-link-list">
+                  {detectedBudget.candidates.map((cand) => {
+                    const checked = linkedIdsDraft.includes(cand.id);
+                    return (
+                      <label key={cand.id} className={'tr-salary-link-option' + (checked ? ' is-checked' : '')}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleLinkedSalaryCandidate(cand.id)}
+                        />
+                        <span className="tr-salary-link-name">{cand.title}</span>
+                        <strong dir="ltr">{formatAmt(cand.amountKwd, 'KWD')} KWD</strong>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="aw-form-grid">
               <label>
                 {t('إجمالي ميزانية البيت (شاملة السيارة)', 'Total monthly budget (incl. car)')}
@@ -1216,6 +1295,11 @@ export function HouseholdExpensesTracker({
               />
             </label>
             <footer>
+              {!isUsingSalaryAutoBudget && detectedBudget.totalBudget > 0 && (
+                <button type="button" className="aw-secondary" onClick={syncBudgetFromSalaryPlan}>
+                  {t('سحب تلقائي من جدول الراتب', 'Auto-sync from Salary Plan')}
+                </button>
+              )}
               <button type="button" className="aw-secondary" onClick={() => setEditingBudget(false)}>
                 {t('إلغاء', 'Cancel')}
               </button>

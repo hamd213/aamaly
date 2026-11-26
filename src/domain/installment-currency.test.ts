@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   convertInstallmentAmountForAccount,
+  extractHouseholdBudgetFromSalaryPlan,
   isCompatibleInstallmentAccount,
   normalizeParsedReceipt,
   normalizeReceiptCategory,
 } from './installment-currency';
+import { isZeroDebtCardRepaymentPlanRow } from './finance-selectors';
 
 describe('installment-currency helpers', () => {
   it('allows any EGP or KWD account for EGP or KWD schedules', () => {
@@ -50,5 +52,58 @@ describe('installment-currency helpers', () => {
     expect(result.items[1].category).toBe('groceries');
     expect(result.items[2].category).toBe('car');
     expect(result.total).toBe(12.75);
+  });
+
+  it('extracts monthly household and car operating budget automatically from the Salary Plan while excluding rent and car loan installments', () => {
+    const result = extractHouseholdBudgetFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      salaryRecords: [
+        { id: 'sal-1', title: 'الراتب الشهري', amount: '1500', currency: 'KWD', plannerType: 'income', recurrence: 'monthly', startDate: '2026-01-25', dueDay: 25 },
+        { id: 'home-1', title: 'مصروفات البيت', amount: '300', currency: 'KWD', plannerType: 'commitment', plannerCategory: 'أسرة', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1, occurrences: { '2026-11': { status: 'paid', actualAmount: '340' } } },
+        { id: 'car-fuel', title: 'بنزين ومصاريف السيارة', amount: '45', currency: 'KWD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'car-loan', title: 'قسط سيارة', amount: '180', currency: 'KWD', plannerType: 'commitment', plannerCategory: 'قسط سيارة', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'rent-1', title: 'إيجار الشقة', amount: '420', currency: 'KWD', plannerType: 'commitment', plannerCategory: 'سكن', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+      ],
+      commitmentRecords: [],
+    });
+
+    expect(result.totalBudget).toBe(385);
+    expect(result.carBudget).toBe(45);
+    expect(result.matchedTitles).toEqual(['مصروفات البيت', 'بنزين ومصاريف السيارة']);
+  });
+
+  it('excludes unpaid credit-card repayment plan rows when the card has zero used balance, while keeping card fees and active-debt plans', () => {
+    const zeroBalanceStore = {
+      cards: [{ id: 'warba-credit', bank: 'بنك وربة', limit: 2000, repayment: 'full' as const, monthlyCap: 0, active: true }],
+      moves: [],
+    };
+    const activeDebtStore = {
+      cards: [{ id: 'warba-credit', bank: 'بنك وربة', limit: 2000, repayment: 'full' as const, monthlyCap: 0, active: true }],
+      moves: [{ id: 'm1', cardId: 'warba-credit', kind: 'purchase' as const, amount: 600, date: '2026-11-05' }],
+    };
+
+    const planRow = {
+      id: 'card-repayment-plan:warba-credit:1:0',
+      scheduleId: 'card-repayment-plan:warba-credit:1',
+      title: 'أصل قسط فيزا بنك وربة',
+      status: 'expected',
+      related: 'credit-card-obligation:warba-credit:card-repayment-plan:warba-credit:1',
+      category: 'سداد أصل بطاقات ائتمانية',
+      plannerCategory: 'أصل سداد بطاقة ائتمانية',
+      sourceCardId: 'warba-credit',
+    };
+    const monthlyFeeRow = {
+      id: 'card-fee:warba-credit:2026-11',
+      title: 'مصروفات بطاقة بنك وربة',
+      status: 'expected',
+      related: 'credit-card-obligation:warba-credit:fees',
+      sourceCardId: 'warba-credit',
+      sourceCardFeeType: 'monthly+annual' as const,
+    };
+
+    expect(isZeroDebtCardRepaymentPlanRow(planRow, zeroBalanceStore)).toBe(true);
+    expect(isZeroDebtCardRepaymentPlanRow(monthlyFeeRow, zeroBalanceStore)).toBe(false);
+    expect(isZeroDebtCardRepaymentPlanRow(planRow, activeDebtStore)).toBe(false);
   });
 });
