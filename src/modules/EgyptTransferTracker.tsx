@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -9,13 +8,29 @@ import {
   Copy,
   Download,
   FileText,
+  FolderPlus,
   Pencil,
+  Repeat,
   Trash2,
   X,
 } from 'lucide-react';
 import { parseFlexibleNumber } from '../domain/money';
 import { shiftYearMonth } from '../domain/finance-selectors';
 import { extractEgyptTransferFromSalaryPlan, type SalaryBudgetSourceRow } from '../domain/installment-currency';
+import {
+  buildEgyptProjectionMonths,
+  createCustomEgyptCategory,
+  DEFAULT_EGYPT_CATEGORIES,
+  egyptItemOccursInMonth,
+  getItemRecurrence,
+  normalizeStartMonth,
+  resolveEgyptItemForMonth,
+  type EgyptTransferCategoryDef,
+  type EgyptTransferItem,
+  type EgyptTransferOccurrence,
+  type EgyptTransferRecurrence,
+  type ResolvedEgyptTransferRow,
+} from '../domain/egypt-transfer';
 import { useCloudSync } from '../lib/cloud-sync';
 import {
   buildStyledSheetsExcelBlob,
@@ -26,29 +41,7 @@ import {
 
 const STORAGE_KEY = 'aamaly-egypt-transfer-v1';
 
-export type EgyptTransferCategory =
-  | 'family'
-  | 'installments'
-  | 'bills'
-  | 'education'
-  | 'health'
-  | 'maintenance'
-  | 'savings'
-  | 'other';
-
-export interface EgyptTransferItem {
-  id: string;
-  month: string; // YYYY-MM
-  title: string;
-  recipient: string;
-  category: EgyptTransferCategory;
-  amountEgp: number;
-  amountKwd?: number;
-  date: string;
-  status: 'paid' | 'planned';
-  notes?: string;
-  updatedAt?: string;
-}
+export type { EgyptTransferItem };
 
 export interface EgyptTransferMonthBudget {
   budgetKwd: number;
@@ -64,28 +57,18 @@ interface EgyptTransferStore {
   months: Record<string, EgyptTransferMonthBudget>;
   items: EgyptTransferItem[];
   linkedSalaryIds?: string[];
+  customCategories?: EgyptTransferCategoryDef[];
 }
 
 type WorkspaceLikeRecord = SalaryBudgetSourceRow;
 
-const CATEGORIES: { id: EgyptTransferCategory; ar: string; en: string }[] = [
-  { id: 'family', ar: 'مصروف الأهل والأسرة', en: 'Family support' },
-  { id: 'installments', ar: 'أقساط وجمعيات مصر', en: 'Installments & savings circles' },
-  { id: 'bills', ar: 'فواتير وكهرباء وإنترنت', en: 'Bills & utilities' },
-  { id: 'education', ar: 'تعليم ومدارس', en: 'Education' },
-  { id: 'health', ar: 'صحة وعلاج', en: 'Health & medical' },
-  { id: 'maintenance', ar: 'صيانة وشقة مصر', en: 'Property & maintenance' },
-  { id: 'savings', ar: 'ادخار واستثمار في مصر', en: 'Savings & investment' },
-  { id: 'other', ar: 'بنود أخرى', en: 'Other' },
-];
-
 const QUICK_SUGGESTIONS = [
-  { ar: 'مصروف الأهل الشهري', category: 'family' as const },
-  { ar: 'كهرباء ومياه وغاز', category: 'bills' as const },
-  { ar: 'إنترنت وهواتف', category: 'bills' as const },
-  { ar: 'قسط شقة / جمعية', category: 'installments' as const },
-  { ar: 'علاج وأدوية', category: 'health' as const },
-  { ar: 'صيانة ومصاريف شقة', category: 'maintenance' as const },
+  { ar: 'مصروف الأهل الشهري', category: 'family' },
+  { ar: 'كهرباء ومياه وغاز', category: 'bills' },
+  { ar: 'إنترنت وهواتف', category: 'bills' },
+  { ar: 'قسط شقة / جمعية', category: 'installments' },
+  { ar: 'علاج وأدوية', category: 'health' },
+  { ar: 'صيانة ومصاريف شقة', category: 'maintenance' },
 ];
 
 const currentYearMonth = () => {
@@ -109,6 +92,12 @@ const readStore = (): EgyptTransferStore => {
       linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
         ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined,
+      customCategories: Array.isArray(parsed.customCategories)
+        ? parsed.customCategories.filter(
+            (cat): cat is EgyptTransferCategoryDef =>
+              Boolean(cat && typeof cat.id === 'string' && typeof cat.ar === 'string' && cat.ar.trim().length > 0),
+          )
+        : [],
     };
   } catch {
     return { months: {}, items: [] };
@@ -121,6 +110,12 @@ const formatNum = (val: number, decimals = 0) => {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(safe);
+};
+
+const formatSignedEgp = (val: number) => {
+  const rounded = Math.round(Number.isFinite(val) ? val : 0);
+  if (rounded === 0) return '0';
+  return `${rounded > 0 ? '+' : '−'}${formatNum(Math.abs(rounded))}`;
 };
 
 const formatShortFxDate = (raw: string | undefined, rtl: boolean): string => {
@@ -163,20 +158,35 @@ export function EgyptTransferTracker({
 
   const [month, setMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<EgyptTransferStore>(() => readStore());
-  const [categoryFilter, setCategoryFilter] = useState<EgyptTransferCategory | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [varianceFilter, setVarianceFilter] = useState<'all' | 'paid' | 'planned' | 'variance'>('all');
   const [notice, setNotice] = useState<string>('');
   const [editingBudget, setEditingBudget] = useState(false);
 
-  // Modal state for adding/editing an allocation item
+  // Inline actual-amount edit state inside the Planned vs Actual table
+  const [editingVarianceId, setEditingVarianceId] = useState<string | null>(null);
+  const [varianceActualDraft, setVarianceActualDraft] = useState('');
+
+  // Custom category inline creator (works in both breakdown card & item modal)
+  const [addingCategoryInCard, setAddingCategoryInCard] = useState(false);
+  const [newCategoryDraft, setNewCategoryDraft] = useState('');
+  const [addingCategoryInModal, setAddingCategoryInModal] = useState(false);
+  const [modalCategoryDraft, setModalCategoryDraft] = useState('');
+
+  // Modal state for adding/editing a spending item
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftRecipient, setDraftRecipient] = useState('');
-  const [draftCategory, setDraftCategory] = useState<EgyptTransferCategory>('family');
+  const [draftCategory, setDraftCategory] = useState<string>('family');
   const [draftAmount, setDraftAmount] = useState('');
   const [draftInputCurrency, setDraftInputCurrency] = useState<'EGP' | 'KWD'>('EGP');
+  const [draftRecurrence, setDraftRecurrence] = useState<EgyptTransferRecurrence>('monthly');
+  const [draftStartMonth, setDraftStartMonth] = useState(() => currentYearMonth());
+  const [draftEndMonth, setDraftEndMonth] = useState('');
   const [draftDate, setDraftDate] = useState(todayIso());
   const [draftStatus, setDraftStatus] = useState<'paid' | 'planned'>('planned');
+  const [draftActualAmount, setDraftActualAmount] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
 
   // Listen to cloud sync updates
@@ -199,49 +209,202 @@ export function EgyptTransferTracker({
     });
   };
 
+  const allCategories = useMemo<EgyptTransferCategoryDef[]>(() => {
+    const custom = (store.customCategories ?? []).map((cat) => ({ ...cat, isCustom: true }));
+    return [...DEFAULT_EGYPT_CATEGORIES, ...custom];
+  }, [store.customCategories]);
+
   // Default FX rate: EGP per 1 KWD
   const liveEgpPerKwd = useMemo(() => {
     if (egpToKwd && egpToKwd > 0) return Math.round((1 / egpToKwd) * 100) / 100;
     return 160;
   }, [egpToKwd]);
 
-  // Auto-detect monthly Egypt transfer budget strictly from this month's Salary Plan rows
-  // Uses Expected by default and auto-switches to Actual whenever recorded for this month.
-  const detectedFromSalary = useMemo(
-    () =>
-      extractEgyptTransferFromSalaryPlan({
-        month,
-        salaryRecords: workspaceRecords.salary ?? [],
-        commitmentRecords: workspaceRecords.commitments ?? [],
-        moneyRecords: workspaceRecords.money ?? [],
-        salaryDay,
-        egpToKwd,
-        fxRateEgpPerKwd: liveEgpPerKwd,
-        linkedIds: store.linkedSalaryIds,
-      }),
-    [workspaceRecords, month, salaryDay, egpToKwd, liveEgpPerKwd, store.linkedSalaryIds],
+  // Helper to resolve transfer budget for ANY given month (active month or any of the 12 forecast months)
+  const resolveMonthBudgetData = (targetMonth: string) => {
+    const detected = extractEgyptTransferFromSalaryPlan({
+      month: targetMonth,
+      salaryRecords: workspaceRecords.salary ?? [],
+      commitmentRecords: workspaceRecords.commitments ?? [],
+      moneyRecords: workspaceRecords.money ?? [],
+      salaryDay,
+      egpToKwd,
+      fxRateEgpPerKwd: liveEgpPerKwd,
+      linkedIds: store.linkedSalaryIds,
+    });
+    const saved = store.months[targetMonth];
+    const isAuto = !saved?.manualOverride;
+    const fx = saved?.fxRateEgpPerKwd || liveEgpPerKwd;
+    if (!isAuto && saved) {
+      const egp = saved.budgetEgp || Math.round(saved.budgetKwd * fx);
+      return {
+        detected,
+        isAuto: false,
+        budget: saved,
+        plannedEgp: egp,
+        actualEgp: egp,
+        budgetKwd: saved.budgetKwd || Math.round((egp / fx) * 1000) / 1000,
+        fx,
+      };
+    }
+    const kwd = detected.totalKwd;
+    const egp = kwd > 0 ? Math.round(kwd * fx) : detected.totalEgp;
+    const expectedEgp =
+      detected.expectedTotalKwd > 0 ? Math.round(detected.expectedTotalKwd * fx) : detected.expectedTotalEgp;
+    return {
+      detected,
+      isAuto: true,
+      budget: {
+        budgetKwd: kwd,
+        budgetEgp: egp,
+        fxRateEgpPerKwd: fx,
+        transferChannel: saved?.transferChannel || '',
+        transferDate: saved?.transferDate || `${targetMonth}-01`,
+        notes: saved?.notes || '',
+        manualOverride: false,
+      } as EgyptTransferMonthBudget,
+      plannedEgp: expectedEgp,
+      actualEgp: detected.usingActual ? egp : 0,
+      budgetKwd: kwd,
+      fx,
+    };
+  };
+
+  // Active month budget & salary extraction
+  const activeMonthBudgetInfo = useMemo(
+    () => resolveMonthBudgetData(month),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [month, workspaceRecords, salaryDay, egpToKwd, liveEgpPerKwd, store.linkedSalaryIds, store.months],
+  );
+  const detectedFromSalary = activeMonthBudgetInfo.detected;
+  const isUsingSalaryAutoBudget = activeMonthBudgetInfo.isAuto;
+  const monthBudget = activeMonthBudgetInfo.budget;
+
+  // 12-month forecast window starting at selected `month` (matching Salary & Planning)
+  const projectionMonths = useMemo(() => buildEgyptProjectionMonths(month, 12), [month]);
+
+  const projectionBudgetsByMonth = useMemo(
+    () => projectionMonths.map((m) => resolveMonthBudgetData(m)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectionMonths, workspaceRecords, salaryDay, egpToKwd, liveEgpPerKwd, store.linkedSalaryIds, store.months],
   );
 
-  const savedMonthBudget = store.months[month];
-  const isUsingSalaryAutoBudget = !savedMonthBudget?.manualOverride;
+  // Active month resolved spending rows (supports both recurring & one-time items)
+  const monthRows = useMemo<ResolvedEgyptTransferRow[]>(() => {
+    const resolved: ResolvedEgyptTransferRow[] = [];
+    for (const item of store.items) {
+      const row = resolveEgyptItemForMonth(item, month);
+      if (row) resolved.push(row);
+    }
+    return resolved.sort((a, b) => a.item.title.localeCompare(b.item.title, rtl ? 'ar' : 'en'));
+  }, [store.items, month, rtl]);
 
-  const monthBudget: EgyptTransferMonthBudget = useMemo(() => {
-    if (savedMonthBudget && savedMonthBudget.manualOverride) return savedMonthBudget;
-    const fx = savedMonthBudget?.fxRateEgpPerKwd || liveEgpPerKwd;
-    const kwd = detectedFromSalary.totalKwd;
-    const egp = kwd > 0 ? Math.round(kwd * fx) : detectedFromSalary.totalEgp;
+  // Items that appear in at least one month of the 12-month forecast window
+  const forecastItems = useMemo(() => {
+    return store.items
+      .filter((item) => {
+        if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+        return projectionMonths.some((m) => egyptItemOccursInMonth(item, m));
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, rtl ? 'ar' : 'en'));
+  }, [store.items, projectionMonths, categoryFilter, rtl]);
+
+  // Per-month totals for the 12-month forecast table
+  const forecastMonthTotals = useMemo(() => {
+    return projectionMonths.map((m, idx) => {
+      const transferEgp = projectionBudgetsByMonth[idx]?.budget.budgetEgp || 0;
+      let expenseEgp = 0;
+      for (const item of forecastItems) {
+        const r = resolveEgyptItemForMonth(item, m);
+        if (r) {
+          expenseEgp += r.isPaid ? r.actualEgp : r.plannedEgp;
+        }
+      }
+      return {
+        month: m,
+        transferEgp,
+        expenseEgp,
+        netEgp: transferEgp - expenseEgp,
+      };
+    });
+  }, [projectionMonths, projectionBudgetsByMonth, forecastItems]);
+
+  // Variance table filtered rows for the active month
+  const varianceRows = useMemo(() => {
+    return monthRows.filter((row) => {
+      if (categoryFilter !== 'all' && row.item.category !== categoryFilter) return false;
+      if (varianceFilter === 'paid') return row.isPaid;
+      if (varianceFilter === 'planned') return !row.isPaid;
+      if (varianceFilter === 'variance') return row.isPaid && row.varianceEgp !== 0;
+      return true;
+    });
+  }, [monthRows, categoryFilter, varianceFilter]);
+
+  // KPIs for active month
+  const kpis = useMemo(() => {
+    const fx = monthBudget.fxRateEgpPerKwd || liveEgpPerKwd;
+    const plannedExpensesEgp = monthRows.reduce((sum, r) => sum + r.plannedEgp, 0);
+    const paidEgp = monthRows.filter((r) => r.isPaid).reduce((sum, r) => sum + r.actualEgp, 0);
+    const effectiveAllocatedEgp = monthRows.reduce((sum, r) => sum + (r.isPaid ? r.actualEgp : r.plannedEgp), 0);
+    const budgetEgp = monthBudget.budgetEgp || Math.round(monthBudget.budgetKwd * fx);
+    const plannedTransferEgp = activeMonthBudgetInfo.plannedEgp || budgetEgp;
+    const actualTransferEgp = activeMonthBudgetInfo.isAuto
+      ? detectedFromSalary.usingActual
+        ? budgetEgp
+        : 0
+      : budgetEgp;
+    const transferVarianceEgp = actualTransferEgp > 0 ? actualTransferEgp - plannedTransferEgp : 0;
+    const expenseVarianceEgp = plannedExpensesEgp - paidEgp; // positive = still under / saved
+    const paidItemsPlannedSum = monthRows.filter((r) => r.isPaid).reduce((sum, r) => sum + r.plannedEgp, 0);
+    const realizedExpenseVarianceEgp = paidItemsPlannedSum - paidEgp;
+    const remainingEgp = budgetEgp - paidEgp;
+    const plannedRemainingEgp = plannedTransferEgp - plannedExpensesEgp;
+    const unallocatedEgp = budgetEgp - effectiveAllocatedEgp;
+    const paidPct = budgetEgp > 0 ? Math.min(100, Math.round((paidEgp / budgetEgp) * 100)) : 0;
+    const paidCount = monthRows.filter((r) => r.isPaid).length;
+
     return {
-      budgetKwd: kwd,
-      budgetEgp: egp,
-      fxRateEgpPerKwd: fx,
-      transferChannel: savedMonthBudget?.transferChannel || '',
-      transferDate: savedMonthBudget?.transferDate || `${month}-01`,
-      notes: savedMonthBudget?.notes || '',
-      manualOverride: false,
+      fx,
+      budgetEgp,
+      budgetKwd: monthBudget.budgetKwd || Math.round((budgetEgp / fx) * 1000) / 1000,
+      plannedTransferEgp,
+      actualTransferEgp,
+      transferVarianceEgp,
+      plannedExpensesEgp,
+      effectiveAllocatedEgp,
+      paidEgp,
+      paidKwd: Math.round((paidEgp / fx) * 1000) / 1000,
+      expenseVarianceEgp,
+      realizedExpenseVarianceEgp,
+      remainingEgp,
+      remainingKwd: Math.round((remainingEgp / fx) * 1000) / 1000,
+      plannedRemainingEgp,
+      netVarianceEgp: remainingEgp - plannedRemainingEgp,
+      unallocatedEgp,
+      paidPct,
+      paidCount,
     };
-  }, [savedMonthBudget, month, liveEgpPerKwd, detectedFromSalary]);
+  }, [monthRows, monthBudget, liveEgpPerKwd, activeMonthBudgetInfo, detectedFromSalary.usingActual]);
 
-  // Budget form drafts
+  // Category totals (always include custom categories so newly added ones are immediately visible)
+  const categoryTotals = useMemo(() => {
+    const map = new Map<string, { total: number; paid: number; count: number }>();
+    for (const r of monthRows) {
+      const prev = map.get(r.item.category) ?? { total: 0, paid: 0, count: 0 };
+      prev.total += r.isPaid ? r.actualEgp : r.plannedEgp;
+      if (r.isPaid) prev.paid += r.actualEgp;
+      prev.count += 1;
+      map.set(r.item.category, prev);
+    }
+    return allCategories
+      .map((cat) => ({
+        ...cat,
+        ...(map.get(cat.id) ?? { total: 0, paid: 0, count: 0 }),
+      }))
+      .filter((c) => c.count > 0 || c.isCustom);
+  }, [monthRows, allCategories]);
+
+  // Budget modal drafts
   const [budgetKwdDraft, setBudgetKwdDraft] = useState('');
   const [budgetFxDraft, setBudgetFxDraft] = useState('');
   const [budgetEgpDraft, setBudgetEgpDraft] = useState('');
@@ -267,11 +430,12 @@ export function EgyptTransferTracker({
     setLinkedIdsDraft((prev) => {
       const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
       const fx = parseFlexibleNumber(budgetFxDraft) || liveEgpPerKwd;
-      const sumKwd = Math.round(
-        detectedFromSalary.candidates
-          .filter((c) => next.includes(c.id))
-          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
-      ) / 1000;
+      const sumKwd =
+        Math.round(
+          detectedFromSalary.candidates
+            .filter((c) => next.includes(c.id))
+            .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+        ) / 1000;
       setBudgetKwdDraft(sumKwd > 0 ? String(sumKwd) : '');
       setBudgetEgpDraft(sumKwd > 0 ? String(Math.round(sumKwd * fx)) : '');
       return next;
@@ -300,11 +464,12 @@ export function EgyptTransferTracker({
     const finalEgp = egpInput > 0 ? Math.round(egpInput) : Math.round(kwd * fx);
     const finalKwd = kwd > 0 ? Math.round(kwd * 1000) / 1000 : Math.round((finalEgp / fx) * 1000) / 1000;
 
-    const linkedSumKwd = Math.round(
-      detectedFromSalary.candidates
-        .filter((c) => linkedIdsDraft.includes(c.id))
-        .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
-    ) / 1000;
+    const linkedSumKwd =
+      Math.round(
+        detectedFromSalary.candidates
+          .filter((c) => linkedIdsDraft.includes(c.id))
+          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+      ) / 1000;
     const matchesLinkedSalary = linkedIdsDraft.length > 0 && Math.abs(finalKwd - linkedSumKwd) < 0.005;
 
     persistStore((prev) => ({
@@ -330,125 +495,136 @@ export function EgyptTransferTracker({
     );
   };
 
-  const monthItems = useMemo(
-    () =>
-      store.items
-        .filter((item) => item.month === month)
-        .sort((a, b) => (a.date || '').localeCompare(b.date || '')),
-    [store.items, month],
-  );
-
-  const visibleItems = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? monthItems
-        : monthItems.filter((item) => item.category === categoryFilter),
-    [monthItems, categoryFilter],
-  );
-
-  const kpis = useMemo(() => {
-    const fx = monthBudget.fxRateEgpPerKwd || liveEgpPerKwd;
-    const allocatedEgp = monthItems.reduce((sum, item) => sum + item.amountEgp, 0);
-    const paidEgp = monthItems
-      .filter((item) => item.status === 'paid')
-      .reduce((sum, item) => sum + item.amountEgp, 0);
-    const plannedOnlyEgp = Math.max(0, allocatedEgp - paidEgp);
-    const budgetEgp = monthBudget.budgetEgp || Math.round(monthBudget.budgetKwd * fx);
-    const remainingEgp = budgetEgp - paidEgp;
-    const unallocatedEgp = budgetEgp - allocatedEgp;
-    const paidPct = budgetEgp > 0 ? Math.min(100, Math.round((paidEgp / budgetEgp) * 100)) : 0;
-    const paidCount = monthItems.filter((item) => item.status === 'paid').length;
-
-    return {
-      fx,
-      budgetEgp,
-      budgetKwd: monthBudget.budgetKwd || Math.round((budgetEgp / fx) * 1000) / 1000,
-      allocatedEgp,
-      allocatedKwd: Math.round((allocatedEgp / fx) * 1000) / 1000,
-      paidEgp,
-      paidKwd: Math.round((paidEgp / fx) * 1000) / 1000,
-      plannedOnlyEgp,
-      remainingEgp,
-      remainingKwd: Math.round((remainingEgp / fx) * 1000) / 1000,
-      unallocatedEgp,
-      paidPct,
-      paidCount,
-    };
-  }, [monthItems, monthBudget, liveEgpPerKwd]);
-
-  const categoryTotals = useMemo(() => {
-    const map = new Map<EgyptTransferCategory, { total: number; paid: number; count: number }>();
-    for (const item of monthItems) {
-      const prev = map.get(item.category) ?? { total: 0, paid: 0, count: 0 };
-      prev.total += item.amountEgp;
-      if (item.status === 'paid') prev.paid += item.amountEgp;
-      prev.count += 1;
-      map.set(item.category, prev);
+  // Custom Category Management
+  const handleAddCustomCategory = (rawName: string, selectInModal = false) => {
+    const created = createCustomEgyptCategory(rawName, allCategories);
+    if (!created) {
+      setNotice(t('أدخل اسماً جديداً غير مكرر للقسم.', 'Enter a unique new category name.'));
+      return;
     }
-    return CATEGORIES.map((cat) => ({
-      ...cat,
-      ...(map.get(cat.id) ?? { total: 0, paid: 0, count: 0 }),
-    })).filter((c) => c.count > 0);
-  }, [monthItems]);
-
-  const formatMonthLabel = (ym: string) => {
-    const [y, m] = ym.split('-').map(Number);
-    if (!y || !m) return ym;
-    return new Intl.DateTimeFormat(rtl ? 'ar-EG' : 'en-US', {
-      month: 'long',
-      year: 'numeric',
-    }).format(new Date(y, m - 1, 15));
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: [...(prev.customCategories ?? []), created],
+    }));
+    if (selectInModal) {
+      setDraftCategory(created.id);
+      setModalCategoryDraft('');
+      setAddingCategoryInModal(false);
+    } else {
+      setNewCategoryDraft('');
+      setAddingCategoryInCard(false);
+    }
+    setNotice(t(`تم إضافة قسم «${created.ar}» إلى تقسيم المصروفات.`, `Added category "${created.en}".`));
   };
 
-  const openAddModal = (presetTitle = '', presetCat: EgyptTransferCategory = 'family') => {
+  const handleDeleteCustomCategory = (catId: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: (prev.customCategories ?? []).filter((c) => c.id !== catId),
+      items: prev.items.map((item) => (item.category === catId ? { ...item, category: 'other' } : item)),
+    }));
+    if (categoryFilter === catId) setCategoryFilter('all');
+    if (draftCategory === catId) setDraftCategory('other');
+    setNotice(t('تم حذف القسم المخصص ونقل بنوده إلى «بنود أخرى».', 'Custom category removed.'));
+  };
+
+  // Item Modal Actions
+  const openAddModal = (presetTitle = '', presetCategory = 'family') => {
     setEditingId(null);
     setDraftTitle(presetTitle);
     setDraftRecipient('');
-    setDraftCategory(presetCat);
+    setDraftCategory(presetCategory);
     setDraftAmount('');
     setDraftInputCurrency('EGP');
-    setDraftDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
+    setDraftRecurrence('monthly');
+    setDraftStartMonth(month);
+    setDraftEndMonth('');
+    setDraftDate(todayIso().startsWith(month) ? todayIso() : `${month}-05`);
     setDraftStatus('planned');
+    setDraftActualAmount('');
     setDraftNotes('');
+    setAddingCategoryInModal(false);
+    setModalCategoryDraft('');
     setModalOpen(true);
   };
 
   const openEditModal = (item: EgyptTransferItem) => {
+    const resolved = resolveEgyptItemForMonth(item, month);
     setEditingId(item.id);
     setDraftTitle(item.title);
-    setDraftRecipient(item.recipient);
-    setDraftCategory(item.category);
+    setDraftRecipient(item.recipient || '');
+    setDraftCategory(item.category || 'other');
     setDraftAmount(String(item.amountEgp));
     setDraftInputCurrency('EGP');
-    setDraftDate(item.date || `${month}-01`);
-    setDraftStatus(item.status);
+    setDraftRecurrence(getItemRecurrence(item));
+    setDraftStartMonth(normalizeStartMonth(item) || month);
+    setDraftEndMonth(item.endMonth || '');
+    setDraftDate(item.date || `${month}-05`);
+    setDraftStatus(resolved?.isPaid ? 'paid' : 'planned');
+    setDraftActualAmount(resolved?.isPaid ? String(resolved.actualEgp) : '');
     setDraftNotes(item.notes || '');
+    setAddingCategoryInModal(false);
+    setModalCategoryDraft('');
     setModalOpen(true);
   };
 
   const saveItem = (e: FormEvent) => {
     e.preventDefault();
-    const title = draftTitle.trim();
-    const rawAmt = parseFlexibleNumber(draftAmount);
-    if (!title || !Number.isFinite(rawAmt) || rawAmt <= 0) {
-      setNotice(t('أدخل اسم البند والمبلغ بشكل صحيح.', 'Enter a valid item name and amount.'));
+    const cleanTitle = draftTitle.trim();
+    const rawNum = parseFlexibleNumber(draftAmount);
+    if (!cleanTitle || !Number.isFinite(rawNum) || rawNum <= 0) {
+      setNotice(t('أدخل اسم البند والمبلغ المتوقع بشكل صحيح.', 'Enter a valid item title and expected amount.'));
       return;
     }
-    const fx = kpis.fx || 160;
-    const amountEgp = draftInputCurrency === 'KWD' ? Math.round(rawAmt * fx) : Math.round(rawAmt * 100) / 100;
-    const amountKwd = draftInputCurrency === 'KWD' ? Math.round(rawAmt * 1000) / 1000 : Math.round((amountEgp / fx) * 1000) / 1000;
+
+    const fx = kpis.fx || liveEgpPerKwd;
+    const amountEgp = draftInputCurrency === 'KWD' ? Math.round(rawNum * fx) : Math.round(rawNum);
+    const amountKwd = Math.round((amountEgp / fx) * 1000) / 1000;
+    const startMonth =
+      draftRecurrence === 'once'
+        ? (draftDate && /^\d{4}-\d{2}/.test(draftDate) ? draftDate.slice(0, 7) : month)
+        : (/^\d{4}-\d{2}$/.test(draftStartMonth) ? draftStartMonth : month);
+    const endMonth =
+      draftRecurrence !== 'once' && /^\d{4}-\d{2}$/.test(draftEndMonth) && draftEndMonth >= startMonth
+        ? draftEndMonth
+        : undefined;
+
+    const parsedActual = draftActualAmount.trim() ? parseFlexibleNumber(draftActualAmount) : NaN;
+    const actualEgpForMonth =
+      Number.isFinite(parsedActual) && parsedActual >= 0
+        ? draftInputCurrency === 'KWD'
+          ? Math.round(parsedActual * fx)
+          : Math.round(parsedActual)
+        : amountEgp;
+
+    const existing = editingId ? store.items.find((i) => i.id === editingId) : undefined;
+    const nextOccurrences: Record<string, EgyptTransferOccurrence> = { ...(existing?.occurrences ?? {}) };
+    const occTargetMonth = draftRecurrence === 'once' ? startMonth : month;
+    if (draftStatus === 'paid') {
+      nextOccurrences[occTargetMonth] = {
+        status: 'paid',
+        actualAmountEgp: actualEgpForMonth,
+        paidDate: nextOccurrences[occTargetMonth]?.paidDate || todayIso(),
+      };
+    } else {
+      delete nextOccurrences[occTargetMonth];
+    }
 
     const record: EgyptTransferItem = {
-      id: editingId || `eg-tr-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`,
-      month,
-      title,
+      id: editingId || `egy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      month: startMonth,
+      startMonth,
+      endMonth,
+      recurrence: draftRecurrence,
+      title: cleanTitle,
       recipient: draftRecipient.trim(),
-      category: draftCategory,
+      category: draftCategory || 'other',
       amountEgp,
       amountKwd,
-      date: draftDate || `${month}-01`,
-      status: draftStatus,
-      notes: draftNotes.trim(),
+      date: draftDate || `${startMonth}-05`,
+      status: draftRecurrence === 'once' ? draftStatus : 'planned',
+      occurrences: nextOccurrences,
+      notes: draftNotes.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
 
@@ -460,22 +636,75 @@ export function EgyptTransferTracker({
     }));
 
     setModalOpen(false);
-    setNotice(editingId ? t('تم تحديث البند بنجاح.', 'Item updated.') : t('تمت إضافة البند إلى جدول تحويل مصر.', 'Item added to Egypt transfer sheet.'));
+    setNotice(
+      editingId
+        ? t('تم تحديث بند الصرف.', 'Spending item updated.')
+        : draftRecurrence === 'monthly'
+          ? t('تم إضافة بند صرف شهري متكرر إلى الجدول.', 'Recurring monthly spending item added.')
+          : t('تم إضافة بند الصرف إلى جدول تحويل مصر.', 'Spending item added to Egypt transfer sheet.'),
+    );
   };
 
-  const toggleItemStatus = (id: string) => {
+  // Single-tap toggle Paid <-> Planned for ANY specific month (works across all 12 months & Variance table!)
+  const toggleItemMonthStatus = (itemId: string, targetMonth: string) => {
     persistStore((prev) => ({
       ...prev,
-      items: prev.items.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status: item.status === 'paid' ? 'planned' : 'paid',
-              updatedAt: new Date().toISOString(),
-            }
-          : item,
-      ),
+      items: prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const resolved = resolveEgyptItemForMonth(item, targetMonth);
+        const currentlyPaid = Boolean(resolved?.isPaid);
+        const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
+        if (currentlyPaid) {
+          delete occurrences[targetMonth];
+        } else {
+          occurrences[targetMonth] = {
+            status: 'paid',
+            actualAmountEgp: Math.round(item.amountEgp),
+            paidDate: todayIso(),
+          };
+        }
+        return {
+          ...item,
+          status: getItemRecurrence(item) === 'once' ? (currentlyPaid ? 'planned' : 'paid') : item.status,
+          occurrences,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
     }));
+  };
+
+  // Save custom inline Actual EGP amount for a specific month in the Variance table
+  const saveVarianceActual = (itemId: string, targetMonth: string, rawVal: string) => {
+    const parsed = parseFlexibleNumber(rawVal);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setNotice(t('أدخل مبلغاً فعلياً صحيحاً (صفر أو أكثر).', 'Enter a valid actual amount (0 or greater).'));
+      return;
+    }
+    const actualEgp = Math.round(parsed);
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const occurrences: Record<string, EgyptTransferOccurrence> = {
+          ...(item.occurrences ?? {}),
+          [targetMonth]: {
+            ...(item.occurrences?.[targetMonth] ?? {}),
+            status: 'paid',
+            actualAmountEgp: actualEgp,
+            paidDate: item.occurrences?.[targetMonth]?.paidDate || todayIso(),
+          },
+        };
+        return {
+          ...item,
+          status: getItemRecurrence(item) === 'once' ? 'paid' : item.status,
+          occurrences,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+    setEditingVarianceId(null);
+    setVarianceActualDraft('');
+    setNotice(t('تم تحديث المبلغ الفعلي وحساب الفرق تلقائياً.', 'Actual amount saved and variance updated.'));
   };
 
   const deleteItem = (id: string) => {
@@ -486,141 +715,242 @@ export function EgyptTransferTracker({
     setNotice(t('تم حذف البند.', 'Item deleted.'));
   };
 
+  // Copy one-time items from previous month (recurring items already appear automatically!)
   const copyFromPreviousMonth = () => {
     const prevMonth = shiftYearMonth(month, -1);
-    const prevItems = store.items.filter((item) => item.month === prevMonth);
-    if (!prevItems.length) {
-      setNotice(t('لا توجد بنود مسجلة في الشهر السابق لنسخها.', 'No items found in the previous month to copy.'));
+    const prevOnceItems = store.items.filter(
+      (item) => getItemRecurrence(item) === 'once' && normalizeStartMonth(item) === prevMonth,
+    );
+    if (!prevOnceItems.length) {
+      setNotice(
+        t(
+          'البنود المتكررة تظهر تلقائياً كل شهر، ولا توجد بنود غير متكررة في الشهر السابق لنسخها.',
+          'Recurring items already carry over automatically; no one-time items found in the previous month.',
+        ),
+      );
       return;
     }
-    const existingTitles = new Set(monthItems.map((i) => i.title.trim().toLowerCase()));
-    const toAdd: EgyptTransferItem[] = prevItems
+    const existingTitles = new Set(monthRows.map((r) => r.item.title.trim().toLowerCase()));
+    const clones: EgyptTransferItem[] = prevOnceItems
       .filter((item) => !existingTitles.has(item.title.trim().toLowerCase()))
       .map((item, idx) => ({
         ...item,
-        id: `eg-tr-${Date.now()}-${idx}`,
+        id: `egy-${Date.now()}-${idx}`,
         month,
-        date: `${month}-${(item.date || '2026-01-05').slice(8, 10)}`,
+        startMonth: month,
+        date: `${month}-05`,
         status: 'planned',
+        occurrences: {},
         updatedAt: new Date().toISOString(),
       }));
 
-    if (!toAdd.length) {
-      setNotice(t('جميع بنود الشهر السابق موجودة بالفعل في هذا الشهر.', 'All items from the previous month are already present.'));
+    if (!clones.length) {
+      setNotice(t('كل بنود الشهر السابق موجودة بالفعل في هذا الشهر.', 'All items from last month already exist here.'));
       return;
     }
 
     persistStore((prev) => ({
       ...prev,
-      months: prev.months[month]
-        ? prev.months
-        : prev.months[prevMonth]
-          ? { ...prev.months, [month]: { ...prev.months[prevMonth], transferDate: `${month}-01` } }
-          : prev.months,
-      items: [...prev.items, ...toAdd],
+      items: [...prev.items, ...clones],
     }));
-    setNotice(t(`تم نسخ ${toAdd.length} بند من الشهر السابق بحالة "متوقع".`, `Copied ${toAdd.length} items from previous month.`));
+    setNotice(t(`تم نسخ ${clones.length} بند من الشهر السابق.`, `Copied ${clones.length} item(s) from last month.`));
   };
 
-  const getCategoryLabel = (id: EgyptTransferCategory) => {
-    const found = CATEGORIES.find((cat) => cat.id === id);
+  const formatMonthLabel = (ym: string) => {
+    const [y, m] = ym.split('-').map(Number);
+    if (!y || !m) return ym;
+    return new Intl.DateTimeFormat(rtl ? 'ar-EG' : 'en-US', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(y, m - 1, 15));
+  };
+
+  const getCategoryLabel = (id: string) => {
+    const found = allCategories.find((c) => c.id === id);
     return found ? (rtl ? found.ar : found.en) : id;
   };
 
-  const exportPdf = async () => {
+  const getRecurrenceBadge = (rec: EgyptTransferRecurrence) => {
+    if (rec === 'monthly') return t('شهري', 'Monthly');
+    if (rec === 'yearly') return t('سنوي', 'Yearly');
+    return '';
+  };
+
+  const getVarianceStatusMeta = (row: ResolvedEgyptTransferRow) => {
+    if (!row.isPaid) {
+      return { label: t('متوقع', 'Planned'), tone: 'is-muted' };
+    }
+    if (row.varianceEgp === 0) {
+      return { label: t('مطابق', 'On plan'), tone: 'is-good' };
+    }
+    if (row.varianceEgp > 0) {
+      return { label: t('وفر', 'Saved'), tone: 'is-good' };
+    }
+    return { label: t('زيادة', 'Over'), tone: 'is-bad' };
+  };
+
+  // Exports for 12-Month Forecast Table
+  const exportForecastPdf = async () => {
     const summaryMetrics: StyledPdfSummaryMetric[] = [
-      { label: t('مبلغ التحويل الشهري', 'Monthly transfer'), value: `${formatNum(kpis.budgetEgp)} EGP (${formatNum(kpis.budgetKwd, 3)} KWD)`, tone: 'bronze' },
+      { label: t('تحويل الشهر الحالي', 'Current transfer'), value: `${formatNum(kpis.budgetEgp)} EGP`, tone: 'bronze' },
       { label: t('المصروف الفعلي', 'Actually spent'), value: `${formatNum(kpis.paidEgp)} EGP`, tone: 'green' },
-      { label: t('المخطط / قيد الصرف', 'Planned'), value: `${formatNum(kpis.plannedOnlyEgp)} EGP`, tone: 'ink' },
-      { label: t('المتبقي من التحويل', 'Remaining'), value: `${formatNum(kpis.remainingEgp)} EGP`, tone: kpis.remainingEgp >= 0 ? 'green' : 'red' },
+      { label: t('المتبقي في مصر', 'Remaining'), value: `${formatNum(kpis.remainingEgp)} EGP`, tone: kpis.remainingEgp >= 0 ? 'green' : 'red' },
+      { label: t('سعر الصرف', 'FX Rate'), value: `1 KWD = ${formatNum(kpis.fx, 2)} EGP`, tone: 'ink' },
+    ];
+    const headers = [t('البند', 'Item'), ...projectionMonths];
+    const rows: StyledPdfTableRow[] = [
+      {
+        kind: 'total',
+        cells: [t('مبلغ التحويل الشهري', 'Monthly transfer'), ...forecastMonthTotals.map((m) => formatNum(m.transferEgp))],
+      },
+      ...forecastItems.map((item) => ({
+        cells: [
+          item.title,
+          ...projectionMonths.map((m) => {
+            const r = resolveEgyptItemForMonth(item, m);
+            if (!r) return '—';
+            return `-${formatNum(r.isPaid ? r.actualEgp : r.plannedEgp)}`;
+          }),
+        ],
+      })),
+      {
+        kind: 'total',
+        cells: [t('إجمالي المصروفات', 'Total expenses'), ...forecastMonthTotals.map((m) => `-${formatNum(m.expenseEgp)}`)],
+      },
+      {
+        kind: 'total',
+        cells: [t('صافي المتبقي في مصر', 'Net remaining'), ...forecastMonthTotals.map((m) => formatNum(m.netEgp))],
+      },
+    ];
+    const blob = await buildStyledTablePdfBlob({
+      title: t('توقعات تحويل مصر الشهري (12 شهراً)', 'Egypt Transfer 12-Month Forecast'),
+      subtitle: `${formatMonthLabel(month)} → ${projectionMonths[projectionMonths.length - 1]}`,
+      summaryMetrics,
+      headers,
+      rows,
+      rtl,
+    });
+    downloadBlob(blob, `egypt-transfer-forecast-${month}.pdf`);
+  };
+
+  const exportForecastExcel = async () => {
+    const blob = await buildStyledSheetsExcelBlob({
+      rtl,
+      sheets: [
+        {
+          name: t('التوقعات 12 شهراً', '12M Forecast'),
+          title: t('جدول تحويل مصر الشهري (المتوقع والفعلي)', 'Egypt Transfer 12-Month Schedule'),
+          subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
+          headers: [t('البند', 'Item'), t('التصنيف', 'Category'), t('التكرار', 'Recurrence'), ...projectionMonths],
+          rows: [
+            [t('مبلغ التحويل الشهري', 'Monthly transfer'), '—', '—', ...forecastMonthTotals.map((m) => m.transferEgp)],
+            ...forecastItems.map((item) => [
+              item.title,
+              getCategoryLabel(item.category),
+              getRecurrenceBadge(getItemRecurrence(item)) || t('مرة واحدة', 'Once'),
+              ...projectionMonths.map((m) => {
+                const r = resolveEgyptItemForMonth(item, m);
+                if (!r) return 0;
+                return -(r.isPaid ? r.actualEgp : r.plannedEgp);
+              }),
+            ]),
+          ],
+          totalsRow: [t('صافي المتبقي', 'Net remaining'), '', '', ...forecastMonthTotals.map((m) => m.netEgp)],
+        },
+      ],
+    });
+    downloadBlob(blob, `egypt-transfer-forecast-${month}.xlsx`);
+  };
+
+  // Exports for Planned vs Actual Variance Table
+  const exportVariancePdf = async () => {
+    const summaryMetrics: StyledPdfSummaryMetric[] = [
+      { label: t('مبلغ التحويل', 'Transfer'), value: `${formatNum(kpis.budgetEgp)} EGP`, tone: 'bronze' },
+      { label: t('المتوقع صرفه', 'Planned spend'), value: `${formatNum(kpis.plannedExpensesEgp)} EGP`, tone: 'ink' },
+      { label: t('المصروف الفعلي', 'Actual spend'), value: `${formatNum(kpis.paidEgp)} EGP`, tone: 'green' },
+      { label: t('المتبقي الفعلي', 'Remaining'), value: `${formatNum(kpis.remainingEgp)} EGP`, tone: kpis.remainingEgp >= 0 ? 'green' : 'red' },
     ];
     const headers = [
       t('البند', 'Item'),
-      t('المستفيد', 'Recipient'),
       t('التصنيف', 'Category'),
-      t('التاريخ', 'Date'),
-      t('المبلغ (جنيه)', 'Amount (EGP)'),
-      t('المقابل (د.ك)', 'Equiv. (KWD)'),
+      t('المتوقع (EGP)', 'Planned (EGP)'),
+      t('الفعلي (EGP)', 'Actual (EGP)'),
+      t('الفرق', 'Diff'),
       t('الحالة', 'Status'),
     ];
-    const rows: StyledPdfTableRow[] = monthItems.map((item) => ({
+    const rows: StyledPdfTableRow[] = varianceRows.map((r) => ({
       cells: [
-        item.title,
-        item.recipient || '—',
-        getCategoryLabel(item.category),
-        item.date || '—',
-        `${formatNum(item.amountEgp)} EGP`,
-        `${formatNum(item.amountEgp / kpis.fx, 3)} KWD`,
-        item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
+        r.item.title,
+        getCategoryLabel(r.item.category),
+        formatNum(r.plannedEgp),
+        r.isPaid ? formatNum(r.actualEgp) : '0',
+        formatSignedEgp(r.varianceEgp),
+        getVarianceStatusMeta(r).label,
       ],
     }));
     rows.push({
       kind: 'total',
       cells: [
-        t('الإجمالي الموزّع', 'Total allocated'),
-        '—',
-        `${monthItems.length}`,
-        '—',
-        `${formatNum(kpis.allocatedEgp)} EGP`,
-        `${formatNum(kpis.allocatedKwd, 3)} KWD`,
+        t('إجمالي المصروفات', 'Total expenses'),
+        `${varianceRows.length}`,
+        formatNum(kpis.plannedExpensesEgp),
+        formatNum(kpis.paidEgp),
+        formatSignedEgp(kpis.expenseVarianceEgp),
         `${kpis.paidPct}%`,
       ],
     });
     const blob = await buildStyledTablePdfBlob({
-      title: t('متابعة تحويل مصر الشهري', 'Monthly Egypt Transfer Tracker'),
+      title: t('تقرير المخطط مقابل الفعلي — تحويل مصر', 'Egypt Transfer Planned vs Actual'),
       subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
       summaryMetrics,
       headers,
       rows,
-      statusColIndex: 6,
+      statusColIndex: 5,
       rtl,
     });
-    downloadBlob(blob, `egypt-transfer-${month}.pdf`);
+    downloadBlob(blob, `egypt-transfer-variance-${month}.pdf`);
   };
 
-  const exportExcel = async () => {
+  const exportVarianceExcel = async () => {
     const blob = await buildStyledSheetsExcelBlob({
       rtl,
       sheets: [
         {
-          name: t('تحويل مصر', 'Egypt Transfer'),
-          title: t('متابعة تحويل مصر الشهري', 'Monthly Egypt Transfer Tracker'),
-          subtitle: `${formatMonthLabel(month)} · ${formatNum(kpis.budgetKwd, 3)} KWD = ${formatNum(kpis.budgetEgp)} EGP`,
+          name: t('المخطط مقابل الفعلي', 'Planned vs Actual'),
+          title: t('تقرير الفروقات — تحويل مصر', 'Egypt Transfer Variance Report'),
+          subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
           headers: [
             t('البند', 'Item'),
-            t('المستفيد', 'Recipient'),
             t('التصنيف', 'Category'),
-            t('التاريخ', 'Date'),
-            t('المبلغ (جنيه)', 'Amount (EGP)'),
-            t('المقابل (د.ك)', 'Equiv. (KWD)'),
+            t('التكرار', 'Recurrence'),
+            t('المتوقع (EGP)', 'Planned (EGP)'),
+            t('الفعلي (EGP)', 'Actual (EGP)'),
+            t('الفرق (EGP)', 'Variance (EGP)'),
             t('الحالة', 'Status'),
-            t('ملاحظات', 'Notes'),
           ],
-          rows: monthItems.map((item) => [
-            item.title,
-            item.recipient || '—',
-            getCategoryLabel(item.category),
-            item.date || '—',
-            item.amountEgp,
-            Math.round((item.amountEgp / kpis.fx) * 1000) / 1000,
-            item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
-            item.notes || '',
+          rows: varianceRows.map((r) => [
+            r.item.title,
+            getCategoryLabel(r.item.category),
+            getRecurrenceBadge(r.recurrence) || t('مرة واحدة', 'Once'),
+            r.plannedEgp,
+            r.isPaid ? r.actualEgp : 0,
+            r.varianceEgp,
+            getVarianceStatusMeta(r).label,
           ]),
           totalsRow: [
             t('الإجمالي', 'Total'),
             '',
             '',
-            '',
-            kpis.allocatedEgp,
-            kpis.allocatedKwd,
-            `${kpis.paidCount}/${monthItems.length}`,
-            '',
+            kpis.plannedExpensesEgp,
+            kpis.paidEgp,
+            kpis.expenseVarianceEgp,
+            `${kpis.paidPct}%`,
           ],
           statusColIndex: 6,
         },
       ],
     });
-    downloadBlob(blob, `egypt-transfer-${month}.xlsx`);
+    downloadBlob(blob, `egypt-transfer-variance-${month}.xlsx`);
   };
 
   return (
@@ -636,15 +966,15 @@ export function EgyptTransferTracker({
           </div>
           <p>
             {t(
-              'تابع مبلغ التحويل الشهري لمصر وكل بند اتصرف فيه بالتفصيل مع المتبقي وسعر الصرف.',
-              'Track your monthly Egypt remittance, see where every pound went, and monitor the remaining balance.',
+              'تابع مبلغ التحويل الشهري لمصر بجدول شهري متكرر مثل جدول الراتب: المتوقع كل شهر، والفعلي، والفروقات.',
+              'Track your monthly Egypt remittance just like the Salary Plan: 12-month recurring forecast, actual spend, and variances.',
             )}
           </p>
         </div>
         <div className="tr-hero-actions">
           <button type="button" className="sp-hero-cta" onClick={() => openAddModal()}>
             <CirclePlus size={18} strokeWidth={2.2} />
-            <span>{t('إضافة بند صرف', 'Add spending item')}</span>
+            <span>{t('إضافة التزام / بند صرف', 'Add recurring item')}</span>
           </button>
           <button type="button" className="tr-secondary-cta" onClick={openBudgetEditor}>
             <Pencil size={15} />
@@ -659,7 +989,7 @@ export function EgyptTransferTracker({
         </p>
       )}
 
-      {/* Month navigator card matching Salary & Planning */}
+      {/* Month navigator card */}
       <div className="sp-month-card">
         <div className="sp-month-top">
           <div className="sp-month-controls">
@@ -690,7 +1020,7 @@ export function EgyptTransferTracker({
           <div className="tr-month-right-tools">
             <button type="button" className="tr-copy-btn" onClick={copyFromPreviousMonth}>
               <Copy size={14} />
-              <span>{t('نسخ الشهر السابق', 'Copy prev month')}</span>
+              <span>{t('نسخ بنود الشهر السابق', 'Copy prev month')}</span>
             </button>
           </div>
         </div>
@@ -717,7 +1047,7 @@ export function EgyptTransferTracker({
         )}
       </div>
 
-      {/* 2x2 KPI Grid matching Salary & Planning */}
+      {/* 2x2 KPI Grid */}
       <div className="sp-kpi-grid">
         <article className="sp-kpi-card">
           <div className="sp-kpi-head">
@@ -742,20 +1072,20 @@ export function EgyptTransferTracker({
           </div>
           <strong className="sp-kpi-value is-good">{formatNum(kpis.paidEgp)}</strong>
           <span className="sp-kpi-sub">
-            {formatNum(kpis.paidKwd, 3)} KWD · {kpis.paidCount} / {monthItems.length} {t('بند مدفوع', 'paid')}
+            {formatNum(kpis.paidKwd, 3)} KWD · {kpis.paidCount} / {monthRows.length} {t('بند مدفوع', 'paid')}
           </span>
         </article>
 
         <article className="sp-kpi-card">
           <div className="sp-kpi-head">
-            <span className="sp-kpi-label">{t('إجمالي الموزّع (مخطط + مدفوع)', 'Total allocated')}</span>
+            <span className="sp-kpi-label">{t('إجمالي المتوقع للشهر', 'Planned for month')}</span>
             <span className="sp-kpi-currency">EGP</span>
           </div>
-          <strong className="sp-kpi-value">{formatNum(kpis.allocatedEgp)}</strong>
+          <strong className="sp-kpi-value">{formatNum(kpis.plannedExpensesEgp)}</strong>
           <span className="sp-kpi-sub">
             {kpis.unallocatedEgp >= 0
               ? t(`متاح للتوزيع: ${formatNum(kpis.unallocatedEgp)} جنيه`, `Unallocated: ${formatNum(kpis.unallocatedEgp)} EGP`)
-              : t(`زيادة عن التحويل: ${formatNum(Math.abs(kpis.unallocatedEgp))} جنيه`, `Over budget by ${formatNum(Math.abs(kpis.unallocatedEgp))} EGP`)}
+              : t(`زيادة عن التحويل: ${formatNum(Math.abs(kpis.unallocatedEgp))} جنيه`, `Over transfer by ${formatNum(Math.abs(kpis.unallocatedEgp))} EGP`)}
           </span>
         </article>
 
@@ -773,11 +1103,11 @@ export function EgyptTransferTracker({
         </article>
       </div>
 
-      {/* Progress / Distribution Bar matching Salary cashflow card */}
+      {/* Progress + Custom Category Breakdown Card */}
       <article className="sp-cashflow-card">
         <div className="sp-cashflow-head">
           <div>
-            <h2>{t('نسبة الصرف من التحويل الشهري', 'Transfer utilization')}</h2>
+            <h2>{t('تقسيم المصروفات ونسبة الصرف', 'Expense breakdown & utilization')}</h2>
             <p className="sp-cashflow-sub">
               {t(
                 `تم صرف ${kpis.paidPct}% من إجمالي التحويل الشهري فعلياً (${formatNum(kpis.paidEgp)} من ${formatNum(kpis.budgetEgp)} جنيه).`,
@@ -790,24 +1120,85 @@ export function EgyptTransferTracker({
         <div className="tr-progress-track" role="progressbar" aria-valuenow={kpis.paidPct} aria-valuemin={0} aria-valuemax={100}>
           <div className="tr-progress-fill" style={{ width: `${Math.min(100, kpis.paidPct)}%` }} />
         </div>
+
+        <div className="tr-cat-toolbar">
+          <span className="tr-quick-label">{t('أقسام المصروفات:', 'Expense categories:')}</span>
+          <button
+            type="button"
+            className="tr-cat-add-btn"
+            onClick={() => setAddingCategoryInCard((v) => !v)}
+          >
+            <FolderPlus size={14} />
+            <span>{t('إضافة قسم جديد', 'Add category')}</span>
+          </button>
+        </div>
+
+        {addingCategoryInCard && (
+          <form
+            className="tr-cat-add-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddCustomCategory(newCategoryDraft, false);
+            }}
+          >
+            <input
+              type="text"
+              value={newCategoryDraft}
+              onChange={(e) => setNewCategoryDraft(e.target.value)}
+              placeholder={t('اسم القسم الجديد (مثال: مصروف الوالدة، جمعية العائلة...)', 'New category name...')}
+              autoFocus
+            />
+            <button type="submit" className="aw-primary">
+              <Check size={14} />
+              <span>{t('إضافة', 'Add')}</span>
+            </button>
+            <button
+              type="button"
+              className="aw-secondary"
+              onClick={() => {
+                setAddingCategoryInCard(false);
+                setNewCategoryDraft('');
+              }}
+              aria-label={t('إغلاق', 'Close')}
+            >
+              <X size={14} />
+            </button>
+          </form>
+        )}
+
         {categoryTotals.length > 0 && (
           <div className="tr-cat-summary-grid">
             {categoryTotals.map((cat) => (
-              <button
+              <div
                 key={cat.id}
-                type="button"
-                className={'tr-cat-summary-item' + (categoryFilter === cat.id ? ' is-active' : '')}
-                onClick={() => setCategoryFilter((prev) => (prev === cat.id ? 'all' : cat.id))}
+                className={'tr-cat-summary-card' + (categoryFilter === cat.id ? ' is-active' : '')}
               >
-                <span>{rtl ? cat.ar : cat.en}</span>
-                <strong>{formatNum(cat.total)} EGP</strong>
-              </button>
+                <button
+                  type="button"
+                  className="tr-cat-summary-main"
+                  onClick={() => setCategoryFilter((prev) => (prev === cat.id ? 'all' : cat.id))}
+                >
+                  <span>{rtl ? cat.ar : cat.en}</span>
+                  <strong>{formatNum(cat.total)} EGP</strong>
+                </button>
+                {cat.isCustom && (
+                  <button
+                    type="button"
+                    className="tr-cat-del-btn"
+                    title={t('حذف هذا القسم المخصص', 'Delete custom category')}
+                    aria-label={t('حذف القسم', 'Delete category')}
+                    onClick={() => handleDeleteCustomCategory(cat.id)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         )}
       </article>
 
-      {/* Quick suggestions when empty or wanting quick add */}
+      {/* Quick suggestions */}
       <div className="tr-quick-chips" aria-label={t('إضافة سريعة', 'Quick add')}>
         <span className="tr-quick-label">{t('إضافة سريعة:', 'Quick add:')}</span>
         {QUICK_SUGGESTIONS.map((item) => (
@@ -822,13 +1213,15 @@ export function EgyptTransferTracker({
         ))}
       </div>
 
-      {/* Main Salary-style Table */}
-      <section className="sp-budget-section" aria-label={t('جدول توزيع وصرف تحويل مصر', 'Egypt transfer breakdown table')}>
+      {/* =====================================================================
+          TABLE 1: 12-Month Forecast Table (matching Salary & Planning "تفاصيل الميزانية")
+         ===================================================================== */}
+      <section className="sp-budget-section" aria-label={t('جدول المتوقع والفعلي كل شهر — تحويل مصر', 'Egypt transfer 12-month forecast table')}>
         <div className="sp-budget-head">
           <div className="sp-budget-title-group">
-            <span className="sp-budget-kicker">{t('تفاصيل الصرف الشهري', 'TRANSFER BREAKDOWN')}</span>
-            <h2>{t('جدول بنود تحويل مصر', 'Egypt Transfer Sheet')}</h2>
-            <span className="sp-budget-brand">{formatMonthLabel(month)}</span>
+            <span className="sp-budget-kicker">{t('التسويات والتاريخ (12 شهراً)', 'SETTLEMENTS & 12-MONTH TIMELINE')}</span>
+            <h2>{t('تفاصيل ميزانية تحويل مصر كل شهر', 'Monthly Egypt Budget Details')}</h2>
+            <span className="sp-budget-brand">{formatMonthLabel(month)} → {projectionMonths[projectionMonths.length - 1]}</span>
           </div>
           <div className="sp-budget-tools">
             {categoryFilter !== 'all' && (
@@ -836,12 +1229,13 @@ export function EgyptTransferTracker({
                 {t('عرض الكل', 'Show all')}
               </button>
             )}
+            <span className="sp-budget-currency">{t('بالجنيه المصري (EGP)', 'In Egyptian Pounds (EGP)')}</span>
             <div className="sp-budget-exports">
-              <button type="button" className="sp-export-btn" onClick={() => void exportPdf()}>
+              <button type="button" className="sp-export-btn" onClick={() => void exportForecastPdf()}>
                 <FileText size={14} />
                 <span>PDF</span>
               </button>
-              <button type="button" className="sp-export-btn" onClick={() => void exportExcel()}>
+              <button type="button" className="sp-export-btn" onClick={() => void exportForecastExcel()}>
                 <Download size={14} />
                 <span>Excel</span>
               </button>
@@ -849,114 +1243,151 @@ export function EgyptTransferTracker({
           </div>
         </div>
 
-        {visibleItems.length === 0 ? (
+        {forecastItems.length === 0 ? (
           <div className="tr-empty-state">
-            <h3>{t('لا توجد بنود صرف مسجلة لهذا الشهر', 'No transfer items recorded for this month')}</h3>
+            <h3>{t('لا توجد بنود صرف مسجلة في جدول تحويل مصر', 'No Egypt transfer items recorded yet')}</h3>
             <p>
               {t(
-                'أضف البنود التي يُصرف فيها تحويل مصر (الأهل، الفواتير، الأقساط...) أو انسخ بنود الشهر السابق بضغطة واحدة.',
-                'Add items paid from your Egypt transfer or copy last month’s breakdown in one tap.',
+                'أضف التزاماتك الشهرية المتكررة في مصر (الأهل، الفواتير، الأقساط...) لتظهر تلقائياً في كل الأشهر القادمة مثل جدول الراتب.',
+                'Add recurring monthly commitments in Egypt so they appear automatically across all upcoming months just like the Salary Plan.',
               )}
             </p>
             <div className="tr-empty-actions">
               <button type="button" className="aw-primary" onClick={() => openAddModal()}>
                 <CirclePlus size={16} />
-                <span>{t('إضافة أول بند', 'Add first item')}</span>
-              </button>
-              <button type="button" className="aw-secondary" onClick={copyFromPreviousMonth}>
-                <Copy size={15} />
-                <span>{t('نسخ من الشهر السابق', 'Copy from previous month')}</span>
+                <span>{t('إضافة أول التزام متكرر', 'Add first recurring item')}</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="sp-table-frame">
-            <div className="sp-table-scroll">
-              <table className="sp-table tr-sheet-table">
+            <div className="sp-table-wrap">
+              <table className="sp-table">
                 <thead>
                   <tr>
-                    <th className="sp-sticky-col">{t('البند / المستفيد', 'Item / Recipient')}</th>
-                    <th>{t('التصنيف', 'Category')}</th>
-                    <th>{t('التاريخ', 'Date')}</th>
-                    <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
-                    <th>{t('بالمقابل الكويتي', 'KWD equiv.')}</th>
-                    <th>{t('إجراء', 'Actions')}</th>
+                    <th className="sp-col-item">{t('البند', 'Item')}</th>
+                    {projectionMonths.map((m) => (
+                      <th key={m}>{m}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleItems.map((item) => {
-                    const isPaid = item.status === 'paid';
+                  {/* Monthly Transfer Income Row */}
+                  <tr className="sp-row-income-total">
+                    <th className="sp-col-item">
+                      <span className="sp-item-label">
+                        <span>{t('مبلغ التحويل الشهري', 'Monthly transfer')}</span>
+                        <span className="sp-row-badge is-plus" aria-hidden="true">+</span>
+                      </span>
+                    </th>
+                    {forecastMonthTotals.map((col) => (
+                      <td key={col.month} dir="ltr">
+                        {formatNum(col.transferEgp)}
+                      </td>
+                    ))}
+                  </tr>
+
+                  {/* Recurring & One-Time Expense Rows */}
+                  {forecastItems.map((item) => {
+                    const rec = getItemRecurrence(item);
+                    const recLabel = getRecurrenceBadge(rec);
                     return (
                       <tr key={item.id} className="sp-row-expense-item">
-                        <th scope="row" className="sp-sticky-col">
-                          <div className="tr-item-title-cell">
-                            <strong>{item.title}</strong>
-                            {(item.recipient || item.notes) && (
-                              <small>{[item.recipient, item.notes].filter(Boolean).join(' · ')}</small>
-                            )}
+                        <th className="sp-col-item">
+                          <div className="tr-forecast-item-head">
+                            <span className="sp-item-label">
+                              <span>{item.title}</span>
+                              {recLabel && (
+                                <span className="tr-recurrence-pill">
+                                  <Repeat size={10} />
+                                  {recLabel}
+                                </span>
+                              )}
+                            </span>
+                            <span className="tr-item-mini-actions">
+                              <button
+                                type="button"
+                                className="tr-mini-icon-btn"
+                                onClick={() => openEditModal(item)}
+                                aria-label={t('تعديل البند', 'Edit item')}
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-mini-icon-btn is-danger"
+                                onClick={() => deleteItem(item.id)}
+                                aria-label={t('حذف البند', 'Delete item')}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </span>
                           </div>
                         </th>
-                        <td>{getCategoryLabel(item.category)}</td>
-                        <td dir="ltr">{item.date || '—'}</td>
-                        <td className="is-expense sp-tap-cell">
-                          <button
-                            type="button"
-                            className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')}
-                            onClick={() => toggleItemStatus(item.id)}
-                            aria-pressed={isPaid}
-                            title={
-                              isPaid
-                                ? t('مدفوع — اضغط لإعادته كمتوقع', 'Paid — tap to mark planned')
-                                : t('متوقع — اضغط لتسجيله كمدفوع', 'Planned — tap to mark paid')
-                            }
-                          >
-                            <span className="sp-cell-val" dir="ltr">
-                              {formatNum(item.amountEgp)} EGP
-                            </span>
-                            <span className="sp-cell-state">
-                              {isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
-                            </span>
-                          </button>
-                        </td>
-                        <td dir="ltr" className="tr-kwd-cell">
-                          {formatNum(item.amountEgp / kpis.fx, 3)} KWD
-                        </td>
-                        <td>
-                          <div className="tr-row-actions">
-                            <button
-                              type="button"
-                              className="tr-icon-btn"
-                              onClick={() => openEditModal(item)}
-                              aria-label={t('تعديل', 'Edit')}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="tr-icon-btn is-danger"
-                              onClick={() => deleteItem(item.id)}
-                              aria-label={t('حذف', 'Delete')}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
+                        {projectionMonths.map((m) => {
+                          const resolved = resolveEgyptItemForMonth(item, m);
+                          if (!resolved) {
+                            return (
+                              <td key={m} className="is-expense">
+                                —
+                              </td>
+                            );
+                          }
+                          const val = resolved.isPaid ? resolved.actualEgp : resolved.plannedEgp;
+                          return (
+                            <td key={m} className="sp-tap-cell is-expense">
+                              <button
+                                type="button"
+                                className={'sp-cell-tap-btn' + (resolved.isPaid ? ' is-paid' : '')}
+                                aria-pressed={resolved.isPaid}
+                                title={
+                                  resolved.isPaid
+                                    ? t('مدفوع فعلياً — اضغط لإعادته كمتوقع', 'Paid — tap to revert to planned')
+                                    : t('متوقع — اضغط لتحديده كمدفوع فعلياً', 'Planned — tap to mark as paid')
+                                }
+                                onClick={() => toggleItemMonthStatus(item.id, m)}
+                              >
+                                <span className="sp-cell-val" dir="ltr">
+                                  −{formatNum(val)}
+                                </span>
+                                <span className="sp-cell-state">
+                                  {resolved.isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
+                                </span>
+                              </button>
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   })}
-                  <tr className="sp-row-net-total">
-                    <th scope="row" className="sp-sticky-col">
-                      {t('إجمالي البنود المعروضة', 'Total shown')}
+
+                  {/* Total Monthly Expenses Row */}
+                  <tr className="sp-row-expense-total">
+                    <th className="sp-col-item">
+                      <span className="sp-item-label">
+                        <span>{t('إجمالي المصروفات', 'Total expenses')}</span>
+                        <span className="sp-row-badge is-minus" aria-hidden="true">−</span>
+                      </span>
                     </th>
-                    <td>{visibleItems.length} {t('بند', 'items')}</td>
-                    <td>—</td>
-                    <td dir="ltr">
-                      {formatNum(visibleItems.reduce((s, i) => s + i.amountEgp, 0))} EGP
-                    </td>
-                    <td dir="ltr">
-                      {formatNum(visibleItems.reduce((s, i) => s + i.amountEgp / kpis.fx, 0), 3)} KWD
-                    </td>
-                    <td>{kpis.paidPct}%</td>
+                    {forecastMonthTotals.map((col) => (
+                      <td key={col.month} className="is-expense" dir="ltr">
+                        −{formatNum(col.expenseEgp)}
+                      </td>
+                    ))}
+                  </tr>
+
+                  {/* Net Remaining Row */}
+                  <tr className="sp-row-net-total">
+                    <th className="sp-col-item">
+                      <span className="sp-item-label">
+                        <span>{t('صافي المتبقي في مصر', 'Net remaining')}</span>
+                      </span>
+                    </th>
+                    {forecastMonthTotals.map((col) => (
+                      <td key={col.month} className={col.netEgp < 0 ? 'is-negative' : ''} dir="ltr">
+                        {col.netEgp < 0 ? `−${formatNum(Math.abs(col.netEgp))}` : formatNum(col.netEgp)}
+                      </td>
+                    ))}
                   </tr>
                 </tbody>
               </table>
@@ -965,8 +1396,318 @@ export function EgyptTransferTracker({
         )}
         <p className="sp-budget-note">
           {t(
-            'اضغط ضغطة واحدة مباشرة على خلية المبلغ لتحديد البند كمدفوع أو إعادته لحالة متوقع.',
-            'Tap directly on any amount cell once to mark the item as paid or switch it back to planned.',
+            'البنود الشهرية المتكررة تظهر تلقائياً في كل الأشهر القادمة. اضغط ضغطة واحدة على أي خلية لتأكيد الدفع الفعلي أو إعادتها لمتوقع.',
+            'Recurring monthly items appear automatically across upcoming months. Tap any amount cell once to toggle Paid vs Planned.',
+          )}
+        </p>
+      </section>
+
+      {/* =====================================================================
+          TABLE 2: Planned vs. Actual Variance Report (matching Salary & Planning)
+         ===================================================================== */}
+      <section className="sp-budget-section sp-variance-section" aria-label={t('تقرير المخطط مقابل الفعلي — تحويل مصر', 'Planned vs Actual Variance Report')}>
+        <div className="sp-budget-head">
+          <div className="sp-budget-title-group">
+            <span className="sp-budget-kicker">{t('تحليل الأداء والفروقات', 'BUDGET VARIANCE')}</span>
+            <h2>{t('المخطط مقابل الفعلي', 'Planned vs. Actual')}</h2>
+            <span className="sp-budget-brand">{formatMonthLabel(month)} · {month}</span>
+          </div>
+          <div className="sp-budget-tools">
+            <span className="sp-budget-currency">EGP</span>
+            <div className="sp-budget-exports">
+              <button type="button" className="sp-export-btn" onClick={() => void exportVariancePdf()}>
+                <FileText size={14} />
+                <span>PDF</span>
+              </button>
+              <button type="button" className="sp-export-btn" onClick={() => void exportVarianceExcel()}>
+                <Download size={14} />
+                <span>Excel</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Variance Summary Cards matching Salary Table */}
+        <div className="sp-variance-summary">
+          <article className="sp-variance-metric">
+            <span className="sp-variance-metric-label">{t('مبلغ التحويل (الفعلي / المتوقع)', 'Transfer (Actual / Planned)')}</span>
+            <strong className="sp-variance-metric-val">
+              {formatNum(kpis.actualTransferEgp || kpis.budgetEgp)}
+              <small> / {formatNum(kpis.plannedTransferEgp)}</small>
+            </strong>
+            <span className={'sp-variance-metric-diff ' + (kpis.transferVarianceEgp >= 0 ? 'is-good' : 'is-bad')}>
+              {t('الفرق: ', 'Diff: ')}{formatSignedEgp(kpis.transferVarianceEgp)} EGP
+            </span>
+          </article>
+
+          <article className="sp-variance-metric">
+            <span className="sp-variance-metric-label">{t('البنود المخططة', 'Planned items')}</span>
+            <strong className="sp-variance-metric-val">
+              {formatNum(kpis.paidEgp)}
+              <small> / {formatNum(kpis.plannedExpensesEgp)}</small>
+            </strong>
+            <span className={'sp-variance-metric-diff ' + (kpis.expenseVarianceEgp >= 0 ? 'is-good' : 'is-bad')}>
+              {t('وفر/متبقي: ', 'Saved/Left: ')}{formatSignedEgp(kpis.expenseVarianceEgp)} EGP
+            </span>
+          </article>
+
+          <article className="sp-variance-metric">
+            <span className="sp-variance-metric-label">{t('فرق البنود المدفوعة', 'Paid items variance')}</span>
+            <strong className="sp-variance-metric-val">
+              {formatNum(kpis.paidEgp)}
+            </strong>
+            <span className={'sp-variance-metric-diff ' + (kpis.realizedExpenseVarianceEgp >= 0 ? 'is-good' : 'is-bad')}>
+              {t('الفرق عن المتوقع: ', 'Diff vs plan: ')}{formatSignedEgp(kpis.realizedExpenseVarianceEgp)} EGP
+            </span>
+          </article>
+
+          <article className="sp-variance-metric">
+            <span className="sp-variance-metric-label">{t('صافي المتبقي في مصر', 'Net remaining')}</span>
+            <strong className={'sp-variance-metric-val' + (kpis.remainingEgp < 0 ? ' is-negative' : '')}>
+              {formatNum(kpis.remainingEgp)}
+              <small> / {formatNum(kpis.plannedRemainingEgp)}</small>
+            </strong>
+            <span className={'sp-variance-metric-diff ' + (kpis.netVarianceEgp >= 0 ? 'is-good' : 'is-bad')}>
+              {t('الفرق: ', 'Diff: ')}{formatSignedEgp(kpis.netVarianceEgp)} EGP
+            </span>
+          </article>
+        </div>
+
+        {/* Variance Filter Pills */}
+        <div className="sp-variance-filters" role="tablist" aria-label={t('تصفية بنود التقرير', 'Filter variance report')}>
+          {([
+            ['all', t('الكل', 'All')],
+            ['paid', t('المدفوع', 'Paid')],
+            ['planned', t('المتوقع', 'Planned')],
+            ['variance', t('الفروقات فقط', 'Variances')],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={varianceFilter === key}
+              className={'sp-variance-filter-btn' + (varianceFilter === key ? ' is-active' : '')}
+              onClick={() => setVarianceFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="sp-table-frame">
+          <div className="sp-table-wrap">
+            <table className="sp-table sp-variance-table">
+              <thead>
+                <tr>
+                  <th className="sp-col-item">{t('البند', 'Item')}</th>
+                  <th>{t('المتوقع', 'Planned')}</th>
+                  <th>{t('الفعلي', 'Actual')}</th>
+                  <th>{t('الفرق', 'Diff')}</th>
+                  <th className="sp-col-status">{t('الحالة', 'Status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* Transfer row */}
+                <tr className="sp-row-income-total">
+                  <th className="sp-col-item">
+                    <span className="sp-item-label">
+                      <span>{t('مبلغ التحويل الشهري', 'Monthly transfer')}</span>
+                      <span className="sp-row-badge is-plus" aria-hidden="true">+</span>
+                    </span>
+                  </th>
+                  <td dir="ltr">{formatNum(kpis.plannedTransferEgp)}</td>
+                  <td dir="ltr">{formatNum(kpis.actualTransferEgp || kpis.budgetEgp)}</td>
+                  <td className={kpis.transferVarianceEgp > 0 ? 'is-positive' : kpis.transferVarianceEgp < 0 ? 'is-negative' : ''} dir="ltr">
+                    {formatSignedEgp(kpis.transferVarianceEgp)}
+                  </td>
+                  <td className="sp-col-status">
+                    <span className={'sp-variance-pill ' + (detectedFromSalary.usingActual || !isUsingSalaryAutoBudget ? 'is-good' : 'is-muted')}>
+                      {detectedFromSalary.usingActual || !isUsingSalaryAutoBudget ? t('فعلي', 'Actual') : t('متوقع', 'Expected')}
+                    </span>
+                  </td>
+                </tr>
+
+                {varianceRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="sp-variance-empty">
+                      {t('لا توجد بنود مطابقة للتصفية الحالية في هذا الشهر.', 'No items match the current filter for this month.')}
+                    </td>
+                  </tr>
+                ) : (
+                  varianceRows.map((row) => {
+                    const statusMeta = getVarianceStatusMeta(row);
+                    const isEditingThis = editingVarianceId === row.item.id;
+                    const diffTone = !row.isPaid
+                      ? ''
+                      : row.varianceEgp > 0
+                        ? 'is-positive'
+                        : row.varianceEgp < 0
+                          ? 'is-negative'
+                          : '';
+                    const recLabel = getRecurrenceBadge(row.recurrence);
+                    return (
+                      <tr key={row.item.id} className="sp-row-expense-item">
+                        <th className="sp-col-item">
+                          <div className="tr-forecast-item-head">
+                            <div className="tr-item-title-cell">
+                              <strong>
+                                {row.item.title}
+                                {recLabel && <span className="tr-recurrence-pill">{recLabel}</span>}
+                              </strong>
+                              <small>
+                                {[getCategoryLabel(row.item.category), row.item.recipient].filter(Boolean).join(' · ')}
+                              </small>
+                            </div>
+                            <span className="tr-item-mini-actions">
+                              <button
+                                type="button"
+                                className="tr-mini-icon-btn"
+                                onClick={() => openEditModal(row.item)}
+                                aria-label={t('تعديل البند', 'Edit item')}
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-mini-icon-btn is-danger"
+                                onClick={() => deleteItem(row.item.id)}
+                                aria-label={t('حذف البند', 'Delete item')}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </span>
+                          </div>
+                        </th>
+                        <td className="is-expense" dir="ltr">
+                          −{formatNum(row.plannedEgp)}
+                        </td>
+                        <td className="is-expense">
+                          {isEditingThis ? (
+                            <div className="sp-variance-inline-edit">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                autoFocus
+                                value={varianceActualDraft}
+                                onChange={(e) => setVarianceActualDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    saveVarianceActual(row.item.id, month, varianceActualDraft);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingVarianceId(null);
+                                    setVarianceActualDraft('');
+                                  }
+                                }}
+                                aria-label={t('المبلغ الفعلي بالجنيه', 'Actual amount (EGP)')}
+                              />
+                              <button
+                                type="button"
+                                className="sp-inline-act is-save"
+                                aria-label={t('حفظ', 'Save')}
+                                onClick={() => saveVarianceActual(row.item.id, month, varianceActualDraft)}
+                              >
+                                <Check size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="sp-inline-act"
+                                aria-label={t('إلغاء', 'Cancel')}
+                                onClick={() => {
+                                  setEditingVarianceId(null);
+                                  setVarianceActualDraft('');
+                                }}
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="sp-variance-tap-wrap">
+                              <button
+                                type="button"
+                                className={'sp-cell-tap-btn sp-cell-tap-compact' + (row.isPaid ? ' is-paid' : '')}
+                                aria-pressed={row.isPaid}
+                                onClick={() => toggleItemMonthStatus(row.item.id, month)}
+                              >
+                                <span className="sp-cell-val" dir="ltr">
+                                  {row.isPaid ? `−${formatNum(row.actualEgp)}` : '0'}
+                                </span>
+                                <span className="sp-cell-state">
+                                  {row.isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="sp-variance-edit-btn"
+                                title={t('تعديل المبلغ الفعلي', 'Edit actual amount')}
+                                aria-label={t('تعديل المبلغ الفعلي', 'Edit actual amount')}
+                                onClick={() => {
+                                  setEditingVarianceId(row.item.id);
+                                  setVarianceActualDraft(String(row.isPaid ? row.actualEgp : row.plannedEgp));
+                                }}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className={diffTone} dir="ltr">
+                          {formatSignedEgp(row.varianceEgp)}
+                        </td>
+                        <td className="sp-col-status">
+                          <span className={'sp-variance-pill ' + statusMeta.tone}>{statusMeta.label}</span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+
+                {/* Total Expenses Row */}
+                <tr className="sp-row-expense-total">
+                  <th className="sp-col-item">
+                    <span className="sp-item-label">
+                      <span>{t('إجمالي المصروفات', 'Total expenses')}</span>
+                      <span className="sp-row-badge is-minus" aria-hidden="true">−</span>
+                    </span>
+                  </th>
+                  <td className="is-expense" dir="ltr">−{formatNum(kpis.plannedExpensesEgp)}</td>
+                  <td className="is-expense" dir="ltr">−{formatNum(kpis.paidEgp)}</td>
+                  <td className={kpis.expenseVarianceEgp >= 0 ? 'is-positive' : 'is-negative'} dir="ltr">
+                    {formatSignedEgp(kpis.expenseVarianceEgp)}
+                  </td>
+                  <td className="sp-col-status">
+                    <span className="sp-variance-pill is-muted">{kpis.paidPct}%</span>
+                  </td>
+                </tr>
+
+                {/* Net Remaining Row */}
+                <tr className="sp-row-net-total">
+                  <th className="sp-col-item">
+                    <span className="sp-item-label">
+                      <span>{t('صافي المتبقي في مصر', 'Net remaining')}</span>
+                    </span>
+                  </th>
+                  <td dir="ltr">{formatNum(kpis.plannedRemainingEgp)}</td>
+                  <td className={kpis.remainingEgp < 0 ? 'is-negative' : ''} dir="ltr">
+                    {formatNum(kpis.remainingEgp)}
+                  </td>
+                  <td className={kpis.netVarianceEgp >= 0 ? 'is-positive' : 'is-negative'} dir="ltr">
+                    {formatSignedEgp(kpis.netVarianceEgp)}
+                  </td>
+                  <td className="sp-col-status">
+                    <span className={'sp-variance-pill ' + (kpis.remainingEgp >= 0 ? 'is-good' : 'is-bad')}>
+                      {kpis.remainingEgp >= 0 ? t('فائض', 'Surplus') : t('عجز', 'Deficit')}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p className="sp-budget-note">
+          {t(
+            'اضغط على خلية الفعلي لتأكيد السداد، أو اضغط أيقونة القلم بجانبها لإدخال المبلغ الفعلي المدفوع وحساب الفرق تلقائياً.',
+            'Tap the Actual cell to mark paid, or tap the pencil icon beside it to enter the exact paid amount and calculate the variance.',
           )}
         </p>
       </section>
@@ -1094,7 +1835,7 @@ export function EgyptTransferTracker({
         </div>
       )}
 
-      {/* Add / Edit Item Modal */}
+      {/* Add / Edit Recurring or One-Time Spending Item Modal */}
       {modalOpen && (
         <div
           className="aw-backdrop"
@@ -1106,25 +1847,25 @@ export function EgyptTransferTracker({
           <form className="aw-modal" onSubmit={saveItem} noValidate dir={rtl ? 'rtl' : 'ltr'}>
             <header>
               <div>
-                <span className="aw-eyebrow">{t('بند صرف من تحويل مصر', 'EGYPT TRANSFER ITEM')}</span>
-                <h2>{editingId ? t('تعديل البند', 'Edit item') : t('إضافة بند صرف جديد', 'Add spending item')}</h2>
+                <span className="aw-eyebrow">{t('التزام / بند صرف في مصر', 'EGYPT TRANSFER COMMITMENT')}</span>
+                <h2>{editingId ? t('تعديل البند', 'Edit item') : t('إضافة التزام / بند صرف', 'Add spending item')}</h2>
               </div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={t('إغلاق', 'Close')}>
                 <X size={20} />
               </button>
             </header>
             <label>
-              {t('اسم البند', 'Item title')}
+              {t('اسم البند / الالتزام', 'Item title')}
               <input
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder={t('مثال: مصروف البيت في مصر، فاتورة كهرباء...', 'e.g. Family allowance, utilities...')}
+                placeholder={t('مثال: مصروف الأهل، فاتورة كهرباء، قسط شقة...', 'e.g. Family allowance, electricity, installment...')}
                 autoFocus
               />
             </label>
             <div className="aw-form-grid">
               <label>
-                {t('المبلغ', 'Amount')}
+                {t('المبلغ المتوقع', 'Expected amount')}
                 <input
                   type="text"
                   inputMode="decimal"
@@ -1144,48 +1885,127 @@ export function EgyptTransferTracker({
                 </select>
               </label>
             </div>
+
+            {/* Category selector + inline "+ Add new category" */}
+            <div className="tr-modal-cat-field">
+              <div className="tr-modal-cat-label-row">
+                <span>{t('قسم المصروفات (التصنيف)', 'Expense category')}</span>
+                <button
+                  type="button"
+                  className="tr-cat-add-btn"
+                  onClick={() => setAddingCategoryInModal((v) => !v)}
+                >
+                  <FolderPlus size={13} />
+                  <span>{t('قسم جديد', 'New category')}</span>
+                </button>
+              </div>
+              <select value={draftCategory} onChange={(e) => setDraftCategory(e.target.value)}>
+                {allCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {rtl ? cat.ar : cat.en}
+                  </option>
+                ))}
+              </select>
+              {addingCategoryInModal && (
+                <div className="tr-cat-add-row">
+                  <input
+                    type="text"
+                    value={modalCategoryDraft}
+                    onChange={(e) => setModalCategoryDraft(e.target.value)}
+                    placeholder={t('اكتب اسم القسم الجديد...', 'Enter new category name...')}
+                  />
+                  <button
+                    type="button"
+                    className="aw-primary"
+                    onClick={() => handleAddCustomCategory(modalCategoryDraft, true)}
+                  >
+                    <Check size={14} />
+                    <span>{t('إضافة', 'Add')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Recurrence controls matching Salary Plan */}
             <div className="aw-form-grid">
               <label>
-                {t('التصنيف', 'Category')}
+                {t('التكرار', 'Recurrence')}
                 <select
-                  value={draftCategory}
-                  onChange={(e) => setDraftCategory(e.target.value as EgyptTransferCategory)}
+                  value={draftRecurrence}
+                  onChange={(e) => setDraftRecurrence(e.target.value as EgyptTransferRecurrence)}
                 >
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {rtl ? cat.ar : cat.en}
-                    </option>
-                  ))}
+                  <option value="monthly">{t('متكرر شهرياً (كل شهر)', 'Monthly (recurring)')}</option>
+                  <option value="yearly">{t('متكرر سنوياً', 'Yearly (recurring)')}</option>
+                  <option value="once">{t('مرة واحدة (هذا الشهر فقط)', 'Once (this month only)')}</option>
                 </select>
               </label>
               <label>
-                {t('المستفيد / الجهة (اختياري)', 'Recipient (optional)')}
+                {t('المستفيد (اختياري)', 'Recipient (optional)')}
                 <input
                   value={draftRecipient}
                   onChange={(e) => setDraftRecipient(e.target.value)}
-                  placeholder={t('مثال: الوالدة / شقة القاهرة', 'e.g. Parents / Apartment')}
+                  placeholder={t('مثال: الوالدة / الزوجة / البنك', 'e.g. Parents / Bank')}
                 />
               </label>
             </div>
-            <div className="aw-form-grid">
+
+            {draftRecurrence !== 'once' ? (
+              <div className="aw-form-grid">
+                <label>
+                  {t('شهر البداية', 'Start month')}
+                  <input
+                    type="month"
+                    value={draftStartMonth}
+                    onChange={(e) => setDraftStartMonth(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t('شهر النهاية (اختياري)', 'End month (optional)')}
+                  <input
+                    type="month"
+                    value={draftEndMonth}
+                    onChange={(e) => setDraftEndMonth(e.target.value)}
+                  />
+                </label>
+              </div>
+            ) : (
               <label>
                 {t('التاريخ', 'Date')}
                 <input type="date" value={draftDate} onChange={(e) => setDraftDate(e.target.value)} />
               </label>
+            )}
+
+            <div className="aw-form-grid">
               <label>
-                {t('الحالة', 'Status')}
-                <select value={draftStatus} onChange={(e) => setDraftStatus(e.target.value as 'paid' | 'planned')}>
-                  <option value="planned">{t('متوقع / مخطط', 'Planned')}</option>
+                {t(`حالة الصرف لشهر ${formatMonthLabel(month)}`, `Status for ${formatMonthLabel(month)}`)}
+                <select
+                  value={draftStatus}
+                  onChange={(e) => setDraftStatus(e.target.value as 'paid' | 'planned')}
+                >
+                  <option value="planned">{t('متوقع (لم يُصرف بعد)', 'Planned (unpaid)')}</option>
                   <option value="paid">{t('مدفوع فعلياً', 'Paid')}</option>
                 </select>
               </label>
+              {draftStatus === 'paid' && (
+                <label>
+                  {t('المبلغ الفعلي لهذا الشهر (اختياري)', 'Actual paid this month (optional)')}
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={draftActualAmount}
+                    onChange={(e) => setDraftActualAmount(e.target.value)}
+                    placeholder={draftAmount || '0'}
+                  />
+                </label>
+              )}
             </div>
+
             <label>
               {t('ملاحظات (اختياري)', 'Notes (optional)')}
               <input
                 value={draftNotes}
                 onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder={t('تفاصيل إضافية أو مرجع إنستاباي', 'Additional note or reference')}
+                placeholder={t('تفاصيل إضافية...', 'Additional notes...')}
               />
             </label>
             <footer>
@@ -1193,7 +2013,7 @@ export function EgyptTransferTracker({
                 {t('إلغاء', 'Cancel')}
               </button>
               <button type="submit" className="aw-primary">
-                <CalendarDays size={15} />
+                <Check size={16} />
                 <span>{editingId ? t('حفظ التعديل', 'Save changes') : t('إضافة البند', 'Add item')}</span>
               </button>
             </footer>
