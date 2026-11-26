@@ -4,7 +4,8 @@
   "version": "1.6.3",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b --pretty false",
@@ -19,14 +20,18 @@
     "@capacitor/ios": "^8.0.0",
     "@capacitor/local-notifications": "^8.0.0",
     "@capgo/capacitor-native-biometric": "^8.9.3",
+    "@google/genai": "^3.6.1",
+    "@otakit/capacitor-updater": "^3.4.0",
     "@supabase/supabase-js": "^2.57.0",
+    "@types/express": "^5.0.6",
     "exceljs": "^4.4.0",
+    "express": "^5.3.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@otakit/capacitor-updater": "^3.4.0"
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",

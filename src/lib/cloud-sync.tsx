@@ -27,6 +27,8 @@ export const STORAGE_KEYS = [
   'aamaly-control-center-history-v1',
   'aamaly-finance-last-tab',
   'aamaly-employment-decision-profile-v1',
+  'aamaly-egypt-transfer-v1',
+  'aamaly-household-expenses-v1',
   'aamaly-deleted-ids-v1',
 ] as const;
 

@@ -1,0 +1,6 @@
+{
+  "name": "Aamaly — أعمالي",
+  "description": "Personal finance, banking, installments, credit cards, salary planning, Egypt transfers, and household receipt tracking.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
