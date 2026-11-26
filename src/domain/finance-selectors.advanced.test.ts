@@ -14,6 +14,8 @@ import {
   getUpcomingPropertyCharges,
   buildSyncedCardFeeCommitments,
   isCardFeeRecord,
+  resolveInstallmentOwnerShare,
+  computeInstallmentOwnerAmounts,
   type FinanceRecord,
   type CreditCardMoveLite,
 } from './finance-selectors';
@@ -732,6 +734,76 @@ describe('selected financial regression coverage', () => {
     );
     // Only the 2026-11 card fee (8.333) should count in current-month obligations, not 2026-11 + 2026-12 (16.666)
     expect(plans.obligations.KWD).toBeCloseTo(8.333, 3);
+  });
+
+  it('scales linked installments, remaining amounts, and goal obligations by the asset ownership share (< 100%)', () => {
+    const sharedAsset: FinanceRecord = {
+      id: 'shared-villa',
+      title: 'فيلا مشتركة',
+      assetType: 'property',
+      amount: '2000000',
+      currency: 'EGP',
+      date: '2026-01-01',
+      status: 'owned',
+      ownershipSharePercent: '50',
+    };
+    const instUnpaid: FinanceRecord = {
+      id: 'shared-inst-1',
+      title: 'قسط 1',
+      amount: '100000',
+      currency: 'EGP',
+      date: '2026-11-28',
+      status: 'upcoming',
+      scheduleId: 'sched-shared',
+      scheduleType: 'property',
+      assetId: 'shared-villa',
+    };
+    const instOwnerPaid: FinanceRecord = {
+      id: 'shared-inst-2',
+      title: 'قسط 2',
+      amount: '100000',
+      currency: 'EGP',
+      date: '2026-12-28',
+      status: 'upcoming',
+      scheduleId: 'sched-shared',
+      scheduleType: 'property',
+      assetId: 'shared-villa',
+      payments: [{ id: 'p-own', amount: '50000', payer: 'owner', date: '2026-11-20' }],
+    };
+
+    const shareInfo = resolveInstallmentOwnerShare(instUnpaid, [sharedAsset]);
+    expect(shareInfo.share).toBeCloseTo(0.5, 4);
+    expect(shareInfo.ownershipPercent).toBe(50);
+
+    const unpaidAmounts = computeInstallmentOwnerAmounts(instUnpaid, shareInfo.share);
+    expect(unpaidAmounts.fullAmount).toBe(100000);
+    expect(unpaidAmounts.ownerAmount).toBe(50000);
+    expect(unpaidAmounts.ownerPaid).toBe(0);
+    expect(unpaidAmounts.ownerRemaining).toBe(50000);
+    expect(unpaidAmounts.isOwnerPaid).toBe(false);
+
+    const ownerPaidAmounts = computeInstallmentOwnerAmounts(instOwnerPaid, shareInfo.share);
+    expect(ownerPaidAmounts.ownerAmount).toBe(50000);
+    expect(ownerPaidAmounts.ownerPaid).toBe(50000);
+    expect(ownerPaidAmounts.ownerRemaining).toBe(0);
+    expect(ownerPaidAmounts.isOwnerPaid).toBe(true);
+
+    // Goal planning should only reserve the owner's 50% share (50,000 EGP) for instUnpaid, not 100,000 EGP
+    const plans = computeSmartGoalPlans(
+      {
+        money: [{ id: 'egp-bank', title: 'بنك مصر', kind: 'bank', openingBalance: '200000', amount: '200000', currency: 'EGP', date: '2026-11-01' }],
+        wealth: [sharedAsset],
+        installments: [instUnpaid, instOwnerPaid],
+        goals: [],
+      },
+      { 'egp-bank': 200000 },
+      { cards: [], moves: [] },
+      '2026-11-25',
+      0.25,
+      25
+    );
+    expect(plans.obligations.EGP).toBeCloseTo(50000, 2);
+    expect(plans.deployableCash.EGP).toBeCloseTo(100000, 2);
   });
 
 });

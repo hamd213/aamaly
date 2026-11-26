@@ -9386,4 +9386,207 @@
   }
 }
 
+/* ============================================================================
+   WEALTH HEADER ACTIONS + EXCEL IMPORTER MODAL + SHARED OWNERSHIP INDICATORS
+   ============================================================================ */
+.aw-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.aw-import-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(152, 115, 68, 0.42);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF4EC 100%);
+  color: #5A3D1D;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 3px 10px rgba(45, 22, 36, 0.05);
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.aw-import-trigger:hover {
+  border-color: rgba(152, 115, 68, 0.72);
+  background: linear-gradient(180deg, #FFFDF9 0%, #F4E9DA 100%);
+}
+
+.aw-import-trigger:active {
+  transform: scale(0.97);
+}
+
+.imp-modal-backdrop {
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(18px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.imp-modal-shell {
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(32, 16, 26, 0.28);
+  -webkit-overflow-scrolling: touch;
+}
+
+.imp-modal-shell .imp-card {
+  margin: 0;
+  border-radius: 22px;
+}
+
+.imp-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(152, 115, 68, 0.26);
+  background: rgba(255, 255, 255, 0.9);
+  color: #4A2E3D;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.imp-close-btn:hover {
+  background: #F4EBE0;
+}
+
+.imp-close-btn:active {
+  transform: scale(0.95);
+}
+
+.sch-share-banner {
+  display: grid;
+  gap: 3px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(152, 115, 68, 0.36);
+  background: linear-gradient(180deg, #FCF8F2 0%, #F6EDE0 100%);
+  color: #4A3117;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: start;
+}
+
+.sch-share-banner strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #3A2230;
+}
+
+.sch-share-banner span {
+  color: #6B5338;
+  font-weight: 600;
+}
+
+.sch-amt-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #85747B;
+  line-height: 1.25;
+}
+
+.ins-share-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(152, 115, 68, 0.34);
+  background: rgba(246, 237, 224, 0.9);
+  color: #6E4E25;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.theme-dark .aw-import-trigger {
+  background: linear-gradient(180deg, #2A1E26 0%, #20161D 100%);
+  border-color: rgba(201, 162, 107, 0.38);
+  color: #E7C69C;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+.theme-dark .aw-import-trigger:hover {
+  border-color: rgba(201, 162, 107, 0.64);
+  background: linear-gradient(180deg, #33242E 0%, #271B23 100%);
+}
+
+.theme-dark .imp-close-btn {
+  background: rgba(42, 30, 38, 0.92);
+  border-color: rgba(201, 162, 107, 0.28);
+  color: #F3E8DE;
+}
+
+.theme-dark .imp-close-btn:hover {
+  background: #362730;
+}
+
+.theme-dark .sch-share-banner {
+  background: linear-gradient(180deg, rgba(154, 113, 70, 0.18) 0%, rgba(112, 79, 44, 0.14) 100%);
+  border-color: rgba(214, 178, 132, 0.34);
+}
+
+.theme-dark .sch-share-banner strong {
+  color: #F5E6D3;
+}
+
+.theme-dark .sch-share-banner span {
+  color: #D7C1A6;
+}
+
+.theme-dark .sch-amt-sub {
+  color: #B2A2AA;
+}
+
+.theme-dark .ins-share-badge {
+  background: rgba(154, 113, 70, 0.22);
+  border-color: rgba(214, 178, 132, 0.38);
+  color: #EBD0AC;
+}
+
+@media (max-width: 720px) {
+  .aw-hero-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .aw-hero-actions > button {
+    flex: 1 1 0;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .imp-modal-backdrop {
+    padding: max(10px, env(safe-area-inset-top)) 8px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .imp-modal-shell {
+    max-height: calc(100dvh - 20px);
+    border-radius: 18px;
+  }
+}
+
+
 

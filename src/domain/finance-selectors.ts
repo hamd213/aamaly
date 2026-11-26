@@ -49,6 +49,8 @@ export interface FinanceRecord {
   insuranceDate?: string;
   insuranceStatus?: 'paid' | 'upcoming';
   ownershipSharePercent?: string;
+  assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
+  partnerName?: string;
   liabilityAmount?: string;
   plannerType?: 'income' | 'commitment';
   plannerCategory?: string;
