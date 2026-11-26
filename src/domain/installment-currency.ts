@@ -152,6 +152,11 @@ export interface SalaryBudgetSourceRow {
   plannerType?: string;
   recurrence?: string;
   status?: string;
+  related?: string;
+  kind?: string;
+  sourceCardFeeType?: string;
+  sourceSalaryId?: string;
+  sourceSalaryMonth?: string;
   occurrences?: Record<string, { status?: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   isDemo?: boolean;
 }
@@ -161,6 +166,9 @@ export interface SalaryHouseholdCandidate {
   title: string;
   category: string;
   amountKwd: number;
+  expectedKwd: number;
+  actualKwd: number | null;
+  usingActual: boolean;
   currency: string;
   isHomeMatch: boolean;
   isCarMatch: boolean;
@@ -168,11 +176,41 @@ export interface SalaryHouseholdCandidate {
 
 export interface ExtractedHouseholdBudget {
   totalBudget: number;
+  expectedTotalBudget: number;
+  usingActual: boolean;
   carBudget: number;
   matchedTitles: string[];
   candidates: SalaryHouseholdCandidate[];
   usingCustomLinks: boolean;
 }
+
+export interface SalaryEgyptCandidate {
+  id: string;
+  title: string;
+  category: string;
+  amountKwd: number;
+  amountEgp: number;
+  expectedKwd: number;
+  expectedEgp: number;
+  actualKwd: number | null;
+  actualEgp: number | null;
+  usingActual: boolean;
+  currency: string;
+  isEgyptMatch: boolean;
+}
+
+export interface ExtractedEgyptTransferBudget {
+  totalKwd: number;
+  totalEgp: number;
+  expectedTotalKwd: number;
+  expectedTotalEgp: number;
+  usingActual: boolean;
+  matchedTitles: string[];
+  candidates: SalaryEgyptCandidate[];
+  usingCustomLinks: boolean;
+}
+
+const CARD_FEE_TITLE_RE = /مصروفات\s*بطاق[ةه]|رسوم\s*بطاق[ةه]|card\s*fee/i;
 
 const HOUSEHOLD_EXCLUDE_RE =
   /إيجار|ايجار|قسط|أقساط|اقساط|جمعي[ةه]|تحويل|(?:^|[\s\-–·/(])(?:ل|ب)?مصر(?=$|[\s\-–·/)])|فيزا|بطاق[ةه]|ادخار|تأمين|تامين|مقدم\s*عقار|وديع[ةه]|rent|installment|association|transfer|egypt|credit\s*card|visa|saving/i;
@@ -182,6 +220,17 @@ const HOUSEHOLD_HOME_RE =
 
 const HOUSEHOLD_CAR_RE =
   /(?:مصاريف|مصروفات|مصروف|صيان[ةه])\s*ال?سيار|بنزين|وقود|بترول|غسيل\s*سيار|car\s*expense|fuel|petrol|gas/i;
+
+// Strict Arabic word boundaries so "مصر" NEVER matches inside "مصروف" / "مصروفات" / "مصرف".
+const EGYPT_TRANSFER_RE =
+  /تحويل\s*(?:شهري\s*)?(?:ل|إلى|الى)?\s*مصر|تحويلات\s*مصر|(?:^|[\s\-–·/(])(?:ل|ب|إلى|الى)?مصر(?=$|[\s\-–·/)])|\begypt\b|\bremittance\b/i;
+
+function isCardFeeRow(row: SalaryBudgetSourceRow): boolean {
+  if (row.sourceCardFeeType) return true;
+  if (/^card-fee:/i.test(String(row.id ?? ''))) return true;
+  if (/credit-card-obligation:[^:]+:fees/i.test(String(row.related ?? ''))) return true;
+  return CARD_FEE_TITLE_RE.test(String(row.title ?? ''));
+}
 
 function parseNumericAmount(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
@@ -231,29 +280,36 @@ function rowOccursInSalaryMonth(row: SalaryBudgetSourceRow, targetMonth: string,
   return true;
 }
 
-/**
- * Extracts the monthly Household & Car budget directly from the Salary Plan rows for the
- * selected `month`, matching the Salary Table's recurrence, salary-day shift, and per-month
- * occurrence overrides. Supports optional user-selected `linkedIds` for custom row names.
- */
-export function extractHouseholdBudgetFromSalaryPlan({
+function hasNonEmptyValue(val: unknown): boolean {
+  return val !== undefined && val !== null && String(val).trim() !== '';
+}
+
+function collectMonthlySalaryCommitmentRows({
   month,
   salaryRecords,
   commitmentRecords,
-  salaryDay = 25,
-  egpToKwd = null,
-  linkedIds,
+  moneyRecords = [],
+  salaryDay,
 }: {
   month: string;
   salaryRecords: SalaryBudgetSourceRow[];
   commitmentRecords: SalaryBudgetSourceRow[];
-  salaryDay?: number;
-  egpToKwd?: number | null;
-  linkedIds?: string[];
-}): ExtractedHouseholdBudget {
+  moneyRecords?: SalaryBudgetSourceRow[];
+  salaryDay: number;
+}): {
+  id: string;
+  row: SalaryBudgetSourceRow;
+  amount: number;
+  expectedAmount: number;
+  actualAmount: number | null;
+  usingActual: boolean;
+  currency: string;
+  title: string;
+  category: string;
+}[] {
   const dedupedById = new Map<string, SalaryBudgetSourceRow>();
   for (const row of [...(salaryRecords ?? []), ...(commitmentRecords ?? [])]) {
-    if (!row || row.isDemo) continue;
+    if (!row || row.isDemo || isCardFeeRow(row)) continue;
     const inferredType = row.plannerType || (/راتب|salary|wage/i.test(String(row.title ?? '')) ? 'income' : 'commitment');
     if (inferredType === 'income') continue;
     const key = row.id || `${row.title ?? ''}|${row.date ?? ''}|${row.amount ?? ''}`;
@@ -261,44 +317,135 @@ export function extractHouseholdBudgetFromSalaryPlan({
   }
 
   const seenSigs = new Set<string>();
-  const candidates: SalaryHouseholdCandidate[] = [];
+  const rows: {
+    id: string;
+    row: SalaryBudgetSourceRow;
+    amount: number;
+    expectedAmount: number;
+    actualAmount: number | null;
+    usingActual: boolean;
+    currency: string;
+    title: string;
+    category: string;
+  }[] = [];
 
   for (const [id, row] of dedupedById.entries()) {
     if (!rowOccursInSalaryMonth(row, month, salaryDay)) continue;
 
+    const expectedAmount = Math.max(0, parseNumericAmount(row.amount));
     const occ = row.occurrences?.[month];
-    const rawAmount =
-      occ?.actualAmount !== undefined && occ?.actualAmount !== null && String(occ.actualAmount).trim() !== ''
-        ? occ.actualAmount
-        : row.status === 'paid' && row.actualAmount && String(row.actualAmount).trim() !== ''
-          ? row.actualAmount
-          : row.amount;
-    const amt = parseNumericAmount(rawAmount);
-    if (amt <= 0) continue;
+    const occStatus = occ?.status;
+    const occIsPosted = occStatus === 'paid' || occStatus === 'received';
 
-    const cur = String(row.currency || 'KWD').trim().toUpperCase();
-    const sig = `${String(row.title ?? '').trim().toLowerCase()}|${cur}|${amt.toFixed(3)}`;
+    const linkedLedger = (moneyRecords ?? []).find(
+      (entry) =>
+        entry &&
+        !entry.isDemo &&
+        entry.sourceSalaryId === row.id &&
+        (entry.sourceSalaryMonth === month ||
+          (!entry.sourceSalaryMonth && String(entry.date ?? '').slice(0, 7) === month)),
+    );
+
+    let actualAmount: number | null = null;
+    if (occ && occStatus !== 'expected' && hasNonEmptyValue(occ.actualAmount)) {
+      const parsedOcc = parseNumericAmount(occ.actualAmount);
+      if (parsedOcc > 0 || (occIsPosted && parsedOcc >= 0)) {
+        actualAmount = parsedOcc;
+      }
+    } else if (linkedLedger && hasNonEmptyValue(linkedLedger.amount)) {
+      const parsedLedger = parseNumericAmount(linkedLedger.amount);
+      if (parsedLedger > 0) {
+        actualAmount = parsedLedger;
+      }
+    } else if (row.status === 'paid' && hasNonEmptyValue(row.actualAmount)) {
+      const parsedRowActual = parseNumericAmount(row.actualAmount);
+      if (parsedRowActual > 0) {
+        actualAmount = parsedRowActual;
+      }
+    }
+
+    const usingActual = actualAmount !== null;
+    const amount = actualAmount !== null ? actualAmount : expectedAmount;
+    if (expectedAmount <= 0 && (actualAmount === null || actualAmount <= 0)) continue;
+
+    const currency = String(row.currency || 'KWD').trim().toUpperCase();
+    const title = String(row.title ?? '').trim();
+    const category = String(row.plannerCategory || row.category || '').trim();
+    const sig = `${title.toLowerCase()}|${currency}|${expectedAmount.toFixed(3)}|${actualAmount !== null ? actualAmount.toFixed(3) : 'exp'}`;
     if (seenSigs.has(sig)) continue;
     seenSigs.add(sig);
 
-    const amountKwd = cur === 'EGP' && egpToKwd && egpToKwd > 0 ? amt * egpToKwd : amt;
-    const title = String(row.title ?? '').trim();
-    const category = String(row.plannerCategory || row.category || '').trim();
-    const textBlob = `${title} ${category}`;
+    rows.push({
+      id,
+      row,
+      amount,
+      expectedAmount,
+      actualAmount,
+      usingActual,
+      currency,
+      title: title || category || id,
+      category,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * Extracts the monthly Household & Car budget directly from the Salary Plan rows for the
+ * selected `month`. Uses the Expected amount by default and automatically switches to the
+ * Actual amount as soon as one is recorded for that month.
+ */
+export function extractHouseholdBudgetFromSalaryPlan({
+  month,
+  salaryRecords,
+  commitmentRecords,
+  moneyRecords = [],
+  salaryDay = 25,
+  egpToKwd = null,
+  linkedIds,
+}: {
+  month: string;
+  salaryRecords: SalaryBudgetSourceRow[];
+  commitmentRecords: SalaryBudgetSourceRow[];
+  moneyRecords?: SalaryBudgetSourceRow[];
+  salaryDay?: number;
+  egpToKwd?: number | null;
+  linkedIds?: string[];
+}): ExtractedHouseholdBudget {
+  const activeRows = collectMonthlySalaryCommitmentRows({
+    month,
+    salaryRecords,
+    commitmentRecords,
+    moneyRecords,
+    salaryDay,
+  });
+
+  const toKwd = (val: number, cur: string) =>
+    Math.round((cur === 'EGP' && egpToKwd && egpToKwd > 0 ? val * egpToKwd : val) * 1000) / 1000;
+
+  const candidates: SalaryHouseholdCandidate[] = activeRows.map((entry) => {
+    const amountKwd = toKwd(entry.amount, entry.currency);
+    const expectedKwd = toKwd(entry.expectedAmount, entry.currency);
+    const actualKwd = entry.actualAmount !== null ? toKwd(entry.actualAmount, entry.currency) : null;
+    const textBlob = `${entry.title} ${entry.category}`;
     const excluded = HOUSEHOLD_EXCLUDE_RE.test(textBlob);
     const isCarMatch = !excluded && HOUSEHOLD_CAR_RE.test(textBlob);
     const isHomeMatch = !excluded && !isCarMatch && HOUSEHOLD_HOME_RE.test(textBlob);
 
-    candidates.push({
-      id,
-      title: title || category || id,
-      category,
-      amountKwd: Math.round(amountKwd * 1000) / 1000,
-      currency: cur,
+    return {
+      id: entry.id,
+      title: entry.title,
+      category: entry.category,
+      amountKwd,
+      expectedKwd,
+      actualKwd,
+      usingActual: entry.usingActual,
+      currency: entry.currency,
       isHomeMatch,
       isCarMatch,
-    });
-  }
+    };
+  });
 
   const customLinkSet = Array.isArray(linkedIds) && linkedIds.length > 0 ? new Set(linkedIds) : null;
   const matched = customLinkSet
@@ -306,16 +453,114 @@ export function extractHouseholdBudgetFromSalaryPlan({
     : candidates.filter((c) => c.isHomeMatch || c.isCarMatch);
 
   const totalBudget = Math.round(matched.reduce((sum, c) => sum + c.amountKwd, 0) * 1000) / 1000;
+  const expectedTotalBudget = Math.round(matched.reduce((sum, c) => sum + c.expectedKwd, 0) * 1000) / 1000;
+  const usingActual = matched.some((c) => c.usingActual);
   const carBudget = Math.round(
     matched.filter((c) => c.isCarMatch).reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
   ) / 1000;
 
   return {
     totalBudget,
+    expectedTotalBudget,
+    usingActual,
     carBudget,
     matchedTitles: matched.map((c) => c.title),
     candidates,
     usingCustomLinks: Boolean(customLinkSet),
   };
 }
+
+/**
+ * Extracts the monthly Egypt Transfer budget strictly from the Salary Plan rows active
+ * in `month`, using Expected by default and auto-updating to Actual once recorded.
+ * Uses Arabic word-boundary matching so words like "مصروفات" never falsely match "مصر".
+ */
+export function extractEgyptTransferFromSalaryPlan({
+  month,
+  salaryRecords,
+  commitmentRecords,
+  moneyRecords = [],
+  salaryDay = 25,
+  egpToKwd = null,
+  fxRateEgpPerKwd,
+  linkedIds,
+}: {
+  month: string;
+  salaryRecords: SalaryBudgetSourceRow[];
+  commitmentRecords: SalaryBudgetSourceRow[];
+  moneyRecords?: SalaryBudgetSourceRow[];
+  salaryDay?: number;
+  egpToKwd?: number | null;
+  fxRateEgpPerKwd?: number;
+  linkedIds?: string[];
+}): ExtractedEgyptTransferBudget {
+  const fx =
+    typeof fxRateEgpPerKwd === 'number' && Number.isFinite(fxRateEgpPerKwd) && fxRateEgpPerKwd > 0
+      ? fxRateEgpPerKwd
+      : egpToKwd && egpToKwd > 0
+        ? Math.round((1 / egpToKwd) * 100) / 100
+        : 160;
+
+  const activeRows = collectMonthlySalaryCommitmentRows({
+    month,
+    salaryRecords,
+    commitmentRecords,
+    moneyRecords,
+    salaryDay,
+  });
+
+  const toKwd = (val: number, cur: string) =>
+    cur === 'EGP' ? Math.round((val / fx) * 1000) / 1000 : Math.round(val * 1000) / 1000;
+  const toEgp = (val: number, cur: string) =>
+    cur === 'EGP' ? Math.round(val) : Math.round(val * fx);
+
+  const candidates: SalaryEgyptCandidate[] = activeRows.map((entry) => {
+    const amountKwd = toKwd(entry.amount, entry.currency);
+    const amountEgp = toEgp(entry.amount, entry.currency);
+    const expectedKwd = toKwd(entry.expectedAmount, entry.currency);
+    const expectedEgp = toEgp(entry.expectedAmount, entry.currency);
+    const actualKwd = entry.actualAmount !== null ? toKwd(entry.actualAmount, entry.currency) : null;
+    const actualEgp = entry.actualAmount !== null ? toEgp(entry.actualAmount, entry.currency) : null;
+    const textBlob = `${entry.title} ${entry.category}`;
+    const isEgyptMatch = EGYPT_TRANSFER_RE.test(textBlob);
+
+    return {
+      id: entry.id,
+      title: entry.title,
+      category: entry.category,
+      amountKwd,
+      amountEgp,
+      expectedKwd,
+      expectedEgp,
+      actualKwd,
+      actualEgp,
+      usingActual: entry.usingActual,
+      currency: entry.currency,
+      isEgyptMatch,
+    };
+  });
+
+  const customLinkSet = Array.isArray(linkedIds) && linkedIds.length > 0 ? new Set(linkedIds) : null;
+  const matched = customLinkSet
+    ? candidates.filter((c) => customLinkSet.has(c.id))
+    : candidates.filter((c) => c.isEgyptMatch);
+
+  const totalKwd = Math.round(matched.reduce((sum, c) => sum + c.amountKwd, 0) * 1000) / 1000;
+  const totalEgp = Math.round(matched.reduce((sum, c) => sum + c.amountEgp, 0));
+  const expectedTotalKwd = Math.round(matched.reduce((sum, c) => sum + c.expectedKwd, 0) * 1000) / 1000;
+  const expectedTotalEgp = Math.round(matched.reduce((sum, c) => sum + c.expectedEgp, 0));
+  const usingActual = matched.some((c) => c.usingActual);
+
+  return {
+    totalKwd,
+    totalEgp,
+    expectedTotalKwd,
+    expectedTotalEgp,
+    usingActual,
+    matchedTitles: matched.map((c) => c.title),
+    candidates,
+    usingCustomLinks: Boolean(customLinkSet),
+  };
+}
+
 

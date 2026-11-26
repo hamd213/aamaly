@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { parseFlexibleNumber } from '../domain/money';
 import { shiftYearMonth } from '../domain/finance-selectors';
+import { extractEgyptTransferFromSalaryPlan, type SalaryBudgetSourceRow } from '../domain/installment-currency';
 import { useCloudSync } from '../lib/cloud-sync';
 import {
   buildStyledSheetsExcelBlob,
@@ -56,24 +57,16 @@ export interface EgyptTransferMonthBudget {
   transferDate?: string;
   transferChannel?: string;
   notes?: string;
+  manualOverride?: boolean;
 }
 
 interface EgyptTransferStore {
   months: Record<string, EgyptTransferMonthBudget>;
   items: EgyptTransferItem[];
+  linkedSalaryIds?: string[];
 }
 
-interface WorkspaceLikeRecord {
-  id?: string;
-  title?: string;
-  amount?: string;
-  currency?: string;
-  category?: string;
-  plannerCategory?: string;
-  plannerType?: string;
-  recurrence?: string;
-  isDemo?: boolean;
-}
+type WorkspaceLikeRecord = SalaryBudgetSourceRow;
 
 const CATEGORIES: { id: EgyptTransferCategory; ar: string; en: string }[] = [
   { id: 'family', ar: 'مصروف الأهل والأسرة', en: 'Family support' },
@@ -113,6 +106,9 @@ const readStore = (): EgyptTransferStore => {
     return {
       months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
       items: Array.isArray(parsed.items) ? parsed.items : [],
+      linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
+        ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : undefined,
     };
   } catch {
     return { months: {}, items: [] };
@@ -125,6 +121,16 @@ const formatNum = (val: number, decimals = 0) => {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(safe);
+};
+
+const formatShortFxDate = (raw: string | undefined, rtl: boolean): string => {
+  if (!raw) return '';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return new Intl.DateTimeFormat(rtl ? 'ar-KW' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+  }).format(parsed);
 };
 
 const downloadBlob = (blob: Blob, filename: string) => {
@@ -142,11 +148,13 @@ export function EgyptTransferTracker({
   language,
   egpToKwd,
   fxUpdatedAt,
+  salaryDay = 25,
   workspaceRecords,
 }: {
   language: 'ar' | 'en';
   egpToKwd: number | null;
   fxUpdatedAt?: string;
+  salaryDay?: number;
   workspaceRecords: Record<string, WorkspaceLikeRecord[]>;
 }) {
   const rtl = language === 'ar';
@@ -197,57 +205,41 @@ export function EgyptTransferTracker({
     return 160;
   }, [egpToKwd]);
 
-  // Auto-detect monthly Egypt transfer budget from Salary / Commitments records
-  const detectedFromSalary = useMemo(() => {
-    const candidates = [
-      ...(workspaceRecords.salary ?? []),
-      ...(workspaceRecords.commitments ?? []),
-    ].filter((row) => !row.isDemo);
+  // Auto-detect monthly Egypt transfer budget strictly from this month's Salary Plan rows
+  // Uses Expected by default and auto-switches to Actual whenever recorded for this month.
+  const detectedFromSalary = useMemo(
+    () =>
+      extractEgyptTransferFromSalaryPlan({
+        month,
+        salaryRecords: workspaceRecords.salary ?? [],
+        commitmentRecords: workspaceRecords.commitments ?? [],
+        moneyRecords: workspaceRecords.money ?? [],
+        salaryDay,
+        egpToKwd,
+        fxRateEgpPerKwd: liveEgpPerKwd,
+        linkedIds: store.linkedSalaryIds,
+      }),
+    [workspaceRecords, month, salaryDay, egpToKwd, liveEgpPerKwd, store.linkedSalaryIds],
+  );
 
-    const egyptPattern = /تحويل\s*مصر|مصر|egypt/i;
-    let totalKwd = 0;
-    let totalEgp = 0;
-    const matchedTitles: string[] = [];
-
-    for (const row of candidates) {
-      const textBlob = `${row.title ?? ''} ${row.category ?? ''} ${row.plannerCategory ?? ''}`;
-      if (!egyptPattern.test(textBlob)) continue;
-      if (row.plannerType === 'income') continue;
-      const amt = parseFlexibleNumber(row.amount || 0);
-      if (amt <= 0) continue;
-      const cur = (row.currency || 'KWD').toUpperCase();
-      if (cur === 'EGP') {
-        totalEgp += amt;
-        totalKwd += amt / liveEgpPerKwd;
-      } else {
-        totalKwd += amt;
-        totalEgp += amt * liveEgpPerKwd;
-      }
-      if (row.title) matchedTitles.push(row.title);
-    }
-
-    return {
-      totalKwd: Math.round(totalKwd * 1000) / 1000,
-      totalEgp: Math.round(totalEgp),
-      matchedTitles,
-    };
-  }, [workspaceRecords, liveEgpPerKwd]);
+  const savedMonthBudget = store.months[month];
+  const isUsingSalaryAutoBudget = !savedMonthBudget?.manualOverride;
 
   const monthBudget: EgyptTransferMonthBudget = useMemo(() => {
-    const saved = store.months[month];
-    if (saved) return saved;
-    const fx = liveEgpPerKwd;
+    if (savedMonthBudget && savedMonthBudget.manualOverride) return savedMonthBudget;
+    const fx = savedMonthBudget?.fxRateEgpPerKwd || liveEgpPerKwd;
     const kwd = detectedFromSalary.totalKwd;
-    const egp = detectedFromSalary.totalEgp || Math.round(kwd * fx);
+    const egp = kwd > 0 ? Math.round(kwd * fx) : detectedFromSalary.totalEgp;
     return {
       budgetKwd: kwd,
       budgetEgp: egp,
       fxRateEgpPerKwd: fx,
-      transferChannel: '',
-      transferDate: `${month}-01`,
-      notes: '',
+      transferChannel: savedMonthBudget?.transferChannel || '',
+      transferDate: savedMonthBudget?.transferDate || `${month}-01`,
+      notes: savedMonthBudget?.notes || '',
+      manualOverride: false,
     };
-  }, [store.months, month, liveEgpPerKwd, detectedFromSalary]);
+  }, [savedMonthBudget, month, liveEgpPerKwd, detectedFromSalary]);
 
   // Budget form drafts
   const [budgetKwdDraft, setBudgetKwdDraft] = useState('');
@@ -255,6 +247,7 @@ export function EgyptTransferTracker({
   const [budgetEgpDraft, setBudgetEgpDraft] = useState('');
   const [budgetChannelDraft, setBudgetChannelDraft] = useState('');
   const [budgetDateDraft, setBudgetDateDraft] = useState('');
+  const [linkedIdsDraft, setLinkedIdsDraft] = useState<string[]>([]);
 
   const openBudgetEditor = () => {
     setBudgetKwdDraft(monthBudget.budgetKwd ? String(monthBudget.budgetKwd) : '');
@@ -262,7 +255,41 @@ export function EgyptTransferTracker({
     setBudgetEgpDraft(monthBudget.budgetEgp ? String(monthBudget.budgetEgp) : '');
     setBudgetChannelDraft(monthBudget.transferChannel || '');
     setBudgetDateDraft(monthBudget.transferDate || `${month}-01`);
+    setLinkedIdsDraft(
+      store.linkedSalaryIds && store.linkedSalaryIds.length > 0
+        ? store.linkedSalaryIds
+        : detectedFromSalary.candidates.filter((c) => c.isEgyptMatch).map((c) => c.id),
+    );
     setEditingBudget(true);
+  };
+
+  const toggleLinkedSalaryCandidate = (id: string) => {
+    setLinkedIdsDraft((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      const fx = parseFlexibleNumber(budgetFxDraft) || liveEgpPerKwd;
+      const sumKwd = Math.round(
+        detectedFromSalary.candidates
+          .filter((c) => next.includes(c.id))
+          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+      ) / 1000;
+      setBudgetKwdDraft(sumKwd > 0 ? String(sumKwd) : '');
+      setBudgetEgpDraft(sumKwd > 0 ? String(Math.round(sumKwd * fx)) : '');
+      return next;
+    });
+  };
+
+  const syncBudgetFromSalaryPlan = () => {
+    persistStore((prev) => {
+      const nextMonths = { ...prev.months };
+      delete nextMonths[month];
+      return {
+        ...prev,
+        months: nextMonths,
+        linkedSalaryIds: linkedIdsDraft.length > 0 ? linkedIdsDraft : undefined,
+      };
+    });
+    setEditingBudget(false);
+    setNotice(t('تم ربط مبلغ التحويل تلقائياً بجدول الراتب لهذا الشهر.', 'Transfer budget synced automatically from Salary Plan.'));
   };
 
   const saveBudget = (e: FormEvent) => {
@@ -273,8 +300,16 @@ export function EgyptTransferTracker({
     const finalEgp = egpInput > 0 ? Math.round(egpInput) : Math.round(kwd * fx);
     const finalKwd = kwd > 0 ? Math.round(kwd * 1000) / 1000 : Math.round((finalEgp / fx) * 1000) / 1000;
 
+    const linkedSumKwd = Math.round(
+      detectedFromSalary.candidates
+        .filter((c) => linkedIdsDraft.includes(c.id))
+        .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+    ) / 1000;
+    const matchesLinkedSalary = linkedIdsDraft.length > 0 && Math.abs(finalKwd - linkedSumKwd) < 0.005;
+
     persistStore((prev) => ({
       ...prev,
+      linkedSalaryIds: linkedIdsDraft.length > 0 ? linkedIdsDraft : prev.linkedSalaryIds,
       months: {
         ...prev.months,
         [month]: {
@@ -283,11 +318,16 @@ export function EgyptTransferTracker({
           fxRateEgpPerKwd: fx,
           transferChannel: budgetChannelDraft.trim(),
           transferDate: budgetDateDraft || `${month}-01`,
+          manualOverride: !matchesLinkedSalary,
         },
       },
     }));
     setEditingBudget(false);
-    setNotice(t('تم حفظ مبلغ التحويل الشهري بنجاح.', 'Monthly transfer budget saved.'));
+    setNotice(
+      matchesLinkedSalary
+        ? t('تم حفظ وربط مبلغ التحويل بجدول الراتب بنجاح.', 'Transfer budget saved and linked to Salary Plan.')
+        : t('تم حفظ مبلغ التحويل الشهري بنجاح.', 'Monthly transfer budget saved.'),
+    );
   };
 
   const monthItems = useMemo(
@@ -635,7 +675,7 @@ export function EgyptTransferTracker({
               <span className="sp-month-title">{formatMonthLabel(month)}</span>
               <span className="sp-month-sub">
                 {t(`سعر التحويل: 1 د.ك = ${formatNum(kpis.fx, 2)} جنيه`, `Rate: 1 KWD = ${formatNum(kpis.fx, 2)} EGP`)}
-                {fxUpdatedAt ? ` · ${fxUpdatedAt}` : ''}
+                {formatShortFxDate(fxUpdatedAt, rtl) ? ` · ${formatShortFxDate(fxUpdatedAt, rtl)}` : ''}
               </span>
             </div>
             <button
@@ -654,11 +694,24 @@ export function EgyptTransferTracker({
             </button>
           </div>
         </div>
-        {detectedFromSalary.totalKwd > 0 && !store.months[month] && (
+        {detectedFromSalary.matchedTitles.length > 0 && isUsingSalaryAutoBudget && (
+          <p className="tr-autodetect-hint">
+            {detectedFromSalary.usingActual
+              ? t(
+                  `تم التحديث تلقائياً بالمبلغ الفعلي من جدول الراتب (${formatNum(detectedFromSalary.totalKwd, 3)} د.ك ≈ ${formatNum(monthBudget.budgetEgp)} جنيه${Math.abs(detectedFromSalary.totalKwd - detectedFromSalary.expectedTotalKwd) >= 0.001 ? ` · بدلاً من المتوقع ${formatNum(detectedFromSalary.expectedTotalKwd, 3)} د.ك` : ''}).`,
+                  `Auto-updated with Actual amount from Salary Plan (${formatNum(detectedFromSalary.totalKwd, 3)} KWD ≈ ${formatNum(monthBudget.budgetEgp)} EGP${Math.abs(detectedFromSalary.totalKwd - detectedFromSalary.expectedTotalKwd) >= 0.001 ? ` · expected was ${formatNum(detectedFromSalary.expectedTotalKwd, 3)} KWD` : ''}).`,
+                )
+              : t(
+                  `تم سحب المبلغ المتوقع تلقائياً من جدول الراتب (${formatNum(detectedFromSalary.totalKwd, 3)} د.ك ≈ ${formatNum(monthBudget.budgetEgp)} جنيه) — وعند تسجيل مبلغ فعلي سيتحدث تلقائياً.`,
+                  `Auto-synced Expected amount from Salary Plan (${formatNum(detectedFromSalary.totalKwd, 3)} KWD ≈ ${formatNum(monthBudget.budgetEgp)} EGP) — will auto-update once an Actual amount is entered.`,
+                )}
+          </p>
+        )}
+        {detectedFromSalary.matchedTitles.length === 0 && isUsingSalaryAutoBudget && (
           <p className="tr-autodetect-hint">
             {t(
-              `تم سحب مبلغ التحويل تلقائياً من جدول الراتب (${formatNum(detectedFromSalary.totalKwd, 3)} د.ك ≈ ${formatNum(detectedFromSalary.totalEgp)} جنيه). يمكنك تعديله لهذا الشهر من زر "تعديل مبلغ التحويل".`,
-              `Transfer budget auto-detected from your Salary plan (${formatNum(detectedFromSalary.totalKwd, 3)} KWD ≈ ${formatNum(detectedFromSalary.totalEgp)} EGP).`,
+              'لا يوجد بند «تحويل مصر» مسجّل في جدول الراتب لهذا الشهر. يمكنك ربط أي بند من جدول الراتب أو تحديد المبلغ من زر «تعديل مبلغ التحويل».',
+              'No "Egypt transfer" row is active in this month’s Salary Plan. Open "Edit transfer budget" to link a Salary Plan row or set an amount.',
             )}
           </p>
         )}
@@ -673,7 +726,12 @@ export function EgyptTransferTracker({
           </div>
           <strong className="sp-kpi-value">{formatNum(kpis.budgetEgp)}</strong>
           <span className="sp-kpi-sub">
-            {formatNum(kpis.budgetKwd, 3)} KWD {monthBudget.transferChannel ? `· ${monthBudget.transferChannel}` : ''}
+            {formatNum(kpis.budgetKwd, 3)} KWD
+            {isUsingSalaryAutoBudget && detectedFromSalary.matchedTitles.length > 0
+              ? ` · ${detectedFromSalary.usingActual ? t('فعلي من جدول الراتب', 'Actual · Salary Plan') : t('متوقع من جدول الراتب', 'Expected · Salary Plan')}`
+              : monthBudget.transferChannel
+                ? ` · ${monthBudget.transferChannel}`
+                : ''}
           </span>
         </article>
 
@@ -932,6 +990,34 @@ export function EgyptTransferTracker({
                 <X size={20} />
               </button>
             </header>
+            {detectedFromSalary.candidates.length > 0 && (
+              <div className="tr-salary-link-box">
+                <span className="tr-salary-link-title">
+                  {t('اختر البند المسحوب من جدول الراتب لهذا الشهر (اختياري):', 'Select linked Salary Plan row(s) for this month (optional):')}
+                </span>
+                <div className="tr-salary-link-list">
+                  {detectedFromSalary.candidates.map((cand) => {
+                    const checked = linkedIdsDraft.includes(cand.id);
+                    return (
+                      <label key={cand.id} className={'tr-salary-link-option' + (checked ? ' is-checked' : '')}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleLinkedSalaryCandidate(cand.id)}
+                        />
+                        <span className="tr-salary-link-name">
+                          {cand.title}{' '}
+                          <small>
+                            ({cand.usingActual ? t('فعلي', 'Actual') : t('متوقع', 'Expected')})
+                          </small>
+                        </span>
+                        <strong dir="ltr">{formatNum(cand.amountKwd, 3)} KWD</strong>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="aw-form-grid">
               <label>
                 {t('المبلغ المحوّل بالدينار الكويتي (KWD)', 'Transfer amount (KWD)')}
@@ -991,6 +1077,11 @@ export function EgyptTransferTracker({
               </label>
             </div>
             <footer>
+              {!isUsingSalaryAutoBudget && detectedFromSalary.totalKwd > 0 && (
+                <button type="button" className="aw-secondary" onClick={syncBudgetFromSalaryPlan}>
+                  {t('سحب تلقائي من جدول الراتب', 'Auto-sync from Salary Plan')}
+                </button>
+              )}
               <button type="button" className="aw-secondary" onClick={() => setEditingBudget(false)}>
                 {t('إلغاء', 'Cancel')}
               </button>

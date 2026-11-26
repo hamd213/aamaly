@@ -276,12 +276,14 @@ export function HouseholdExpensesTracker({
   };
 
   // Auto-pull monthly Household & Car budget directly from the Salary Plan for the active month
+  // Uses Expected by default and auto-switches to Actual whenever recorded for this month.
   const detectedBudget = useMemo(
     () =>
       extractHouseholdBudgetFromSalaryPlan({
         month,
         salaryRecords: workspaceRecords.salary ?? [],
         commitmentRecords: workspaceRecords.commitments ?? [],
+        moneyRecords: workspaceRecords.money ?? [],
         salaryDay,
         egpToKwd,
         linkedIds: store.linkedSalaryIds,
@@ -290,9 +292,7 @@ export function HouseholdExpensesTracker({
   );
 
   const savedMonthBudget = store.months[month];
-  const isUsingSalaryAutoBudget =
-    !savedMonthBudget ||
-    (!savedMonthBudget.manualOverride && detectedBudget.totalBudget > 0);
+  const isUsingSalaryAutoBudget = !savedMonthBudget?.manualOverride;
 
   const monthBudget: HouseholdMonthBudget = useMemo(() => {
     if (!isUsingSalaryAutoBudget && savedMonthBudget) return savedMonthBudget;
@@ -944,15 +944,20 @@ export function HouseholdExpensesTracker({
             </button>
           </div>
         </div>
-        {detectedBudget.totalBudget > 0 && isUsingSalaryAutoBudget && (
+        {detectedBudget.matchedTitles.length > 0 && isUsingSalaryAutoBudget && (
           <p className="tr-autodetect-hint">
-            {t(
-              `تم سحب ميزانية مصروفات البيت تلقائياً من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${detectedBudget.matchedTitles.length ? ` · ${detectedBudget.matchedTitles.join(' + ')}` : ''}).`,
-              `Household budget auto-synced from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${detectedBudget.matchedTitles.length ? ` · ${detectedBudget.matchedTitles.join(' + ')}` : ''}).`,
-            )}
+            {detectedBudget.usingActual
+              ? t(
+                  `تم التحديث تلقائياً بالمبلغ الفعلي من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${Math.abs(detectedBudget.totalBudget - detectedBudget.expectedTotalBudget) >= 0.001 ? ` · بدلاً من المتوقع ${formatAmt(detectedBudget.expectedTotalBudget, 'KWD')} KWD` : ''}).`,
+                  `Auto-updated with Actual amount from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${Math.abs(detectedBudget.totalBudget - detectedBudget.expectedTotalBudget) >= 0.001 ? ` · expected was ${formatAmt(detectedBudget.expectedTotalBudget, 'KWD')} KWD` : ''}).`,
+                )
+              : t(
+                  `تم سحب المبلغ المتوقع تلقائياً من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD) — وعند تسجيل مبلغ فعلي سيتحدث تلقائياً.`,
+                  `Auto-synced Expected amount from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD) — will auto-update once an Actual amount is entered.`,
+                )}
           </p>
         )}
-        {detectedBudget.totalBudget <= 0 && isUsingSalaryAutoBudget && detectedBudget.candidates.length > 0 && (
+        {detectedBudget.matchedTitles.length === 0 && isUsingSalaryAutoBudget && detectedBudget.candidates.length > 0 && (
           <p className="tr-autodetect-hint">
             {t(
               'لم يتم العثور على بند باسم "مصروفات البيت" في جدول الراتب لهذا الشهر. اضغط "تعديل الميزانية" لاختيار البند المرتبط من جدول الراتب.',
@@ -971,8 +976,11 @@ export function HouseholdExpensesTracker({
           </div>
           <strong className="sp-kpi-value">{formatAmt(kpis.budget, activeCurrency)}</strong>
           <span className="sp-kpi-sub">
-            {isUsingSalaryAutoBudget && detectedBudget.totalBudget > 0
-              ? t(`من جدول الراتب · المصروف ${kpis.usedPct}%`, `From Salary Plan · ${kpis.usedPct}% spent`)
+            {isUsingSalaryAutoBudget && detectedBudget.matchedTitles.length > 0
+              ? t(
+                  `${detectedBudget.usingActual ? 'فعلي من جدول الراتب' : 'متوقع من جدول الراتب'} · المصروف ${kpis.usedPct}%`,
+                  `${detectedBudget.usingActual ? 'Actual · Salary Plan' : 'Expected · Salary Plan'} · ${kpis.usedPct}% spent`,
+                )
               : t(`المصروف منه ${kpis.usedPct}%`, `${kpis.usedPct}% spent`)}
           </span>
         </article>
@@ -1254,7 +1262,12 @@ export function HouseholdExpensesTracker({
                           checked={checked}
                           onChange={() => toggleLinkedSalaryCandidate(cand.id)}
                         />
-                        <span className="tr-salary-link-name">{cand.title}</span>
+                        <span className="tr-salary-link-name">
+                          {cand.title}{' '}
+                          <small>
+                            ({cand.usingActual ? t('فعلي', 'Actual') : t('متوقع', 'Expected')})
+                          </small>
+                        </span>
                         <strong dir="ltr">{formatAmt(cand.amountKwd, 'KWD')} KWD</strong>
                       </label>
                     );

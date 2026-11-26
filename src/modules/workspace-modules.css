@@ -9818,26 +9818,35 @@
 }
 
 /* ==========================================================================
-   Subtabs Multi-Item Mobile Scroll (Salary / Egypt Transfer / Household / EOS)
+   Subtabs Responsive Fit (Salary / Egypt Transfer / Household / EOS & Obligations)
+   Matches .aw-finance-main-tabs equal-column grid so labels never overflow or clip.
    ========================================================================== */
 .aw-finance-subtabs {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  gap: 6px;
-}
-
-.aw-finance-subtabs::-webkit-scrollbar {
-  display: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: visible;
+  gap: 5px;
+  padding: 5px;
 }
 
 .aw-finance-subtabs > button {
-  flex: 1 0 auto;
-  white-space: nowrap;
-  min-height: 42px;
-  padding: 8px 14px;
+  min-width: 0;
+  width: 100%;
+  flex: initial;
+  min-height: 40px;
+  padding: 7px 6px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ==========================================================================
@@ -9850,18 +9859,26 @@
   gap: 10px;
 }
 
+.tr-hero-actions .sp-hero-cta {
+  padding: 0 18px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
 .tr-secondary-cta {
   min-height: 44px;
   padding: 0 15px;
-  border-radius: 13px;
+  border-radius: 999px;
   border: 1px solid rgba(255, 240, 218, 0.34);
   background: rgba(255, 255, 255, 0.12);
   color: #FFFDF9;
   font: inherit;
   font-size: 13.5px;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   cursor: pointer;
   touch-action: manipulation;
@@ -9873,6 +9890,196 @@
   border-color: rgba(255, 240, 218, 0.56);
 }
 
+/* Dedicated tracker month navigation bar & KPI layout */
+.tr-tracker-screen .sp-month-card {
+  display: grid;
+  justify-items: stretch;
+  gap: 10px;
+  padding: 14px 16px;
+  min-height: 0;
+  cursor: default;
+}
+
+.tr-tracker-screen .sp-month-card:active {
+  transform: none;
+}
+
+.tr-tracker-screen .sp-month-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+
+.tr-tracker-screen .sp-month-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.tr-tracker-screen .sp-month-arrow {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(140, 104, 57, 0.24);
+  background: rgba(255, 253, 249, 0.88);
+  color: #2E1926;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.tr-tracker-screen .sp-month-arrow:hover {
+  background: rgba(140, 104, 57, 0.14);
+  border-color: rgba(140, 104, 57, 0.44);
+}
+
+.tr-tracker-screen .sp-month-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-tracker-screen .sp-month-title {
+  font-size: 17px;
+  font-weight: 850;
+  color: #1D1018;
+  line-height: 1.25;
+}
+
+.tr-tracker-screen .sp-month-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6B5760;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tr-tracker-screen .sp-kpi-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.tr-tracker-screen .sp-kpi-currency {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #7A542A;
+  background: rgba(140, 104, 57, 0.12);
+  border: 1px solid rgba(140, 104, 57, 0.18);
+  padding: 2px 7px;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.tr-tracker-screen .sp-kpi-value {
+  display: block;
+  font-size: clamp(20px, 5vw, 26px);
+  font-weight: 900;
+  color: #1D1018;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  direction: ltr;
+  text-align: start;
+}
+
+.tr-tracker-screen .sp-kpi-value.is-good {
+  color: #127A54;
+}
+
+.tr-tracker-screen .sp-kpi-value.is-bad {
+  color: #C0392B;
+}
+
+.tr-tracker-screen .sp-kpi-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6B5760;
+  line-height: 1.4;
+}
+
+.tr-salary-link-box {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(140, 104, 57, 0.24);
+  background: rgba(140, 104, 57, 0.06);
+}
+
+.tr-salary-link-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #4A2D3C;
+}
+
+.tr-salary-link-list {
+  display: grid;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.tr-salary-link-option {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 104, 57, 0.18);
+  background: rgba(255, 253, 249, 0.9);
+  cursor: pointer;
+}
+
+.tr-salary-link-option.is-checked {
+  border-color: #8C6839;
+  background: rgba(140, 104, 57, 0.13);
+}
+
+.tr-salary-link-option input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: #8C6839;
+}
+
+.tr-salary-link-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2A1421;
+}
+
+.tr-salary-link-option strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #7A542A;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .tr-month-right-tools {
   display: flex;
   align-items: center;
@@ -9880,17 +10087,19 @@
 }
 
 .tr-copy-btn {
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 13px;
   border-radius: 11px;
   border: 1px solid rgba(140, 104, 57, 0.28);
   background: rgba(140, 104, 57, 0.08);
   color: #5C3D1F;
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   cursor: pointer;
   touch-action: manipulation;
@@ -9901,10 +10110,13 @@
 }
 
 .tr-autodetect-hint {
-  margin: 10px 0 0;
-  font-size: 12.5px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(140, 104, 57, 0.14);
+  font-size: 12px;
   line-height: 1.5;
   color: #6B5760;
+  text-align: start;
 }
 
 .tr-pct-readout {
@@ -10366,14 +10578,97 @@
   color: #FAF3F6;
 }
 
+.theme-dark .tr-tracker-screen .sp-month-arrow {
+  background: rgba(38, 24, 33, 0.9);
+  border-color: rgba(214, 178, 132, 0.28);
+  color: #F7EFE7;
+}
+
+.theme-dark .tr-tracker-screen .sp-month-title,
+.theme-dark .tr-tracker-screen .sp-kpi-value,
+.theme-dark .tr-salary-link-name {
+  color: #FAF3F6;
+}
+
+.theme-dark .tr-tracker-screen .sp-month-sub,
+.theme-dark .tr-tracker-screen .sp-kpi-sub {
+  color: #BCAAB3;
+}
+
+.theme-dark .tr-tracker-screen .sp-kpi-currency,
+.theme-dark .tr-salary-link-option strong {
+  color: #E5C293;
+  background: rgba(214, 178, 132, 0.14);
+  border-color: rgba(214, 178, 132, 0.28);
+}
+
+.theme-dark .tr-tracker-screen .sp-kpi-value.is-good {
+  color: #7CE2B5;
+}
+
+.theme-dark .tr-tracker-screen .sp-kpi-value.is-bad {
+  color: #F59D96;
+}
+
+.theme-dark .tr-salary-link-box {
+  background: rgba(214, 178, 132, 0.08);
+  border-color: rgba(214, 178, 132, 0.24);
+}
+
+.theme-dark .tr-salary-link-title {
+  color: #EBD0AC;
+}
+
+.theme-dark .tr-salary-link-option {
+  background: rgba(34, 21, 29, 0.85);
+  border-color: rgba(214, 178, 132, 0.22);
+}
+
+.theme-dark .tr-salary-link-option.is-checked {
+  background: rgba(214, 178, 132, 0.18);
+  border-color: #D8B480;
+}
+
 @media (max-width: 720px) {
+  .aw-finance-subtabs {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .aw-finance-subtabs > button {
+    min-height: 42px;
+    padding: 6px 4px;
+    font-size: clamp(9.5px, 2.75vw, 11.5px);
+  }
+
   .tr-hero-actions {
     width: 100%;
+    gap: 8px;
   }
 
   .tr-hero-actions > button {
-    flex: 1 1 140px;
+    flex: 1 1 auto;
+    min-width: 0;
     justify-content: center;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+
+  .tr-tracker-screen .sp-month-card {
+    padding: 12px 13px;
+  }
+
+  .tr-tracker-screen .sp-month-title {
+    font-size: 16px;
+  }
+
+  .tr-month-right-tools {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .tr-copy-btn {
+    width: 100%;
   }
 
   .tr-scan-upload-grid {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   convertInstallmentAmountForAccount,
+  extractEgyptTransferFromSalaryPlan,
   extractHouseholdBudgetFromSalaryPlan,
   isCompatibleInstallmentAccount,
   normalizeParsedReceipt,
@@ -71,6 +72,154 @@ describe('installment-currency helpers', () => {
     expect(result.totalBudget).toBe(385);
     expect(result.carBudget).toBe(45);
     expect(result.matchedTitles).toEqual(['مصروفات البيت', 'بنزين ومصاريف السيارة']);
+  });
+
+  it('never counts credit-card fees ("مصروفات بطاقة") or household rows as Egypt transfer and only sums active-month Egypt transfers', () => {
+    const cardFees12Months = Array.from({ length: 12 }, (_, idx) => ({
+      id: `card-fee:warba:2026-${String(idx + 1).padStart(2, '0')}`,
+      title: 'مصروفات بطاقة وربة',
+      amount: '8.333',
+      currency: 'KWD',
+      recurrence: 'once',
+      date: `2026-${String(idx + 1).padStart(2, '0')}-28`,
+      sourceCardFeeType: 'monthly',
+    }));
+
+    const withoutTransfer = extractEgyptTransferFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      fxRateEgpPerKwd: 175.63,
+      salaryRecords: [
+        { id: 'home-1', title: 'مصروفات البيت', amount: '300', currency: 'KWD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+      ],
+      commitmentRecords: [
+        ...cardFees12Months,
+        { id: 'card-fee:kfh:2026-11', title: 'مصروفات بطاقة بيت التمويل', amount: '25', currency: 'KWD', recurrence: 'once', date: '2026-11-28', sourceCardFeeType: 'annual' },
+      ],
+    });
+
+    expect(withoutTransfer.totalKwd).toBe(0);
+    expect(withoutTransfer.totalEgp).toBe(0);
+    expect(withoutTransfer.matchedTitles).toEqual([]);
+
+    const withTransfer = extractEgyptTransferFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      fxRateEgpPerKwd: 175.63,
+      salaryRecords: [
+        {
+          id: 'egy-1',
+          title: 'تحويل مصر الشهري',
+          amount: '350',
+          currency: 'KWD',
+          plannerType: 'commitment',
+          recurrence: 'monthly',
+          startDate: '2026-01-01',
+          dueDay: 1,
+          occurrences: { '2026-11': { status: 'paid', actualAmount: '400' } },
+        },
+      ],
+      commitmentRecords: cardFees12Months,
+    });
+
+    expect(withTransfer.totalKwd).toBe(400);
+    expect(withTransfer.expectedTotalKwd).toBe(350);
+    expect(withTransfer.usingActual).toBe(true);
+    expect(withTransfer.totalEgp).toBe(Math.round(400 * 175.63));
+    expect(withTransfer.matchedTitles).toEqual(['تحويل مصر الشهري']);
+  });
+
+  it('uses Expected amount by default and automatically switches to Actual when posted (via occurrence or money ledger) for both Egypt Transfer and Household', () => {
+    const baseSalaryRows = [
+      {
+        id: 'egy-row',
+        title: 'تحويل مصر',
+        amount: '350',
+        currency: 'KWD',
+        plannerType: 'commitment',
+        recurrence: 'monthly',
+        startDate: '2026-01-01',
+        dueDay: 1,
+        // Stale actualAmount while status is still expected must be ignored
+        occurrences: { '2026-11': { status: 'expected', actualAmount: '999' } },
+      },
+      {
+        id: 'home-row',
+        title: 'مصروفات البيت',
+        amount: '300',
+        currency: 'KWD',
+        plannerType: 'commitment',
+        recurrence: 'monthly',
+        startDate: '2026-01-01',
+        dueDay: 1,
+      },
+    ];
+
+    // 1. Expected-only state
+    const egyptExpected = extractEgyptTransferFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      fxRateEgpPerKwd: 170,
+      salaryRecords: baseSalaryRows,
+      commitmentRecords: [],
+    });
+    const homeExpected = extractHouseholdBudgetFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      salaryRecords: baseSalaryRows,
+      commitmentRecords: [],
+    });
+
+    expect(egyptExpected.totalKwd).toBe(350);
+    expect(egyptExpected.expectedTotalKwd).toBe(350);
+    expect(egyptExpected.usingActual).toBe(false);
+
+    expect(homeExpected.totalBudget).toBe(300);
+    expect(homeExpected.expectedTotalBudget).toBe(300);
+    expect(homeExpected.usingActual).toBe(false);
+
+    // 2. Actual entered via occurrence (Egypt) and via money ledger (Household)
+    const updatedSalaryRows = [
+      {
+        ...baseSalaryRows[0],
+        occurrences: { '2026-11': { status: 'paid', actualAmount: '410' } },
+      },
+      baseSalaryRows[1],
+    ];
+    const moneyLedger = [
+      {
+        id: 'salary-income-home-row-2026-11',
+        sourceSalaryId: 'home-row',
+        sourceSalaryMonth: '2026-11',
+        amount: '275',
+        currency: 'KWD',
+        date: '2026-11-26',
+      },
+    ];
+
+    const egyptActual = extractEgyptTransferFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      fxRateEgpPerKwd: 170,
+      salaryRecords: updatedSalaryRows,
+      commitmentRecords: [],
+      moneyRecords: moneyLedger,
+    });
+    const homeActual = extractHouseholdBudgetFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      salaryRecords: updatedSalaryRows,
+      commitmentRecords: [],
+      moneyRecords: moneyLedger,
+    });
+
+    expect(egyptActual.totalKwd).toBe(410);
+    expect(egyptActual.expectedTotalKwd).toBe(350);
+    expect(egyptActual.usingActual).toBe(true);
+
+    expect(homeActual.totalBudget).toBe(275);
+    expect(homeActual.expectedTotalBudget).toBe(300);
+    expect(homeActual.usingActual).toBe(true);
   });
 
   it('excludes unpaid credit-card repayment plan rows when the card has zero used balance, while keeping card fees and active-debt plans', () => {

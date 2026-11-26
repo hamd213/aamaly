@@ -3728,7 +3728,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     </section>;
   }
   if (section === 'salary' && salarySubview === 'egypt-transfer') {
-    return <EgyptTransferTracker language={language} egpToKwd={egpToKwd} fxUpdatedAt={fxUpdatedAt} workspaceRecords={all} />;
+    return <EgyptTransferTracker language={language} egpToKwd={egpToKwd} fxUpdatedAt={fxUpdatedAt} salaryDay={salaryDay} workspaceRecords={all} />;
   }
   if (section === 'salary' && salarySubview === 'household') {
     return <HouseholdExpensesTracker language={language} egpToKwd={egpToKwd} salaryDay={salaryDay} workspaceRecords={all} />;
