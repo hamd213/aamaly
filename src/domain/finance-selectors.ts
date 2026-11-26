@@ -693,6 +693,67 @@ export function computePropertyFinancials(
   };
 }
 
+/**
+ * Resolves the user's ownership share fraction (0..1) for an installment or property charge
+ * linked to an asset in `wealth`. Returns 1 when unlinked or 100% owned.
+ */
+export function resolveInstallmentOwnerShare(
+  row: Pick<FinanceRecord, 'assetId' | 'scheduleType' | 'related' | 'title'>,
+  wealthAssets: readonly FinanceRecord[] | undefined
+): { share: number; ownershipPercent: number; asset?: FinanceRecord } {
+  if (!wealthAssets?.length) return { share: 1, ownershipPercent: 100 };
+  let asset = row.assetId ? wealthAssets.find(a => a.id === row.assetId) : undefined;
+  if (!asset && row.scheduleType === 'property') {
+    const key = (row.related || row.title || '').trim().toLocaleLowerCase();
+    if (key) {
+      asset = wealthAssets.find(a => !a.isDemo && a.title.trim().toLocaleLowerCase() === key);
+    }
+  }
+  if (!asset) return { share: 1, ownershipPercent: 100 };
+  const rawPct = parseFlexibleNumber(asset.ownershipSharePercent ?? '100');
+  const ownershipPercent = Number.isFinite(rawPct) && rawPct > 0 ? Math.min(100, rawPct) : 100;
+  return { share: ownershipPercent / 100, ownershipPercent, asset };
+}
+
+/**
+ * Computes the owner's share of a single installment row (full amount, owner share, owner paid, owner remaining).
+ */
+export function computeInstallmentOwnerAmounts(
+  row: Pick<FinanceRecord, 'amount' | 'status' | 'tranches' | 'payments'>,
+  ownerShare: number
+): {
+  fullAmount: number;
+  ownerAmount: number;
+  ownerPaid: number;
+  ownerRemaining: number;
+  isOwnerPaid: boolean;
+} {
+  const safeShare = Number.isFinite(ownerShare) ? Math.max(0, Math.min(1, ownerShare)) : 1;
+  const fullAmount = row.tranches?.length
+    ? sumMoneyValues(row.tranches.map(tranche => tranche.amount || 0))
+    : parseFlexibleNumber(row.amount || 0);
+  const ownerAmount = sumMoneyValues([fullAmount * safeShare]);
+
+  let ownerPaid: number;
+  if (row.payments?.length) {
+    ownerPaid = sumMoneyValues(
+      row.payments
+        .filter(payment => (payment.payer ?? 'owner') === 'owner')
+        .map(payment => payment.amount || 0)
+    );
+  } else if (row.tranches?.length) {
+    ownerPaid = sumMoneyValues([
+      sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * safeShare,
+    ]);
+  } else {
+    ownerPaid = row.status === 'paid' ? ownerAmount : 0;
+  }
+
+  const ownerRemaining = Math.max(0, sumMoneyValues([ownerAmount, -ownerPaid]));
+  const isOwnerPaid = ownerAmount > 0 ? ownerRemaining <= 0.0005 : row.status === 'paid';
+  return { fullAmount, ownerAmount, ownerPaid, ownerRemaining, isOwnerPaid };
+}
+
 const effectiveActualValue = (record: FinanceRecord): string | number => {
   if (record.actualAmount !== undefined && record.actualAmount !== null && String(record.actualAmount).trim() !== '') {
     return record.actualAmount;
@@ -1131,12 +1192,14 @@ export function computeSmartGoalPlans(
     .forEach(row => commitmentMap.set(row.id, row));
 
   const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
+  const wealthAssets = (all.wealth || []).filter(asset => !asset.isDemo);
   const propertyChargeRows = getUpcomingPropertyCharges(all.installments || []);
   propertyChargeRows.forEach(row => {
     const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
     const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
     const cur = row.currency || 'KWD';
-    const amount = parseFlexibleNumber(row.amount || 0);
+    const { share } = resolveInstallmentOwnerShare(row, wealthAssets);
+    const amount = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * share]);
     if (dueMonth === month) add(obligations, cur, amount);
     if (monthsWindow.includes(dueMonth)) {
       add(upcoming3mObligations, cur, amount);
@@ -1183,18 +1246,9 @@ export function computeSmartGoalPlans(
     }
   });
 
-  const installmentRemaining = (row: FinanceRecord) => {
-    if (row.payments?.length) {
-      return Math.max(0, sumMoneyValues([parseFlexibleNumber(row.amount || 0), -sumMoneyValues(row.payments.map(p => p.amount || 0))]));
-    }
-    if (row.tranches?.length) {
-      return sumMoneyValues(row.tranches.filter(part => part.status !== 'collected').map(part => part.amount || 0));
-    }
-    return row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
-  };
-
   (all.installments || []).filter(row => !row.isDemo && row.status !== 'paid').forEach(row => {
-    const rem = installmentRemaining(row);
+    const { share } = resolveInstallmentOwnerShare(row, wealthAssets);
+    const rem = computeInstallmentOwnerAmounts(row, share).ownerRemaining;
     if (rem <= 0) return;
     const cur = row.currency || 'KWD';
     const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);

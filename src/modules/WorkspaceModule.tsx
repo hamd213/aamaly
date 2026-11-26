@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -490,19 +490,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
         addCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
+    const wealthAssets = (all.wealth || []).filter(item => !item.isDemo) as unknown as FinanceRecord[];
     for (const row of (all.installments || []).filter(item => !item.isDemo && item.status !== 'paid' && item.status !== 'completed')) {
-      const amount = row.payments?.length
-        ? Math.max(0, sumMoneyValues([row.amount || 0, ...row.payments.map(payment => -parseFlexibleNumber(payment.amount || 0))]))
-        : row.tranches?.length
-          ? sumMoneyValues(row.tranches.filter(tranche => tranche.status !== 'collected').map(tranche => tranche.amount || 0))
-          : parseFlexibleNumber(row.amount || 0);
+      const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthAssets);
+      const amount = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).ownerRemaining;
+      if (amount <= 0) continue;
       addCurrency(outstandingInstallments, row.currency || 'KWD', amount);
       if (row.date && row.date <= end) addCurrency(dueInstallments, row.currency || 'KWD', amount);
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
-  }, [all.money, all.salary, all.commitments, all.installments, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
@@ -1177,6 +1176,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (section !== 'wealth') return null;
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
   });
+  const [showPropertyImporter, setShowPropertyImporter] = useState(false);
   useEffect(() => {
     if (section !== 'installments') return;
     if (pendingScheduleId) {
@@ -1308,15 +1308,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             }))
           ].map(row => [row.id, row] as const)).values(),
           ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
-          ...(all.installments ?? []).filter(row => {
-            if (row.isDemo) return false;
-            const outstanding = row.payments?.length
-              ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
-              : row.tranches?.length
-                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
-                : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
-            return outstanding > 0.0005;
-          }).map(row => {
+          ...(all.installments ?? []).flatMap(row => {
+            if (row.isDemo) return [];
+            const { share } = resolveInstallmentOwnerShare(
+              row as unknown as FinanceRecord,
+              (all.wealth ?? []) as unknown as FinanceRecord[],
+            );
+            const { ownerRemaining: outstanding } = computeInstallmentOwnerAmounts(
+              row as unknown as FinanceRecord,
+              share,
+            );
+            if (outstanding <= 0.0005) return [];
             const hay = `${row.related || ''} ${row.title || ''} ${row.category || ''}`.toLocaleLowerCase();
             const resolvedCategory = row.rowType === 'maintenance'
               ? 'وديعة صيانة'
@@ -1329,12 +1331,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     : row.scheduleType === 'property' || /عقار|شقة|شقه|فيلا|وحدة|أرض|ارض|property|apartment|villa/.test(hay)
                       ? 'قسط عقاري'
                       : (row.category || 'أقساط أخرى');
-            const outstanding = row.payments?.length
-              ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
-              : row.tranches?.length
-                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
-                : parseFlexibleNumber(row.amount || 0);
-            return {
+            return [{
               ...row,
               amount: outstanding.toFixed(3),
               id: 'commitment-installment-' + row.id,
@@ -1343,7 +1340,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               plannerCategory: resolvedCategory,
               status: 'due',
               details: (row.details || '').trim()
-            };
+            }];
           })
         ]
       : all[section] ?? [];
@@ -1572,10 +1569,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       .sort((a, b) => a.title.localeCompare(b.title));
   }, [records, query, section]);
   const totals = useMemo(() => records.reduce((acc, r) => {
-    if (section === 'installments' && r.status === 'paid') return acc;
-    if (r.amount.trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = sumMoneyValues([acc[r.currency] ?? 0, r.amount]);
+    if (section === 'installments') {
+      const { share } = resolveInstallmentOwnerShare(
+        r as unknown as FinanceRecord,
+        (all.wealth ?? []) as unknown as FinanceRecord[],
+      );
+      const { ownerRemaining } = computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, share);
+      if (ownerRemaining > 0.0005) acc[r.currency] = sumMoneyValues([acc[r.currency] ?? 0, ownerRemaining]);
+      return acc;
+    }
+    if (String(r.amount ?? '').trim() && Number.isFinite(parseFlexibleNumber(r.amount))) acc[r.currency] = sumMoneyValues([acc[r.currency] ?? 0, r.amount]);
     return acc;
-  }, {} as Record<string, number>), [records, section]);
+  }, {} as Record<string, number>), [records, section, all.wealth]);
   const wealthTotals = useMemo(() => (all.wealth ?? []).filter(asset => !asset.isDemo && asset.status !== 'disposed').reduce((acc, asset) => {
     const currency = asset.currency || 'KWD';
     const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
@@ -1758,10 +1763,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!editing) localStorage.removeItem(SALARY_CREATE_DRAFT_KEY);
     setModal(false); setEditing(null); setNotice(text(c('تم حفظ البند في خطة الراتب.','Saved to your salary plan.')));
   };
+  const closeModal = () => {
+    setModal(false);
+    setEditing(null);
+    try {
+      if (section !== 'salary') localStorage.removeItem(CREATE_DRAFT_KEY);
+    } catch { /* ignore storage errors */ }
+  };
   const openCreate = () => {
     const savedDraft = readCreateDraft();
     setEditing(null);
-    setDraft(savedDraft?.draft ?? (section === 'money' ? { ...blankDraft(), kind: 'bank', openingBalance: '0' } : section === 'commitments' ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' } : blankDraft()));
+    const defaultDraft: Draft = section === 'money'
+      ? { ...blankDraft(), kind: 'bank', openingBalance: '0' }
+      : section === 'commitments'
+        ? { ...blankDraft(), category: 'سكن', recurrence: 'monthly', startDate: today(), dueDay: Number(today().slice(-2)), priority: 'essential', endDate: '' }
+        : section === 'wealth'
+          ? { ...blankDraft(), status: 'owned', assetType: 'property', ownershipSharePercent: '100', valuationDate: today() }
+          : { ...blankDraft(), status: statusValues[section]?.[0] ?? 'active' };
+    setDraft(savedDraft?.draft ? { ...defaultDraft, ...savedDraft.draft } : defaultDraft);
     setSchedule({ ...defaultSchedule, ...(savedDraft?.schedule ?? {}) });
     setCommitmentFormExtraOpen(false);
     setNotice(''); setModal(true);
@@ -1808,12 +1827,51 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('عدّل رسوم العقار من تفاصيل جدول العقار حتى لا ينفصل القيد المالي عن حالة السداد.','Edit property charges from the property schedule to keep the ledger entry linked to its payment status.')));
       return;
     }
-    if (!draft.title.trim()) return;
-    if (draft.amount.trim() && (!Number.isFinite(parseFlexibleNumber(draft.amount)) || parseFlexibleNumber(draft.amount) < 0)) { setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.'))); return; }
+    const cleanTitle = String(draft.title ?? '').trim();
+    if (!cleanTitle) {
+      setNotice(text(c('أدخل الاسم أولاً قبل الحفظ.','Enter a name first before saving.')));
+      return;
+    }
+    const rawAmountStr = String(draft.amount ?? '').trim();
+    if (rawAmountStr && (!Number.isFinite(parseFlexibleNumber(rawAmountStr)) || parseFlexibleNumber(rawAmountStr) < 0)) {
+      setNotice(text(c('أدخل مبلغاً صحيحاً غير سالب.','Enter a valid non-negative amount.')));
+      return;
+    }
     if (section === 'commitments' && draft.recurrence !== 'once' && draft.endDate && draft.endDate < draft.date) { setNotice(text(c('تاريخ نهاية التكرار يجب أن يكون بعد تاريخ البداية.','Repeat end date must be on or after the start date.'))); return; }
+    let normalizedWealthFields: Partial<RecordItem> = {};
     if (section === 'wealth') {
-      const share = parseFlexibleNumber(draft.ownershipSharePercent ?? '100');
-      if (!Number.isFinite(share) || share <= 0 || share > 100) { setNotice(text(c('نسبة الملكية يجب أن تكون أكبر من صفر وحتى 100%.','Ownership share must be greater than 0% and no more than 100%.'))); return; }
+      const shareRaw = String(draft.ownershipSharePercent ?? '100').trim() || '100';
+      const share = parseFlexibleNumber(shareRaw);
+      if (!Number.isFinite(share) || share <= 0 || share > 100) {
+        setNotice(text(c('نسبة الملكية يجب أن تكون أكبر من صفر وحتى 100%.','Ownership share must be greater than 0% and no more than 100%.')));
+        return;
+      }
+      const normalizeOptionalNum = (val?: string) => {
+        const trimmed = String(val ?? '').trim();
+        if (!trimmed) return '';
+        const parsed = parseFlexibleNumber(trimmed);
+        return Number.isFinite(parsed) && parsed >= 0 ? String(parsed) : trimmed;
+      };
+      const normalizedPurchase = normalizeOptionalNum(draft.purchaseAmount);
+      const normalizedAmount = rawAmountStr
+        ? String(parseFlexibleNumber(rawAmountStr))
+        : (normalizedPurchase || '0');
+      normalizedWealthFields = {
+        assetType: draft.assetType || 'property',
+        status: statusValues.wealth.includes(draft.status) ? draft.status : 'owned',
+        ownershipSharePercent: String(share),
+        amount: normalizedAmount,
+        purchaseAmount: normalizedPurchase || undefined,
+        liabilityAmount: normalizeOptionalNum(draft.liabilityAmount) || undefined,
+        area: normalizeOptionalNum(draft.area) || undefined,
+        rentalIncomeMonthly: normalizeOptionalNum(draft.rentalIncomeMonthly) || undefined,
+        goldWeightGrams: normalizeOptionalNum(draft.goldWeightGrams) || undefined,
+        investmentUnits: normalizeOptionalNum(draft.investmentUnits) || undefined,
+        investmentAnnualReturn: normalizeOptionalNum(draft.investmentAnnualReturn) || undefined,
+        vehicleYear: normalizeOptionalNum(draft.vehicleYear) || undefined,
+        vehicleOdometer: normalizeOptionalNum(draft.vehicleOdometer) || undefined,
+        valuationDate: draft.valuationDate || draft.date || today(),
+      };
     }
     if (section === 'commitments') {
       const normalizedTitle = draft.title.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
@@ -1903,19 +1961,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('يوجد حساب آخر بالاسم نفسه. اختر اسمًا مميزًا حتى لا تختلط روابط الحركات القديمة.','Another account already uses this name. Choose a unique name to keep legacy transaction links unambiguous.')));
       return;
     }
+    const effectiveWealthAmount = section === 'wealth' ? (normalizedWealthFields.amount ?? rawAmountStr) : draft.amount;
     const valuationChanged = !!editing && section === 'wealth' && (
-      editing.amount !== draft.amount ||
+      editing.amount !== effectiveWealthAmount ||
       (editing.valuationDate || editing.date) !== (draft.valuationDate || draft.date) ||
       (editing.valuationSource || '') !== (draft.valuationSource || '')
     );
     const valuationHistory = section === 'wealth' ? (() => {
       const history = [...(editing?.valuationHistory ?? [])];
-      if (!editing) return [{ date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Initial valuation' }];
+      if (!editing) return [{ date: draft.valuationDate || draft.date || today(), value: effectiveWealthAmount, source: draft.valuationSource || 'Initial valuation' }];
       const previous = { date: editing.valuationDate || editing.date, value: editing.amount, source: editing.valuationSource || 'Previous valuation' };
       const last = history[history.length - 1];
       if (!last || last.date !== previous.date || last.value !== previous.value || last.source !== previous.source) history.push(previous);
       if (valuationChanged) {
-        const current = { date: draft.valuationDate || draft.date, value: draft.amount, source: draft.valuationSource || 'Updated valuation' };
+        const current = { date: draft.valuationDate || draft.date || today(), value: effectiveWealthAmount, source: draft.valuationSource || 'Updated valuation' };
         const latest = history[history.length - 1];
         if (!latest || latest.date !== current.date || latest.value !== current.value || latest.source !== current.source) history.push(current);
       }
@@ -1926,7 +1985,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       toCurrency: transferToAccount.currency,
       convertedAmount: transferFromAccount.currency === transferToAccount.currency ? undefined : parseFlexibleNumber(draft.convertedAmount || 0).toFixed(3),
     } : {};
-    const record: RecordItem = { ...draft, ...transferFields, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : draft.amount, openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: draft.title.trim(), id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())) };
+    const record: RecordItem = { ...draft, ...transferFields, ...normalizedWealthFields, ...(section === 'commitments' ? { recurrence: draft.recurrence || 'once', plannerCategory: draft.category || 'أخرى', startDate: draft.date, dueDay: Math.max(1, Math.min(31, Number(draft.dueDay) || Number((draft.date || '').slice(-2)) || 1)), priority: draft.priority || 'essential', endDate: draft.recurrence !== 'once' ? (draft.endDate || '') : '' } : {}), valuationHistory, country: isAccount && draft.kind === 'bank' ? (draft.country ?? 'KW') : draft.country, amount: isAccount ? (draft.openingBalance ?? draft.amount) : (section === 'wealth' ? effectiveWealthAmount : draft.amount), openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined, title: cleanTitle, id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), updatedAt: new Date().toISOString() };
     const normalizedInstallmentRecord: RecordItem =
       section === 'installments' && editing && editing.status !== 'paid' && record.status === 'overdue' && Boolean(record.date) && record.date >= today()
         ? { ...record, status: 'upcoming' }
@@ -1992,10 +2051,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         };
       });
     } else {
-      updateRecords(editing ? (all[section] ?? []).map(r => r.id === editing.id ? record : r) : [record, ...(all[section] ?? [])]);
+      const currentRows = all[section] ?? [];
+      const nextSectionRows = editing
+        ? currentRows.map(r => r.id === editing.id ? record : r)
+        : [record, ...currentRows];
+      const nextAll: Record<string, RecordItem[]> = {
+        ...all,
+        [section]: nextSectionRows,
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAll));
+        const verifyRaw = localStorage.getItem(STORAGE_KEY);
+        const verifyParsed = verifyRaw ? JSON.parse(verifyRaw) as Record<string, RecordItem[]> : null;
+        if (!verifyParsed || !(verifyParsed[section] ?? []).some(r => r.id === record.id)) {
+          throw new Error('Record verification failed');
+        }
+      } catch {
+        setNotice(text(c('تعذر حفظ السجل على الجهاز. تأكد من مساحة التخزين وحاول مرة أخرى.','Could not save the record on this device. Check storage space and try again.')));
+        return;
+      }
+      setAll(nextAll);
+      if (!editing) setQuery('');
     }
-    if (!editing) localStorage.removeItem(CREATE_DRAFT_KEY);
-    setModal(false); setNotice('');
+    try { localStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* ignore */ }
+    setModal(false);
+    setEditing(null);
+    setNotice(section === 'wealth' ? text(c(editing ? 'تم تحديث بيانات الأصل بنجاح.' : 'تم حفظ الأصل بنجاح.', editing ? 'Asset updated successfully.' : 'Asset saved successfully.')) : '');
   };
   const createSchedule = (event: FormEvent) => {
     event.preventDefault();
@@ -2143,16 +2224,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const finalDate = dueDates[dueDates.length-1];
       rows.forEach(row => { row.associationEnd = finalDate; });
     }
+    const linkedAssetRecord = nextWealth.find(asset => asset.id === assetId);
+    const linkedOwnerShare = linkedAssetRecord
+      ? Math.max(0.0001, Math.min(1, parseFlexibleNumber(linkedAssetRecord.ownershipSharePercent ?? '100') / 100))
+      : 1;
     const initialLedgerEntries: RecordItem[] = !scheduleAccount ? [] : rows.filter(row => row.status === 'paid').flatMap(row => {
       const paymentDate = row.paidDate || row.date;
-      if (row.tranches?.length) return row.tranches.map(tranche => ({ id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + tranche.amount, amount: tranche.amount, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }));
-      return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: row.amount, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
+      if (row.tranches?.length) return row.tranches.map(tranche => {
+        const ownerTrancheAmt = sumMoneyValues([parseFlexibleNumber(tranche.amount || 0) * linkedOwnerShare]).toFixed(3);
+        return { id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id, title: row.title + ' · ' + ownerTrancheAmt, amount: ownerTrancheAmt, currency: row.currency, date: tranche.actualDate || paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title };
+      });
+      const ownerRowAmt = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * linkedOwnerShare]).toFixed(3);
+      return [{ id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: ownerRowAmt, currency: row.currency, date: paymentDate, status: 'completed', details: 'Historical payment posted from installment schedule', related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title }];
     });
     const initialPropertyChargeLedgerEntries: RecordItem[] = schedule.type === 'property' && scheduleAccount ? [
-      { type: 'downPayment' as const, amount: downPaymentAmount, date: schedule.downPaymentDate || draft.date, status: schedule.downPaymentStatus, label: 'مقدم العقار', category: 'مقدم عقار' },
-      { type: 'adminFees' as const, amount: parseFlexibleNumber(schedule.adminFees || 0), date: schedule.adminFeesDate || draft.date, status: schedule.adminFeesStatus, label: 'المصاريف الإدارية', category: 'مصاريف إدارية للعقار' },
-      { type: 'insurance' as const, amount: parseFlexibleNumber(schedule.insuranceFee || 0), date: schedule.insuranceDate || draft.date, status: schedule.insuranceStatus, label: 'تأمين العقار', category: 'تأمين عقار' },
-      { type: 'maintenanceDeposit' as const, amount: parseFlexibleNumber(schedule.maintenanceDeposit || 0), date: schedule.maintenanceDate || draft.date, status: schedule.maintenanceDepositStatus, label: 'وديعة الصيانة', category: 'وديعة صيانة' },
+      { type: 'downPayment' as const, amount: sumMoneyValues([downPaymentAmount * linkedOwnerShare]), date: schedule.downPaymentDate || draft.date, status: schedule.downPaymentStatus, label: 'مقدم العقار', category: 'مقدم عقار' },
+      { type: 'adminFees' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.adminFees || 0) * linkedOwnerShare]), date: schedule.adminFeesDate || draft.date, status: schedule.adminFeesStatus, label: 'المصاريف الإدارية', category: 'مصاريف إدارية للعقار' },
+      { type: 'insurance' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.insuranceFee || 0) * linkedOwnerShare]), date: schedule.insuranceDate || draft.date, status: schedule.insuranceStatus, label: 'تأمين العقار', category: 'تأمين عقار' },
+      { type: 'maintenanceDeposit' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.maintenanceDeposit || 0) * linkedOwnerShare]), date: schedule.maintenanceDate || draft.date, status: schedule.maintenanceDepositStatus, label: 'وديعة الصيانة', category: 'وديعة صيانة' },
     ].filter(charge => charge.status === 'paid' && charge.amount > 0).map(charge => ({
       id: 'property-charge-ledger-' + charge.type + '-' + scheduleId,
       sourcePropertyChargeId: scheduleId,
@@ -2360,14 +2449,34 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const transferFromAccount = draft.kind === 'transfer' ? (all.money ?? []).find(row => row.id === draft.fromAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
   const transferToAccount = draft.kind === 'transfer' ? (all.money ?? []).find(row => row.id === draft.toAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
   const count = records.length;
-  const paid = records.filter(r => ['paid','received','done','completed'].includes(r.status)).length;
+  const paid = section === 'installments'
+    ? records.filter(r => {
+        const { share } = resolveInstallmentOwnerShare(
+          r as unknown as FinanceRecord,
+          (all.wealth ?? []) as unknown as FinanceRecord[],
+        );
+        return computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, share).isOwnerPaid;
+      }).length
+    : records.filter(r => ['paid','received','done','completed'].includes(r.status)).length;
   const scheduleGroups = useMemo(() => {
     const groups = new Map<string, RecordItem[]>();
     for (const row of records) { const key = row.scheduleId ?? row.id; groups.set(key, [...(groups.get(key) ?? []), row]); }
-    return [...groups.entries()].map(([id, rows]) => ({ id, rows, head: rows[0], paidAmount: rows.reduce((sum,r)=>sum+(r.payments?.length ? r.payments.reduce((v,p)=>v+parseFlexibleNumber(p.amount||0),0) : r.tranches?.length ? r.tranches.filter(t=>t.status==='collected').reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0) : r.status==='paid' ? parseFlexibleNumber(r.amount||0) : 0),0), totalAmount: rows.reduce((sum,r)=>sum+(r.tranches?.length?r.tranches.reduce((v,t)=>v+parseFlexibleNumber(t.amount||0),0):parseFlexibleNumber(r.amount||0)),0) }));
-  }, [records]);
+    const wealthList = (all.wealth ?? []) as unknown as FinanceRecord[];
+    return [...groups.entries()].map(([id, rows]) => {
+      const head = rows[0];
+      const { share: ownerShare, ownershipPercent, asset } = resolveInstallmentOwnerShare(head as unknown as FinanceRecord, wealthList);
+      const totalAmount = rows.reduce((sum, r) => sum + (r.tranches?.length ? r.tranches.reduce((v, t) => v + parseFlexibleNumber(t.amount || 0), 0) : parseFlexibleNumber(r.amount || 0)), 0);
+      const paidAmount = rows.reduce((sum, r) => sum + (r.payments?.length ? r.payments.reduce((v, p) => v + parseFlexibleNumber(p.amount || 0), 0) : r.tranches?.length ? r.tranches.filter(t => t.status === 'collected').reduce((v, t) => v + parseFlexibleNumber(t.amount || 0), 0) : r.status === 'paid' ? parseFlexibleNumber(r.amount || 0) : 0), 0);
+      const ownerTotalAmount = sumMoneyValues(rows.map(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).ownerAmount));
+      const ownerPaidAmount = sumMoneyValues(rows.map(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).ownerPaid));
+      const ownerCompletedCount = rows.filter(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).isOwnerPaid).length;
+      return { id, rows, head, paidAmount, totalAmount, ownerShare, ownershipPercent, linkedAssetId: asset?.id, ownerTotalAmount, ownerPaidAmount, ownerCompletedCount };
+    });
+  }, [records, all.wealth]);
   const selectedGroup = scheduleGroups.find(group => group.id === selectedScheduleId);
-  const linkedProperty = selectedGroup?.head.assetId ? (all.wealth ?? []).find(asset => asset.id === selectedGroup.head.assetId) : undefined;
+  const linkedProperty = selectedGroup
+    ? ((all.wealth ?? []).find(asset => asset.id === (selectedGroup.head.assetId || selectedGroup.linkedAssetId)))
+    : undefined;
   const selectedPropertyFinancials = selectedGroup?.head.scheduleType === 'property'
     ? computePropertyFinancials(linkedProperty as unknown as FinanceRecord | undefined, selectedGroup.rows as unknown as FinanceRecord[])
     : undefined;
@@ -2943,30 +3052,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const togglePaid = (rowId: string) => {
     const current = (all.installments ?? []).find(row => row.id === rowId);
     if (!current) return;
-    if (current.status !== 'paid') {
-      const asset = current.assetId ? (all.wealth ?? []).find(row => row.id === current.assetId) : undefined;
-      const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'))) / 100;
-      const ownerPaid = (current.payments ?? []).filter(payment => payment.payer === 'owner').reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
+    const { share } = resolveInstallmentOwnerShare(
+      current as unknown as FinanceRecord,
+      (all.wealth ?? []) as unknown as FinanceRecord[],
+    );
+    const { ownerRemaining, isOwnerPaid } = computeInstallmentOwnerAmounts(current as unknown as FinanceRecord, share);
+    if (!isOwnerPaid) {
       setInstallmentPaymentTarget(current);
       setInstallmentPaymentAccountId('');
       setInstallmentPaymentDate(today());
-      setInstallmentPaymentAmount(String(Math.max(0, parseFlexibleNumber(current.amount || 0) * share - ownerPaid)));
+      setInstallmentPaymentAmount(String(ownerRemaining));
       setInstallmentPaymentPayer('owner');
       return;
     }
     setAll(prev => {
     const latest = (prev.installments ?? []).find(row => row.id === rowId);
     if (!latest) return prev;
-    const current = latest;
+    const currentRow = latest;
     const nextRow = {
-      ...current,
+      ...currentRow,
       status: 'upcoming',
       paidDate: '',
-      tranches: current.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined })),
+      tranches: currentRow.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined })),
       payments: []
     };
     const ledgerEntries: RecordItem[] = [];
-    return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== current.id), ...ledgerEntries] };
+    return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== currentRow.id), ...ledgerEntries] };
     });
   };
   const confirmInstallmentPayment = () => {
@@ -2974,8 +3085,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!target) return;
     const current = (all.installments ?? []).find(row => row.id === target.id);
     if (!current) return;
-    const asset = current.assetId ? (all.wealth ?? []).find(row => row.id === current.assetId) : undefined;
-    const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'))) / 100;
+    const { share, asset } = resolveInstallmentOwnerShare(
+      current as unknown as FinanceRecord,
+      (all.wealth ?? []) as unknown as FinanceRecord[],
+    );
     const isShared = Boolean(asset && share < 1);
     const payer = isShared ? installmentPaymentPayer : 'owner';
     const amount = parseFlexibleNumber(installmentPaymentAmount);
@@ -3001,13 +3114,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const payment = { id: 'payment-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), amount: amount.toFixed(3), payer, date: installmentPaymentDate, accountId: account?.id, paymentMethod } as const;
     const nextPayments = [...payments, payment];
     const nextPaid = alreadyPaid + amount;
+    const nextOwnerPaid = nextPayments.filter(p => (p.payer ?? 'owner') === 'owner').reduce((sum, p) => sum + parseFlexibleNumber(p.amount || 0), 0);
     const fullyPaid = nextPaid + 0.0005 >= total;
+    const ownerPaidNow = nextOwnerPaid + 0.0005 >= total * share;
     setAll(prev => {
       const nextRow = {
         ...current,
         payments: nextPayments,
         status: fullyPaid ? 'paid' : 'upcoming',
-        paidDate: fullyPaid ? installmentPaymentDate : '',
+        paidDate: fullyPaid || (isShared && ownerPaidNow) ? installmentPaymentDate : '',
         accountId: payer === 'owner' && account ? account.id : current.accountId,
         accountName: payer === 'owner' && account ? account.title : current.accountName,
         paymentMethod: payer === 'partner' ? paymentMethod : (account?.title || current.paymentMethod),
@@ -3080,10 +3195,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const downNotesVal = selectedGroup.head.downPaymentNotes || linkedProperty?.downPaymentNotes || '';
     const maintDateVal = selectedGroup.head.maintenanceDate || linkedProperty?.maintenanceDate || '';
     const maintStatusVal = selectedGroup.head.maintenanceDepositStatus || linkedProperty?.maintenanceDepositStatus || 'upcoming';
-    const headlineValue = isProperty ? propertyValue : selectedGroup.totalAmount;
-    const paidValue = isProperty ? propertyPaidAmount : selectedGroup.paidAmount;
-    const remainingValue = isProperty ? Math.max(0, totalPropertyCost - propertyPaidAmount) : Math.max(0, selectedGroup.totalAmount - selectedGroup.paidAmount);
-    const totalBaseForPct = isProperty ? Math.max(1, totalPropertyCost) : Math.max(1, selectedGroup.totalAmount);
+    const ownerShare = selectedGroup.ownerShare;
+    const ownershipPct = selectedGroup.ownershipPercent;
+    const isSharedAsset = ownerShare < 0.9999;
+    const ownerPropertyValue = sumMoneyValues([propertyValue * ownerShare]);
+    const ownerTotalPropertyCost = selectedPropertyFinancials ? selectedPropertyFinancials.ownerTotalCost : sumMoneyValues([totalPropertyCost * ownerShare]);
+    const ownerDownPaymentAmount = sumMoneyValues([downPaymentAmount * ownerShare]);
+    const ownerMaintenanceDepositAmount = sumMoneyValues([maintenanceDepositAmount * ownerShare]);
+    const ownerAdminFeesAmount = sumMoneyValues([adminFeesAmount * ownerShare]);
+    const ownerInsuranceFeeAmount = sumMoneyValues([insuranceFeeAmount * ownerShare]);
+    const headlineValue = isProperty ? ownerPropertyValue : selectedGroup.ownerTotalAmount;
+    const paidValue = isProperty
+      ? (selectedPropertyFinancials ? selectedPropertyFinancials.ownerTotalPaid : sumMoneyValues([propertyPaidAmount * ownerShare]))
+      : selectedGroup.ownerPaidAmount;
+    const remainingValue = isProperty
+      ? (selectedPropertyFinancials ? selectedPropertyFinancials.ownerLiability : Math.max(0, ownerTotalPropertyCost - paidValue))
+      : Math.max(0, sumMoneyValues([selectedGroup.ownerTotalAmount, -selectedGroup.ownerPaidAmount]));
+    const totalBaseForPct = isProperty ? Math.max(1, ownerTotalPropertyCost) : Math.max(1, selectedGroup.ownerTotalAmount);
     const completionPct = Math.min(100, Math.round((paidValue / totalBaseForPct) * 100));
     const hasAreaInTitle = Boolean(areaVal) && selectedScheduleTitle.includes(String(areaVal));
     const heroHeading = areaVal && isProperty && !hasAreaInTitle
@@ -3140,21 +3268,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }] : []),
     ] as (RecordItem & { kind: string })[];
 
-    let unitRunningRemaining = isProperty ? propertyValue : selectedGroup.totalAmount;
+    let unitRunningRemaining = isProperty ? ownerPropertyValue : selectedGroup.ownerTotalAmount;
     const computedRows = rawLedgerRows.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).map((row, index) => {
-      const amount = parseFlexibleNumber(row.amount);
       const isMaintenance = row.kind === 'maintenance' || row.kind === 'maintenance-row';
       const isExtraCharge = row.kind === 'property-charge';
-      const isPaid = row.status === 'paid';
+      const isInstallmentRow = row.kind === 'installment' || row.kind === 'maintenance-row';
+      const fullAmount = parseFlexibleNumber(row.amount);
+      const ownerCalc = isInstallmentRow
+        ? computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, ownerShare)
+        : {
+            fullAmount,
+            ownerAmount: sumMoneyValues([fullAmount * ownerShare]),
+            ownerPaid: row.status === 'paid' ? sumMoneyValues([fullAmount * ownerShare]) : 0,
+            ownerRemaining: row.status === 'paid' ? 0 : sumMoneyValues([fullAmount * ownerShare]),
+            isOwnerPaid: row.status === 'paid',
+          };
+      const amount = ownerCalc.ownerAmount;
+      const isPaid = ownerCalc.isOwnerPaid;
       const isOverdue = !isPaid && Boolean(row.date) && row.date < todayIso;
       let remainingAfter: number;
       if (isProperty && (isMaintenance || isExtraCharge)) {
-        remainingAfter = isPaid ? 0 : amount;
+        remainingAfter = isPaid ? 0 : ownerCalc.ownerRemaining;
       } else {
         unitRunningRemaining = Math.max(0, Math.round((unitRunningRemaining - amount) * 1000) / 1000);
         remainingAfter = unitRunningRemaining;
       }
-      return { row, index, amount, remainingAfter, isPaid, isOverdue, isMaintenance, isExtraCharge };
+      return { row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance, isExtraCharge };
     });
     const paidRowsCount = computedRows.filter(item => item.isPaid).length;
     const unpaidRowsCount = computedRows.length - paidRowsCount;
@@ -3193,17 +3332,29 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
       {notice && <p className="aw-notice" role="status">{notice}</p>}
 
+      {isSharedAsset && (
+        <div className="sch-share-banner" role="note">
+          <strong>{text(c(`نسبة ملكيتك ${ownershipPct}%`,`Your ownership share: ${ownershipPct}%`))}</strong>
+          <span>
+            {text(c(
+              `جميع الأقساط والإجماليات المعروضة محسوبة حسب نصيبك فقط${linkedProperty?.partnerName ? ` (الشريك: ${linkedProperty.partnerName})` : ''}. إجمالي قيمة الجدول كامل (100%): ${fmtCompact(isProperty ? totalPropertyCost : selectedGroup.totalAmount)}.`,
+              `All displayed installments and totals reflect your ${ownershipPct}% share only${linkedProperty?.partnerName ? ` (Partner: ${linkedProperty.partnerName})` : ''}. Full 100% total: ${fmtCompact(isProperty ? totalPropertyCost : selectedGroup.totalAmount)}.`
+            ))}
+          </span>
+        </div>
+      )}
+
       <section className="sch-kpi-row" aria-label={text(c('ملخص الجدول','Schedule summary'))}>
         <article className="sch-kpi-card is-remaining">
-          <span>{text(c('المتبقي','Remaining'))}</span>
+          <span>{text(c(isSharedAsset ? 'المتبقي من نصيبك' : 'المتبقي', isSharedAsset ? 'Your remaining' : 'Remaining'))}</span>
           <strong>{fmtCompact(remainingValue)}</strong>
         </article>
         <article className="sch-kpi-card is-paid">
-          <span>{text(c('المدفوع','Paid'))}</span>
+          <span>{text(c(isSharedAsset ? 'المدفوع من نصيبك' : 'المدفوع', isSharedAsset ? 'Your paid share' : 'Paid'))}</span>
           <strong>{fmtCompact(paidValue)}</strong>
         </article>
         <article className="sch-kpi-card is-total">
-          <span>{text(c(isProperty ? 'قيمة الشقة دون الوديعة' : 'إجمالي الجدول', isProperty ? 'Unit value (excl. deposit)' : 'Schedule total'))}</span>
+          <span>{text(c(isProperty ? (isSharedAsset ? 'نصيبك دون الوديعة' : 'قيمة الشقة دون الوديعة') : (isSharedAsset ? 'إجمالي نصيبك' : 'إجمالي الجدول'), isProperty ? (isSharedAsset ? 'Your share (excl. dep.)' : 'Unit value (excl. deposit)') : (isSharedAsset ? 'Your share total' : 'Schedule total')))}</span>
           <strong>{fmtCompact(headlineValue)}</strong>
         </article>
       </section>
@@ -3220,17 +3371,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             <div className="sch-specs-card">
               <div className="sch-specs-group">
                 <div className="sch-spec-row"><span>{text(c('المساحة','Area'))}</span><strong>{areaVal ? `${areaVal} ${text(c('م²','m²'))}` : '—'}</strong></div>
-                <div className="sch-spec-row"><span>{text(c('قيمة الشقة دون الوديعة','Unit price excl. deposit'))}</span><strong>{fmtCompact(propertyValue)}</strong></div>
+                <div className="sch-spec-row"><span>{text(c(isSharedAsset ? 'نصيبك من الشقة دون الوديعة' : 'قيمة الشقة دون الوديعة', isSharedAsset ? 'Your unit share excl. deposit' : 'Unit price excl. deposit'))}</span><strong>{fmtCompact(ownerPropertyValue)}</strong></div>
                 <div className="sch-spec-row"><span>{text(c('سعر المتر دون الوديعة','Price per m²'))}</span><strong>{effectivePricePerMeter > 0 ? fmtCompact(effectivePricePerMeter) : '—'}</strong></div>
-                <div className="sch-spec-row"><span>{text(c('وديعة الصيانة','Maintenance deposit'))}</span><strong>{fmtCompact(maintenanceDepositAmount)}</strong></div>
-                <div className="sch-spec-row is-bold"><span>{text(c('الإجمالي شامل الوديعة','Total incl. deposit'))}</span><strong>{fmtCompact(totalPropertyCost)}</strong></div>
+                <div className="sch-spec-row"><span>{text(c(isSharedAsset ? 'نصيبك من وديعة الصيانة' : 'وديعة الصيانة', isSharedAsset ? 'Your maintenance deposit' : 'Maintenance deposit'))}</span><strong>{fmtCompact(ownerMaintenanceDepositAmount)}</strong></div>
+                {ownerAdminFeesAmount > 0 && <div className="sch-spec-row"><span>{text(c('المصاريف الإدارية','Admin fees'))}</span><strong>{fmtCompact(ownerAdminFeesAmount)}</strong></div>}
+                {ownerInsuranceFeeAmount > 0 && <div className="sch-spec-row"><span>{text(c('رسوم التأمين','Insurance fee'))}</span><strong>{fmtCompact(ownerInsuranceFeeAmount)}</strong></div>}
+                <div className="sch-spec-row is-bold"><span>{text(c(isSharedAsset ? 'إجمالي نصيبك شامل الوديعة' : 'الإجمالي شامل الوديعة', isSharedAsset ? 'Your total incl. deposit' : 'Total incl. deposit'))}</span><strong>{fmtCompact(ownerTotalPropertyCost)}</strong></div>
+                {isSharedAsset && <div className="sch-spec-row"><span>{text(c('قيمة الشقة كاملة (100%)','Full unit total (100%)'))}</span><strong>{fmtCompact(totalPropertyCost)}</strong></div>}
               </div>
               <div className="sch-specs-divider" />
               <div className="sch-specs-group">
-                <div className="sch-spec-row"><span>{text(c('المقدم','Down payment'))}</span><strong>{fmtCompact(downPaymentAmount)}</strong></div>
+                <div className="sch-spec-row"><span>{text(c(isSharedAsset ? 'نصيبك من المقدم' : 'المقدم', isSharedAsset ? 'Your down payment' : 'Down payment'))}</span><strong>{fmtCompact(ownerDownPaymentAmount)}</strong></div>
                 <div className="sch-spec-row"><span>{text(c('حالة المقدم','Down payment status'))}</span><strong>{downPaid ? text(c('مدفوع','Paid')) : text(c('متوقع','Upcoming'))}</strong></div>
                 <div className="sch-spec-row"><span>{text(c('تاريخ دفع المقدم','Down payment date'))}</span><strong dir="ltr">{downDateVal || '—'}</strong></div>
                 <div className="sch-spec-row"><span>{text(c('تاريخ وديعة الصيانة','Maintenance date'))}</span><strong dir="ltr">{maintDateVal || '—'}</strong></div>
+                {isSharedAsset && <div className="sch-spec-row"><span>{text(c('نسبة ملكيتك','Your ownership'))}</span><strong>{ownershipPct}%{linkedProperty?.partnerName ? ` · ${linkedProperty.partnerName}` : ''}</strong></div>}
               </div>
             </div>
 
@@ -3252,8 +3407,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
               <div className="sch-downpayment-card">
                 <div className="sch-dp-banner">
-                  <span>{text(c('المقدم','Down payment'))}</span>
-                  <strong dir="ltr">{cur} {new Intl.NumberFormat('en-US', { maximumFractionDigits: cur === 'KWD' ? 3 : 0 }).format(downPaymentAmount)}</strong>
+                  <span>{text(c(isSharedAsset ? `نصيبك من المقدم (${ownershipPct}%)` : 'المقدم', isSharedAsset ? `Your down payment (${ownershipPct}%)` : 'Down payment'))}</span>
+                  <strong dir="ltr">{cur} {new Intl.NumberFormat('en-US', { maximumFractionDigits: cur === 'KWD' ? 3 : 0 }).format(ownerDownPaymentAmount)}</strong>
                 </div>
                 <div className="sch-dp-grid">
                   <div className="sch-dp-cell">
@@ -3321,7 +3476,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               </tr>
             </thead>
             <tbody>
-              {filteredRows.length ? filteredRows.map(({ row, index, amount, remainingAfter, isPaid, isOverdue, isMaintenance }) => {
+              {filteredRows.length ? filteredRows.map(({ row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance }) => {
                 const rowKind = row.kind;
                 const typeLabel = rowKind === 'down'
                   ? text(c('مقدم','Down'))
@@ -3353,6 +3508,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     </td>
                     <td className="sch-td-amt" onClick={handleEditRow}>
                       <strong>{fmtCompact(amount)}</strong>
+                      {isSharedAsset && fullAmount > amount + 0.005 && (
+                        <small className="sch-amt-sub">{text(c(`من ${fmtCompact(fullAmount)}`,`of ${fmtCompact(fullAmount)}`))}</small>
+                      )}
                     </td>
                     <td className="sch-td-stat">
                       <div className="sch-stat-stack">
@@ -3584,19 +3742,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       getPropertyScheduleHeads(all.installments ?? []).map(head => [head.scheduleId || head.id, head] as const)
     );
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
+      const wealthList = (all.wealth ?? []) as unknown as FinanceRecord[];
       const scheduled = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
         const matchesMonth = isCardFeeRecord(row)
           ? (row.date || '').slice(0, 7) === targetMonth
           : isDueInPlanningMonthOrOverdue(row.date, targetMonth);
         if (!matchesMonth) return [];
-        const outstanding = row.payments?.length
-          ? Math.max(0, parseFlexibleNumber(row.amount || 0) - row.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0))
-          : row.tranches?.length
-            ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((sum, tranche) => sum + parseFlexibleNumber(tranche.amount || 0), 0)
-            : row.status === 'paid' ? 0 : parseFlexibleNumber(row.amount || 0);
+        const { share, ownershipPercent } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthList);
+        const { ownerAmount, ownerRemaining: outstanding } = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share);
         const paidOccurrence = row.occurrences?.[targetMonth];
         if (outstanding <= 0 && paidOccurrence?.status !== 'paid') return [];
-        const plannedAmount = outstanding > 0 ? outstanding : parseFlexibleNumber(row.amount || 0);
+        const plannedAmount = outstanding > 0 ? outstanding : ownerAmount;
         return [{
           ...row,
           sourceInstallmentId: row.id,
@@ -3610,12 +3766,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           startDate: row.date,
           dueDay: Number(row.date.slice(-2)) || 1,
           status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
-          details: [row.details, 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
+          details: [row.details, share < 1 ? `نصيبك ${ownershipPercent}%` : '', 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
         }];
       });
       const downPayments: RecordItem[] = getPropertyScheduleHeads(all.installments ?? []).filter(row => row.scheduleId).flatMap(row => {
         const date = row.downPaymentDate || row.date;
-        const amount = parseFlexibleNumber(row.downPayment || 0);
+        const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthList);
+        const amount = sumMoneyValues([parseFlexibleNumber(row.downPayment || 0) * share]);
         const paidOccurrence = row.occurrences?.['dp:' + targetMonth] ?? row.occurrences?.[targetMonth];
         // Skip historically paid down payments unless explicitly toggled for this planning month
         if (!date || !isDueInPlanningMonthOrOverdue(date, targetMonth) || amount <= 0 || (row.downPaymentStatus === 'paid' && paidOccurrence?.status !== 'paid')) return [];
@@ -3644,14 +3801,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           Boolean(row.scheduleId) && isDueInPlanningMonthOrOverdue(row.date || '', targetMonth))
         .map((row): RecordItem => {
           const headRow = propertyHeadsBySchedule.get(row.sourcePropertyChargeId || row.scheduleId || row.id);
+          const { share } = resolveInstallmentOwnerShare((headRow ?? row) as unknown as FinanceRecord, wealthList);
+          const scaledChargeAmount = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * share]).toFixed(3);
           const chargeOccKey = 'charge:' + (row.sourcePropertyChargeType || 'fee') + ':' + targetMonth;
           const paidOccurrence = headRow?.occurrences?.[chargeOccKey] ?? row.occurrences?.[chargeOccKey] ?? row.occurrences?.[targetMonth];
           return {
             ...row,
+            amount: scaledChargeAmount,
             sourcePropertyChargeId: headRow?.id || row.sourcePropertyChargeId || row.id,
             related: row.related || row.title,
             status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
-            actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || row.amount) : undefined,
+            actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || scaledChargeAmount) : undefined,
             paidDate: paidOccurrence?.paidDate,
             accountId: paidOccurrence?.accountId,
             details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',

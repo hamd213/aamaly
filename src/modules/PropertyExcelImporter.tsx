@@ -23,11 +23,12 @@ type Props = {
   }) => void;
   onOpenSchedule?: (scheduleId: string) => void;
   onViewAsset?: (assetId: string) => void;
+  onClose?: () => void;
 };
 
 const CURRENCIES = ['EGP', 'KWD', 'USD', 'SAR', 'AED', 'EUR', 'GBP'] as const;
 
-export function PropertyExcelImporter({ language, onImport, onOpenSchedule, onViewAsset }: Props) {
+export function PropertyExcelImporter({ language, onImport, onOpenSchedule, onViewAsset, onClose }: Props) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => (rtl ? ar : en);
 
@@ -420,6 +421,16 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule, onVi
             )}
           </p>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            className="imp-close-btn"
+            onClick={onClose}
+            aria-label={text('إغلاق', 'Close')}
+          >
+            <X size={18} />
+          </button>
+        )}
       </div>
 
       {/* Visible status / success feedback right below the header */}
