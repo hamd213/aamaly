@@ -319,7 +319,7 @@ const readEmploymentProfile = (): EmploymentProfile => {
         ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
         : []
     );
-    const officialHolidayDates = [...new Set([...KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date), ...(parsed.officialHolidayDates || [])])];
+    const officialHolidayDates = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
     const leaveBreakdown = computeEmploymentLeaveBreakdown(legacy, officialHolidayDates);
     const normalizedVacations = legacy.map((item, index) => {
       const valid = isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate;
