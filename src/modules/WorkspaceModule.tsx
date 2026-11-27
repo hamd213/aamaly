@@ -4572,6 +4572,96 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
       }
     };
+    const exportLeaveEntitlementPdf = async (month: string) => {
+      const monthIndex = projectionMonths.indexOf(month);
+      if (monthIndex < 0) return;
+      const leaves = payrollLeaves.filter(leave => leave.startDate.slice(0, 7) === month);
+      if (!leaves.length) return;
+      const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
+      if (previewWindow) previewWindow.opener = null;
+      try {
+        const monthItemsForPdf = projectionItemsByMonth[monthIndex] || [];
+        const incomeRows = monthItemsForPdf.filter(item => item.plannerType === 'income' && !String(item.id).startsWith('leave-pay:'));
+        const basicRows = incomeRows.filter(isPayrollBasic);
+        const allowanceRows = incomeRows.filter(isPayrollAllowance);
+        const deductions = monthItemsForPdf.filter(item => item.plannerType === 'commitment' && /خصم|استقطاع|deduction/i.test(payrollText(item)));
+        const basicTotal = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+          payrollBasicSalary ||
+          sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)));
+        const allowancesTotal = allowanceRows.length
+          ? sumMoneyValues(allowanceRows.map(item => effectiveRowAmount(item)))
+          : parseFlexibleNumber(payrollProfile.fixedAllowances || 0);
+        const leaveTotal = leavePayByMonth(month);
+        const deductionTotal = sumMoneyValues(deductions.map(item => effectiveRowAmount(item)));
+        const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, leaveTotal]);
+        const netTotal = grossTotal - deductionTotal;
+        const pdfRows: StyledPdfTableRow[] = [
+          { kind: 'section', cells: [text(c('بيانات الموظف والشركة','Employee & company details'))] },
+          { cells: [text(c('اسم الموظف','Employee name')), payrollProfile.employeeName || '—', ''] },
+          { cells: [text(c('الشركة','Company')), payrollProfile.companyName || '—', ''] },
+          { cells: [text(c('الإدارة / القسم','Department')), payrollProfile.department || '—', ''] },
+          { cells: [text(c('المسمى الوظيفي','Job title')), payrollProfile.jobTitle || '—', ''] },
+          { kind: 'section', cells: [text(c('تفاصيل الإجازة','Leave details'))] },
+        ];
+        leaves.forEach(leave => {
+          const leaveIndex = payrollLeaves.findIndex(item => item.id === leave.id);
+          const breakdown = payrollLeaveBreakdown[leaveIndex];
+          pdfRows.push({ cells: [text(c('نوع الإجازة','Leave type')), leave.type === 'official' ? text(c('عطلة رسمية مدفوعة','Paid official holiday')) : text(c('إجازة سنوية','Annual leave')), ''] });
+          pdfRows.push({ cells: [text(c('الفترة','Period')), leave.startDate + ' – ' + leave.endDate, ''] });
+          pdfRows.push({ cells: [text(c('إجمالي أيام الفترة','Calendar days')), String(breakdown.totalCalendarDays), ''] });
+          pdfRows.push({ cells: [text(c('أيام الجمعة المستبعدة','Fridays excluded')), String(breakdown.fridaysExcluded), ''] });
+          pdfRows.push({ cells: [text(c('أيام الإجازة المدفوعة','Paid leave days')), String(breakdown.paidDays), ''] });
+          pdfRows.push({ cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), String(breakdown.officialHolidays), ''] });
+          pdfRows.push({ cells: [text(c('أيام الإجازة السنوية المحتسبة','Annual leave days deducted')), String(breakdown.annualLeaveDays), ''] });
+          if (leave.reason) pdfRows.push({ cells: [text(c('سبب الإجازة','Leave reason')), leave.reason, ''] });
+          if (leave.notes) pdfRows.push({ cells: [text(c('ملاحظات','Notes')), leave.notes, ''] });
+        });
+        pdfRows.push({ kind: 'section', cells: [text(c('مفردات الراتب والبدلات','Salary & allowances breakdown'))] });
+        pdfRows.push({ cells: [text(c('الراتب الأساسي','Basic salary')), text(c('القيمة الشهرية','Monthly amount')), basicTotal.toFixed(3)] });
+        allowanceRows.forEach(item => pdfRows.push({
+          cells: [item.title, item.category || item.plannerCategory || text(c('بدل','Allowance')), effectiveRowAmount(item).toFixed(3)]
+        }));
+        if (!allowanceRows.length && parseFlexibleNumber(payrollProfile.fixedAllowances || 0) > 0) {
+          pdfRows.push({ cells: [text(c('إجمالي البدلات المسجل','Recorded total allowances')), text(c('لم تُسجل البدلات كلٌ على حدة','Allowances are not itemized')), parseFlexibleNumber(payrollProfile.fixedAllowances).toFixed(3)] });
+        }
+        const annualDaysForMonth = leaves.reduce((sum, leave) => {
+          const index = payrollLeaves.findIndex(item => item.id === leave.id);
+          return sum + (leave.type === 'annual' ? payrollLeaveBreakdown[index]?.annualLeaveDays || 0 : 0);
+        }, 0);
+        pdfRows.push({
+          cells: [
+            text(c('مستحقات الإجازة','Leave entitlement')),
+            payrollBasicSalary > 0 ? String(annualDaysForMonth) + ' × ' + payrollBasicSalary.toFixed(3) + ' ÷ 26' : text(c('الراتب الأساسي غير مسجل','Basic salary not recorded')),
+            leaveTotal.toFixed(3),
+          ]
+        });
+        if (deductions.length) {
+          pdfRows.push({ kind: 'section', cells: [text(c('الاستقطاعات','Deductions'))] });
+          deductions.forEach(item => pdfRows.push({
+            cells: [item.title, item.details || item.category || '—', effectiveRowAmount(item).toFixed(3)]
+          }));
+        }
+        pdfRows.push({ kind: 'total', cells: [text(c('الإجمالي قبل الاستقطاعات','Gross total')), '', grossTotal.toFixed(3)] });
+        pdfRows.push({ kind: 'total', cells: [text(c('صافي المستحق','Net payable')), '', netTotal.toFixed(3)] });
+        const blob = await buildStyledTablePdfBlob({
+          title: text(c('استمارة استحقاق إجازة','Leave entitlement form')),
+          subtitle: formatPlanningMonthLabel(month) + ' · ' + month + ' · KWD',
+          summaryMetrics: [
+            { label: text(c('الراتب الأساسي','Basic salary')), value: basicTotal.toFixed(3) },
+            { label: text(c('إجمالي البدلات','Total allowances')), value: allowancesTotal.toFixed(3) },
+            { label: text(c('مستحق الإجازة','Leave entitlement')), value: leaveTotal.toFixed(3), tone: 'bronze' },
+            { label: text(c('الصافي','Net payable')), value: netTotal.toFixed(3), tone: 'green' },
+          ],
+          headers: [text(c('البند','Item')), text(c('البيان','Details')), text(c('القيمة (د.ك)','Amount (KWD)'))],
+          rows: pdfRows,
+          rtl,
+        });
+        await shareOrDownloadFile(blob, 'aamaly-leave-entitlement-' + month + '.pdf', 'Aamaly leave entitlement', previewWindow);
+      } catch {
+        if (previewWindow && !previewWindow.closed) previewWindow.close();
+        setNotice(text(c('تعذر إنشاء ملف استحقاق الإجازة PDF.','Could not create the leave entitlement PDF.')));
+      }
+    };
     const formatPlanningMonthLabel = (ym: string) => {
       const [yStr, mStr] = ym.split('-');
       const y = Number(yStr);
