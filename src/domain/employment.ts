@@ -30,23 +30,33 @@ export interface KuwaitOfficialHoliday {
   provisional?: boolean;
 }
 export const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
+  { date: '2026-01-01', name: 'رأس السنة الميلادية' },
+  { date: '2026-01-18', name: 'الإسراء والمعراج' },
+  { date: '2026-02-25', name: 'العيد الوطني' },
+  { date: '2026-02-26', name: 'عيد التحرير' },
+  { date: '2026-03-19', name: 'عيد الفطر' },
+  { date: '2026-03-20', name: 'عطلة عيد الفطر' },
+  { date: '2026-03-21', name: 'عطلة عيد الفطر' },
+  { date: '2026-03-22', name: 'عطلة عيد الفطر' },
   { date: '2026-05-26', name: 'وقفة عرفة' },
   { date: '2026-05-27', name: 'عيد الأضحى' },
   { date: '2026-05-28', name: 'عطلة عيد الأضحى' },
   { date: '2026-05-29', name: 'عطلة عيد الأضحى' },
   { date: '2026-06-16', name: 'رأس السنة الهجرية' },
-  { date: '2027-01-05', name: 'الإسراء والمعراج', provisional: true },
+  { date: '2026-08-27', name: 'المولد النبوي' },
+  { date: '2027-01-06', name: 'الإسراء والمعراج', provisional: true },
   { date: '2027-02-25', name: 'العيد الوطني' },
   { date: '2027-02-26', name: 'عيد التحرير' },
-  { date: '2027-03-09', name: 'عيد الفطر', provisional: true },
-  { date: '2027-03-10', name: 'عطلة عيد الفطر', provisional: true },
+  { date: '2027-03-10', name: 'عيد الفطر', provisional: true },
   { date: '2027-03-11', name: 'عطلة عيد الفطر', provisional: true },
+  { date: '2027-03-12', name: 'عطلة عيد الفطر', provisional: true },
   { date: '2027-05-16', name: 'وقفة عرفة', provisional: true },
   { date: '2027-05-17', name: 'عيد الأضحى', provisional: true },
   { date: '2027-05-18', name: 'عطلة عيد الأضحى', provisional: true },
   { date: '2027-05-19', name: 'عطلة عيد الأضحى', provisional: true },
   { date: '2027-06-06', name: 'رأس السنة الهجرية', provisional: true },
   { date: '2027-08-15', name: 'المولد النبوي', provisional: true },
+  { date: '2027-12-26', name: 'الإسراء والمعراج', provisional: true },
 ];
 
 export interface EmploymentProfile {
@@ -355,7 +365,7 @@ export function createDefaultEmploymentProfile(
  *     5 to < 10 years: 2/3
  *     >= 10 years: 1 (full)
  * - Art. 44 (notice period): 3 months for monthly-paid workers on unlimited contracts; unworked notice may be offset.
- * - Art. 70 (annual leave): 30 days per year, eligible after 6 months of continuous service, encashed at dailyWage = monthlyWage / 26.
+ * - Annual leave: 30 days/year after 6 months; agreed leave payout uses basicSalary / 26, while EOS indemnity retains total monthly wage / 26.
  */
 export function computeEmploymentEntitlements(
   profile: EmploymentProfile,
