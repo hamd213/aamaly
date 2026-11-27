@@ -4256,6 +4256,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       return count;
     };
+    const countPaidWorkdaysInRange = (startDate: string, endDate: string) => {
+      let count = 0;
+      for (let cursor = startDate; cursor <= endDate; cursor = addDaysToIsoDate(cursor, 1)) {
+        if (isPaidWorkday(cursor)) count++;
+      }
+      return count;
+    };
     const officialPaidLeaveWorkdaysByMonth = (month: string) => {
       const [year, monthNumber] = month.split('-').map(Number);
       const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
