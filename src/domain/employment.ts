@@ -505,9 +505,14 @@ export function computeEmploymentEntitlements(
         return sum + (inWindow && leave.kind === 'annual' ? breakdown.annualLeaveDays : 0);
       }, 0)
     : (legacyLeaveFallsInWindow ? plannedVacationDays : 0);
-  const leavePayDays = leaveBreakdown.reduce((sum, item) => sum + item.annualLeaveDays, 0);
-  const leaveFridaysExcluded = leaveBreakdown.reduce((sum, item) => sum + item.fridaysExcluded, 0);
-  const leaveOfficialHolidays = leaveBreakdown.reduce((sum, item) => sum + item.officialHolidays, 0);
+  const eligibleLeaveBreakdown = leaveBreakdown.filter((item, index) => {
+    const leave = leaveRecords[index];
+    return leave.startDate <= employmentEndDate &&
+      (!isValidIsoDate(profile.leaveBalanceDate) || leave.startDate >= profile.leaveBalanceDate);
+  });
+  const leavePayDays = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.annualLeaveDays, 0);
+  const leaveFridaysExcluded = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.fridaysExcluded, 0);
+  const leaveOfficialHolidays = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.officialHolidays, 0);
   const leavePay = roundKwd(leavePayDays * leaveDailyWage);
   const projectedLeaveDays = Math.max(0, leaveBalanceAtRef + accruedSinceRef - leaveDaysUsed);
 
