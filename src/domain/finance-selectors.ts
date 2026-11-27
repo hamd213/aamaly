@@ -1108,9 +1108,11 @@ export function readCreditCardStore(): CreditCardStore {
     const raw = localStorage.getItem('aamaly-credit-cards-v1');
     if (!raw) return { cards: [], moves: [] };
     const parsed = JSON.parse(raw) as Partial<CreditCardStore>;
+    const cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    const moves = Array.isArray(parsed.moves) ? parsed.moves : [];
     return {
-      cards: Array.isArray(parsed.cards) ? parsed.cards : [],
-      moves: Array.isArray(parsed.moves) ? parsed.moves : [],
+      cards: [...new Map(cards.map((card, index) => [String(card.id || '').trim() || '__missing-card-id-' + index, card])).values()],
+      moves: [...new Map(moves.map((move, index) => [String(move.id || '').trim() || '__missing-move-id-' + index, move])).values()],
     };
   } catch {
     return { cards: [], moves: [] };
