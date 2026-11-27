@@ -3984,6 +3984,47 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       seenSalarySignatures.add(sig);
       return true;
     });
+    const payrollProfile = readEmploymentProfile();
+    const payrollLeaves = (payrollProfile.vacations || []).filter(item =>
+      isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+    );
+    const payrollLeaveBreakdown = computeEmploymentLeaveBreakdown(
+      payrollLeaves,
+      payrollProfile.officialHolidayDates?.length ? payrollProfile.officialHolidayDates : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+    );
+    const payrollText = (item: RecordItem) => [item.title, item.category, item.plannerCategory, item.details].filter(Boolean).join(' ').toLocaleLowerCase();
+    const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport/.test(payrollText(item));
+    const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
+    const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item) && (item.recurrence || 'monthly') === 'monthly');
+    const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+      sumMoneyValues(payrollBasicRows.map(item => item.amount || 0));
+    const leavePayByMonth = (month: string) => payrollLeaves.reduce((sum, leave, index) => {
+      if (leave.type !== 'annual' || leave.startDate.slice(0, 7) !== month) return sum;
+      const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
+      return sum + (payrollBasicSalary > 0 ? days * payrollBasicSalary / 26 : 0);
+    }, 0);
+    const leavePayoutItemsForMonth = (month: string): RecordItem[] => payrollLeaves.flatMap((leave, index) => {
+      if (leave.type !== 'annual' || leave.startDate.slice(0, 7) !== month) return [];
+      const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
+      const amount = payrollBasicSalary > 0 ? days * payrollBasicSalary / 26 : 0;
+      if (amount <= 0) return [];
+      return [{
+        id: 'leave-pay:' + leave.id,
+        title: 'مستحقات إجازة سنوية',
+        amount: amount.toFixed(3),
+        currency: 'KWD',
+        date: leave.startDate,
+        status: 'expected',
+        details: leave.reason || 'يُصرف مرة واحدة عند بداية الإجازة',
+        related: '',
+        plannerType: 'income' as const,
+        plannerCategory: 'مستحقات إجازات',
+        recurrence: 'once' as const,
+        startDate: leave.startDate,
+        dueDay: Number(leave.startDate.slice(-2)) || 1,
+        priority: 'essential' as const,
+      }];
+    });
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
@@ -4170,7 +4211,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           };
         });
       const scheduled = getInstallmentSalaryItems(targetMonth).filter(row => !currencyFilter || row.currency === currencyFilter);
-      return [...manual, ...scheduled];
+      const leavePayouts = currencyFilter && currencyFilter !== 'KWD' ? [] : leavePayoutItemsForMonth(targetMonth);
+      return [...manual, ...scheduled, ...leavePayouts];
     };
     const monthItems = resolveSalaryMonthItems(planningMonth);
     const projectionMonths = Array.from({ length: 12 }, (_, index) => {
