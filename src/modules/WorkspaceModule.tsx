@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -379,7 +379,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
-  const cardSummary = computeCreditCardSummary(readCreditCardStore());
+  const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
   const cash = useMemo(() => {
     const result: Record<string, number> = {};
     const moneyRows = (all.money || []).filter(row => !row.isDemo);
@@ -509,7 +509,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       // If the card ledger is empty/zero but an active repayment schedule exists, keep its
       // scheduled principal rows so they are not silently dropped from the forecast.
       const card = cardSummary.cards.find(item => item.id === match[1]);
-      return Boolean(card && card.outstanding > 0.0005);
+      return Boolean(card && card.outstanding > 0.0005 && !card.hasRepaymentPlan);
     };
     const commitmentRows = [...new Map([
       ...(all.commitments || []).filter(row => row.plannerType !== 'income'),
@@ -625,7 +625,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     const cardOutstanding = cur === 'KWD' ? cardSummary.totalOutstanding : 0;
     const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
     const futureInstallments = Math.max(0, sumMoneyValues([projection.outstandingInstallments[cur] || 0, -cardOutstanding, -(projection.dueInstallments[cur] || 0)]));
-    const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue]));
+    const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue, -cardSummary.totalScheduledPrincipalOutstanding]));
     addCurrency(cashAfterCloseAll, cur, -sumMoneyValues([futureInstallments, remainingCardDebt, projection.futureCommitments[cur] || 0]));
   }
   const format = (amount: number, currency = 'KWD') =>
@@ -6900,6 +6900,15 @@ const creditCardBrand = (card: CreditCardAccount): 'kfh' | 'warba' | 'other' => 
   return 'other';
 };
 const CARD_COMMITMENT_PREFIX = 'credit-card-obligation:';
+function readActiveCardPlanRows(cardId: string): FinanceRecord[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) as Record<string, FinanceRecord[]> : {};
+    return getActiveCardRepaymentPlanRows(cardId, [...(data.commitments || []), ...(data.salary || [])]);
+  } catch {
+    return [];
+  }
+}
 function updateCardCommitments(cardId: string, closeFuture = false) {
   if (!closeFuture) return;
   try {
@@ -7128,7 +7137,13 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const outstanding = Math.max(0, balanceFor(card.id));
         const available = Math.max(0, card.limit - outstanding);
         const isActive = card.active !== false;
-        const due = card.repayment === 'full' ? outstanding : Math.min(outstanding, card.monthlyCap);
+        const activePlanRows = readActiveCardPlanRows(card.id);
+        const scheduledPrincipal = Math.min(outstanding, sumMoneyValues(activePlanRows.map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))));
+        const currentMonth = today().slice(0, 7);
+        const scheduledDueThisMonth = sumMoneyValues(activePlanRows
+          .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
+          .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0)));
+        const due = Math.max(0, outstanding - scheduledPrincipal) + scheduledDueThisMonth;
         const brand = creditCardBrand(card);
         const isKfh = brand === 'kfh';
         const isWarba = brand === 'warba';
