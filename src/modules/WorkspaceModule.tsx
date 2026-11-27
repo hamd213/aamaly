@@ -336,6 +336,7 @@ type EmploymentScenario = 'leave' | 'termination';
 type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
 type EmploymentProfile = {
   vacations: EmploymentLeaveEntry[];
+  officialHolidayOverrides: Record<string, string>;
   scenario: EmploymentScenario;
   travelDate: string;
   serviceStartDate: string;
@@ -355,7 +356,7 @@ type EmploymentProfile = {
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
   scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
+  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: [], officialHolidayOverrides: {}
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -445,6 +446,11 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   }));
   const removeVacation = (id: string) => setProfile(prev => ({
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
+  }));
+  const updateOfficialHolidayDate = (id: string, date: string) => setProfile(prev => ({
+    ...prev,
+    officialHolidayOverrides: { ...(prev.officialHolidayOverrides || {}), [id]: date },
+    updatedAt: new Date().toISOString(),
   }));
   const basicSalaryAmount = Math.max(0, parseFlexibleNumber(profile.basicSalary || 0));
   const fixedAllowancesAmount = Math.max(0, parseFlexibleNumber(profile.fixedAllowances || 0));
@@ -1008,7 +1014,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr><th style={{ textAlign: 'start', padding: 7 }}>{text('التاريخ','Date')}</th><th style={{ textAlign: 'start', padding: 7 }}>{text('العطلة','Holiday')}</th><th style={{ textAlign: 'start', padding: 7 }}>{text('السنة','Year')}</th></tr></thead>
             <tbody>{KUWAIT_OFFICIAL_HOLIDAYS.map(item => <tr key={item.id} style={{ borderTop: '1px solid var(--line, #ddd)' }}>
-              <td style={{ padding: 7, whiteSpace: 'nowrap' }}>{item.startDate}</td><td style={{ padding: 7 }}>{item.name}</td><td style={{ padding: 7 }}>{item.startDate.slice(0, 4)}</td>
+              <td style={{ padding: 7, whiteSpace: 'nowrap' }}><input aria-label={text('تعديل تاريخ العطلة','Edit holiday date')} type="date" value={profile.officialHolidayOverrides?.[item.id] || item.startDate} onChange={e => updateOfficialHolidayDate(item.id, e.target.value)} style={{ maxWidth: 150 }} /></td><td style={{ padding: 7 }}>{item.name}</td><td style={{ padding: 7 }}>{(profile.officialHolidayOverrides?.[item.id] || item.startDate).slice(0, 4)}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -4033,7 +4039,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             : []);
         salaryLeaveEntries = [
           ...userLeaveEntries,
-          ...KUWAIT_OFFICIAL_HOLIDAYS.map(item => ({ id: item.id, startDate: item.startDate, endDate: item.endDate, days: item.days, type: 'official' as const })),
+          ...KUWAIT_OFFICIAL_HOLIDAYS.map(item => {
+            const overriddenDate = saved.officialHolidayOverrides && typeof saved.officialHolidayOverrides === 'object'
+              ? String((saved.officialHolidayOverrides as Record<string, unknown>)[item.id] || item.startDate)
+              : item.startDate;
+            return { id: item.id, startDate: overriddenDate, endDate: overriddenDate, days: item.days, type: 'official' as const };
+          }),
         ];
         if (salaryTotalWage > 0) {
           eosSalaryItems.push({
