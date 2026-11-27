@@ -4428,6 +4428,74 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
       }
     };
+    const exportLeaveEntitlementPdf = async (selectedMonth: string) => {
+      const start = profile.vacationStart;
+      const end = profile.vacationEnd;
+      if (!isValidIsoDate(start) || !isValidIsoDate(end) || end < start) {
+        setNotice(text(c('سجّل بداية ونهاية الإجازة أولاً من قسم رصيد الإجازات.','Enter valid leave start and end dates in the annual leave section first.')));
+        return;
+      }
+      const monthStart = selectedMonth + '-01';
+      const [year, monthNumber] = selectedMonth.split('-').map(Number);
+      const monthEndDate = new Date(year, monthNumber, 0);
+      const monthEnd = selectedMonth + '-' + String(monthEndDate.getDate()).padStart(2, '0');
+      if (end < monthStart || start > monthEnd) return;
+      const dates: string[] = [];
+      for (let cursor = start; cursor <= end; ) {
+        dates.push(cursor);
+        const [y, m, d] = cursor.split('-').map(Number);
+        const next = new Date(Date.UTC(y, m - 1, d + 1));
+        cursor = [next.getUTCFullYear(), String(next.getUTCMonth() + 1).padStart(2, '0'), String(next.getUTCDate()).padStart(2, '0')].join('-');
+      }
+      const fridays = dates.filter(date => {
+        const [y, m, d] = date.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 5;
+      });
+      const leaveDays = Math.max(0, dates.length - fridays.length);
+      const monthlyWage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
+      const dailyLeaveRate = monthlyWage / 26;
+      const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
+      try {
+        await createAndShareTablePdf({
+          title: text(c('استمارة استحقاق إجازة','Leave Entitlement Form')),
+          subtitle: text(c('شركة بلو دولفن · شئون الأفراد · ' + selectedMonth, 'Blue Dolphin · Human Resources · ' + selectedMonth)),
+          summaryMetrics: [
+            { label: text(c('إجمالي أيام الفترة','Calendar days')), value: String(dates.length) },
+            { label: text(c('أيام الجمعة المستبعدة','Fridays excluded')), value: String(fridays.length) },
+            { label: text(c('أيام الإجازة المحتسبة','Leave days counted')), value: String(leaveDays), tone: 'bronze' },
+            { label: text(c('قيمة يوم الإجازة (مبدئي)','Daily leave rate (indicative)')), value: fmt(dailyLeaveRate) }
+          ],
+          headers: [text(c('البيان','Description')), text(c('التفاصيل','Details'))],
+          rows: [
+            { kind: 'section', cells: [text(c('بيانات الموظف','Employee details'))] },
+            { cells: [text(c('الاسم','Name')), 'محمد حمدي'] },
+            { cells: [text(c('المسمى الوظيفي','Job title')), 'مدير حسابات'] },
+            { cells: [text(c('الشركة','Company')), 'شركة بلو دولفن – Blue Dolphin'] },
+            { cells: [text(c('الإدارة / القسم','Department')), text(c('الحسابات والمالية','Accounts & Finance'))] },
+            { cells: [text(c('تاريخ بداية الخدمة','Service start date')), profile.serviceStartDate || '—'] },
+            { kind: 'section', cells: [text(c('تفاصيل الإجازة','Leave details'))] },
+            { cells: [text(c('الفترة','Leave period')), start + ' إلى ' + end] },
+            { cells: [text(c('الشهر المحدد في جدول الراتب','Selected salary month')), selectedMonth] },
+            { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), dates.length] },
+            { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays – not deducted')), fridays.length] },
+            { cells: [text(c('أيام الإجازة المحتسبة مبدئياً','Leave days counted provisionally')), leaveDays] },
+            { cells: [text(c('تواريخ الجمع','Friday dates')), fridays.join('، ') || '—'] },
+            { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
+            { cells: [text(c('الأجر الشهري المسجل في أعمالي','Monthly wage recorded in Aamaly')), fmt(monthlyWage)] },
+            { cells: [text(c('قيمة اليوم على أساس 26','Daily rate based on 26')), fmt(dailyLeaveRate)] },
+            { cells: [text(c('قيمة أيام الإجازة – تقديري','Estimated leave pay')), fmt(leaveDays * dailyLeaveRate)] },
+            { kind: 'section', cells: [text(c('بيانات الاستمارة','Form fields'))] },
+            { cells: [text(c('التاريخ','Date')), today()] },
+            { cells: [text(c('بسبب','Reason')), text(c('إجازة سنوية','Annual leave'))] },
+            { cells: [text(c('ملاحظات','Notes')), '—'] },
+            { cells: [text(c('اعتماد شئون الأفراد','HR approval')), '____________________________'] }
+          ],
+          rtl,
+        });
+      } catch {
+        setNotice(text(c('تعذر إنشاء استمارة PDF. حاول مرة أخرى.','Could not create the leave entitlement PDF. Please try again.')));
+      }
+    };
     const formatPlanningMonthLabel = (ym: string) => {
       const [yStr, mStr] = ym.split('-');
       const y = Number(yStr);
@@ -4701,7 +4769,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               <thead>
                 <tr>
                   <th className="sp-col-item">{text(c('البند','Item'))}</th>
-                  {projectionMonths.map(month => <th key={month}>{month}</th>)}
+                  {projectionMonths.map(month => { const leaveMonthStart = profile.vacationStart ? profile.vacationStart.slice(0, 7) : ''; const leaveMonthEnd = profile.vacationEnd ? profile.vacationEnd.slice(0, 7) : ''; const hasLeave = Boolean(leaveMonthStart && leaveMonthEnd && month >= leaveMonthStart && month <= leaveMonthEnd); return <th key={month}>{hasLeave ? <button type="button" className="sp-export-btn" style={{ minHeight: 30, padding: '2px 7px', fontSize: 11 }} onClick={() => void exportLeaveEntitlementPdf(month)} title={text(c('إنشاء استمارة استحقاق الإجازة PDF','Create leave entitlement PDF'))}>{month}<FileText size={12}/></button> : month}</th>; })}
                 </tr>
               </thead>
               <tbody>
