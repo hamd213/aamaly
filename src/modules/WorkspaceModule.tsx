@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
+import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -339,7 +339,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     const initial = readEmploymentProfile();
     return !(initial.serviceStartDate && (initial.wage || detectedSalary > 0));
   });
-  const [showVacationDates, setShowVacationDates] = useState(() => readEmploymentProfile().vacations.length > 0);
   const skipProfileWriteRef = useRef(true);
   useEffect(() => {
     const refreshFromCloud = () => {
@@ -380,7 +379,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const addVacation = () => {
     const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual' };
     setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
-    setShowVacationDates(true);
   };
   const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
     ...prev,
