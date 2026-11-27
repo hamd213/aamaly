@@ -3969,26 +3969,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           });
         }
         const officialLeaveRanges = salaryLeaveEntries.filter(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate));
-        const leaveDaysByMonth = new Map<string, number>();
+        const leaveMonths = new Set<string>();
         const dailyLeaveRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
         for (const leave of salaryLeaveEntries) {
           if (leave.type !== 'annual' || !isValidIsoDate(leave.startDate) || !isValidIsoDate(leave.endDate) || leave.endDate < leave.startDate) continue;
           for (let cursor = leave.startDate; cursor <= leave.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            const weekday = new Date(cursor + 'T12:00:00Z').getUTCDay();
-            const isOfficialHoliday = officialLeaveRanges.some(item => cursor >= item.startDate && cursor <= item.endDate);
-            if (weekday === 5 || isOfficialHoliday) continue;
-            const month = cursor.slice(0, 7);
-            leaveDaysByMonth.set(month, (leaveDaysByMonth.get(month) || 0) + 1);
+            // Entitlement is a full monthly amount for every calendar month touched by annual leave.
+            // Fridays and official holidays affect leave-day counting, not the monthly allowance amount.
+            leaveMonths.add(cursor.slice(0, 7));
           }
         }
-        for (const [month, leaveDays] of leaveDaysByMonth) {
-          const leavePay = sumMoneyValues([dailyLeaveRate * leaveDays]);
-          if (leavePay <= 0) continue;
+        const fullMonthlyLeaveAllowance = sumMoneyValues([dailyLeaveRate * 26]);
+        for (const month of leaveMonths) {
+          if (fullMonthlyLeaveAllowance <= 0) continue;
           const monthDate = month + '-01';
           eosSalaryItems.push({
-            id: 'eos-profile-leave-' + month, title: 'بدل الإجازة السنوية', amount: leavePay.toFixed(3),
+            id: 'eos-profile-leave-' + month, title: 'بدل الإجازة السنوية', amount: fullMonthlyLeaveAllowance.toFixed(3),
             currency: 'KWD', date: monthDate, startDate: monthDate, status: 'expected',
-            details: 'أيام الإجازة السنوية × الراتب الأساسي ÷ 26؛ الجمعة والعطلات الرسمية مستبعدة',
+            details: 'بدل شهر كامل عن كل شهر ميلادي تقع فيه الإجازة (الراتب الأساسي؛ دون تجزئة بالأيام)',
             related: 'employment-profile-leave-' + month, plannerType: 'income', plannerCategory: 'بدل إجازة سنوية',
             recurrence: 'once', dueDay: 1, priority: 'essential', sourceSalaryId: 'eos-profile',
           });
@@ -4582,7 +4580,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       );
       const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === selectedMonth).length;
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
-      const leavePayThisMonth = monthCountedDays * dailyRate;
+      const leavePayThisMonth = dailyRate * 26;
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
       const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
       try {
@@ -4615,7 +4613,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('إجمالي البدلات الشهرية','Monthly allowances')), fmt(salaryFixedAllowances)] },
             { cells: [text(c('الراتب الشامل الشهري','Total monthly salary')), fmt(salaryTotalWage)] },
             { cells: [text(c('معدل اليوم (الأساسي ÷ 26)','Daily rate (basic ÷ 26)')), fmt(dailyRate)] },
-            { cells: [text(c('مستحق الإجازة لهذا الشهر','Leave entitlement for this month')), fmt(leavePayThisMonth)] },
+            { cells: [text(c('بدل شهر كامل (دون تجزئة بالأيام)','Full monthly leave allowance (not prorated)')), fmt(leavePayThisMonth)] },
             { cells: [text(c('إجمالي الراتب + مستحق الإجازة','Monthly salary + leave entitlement')), fmt(salaryTotalWage + leavePayThisMonth)] },
             { kind: 'section', cells: [text(c('الاعتماد','Approval'))] },
             { cells: [text(c('تاريخ إصدار الاستمارة','Form issue date')), today()] },
