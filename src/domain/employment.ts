@@ -180,6 +180,7 @@ export interface EmploymentLeaveBreakdown {
   officialHolidays: number;
   annualLeaveDays: number;
   paidDays: number;
+  officialHolidayNames: string[];
 }
 export function computeEmploymentLeaveBreakdown(
   vacations: EmploymentLeaveEntry[],
@@ -195,19 +196,24 @@ export function computeEmploymentLeaveBreakdown(
   const countedAnnualDays = new Set<string>();
   return vacations.map(item => {
     if (!isValidIsoDate(item.startDate) || !isValidIsoDate(item.endDate) || item.endDate < item.startDate) {
-      return { id: item.id, type: item.type, totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0 };
+      return { id: item.id, type: item.type, totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0, officialHolidayNames: [] };
     }
     const totalCalendarDays = dateDaysBetween(item.startDate, item.endDate) + 1;
     let fridaysExcluded = 0;
     let officialHolidays = 0;
     let annualLeaveDays = 0;
     let paidDays = 0;
+    const officialHolidayNames: string[] = [];
     for (let offset = 0; offset < totalCalendarDays; offset++) {
       const date = addDaysToIsoDate(item.startDate, offset);
       const friday = new Date(date + 'T12:00:00Z').getUTCDay() === 5;
       const official = holidaySet.has(date) || explicitOfficialDates.has(date);
       if (friday) fridaysExcluded++;
-      if (official) officialHolidays++;
+      if (official) {
+        officialHolidays++;
+        const holidayName = KUWAIT_OFFICIAL_HOLIDAYS.find(holiday => holiday.date === date)?.name || 'عطلة رسمية مدفوعة';
+        if (!officialHolidayNames.includes(holidayName)) officialHolidayNames.push(holidayName);
+      }
       if (item.type === 'annual' && !friday && !official && !countedAnnualDays.has(date)) {
         countedAnnualDays.add(date);
         annualLeaveDays++;
@@ -215,7 +221,7 @@ export function computeEmploymentLeaveBreakdown(
       if (!friday || official || item.type === 'official') paidDays++;
     }
     if (item.type === 'official') officialHolidays = totalCalendarDays;
-    return { id: item.id, type: item.type, totalCalendarDays, fridaysExcluded, officialHolidays, annualLeaveDays, paidDays };
+    return { id: item.id, type: item.type, totalCalendarDays, fridaysExcluded, officialHolidays, annualLeaveDays, paidDays, officialHolidayNames };
   });
 }
 export function countEmploymentAnnualLeaveDays(
