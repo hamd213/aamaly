@@ -320,6 +320,17 @@ export function computeEmploymentEntitlements(
     });
   }
 
+  for (const leave of profile.vacations || []) {
+    if (isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate < leave.startDate) {
+      warnings.push({
+        code: 'vacation_end_before_start',
+        ar: 'تاريخ نهاية إحدى الإجازات قبل تاريخ بدايتها.',
+        en: 'One leave record ends before its start date.',
+      });
+      break;
+    }
+  }
+
   if (
     isValidIsoDate(profile.leaveBalanceDate) &&
     employmentEndDate &&
