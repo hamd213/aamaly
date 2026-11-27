@@ -211,7 +211,8 @@ export function computeEmploymentLeaveBreakdown(
       if (friday) fridaysExcluded++;
       if (official) {
         officialHolidays++;
-        const holidayName = KUWAIT_OFFICIAL_HOLIDAYS.find(holiday => holiday.date === date)?.name || 'عطلة رسمية مدفوعة';
+        const holidayEntry = KUWAIT_OFFICIAL_HOLIDAYS.find(holiday => holiday.date === date);
+        const holidayName = holidayEntry ? holidayEntry.name + (holidayEntry.provisional ? ' (تقديري)' : '') : 'عطلة رسمية مدفوعة';
         if (!officialHolidayNames.includes(holidayName)) officialHolidayNames.push(holidayName);
       }
       if (item.type === 'annual' && !friday && !official && !countedAnnualDays.has(date)) {
