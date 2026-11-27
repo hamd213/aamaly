@@ -402,19 +402,21 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual', reason: '', notes: '' };
     setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
   };
-  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
-    ...prev,
-    vacations: (prev.vacations || []).map(item => {
-      if (item.id !== id) return item;
-      const next = { ...item, ...patch };
-      if (patch.startDate !== undefined || patch.endDate !== undefined || patch.type !== undefined) {
-        const breakdown = computeEmploymentLeaveBreakdown([next], profile.officialHolidayDates)[0];
-        next.days = String(next.type === 'annual' ? breakdown.annualLeaveDays : breakdown.paidDays);
-      }
-      return next;
-    }),
-    updatedAt: new Date().toISOString(),
-  }));
+  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => {
+    const updated = (prev.vacations || []).map(item => item.id === id ? { ...item, ...patch } : item);
+    if (patch.startDate !== undefined || patch.endDate !== undefined || patch.type !== undefined) {
+      const breakdowns = computeEmploymentLeaveBreakdown(updated, prev.officialHolidayDates);
+      return {
+        ...prev,
+        vacations: updated.map((item, index) => ({
+          ...item,
+          days: String(item.type === 'annual' ? breakdowns[index].annualLeaveDays : breakdowns[index].paidDays),
+        })),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return { ...prev, vacations: updated, updatedAt: new Date().toISOString() };
+  });
   const removeVacation = (id: string) => setProfile(prev => ({
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
