@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, computeEmploymentLeaveBreakdown, countEmploymentAnnualLeaveDays, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate, KUWAIT_OFFICIAL_HOLIDAYS } from '../domain/employment';
+import { computeEmploymentEntitlements, computeEmploymentLeaveBreakdown, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate, KUWAIT_OFFICIAL_HOLIDAYS } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -959,7 +959,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       <div className="eos-card-head">
         <div>
           <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
-          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة لا تخصم من رصيد الإجازة السنوية','Multiple annual and official leave records; Fridays are excluded from annual leave deduction')}</p>
+          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة والعطلات الرسمية لا تخصم من الرصيد، والعطلات الرسمية مدفوعة بالكامل','Multiple annual and official leave records; Fridays and official holidays are excluded from annual leave deduction, and official holidays are fully paid')}</p>
         </div>
         <button type="button" className="eos-btn-secondary" onClick={addVacation}>{text('إضافة إجازة','Add leave')}</button>
       </div>
