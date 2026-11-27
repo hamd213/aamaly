@@ -3968,28 +3968,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             dueDay: salaryDay, priority: 'essential', sourceSalaryId: 'eos-profile',
           });
         }
-        const leaveMonths = new Set<string>();
+        // Annual leave is counted as working days: Friday is excluded; Saturday remains a workday.
+        // Leave pay is advanced in the salary month immediately before the leave starts.
         const dailyLeaveRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
-        for (const leave of salaryLeaveEntries) {
-          if (leave.type !== 'annual' || !isValidIsoDate(leave.startDate) || !isValidIsoDate(leave.endDate) || leave.endDate < leave.startDate) continue;
-          for (let cursor = leave.startDate; cursor <= leave.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            // Entitlement is a full monthly amount for every calendar month touched by annual leave.
-            // Fridays and official holidays affect leave-day counting, not the monthly allowance amount.
-            leaveMonths.add(cursor.slice(0, 7));
-          }
-        }
-        const fullMonthlyLeaveAllowance = sumMoneyValues([dailyLeaveRate * 26]);
-        for (const month of leaveMonths) {
-          if (fullMonthlyLeaveAllowance <= 0) continue;
-          const monthDate = month + '-01';
-          eosSalaryItems.push({
-            id: 'eos-profile-leave-' + month, title: 'بدل الإجازة السنوية', amount: fullMonthlyLeaveAllowance.toFixed(3),
-            currency: 'KWD', date: monthDate, startDate: monthDate, status: 'expected',
-            details: 'بدل شهر كامل عن كل شهر ميلادي تقع فيه الإجازة (الراتب الأساسي؛ دون تجزئة بالأيام)',
-            related: 'employment-profile-leave-' + month, plannerType: 'income', plannerCategory: 'بدل إجازة سنوية',
-            recurrence: 'once', dueDay: 1, priority: 'essential', sourceSalaryId: 'eos-profile',
-          });
-        }
       }
     } catch { /* Keep the salary plan usable if the employment profile is unavailable. */ }
     salaryItemsRaw.push(...eosSalaryItems);
@@ -4171,6 +4152,43 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (r.recurrence === 'yearly') return start.slice(5, 7) === dueMonth.slice(5, 7);
       return true;
     };
+    const annualLeaveRanges = salaryLeaveEntries.filter(leave =>
+      leave.type === 'annual' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate
+    );
+    const isAnnualLeaveWorkday = (isoDate: string) => new Date(isoDate + 'T12:00:00Z').getUTCDay() !== 5;
+    const countWorkdaysInRange = (startDate: string, endDate: string) => {
+      let count = 0;
+      for (let cursor = startDate; cursor <= endDate; cursor = addDaysToIsoDate(cursor, 1)) {
+        if (isAnnualLeaveWorkday(cursor)) count++;
+      }
+      return count;
+    };
+    const countWorkdaysInMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      return countWorkdaysInRange(month + '-01', month + '-' + String(lastDay).padStart(2, '0'));
+    };
+    const annualLeaveWorkdaysByMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      const monthStart = month + '-01';
+      const monthEnd = month + '-' + String(lastDay).padStart(2, '0');
+      const dates = new Set<string>();
+      for (const leave of annualLeaveRanges) {
+        const start = leave.startDate > monthStart ? leave.startDate : monthStart;
+        const end = leave.endDate < monthEnd ? leave.endDate : monthEnd;
+        if (end < start) continue;
+        for (let cursor = start; cursor <= end; cursor = addDaysToIsoDate(cursor, 1)) {
+          if (isAnnualLeaveWorkday(cursor)) dates.add(cursor);
+        }
+      }
+      return dates.size;
+    };
+    const previousCalendarMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const date = new Date(year, monthNumber - 2, 1);
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+    };
     const resolveSalaryMonthItems = (targetMonth: string, currencyFilter?: string): RecordItem[] => {
       const manual = salaryItems
         .filter(row => !row.isDemo && (!currencyFilter || row.currency === currencyFilter) && occursInMonth(row, targetMonth))
@@ -4185,16 +4203,56 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ? (row.originalCurrency === 'EGP' && egpToKwd ? (parseFlexibleNumber(occActualRaw) * egpToKwd).toFixed(3) : String(occActualRaw))
             : undefined;
           const resolvedActual = occActual ?? legacyLedger?.amount ?? (isPosted ? (row.actualAmount && String(row.actualAmount).trim() !== '' ? row.actualAmount : row.amount) : undefined);
-          return {
+          let adjustedRow = {
             ...row,
             status: resolvedStatus,
             actualAmount: resolvedActual,
             paidDate: occurrence?.paidDate ?? legacyLedger?.date ?? (isPosted ? row.paidDate : undefined),
             accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted && row.recurrence === 'once' ? row.accountId : undefined),
           };
+          if (row.id === 'eos-profile-monthly-income' && row.sourceSalaryId === 'eos-profile' && salaryBasicSalary > 0) {
+            const monthlyWorkdays = countWorkdaysInMonth(targetMonth);
+            const leaveWorkdays = annualLeaveWorkdaysByMonth(targetMonth);
+            const payableBasicDays = Math.min(26, Math.max(0, monthlyWorkdays - leaveWorkdays));
+            const payableBasic = dailyLeaveRate * payableBasicDays;
+            const payableAllowances = leaveWorkdays >= monthlyWorkdays ? 0 : salaryFixedAllowances;
+            adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
+          }
+          return adjustedRow;
         });
+      const advanceItems: RecordItem[] = [];
+      if (!currencyFilter || currencyFilter === 'KWD') {
+        for (const leave of annualLeaveRanges) {
+          const advanceMonth = previousCalendarMonth(leave.startDate.slice(0, 7));
+          if (advanceMonth !== targetMonth) continue;
+          const leaveDays = countWorkdaysInRange(leave.startDate, leave.endDate);
+          const leavePay = dailyLeaveRate * leaveDays;
+          const salaryDate = advanceMonth + '-' + String(Math.min(salaryDay, new Date(Number(advanceMonth.slice(0, 4)), Number(advanceMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
+          if (leavePay > 0) {
+            advanceItems.push({
+              id: 'eos-profile-annual-leave-pay-' + leave.id, title: 'مستحق الإجازة السنوية مقدمًا (' + leaveDays + ' يوم عمل)',
+              amount: leavePay.toFixed(3), currency: 'KWD', date: salaryDate, startDate: salaryDate, status: 'expected',
+              details: 'صرف مقدم قبل بداية الإجازة؛ احتساب أيام العمل مع استبعاد الجمعة فقط',
+              related: 'employment-profile-leave-' + leave.id, plannerType: 'income', plannerCategory: 'مستحق إجازة سنوية',
+              recurrence: 'once', dueDay: Number(salaryDate.slice(-2)), priority: 'essential', sourceSalaryId: 'eos-profile',
+            });
+          }
+          // A full month of leave receives its fixed allowance in advance with the preceding month's salary.
+          const leaveMonth = leave.startDate.slice(0, 7);
+          const leaveMonthWorkdays = countWorkdaysInMonth(leaveMonth);
+          if (annualLeaveWorkdaysByMonth(leaveMonth) >= leaveMonthWorkdays && salaryFixedAllowances > 0) {
+            advanceItems.push({
+              id: 'eos-profile-leave-month-allowance-' + leaveMonth, title: 'بدل شهر ' + String(Number(leaveMonth.slice(5, 7))),
+              amount: salaryFixedAllowances.toFixed(3), currency: 'KWD', date: salaryDate, startDate: salaryDate, status: 'expected',
+              details: 'بدل الشهر الذي تغطي الإجازة جميع أيام عمله، ويُصرف مقدمًا',
+              related: 'employment-profile-leave-allowance-' + leaveMonth, plannerType: 'income', plannerCategory: 'بدلات',
+              recurrence: 'once', dueDay: Number(salaryDate.slice(-2)), priority: 'essential', sourceSalaryId: 'eos-profile',
+            });
+          }
+        }
+      }
       const scheduled = getInstallmentSalaryItems(targetMonth).filter(row => !currencyFilter || row.currency === currencyFilter);
-      return [...manual, ...scheduled];
+      return [...manual, ...advanceItems, ...scheduled];
     };
     const monthItems = resolveSalaryMonthItems(planningMonth);
     const projectionMonths = Array.from({ length: 12 }, (_, index) => {
@@ -4567,9 +4625,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
     };
     const exportLeaveEntitlementPdf = async (selectedMonth: string) => {
-      const annualLeaves = salaryLeaveEntries.filter(item =>
-        item.type === 'annual' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) &&
-        item.endDate >= item.startDate && item.startDate.slice(0, 7) === selectedMonth
+      const annualLeaves = annualLeaveRanges.filter(item =>
+        previousCalendarMonth(item.startDate.slice(0, 7)) === selectedMonth
       );
       if (!annualLeaves.length) return;
       const officialLeaves = salaryLeaveEntries.filter(item =>
@@ -4588,7 +4645,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       );
       const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === selectedMonth).length;
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
-      const leavePayThisMonth = dailyRate * 26;
+      const leavePayThisMonth = dailyRate * countedDates.length;
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
       const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
       try {
@@ -4992,7 +5049,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                               </button>
                               {isIncome &&
                                 matching.some(candidate => candidate.sourceSalaryId === 'eos-profile' && candidate.title === 'الراتب الشامل من نهاية الخدمة') &&
-                                salaryLeaveEntries.some(leave => leave.type === 'annual' && isValidIsoDate(leave.startDate) && leave.startDate.slice(0, 7) === projectionMonths[index]) && (
+                                annualLeaveRanges.some(leave => previousCalendarMonth(leave.startDate.slice(0, 7)) === projectionMonths[index]) && (
                                   <button type="button" className="sp-inline-act" title={text(c('إنشاء استمارة الإجازة PDF','Generate leave entitlement PDF'))}
                                     aria-label={text(c('إنشاء استمارة الإجازة PDF','Generate leave entitlement PDF'))}
                                     onClick={event => { event.stopPropagation(); void exportLeaveEntitlementPdf(projectionMonths[index]); }}>
