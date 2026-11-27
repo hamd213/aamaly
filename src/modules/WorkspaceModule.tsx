@@ -5991,6 +5991,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             {idx > 0 ? ' · ' : null}
             {text(c(opt.tier==='comfortable'?'المريحة':opt.tier==='cash_boosted'?'المعززة':'المتوازنة',opt.tier==='comfortable'?'Comfortable':opt.tier==='cash_boosted'?'Cash-boosted':'Balanced'))}: <bdi dir="ltr">{currencyFormat(String(opt.monthlyContribution),plan.currency,language)}</bdi>/{text(c('شهر','mo'))}
             {opt.upfrontFromCash > 0 ? <> (+<bdi dir="ltr">{currencyFormat(String(opt.upfrontFromCash),plan.currency,language)}</bdi> {text(c('دفعة كاش','upfront'))})</> : null}
+            {' · '}{text(c('ينتهي متوقعاً','Est. completion'))}: {opt.estimatedCompletion
+              ? new Date(Number(opt.estimatedCompletion.slice(0,4)), Number(opt.estimatedCompletion.slice(5,7)), 0).toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })
+              : text(c('غير محدد لعدم وجود فائض','Not available: no surplus'))}
+            {opt.estimatedCompletion && plan.deadline ? (opt.estimatedCompletion <= plan.deadline.slice(0,7)
+              ? ' · ' + text(c('قبل الموعد المطلوب','Before deadline'))
+              : ' · ' + text(c('بعد الموعد المطلوب','After deadline'))) : ''}
           </Fragment>
         ))}</small></span>
         <strong>{text(c('المقترح شهرياً','Suggested monthly'))}: <bdi dir="ltr">{currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</bdi></strong>
