@@ -4447,14 +4447,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
         { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map((_, index) => {
-          const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
+          const monthItems = row.currency === 'KWD'
+            ? (projectionItemsByMonth[index] || [])
+            : resolveSalaryMonthItems(projectionMonths[index], row.currency);
+          const payrollRows = monthItems.filter(item =>
             item.plannerType === 'income' &&
-            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
+            (isPayrollBasic(item) || isPayrollAllowance(item) || (row.currency === 'KWD' && String(item.id).startsWith('leave-pay:')))
           );
           const hasBasicRecord = payrollRows.some(isPayrollBasic);
           const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
-          const fallbackBasic = hasBasicRecord ? 0 : parseFlexibleNumber(payrollProfile.basicSalary || 0);
-          const fallbackAllowances = hasAllowanceRecord ? 0 : parseFlexibleNumber(payrollProfile.fixedAllowances || 0);
+          const fallbackBasic = row.currency === 'KWD' && !hasBasicRecord ? parseFlexibleNumber(payrollProfile.basicSalary || 0) : 0;
+          const fallbackAllowances = row.currency === 'KWD' && !hasAllowanceRecord ? parseFlexibleNumber(payrollProfile.fixedAllowances || 0) : 0;
           return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
         }) },
         ...commitmentDetailLines,
@@ -5008,7 +5011,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         }
                       }
                       const month = projectionMonths[index];
-                      const hasLeavePdf = line.kind === 'income-total' && payrollLeaves.some(leave => leave.startDate.slice(0, 7) === month);
+                      const hasLeavePdf = line.kind === 'income-total' && line.currency === 'KWD' && payrollLeaves.some(leave => leave.startDate.slice(0, 7) === month);
                       return (
                         <td key={month} className={[
                           typeof value === 'number' && value < 0 ? 'is-negative' : '',
