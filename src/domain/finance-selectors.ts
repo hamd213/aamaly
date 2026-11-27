@@ -1117,7 +1117,23 @@ export function readCreditCardStore(): CreditCardStore {
   }
 }
 
-export function computeCreditCardSummary(store: CreditCardStore) {
+export function getActiveCardRepaymentPlanRows(cardId: string, rows: FinanceRecord[] = []): FinanceRecord[] {
+  const cardPrefix = `credit-card-obligation:${cardId}:`;
+  return rows.filter(row => {
+    if (row.status === 'paid' || row.status === 'completed' || isCardFeeRecord(row)) return false;
+    const related = String(row.related || '');
+    const scheduleId = String(row.scheduleId || '');
+    const linkedToCard = row.sourceCardId === cardId || related.startsWith(cardPrefix);
+    const isCardPlan =
+      related.includes(':card-repayment-plan:') ||
+      related.includes(':kfh-card-plan:') ||
+      scheduleId.startsWith('card-repayment-plan:') ||
+      scheduleId.startsWith('kfh-card-plan:');
+    return linkedToCard && isCardPlan;
+  });
+}
+
+export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRows: FinanceRecord[] = []) {
   const cards = (store.cards ?? []).map(card => {
     const netMoves = sumMoneyValues(
       (store.moves ?? [])
@@ -1126,7 +1142,13 @@ export function computeCreditCardSummary(store: CreditCardStore) {
     );
     const outstanding = Math.max(0, netMoves);
     const available = Math.max(0, sumMoneyValues([card.limit, -outstanding]));
-    const due = card.repayment === 'full' ? outstanding : Math.min(outstanding, card.monthlyCap || 0);
+    const activePlanRows = getActiveCardRepaymentPlanRows(card.id, repaymentPlanRows);
+    const scheduledPrincipalOutstanding = Math.min(
+      outstanding,
+      sumMoneyValues(activePlanRows.map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0)))
+    );
+    // Only the portion not covered by an active repayment schedule is counted as a direct card due.
+    const due = Math.max(0, outstanding - scheduledPrincipalOutstanding);
     return {
       id: card.id,
       bank: card.bank,
@@ -1134,12 +1156,16 @@ export function computeCreditCardSummary(store: CreditCardStore) {
       limit: card.limit,
       outstanding,
       available,
+      hasRepaymentPlan: activePlanRows.length > 0,
+      scheduledPrincipalOutstanding,
       due,
     };
   });
   const totalOutstanding = sumMoneyValues(cards.map(c => c.outstanding));
+  const totalScheduledPrincipalOutstanding = sumMoneyValues(cards.map(c => c.scheduledPrincipalOutstanding));
   const totalDue = sumMoneyValues(cards.filter(c => c.active).map(c => c.due));
-  return { cards, totalOutstanding, totalDue };
+  const totalUnscheduledOutstanding = Math.max(0, totalOutstanding - totalScheduledPrincipalOutstanding);
+  return { cards, totalOutstanding, totalDue, totalScheduledPrincipalOutstanding, totalUnscheduledOutstanding };
 }
 
 const CARD_REPAYMENT_PLAN_RELATED_RE = /^credit-card-obligation:([^:]+):(?:card-repayment-plan:|kfh-card-plan:)/;
@@ -1423,7 +1449,7 @@ export function computeSmartGoalPlans(
   });
 
   // Include active credit card monthly dues in KWD obligations (capped by remaining outstanding debt over the horizon)
-  const cardSummary = computeCreditCardSummary(cardStore);
+  const cardSummary = computeCreditCardSummary(cardStore, [...(all.commitments || []), ...(all.salary || [])]);
   if (cardSummary.totalDue > 0) {
     add(obligations, 'KWD', cardSummary.totalDue);
     add(recurringObligations, 'KWD', cardSummary.totalDue);
@@ -1719,7 +1745,7 @@ export function buildFinancialContextForAI(
   const prevMonth = shiftYearMonth(currentMonth, -1);
   const cashFlow = computeMonthlyCashFlow(moneyRows, currentMonth);
   const prevCashFlow = computeMonthlyCashFlow(moneyRows, prevMonth);
-  const cardSummary = computeCreditCardSummary(cardStore);
+  const cardSummary = computeCreditCardSummary(cardStore, [...(workspaceData.commitments || []), ...(workspaceData.salary || [])]);
 
   const lines: string[] = [];
   lines.push(ar
