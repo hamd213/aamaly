@@ -448,7 +448,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         const occurrence = row.occurrences?.[due.slice(0,7)];
         return occurrence?.status !== 'received' && !(recurrence === 'once' && ['received', 'paid', 'completed', 'done'].includes(String(row.status || '').toLowerCase()));
       });
-      for (const due of eligibleIncomeDates) addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      eligibleIncomeDates.forEach(() => addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0)));
       if (eligibleIncomeDates.length) {
         const unit = parseFlexibleNumber(row.amount || 0);
         const currency = row.currency || 'KWD';
@@ -541,7 +541,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         const occurrence = row.occurrences?.[due.slice(0,7)];
         return !(row.status === 'paid' && recurrence === 'once') && occurrence?.status !== 'paid';
       });
-      for (const due of eligibleCommitmentDates) addProjectedCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      eligibleCommitmentDates.forEach(() => addProjectedCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0)));
       if (eligibleCommitmentDates.length) {
         const unit = parseFlexibleNumber(row.amount || 0);
         const currency = row.currency || 'KWD';
