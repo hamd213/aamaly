@@ -223,6 +223,7 @@ export function HouseholdExpensesTracker({
   const [month, setMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
   const [categoryFilter, setCategoryFilter] = useState<HouseholdCategoryId | 'all'>('all');
+  const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
   const [notice, setNotice] = useState('');
 
   // Budget modal state
@@ -816,6 +817,35 @@ export function HouseholdExpensesTracker({
     );
   };
 
+  const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
+    const isPaid = item.status === 'paid';
+    return (
+      <tr key={item.id} className="sp-row-expense-item">
+        <th scope="row" className="sp-sticky-col">
+          <div className="tr-item-title-cell">
+            <strong>{item.name}</strong>
+            {(item.merchant || item.notes) && <small>{[item.merchant, item.notes].filter(Boolean).join(' · ')}</small>}
+          </div>
+        </th>
+        <td>{getCategoryLabel(item.category)}</td>
+        <td dir="ltr">{item.quantity || 1}</td>
+        <td dir="ltr">{item.date || '—'}</td>
+        <td className="is-expense sp-tap-cell">
+          <button type="button" className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')} onClick={() => toggleItemStatus(item.id)} aria-pressed={isPaid}>
+            <span className="sp-cell-val" dir="ltr">{formatAmt(item.amount, item.currency)} {item.currency}</span>
+            <span className="sp-cell-state">{isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}</span>
+          </button>
+        </td>
+        <td>
+          <div className="tr-row-actions">
+            <button type="button" className="tr-icon-btn" onClick={() => openEditModal(item)} aria-label={t('تعديل', 'Edit')}><Pencil size={15} /></button>
+            <button type="button" className="tr-icon-btn is-danger" onClick={() => deleteItem(item.id)} aria-label={t('حذف', 'Delete')}><Trash2 size={15} /></button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
   const exportPdf = async () => {
     const summaryMetrics: StyledPdfSummaryMetric[] = [
       { label: t('ميزانية البيت الشهرية', 'Monthly budget'), value: `${formatAmt(kpis.budget, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
@@ -1160,64 +1190,61 @@ export function HouseholdExpensesTracker({
         {visibleItems.length === 0 ? (
           <div className="tr-empty-state">
             <h3>{t('لا توجد بنود مسجلة في هذا العرض', 'No items recorded in this view')}</h3>
-            <p>
-              {t(
-                'صوّر فاتورة الجمعية أو محطة الوقود أو ارفع ملف PDF ليقرأ النظام كل صنف (زيت، سكر، بنزين...) تلقائياً، أو أضف البند يدوياً.',
-                'Snap a supermarket or fuel receipt photo, upload a PDF, or add an item manually.',
-              )}
-            </p>
-            <div className="tr-empty-actions">
-              <button type="button" className="aw-primary" onClick={openReceiptScanner}>
-                <Camera size={16} />
-                <span>{t('مسح فاتورة (كاميرا / PDF)', 'Scan receipt (Camera / PDF)')}</span>
-              </button>
-              <button type="button" className="aw-secondary" onClick={() => openAddModal()}>
-                <CirclePlus size={16} />
-                <span>{t('إضافة بند يدوي', 'Add manually')}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="sp-table-frame">
-            <div className="sp-table-scroll">
-              <table className="sp-table tr-sheet-table">
-                <thead>
-                  <tr>
-                    <th className="sp-sticky-col">{t('الصنف / البند', 'Item')}</th>
-                    <th>{t('التصنيف', 'Category')}</th>
-                    <th>{t('الكمية', 'Qty')}</th>
-                    <th>{t('التاريخ', 'Date')}</th>
-                    <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
-                    <th>{t('إجراء', 'Actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleItems.map((item) => {
-                    const isPaid = item.status === 'paid';
-                    return (
-                      <tr key={item.id} className="sp-row-expense-item">
-                        <th scope="row" className="sp-sticky-col">
-                          <div className="tr-item-title-cell">
-                            <strong>
-                              {item.name}
-                              {item.source === 'receipt' && (
-                                <Receipt size={13} className="tr-receipt-inline-icon" aria-label={t('من فاتورة', 'From receipt')} />
-                              )}
-                            </strong>
-                            {(item.merchant || item.notes) && (
-                              <small>{[item.merchant, item.notes].filter(Boolean).join(' · ')}</small>
-                            )}
-                          </div>
-                        </th>
-                        <td>{getCategoryLabel(item.category)}</td>
-                        <td dir="ltr">{item.quantity || 1}</td>
-                        <td dir="ltr">{item.date || '—'}</td>
-                        <td className="is-expense sp-tap-cell">
-                          <button
-                            type="button"
-                            className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')}
-                            onClick={() => toggleItemStatus(item.id)}
-                            aria-pressed={isPaid}
+                         {(() => {
+                    const receiptGroups = new Map<string, HouseholdExpenseItem[]>();
+                    const rows: Array<{ type: 'item'; item: HouseholdExpenseItem } | { type: 'receipt'; key: string; items: HouseholdExpenseItem[] }> = [];
+                    for (const item of visibleItems) {
+                      if (item.source !== 'receipt') {
+                        rows.push({ type: 'item', item });
+                        continue;
+                      }
+                      const key = [item.date, item.merchant || t('فاتورة بدون متجر', 'Receipt'), item.notes || ''].join('|');
+                      const existing = receiptGroups.get(key);
+                      if (existing) existing.push(item);
+                      else {
+                        const groupItems = [item];
+                        receiptGroups.set(key, groupItems);
+                        rows.push({ type: 'receipt', key, items: groupItems });
+                      }
+                    }
+                    return rows.map((row) => {
+                      if (row.type === 'receipt') {
+                        const expanded = expandedReceiptGroups.has(row.key);
+                        const total = row.items.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
+                        const first = row.items[0];
+                        return (
+                          <React.Fragment key={row.key}>
+                            <tr className="tr-receipt-group-row">
+                              <td colSpan={6}>
+                                <button
+                                  type="button"
+                                  className="tr-receipt-group-toggle"
+                                  onClick={() => setExpandedReceiptGroups((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(row.key)) next.delete(row.key);
+                                    else next.add(row.key);
+                                    return next;
+                                  })}
+                                  aria-expanded={expanded}
+                                >
+                                  <span className="tr-receipt-group-title">
+                                    <Receipt size={16} />
+                                    <strong>{first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}</strong>
+                                    <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
+                                  </span>
+                                  <span className="tr-receipt-group-total" dir="ltr">{formatAmt(total, activeCurrency)} {activeCurrency}</span>
+                                  <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
+                                </button>
+                              </td>
+                            </tr>
+                            {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                          </React.Fragment>
+                        );
+                      }
+                      return renderHouseholdExpenseRow(row.item);
+                    });
+                  })()}
+                          aria-pressed={isPaid}
                           >
                             <span className="sp-cell-val" dir="ltr">
                               {formatAmt(item.amount, item.currency)} {item.currency}
