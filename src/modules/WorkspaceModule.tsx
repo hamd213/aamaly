@@ -7088,7 +7088,6 @@ function CreditCardsPanel({ language }: { language: Lang }) {
       setNotice(text('تعذر عكس الحركة. لم يتم حذفها حتى لا تتعارض الأرصدة.','Could not reverse this movement. It was not deleted to avoid inconsistent balances.'));
     }
   };
-  const currentMonth = Number(today().slice(5,7));
   const warbaSchedule = (() => {
     const monthKey = today().slice(0,7);
     const sorted = moves.filter(move=>move.cardId==='warba-credit').slice().sort((a,b)=>a.date.localeCompare(b.date));
