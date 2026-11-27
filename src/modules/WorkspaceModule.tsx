@@ -3937,6 +3937,55 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const salaryItemsRaw = [...new Map([...records.filter(r => !r.isDemo && !isZeroDebtCardRepaymentPlanRow(r as unknown as FinanceRecord, activeCardStore)), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()]
       .map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 }))
       .map(convertSalaryItemToKwd);
+    // The employment profile is the single source of truth for salary and leave entitlement.
+    // Legacy manually-entered salary rows remain visible until the user deletes them.
+    let eosSalaryItems: RecordItem[] = [];
+    try {
+      const raw = localStorage.getItem(EMPLOYMENT_PROFILE_STORAGE_KEY);
+      const saved = raw ? JSON.parse(raw) as Record<string, unknown> : null;
+      if (saved) {
+        const basic = Math.max(0, parseFlexibleNumber(saved.basicSalary || 0));
+        const allowances = Math.max(0, parseFlexibleNumber(saved.fixedAllowances || 0));
+        const totalWage = sumMoneyValues([basic, allowances]);
+        const serviceStart = isValidIsoDate(String(saved.serviceStartDate || '')) ? String(saved.serviceStartDate) : today();
+        const leaveStart = String(saved.vacationStart || '');
+        const leaveEnd = String(saved.vacationEnd || leaveStart);
+        const entitlements = computeEmploymentEntitlements({
+          serviceStartDate: serviceStart,
+          contractType: saved.contractType === 'fixed' ? 'fixed' : 'unlimited',
+          separationType: saved.terminationReason === 'employer' ? 'employer_termination' : saved.terminationReason === 'expiry' ? 'contract_expiry' : 'resignation',
+          monthlyWage: String(totalWage),
+          basicSalary: String(basic),
+          fixedAllowances: String(allowances),
+          annualLeaveBalance: String(saved.leaveBalance ?? '0'),
+          leaveBalanceDate: String(saved.leaveBalanceDate || today()),
+          vacationStart: leaveStart,
+          vacationEnd: leaveEnd,
+          vacationDays: String(saved.vacationDays ?? '0'),
+          vacations: Array.isArray(saved.vacations) ? saved.vacations as { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' }[] : [],
+          noticeMonths: '3',
+          noticeWorkedMonths: '3',
+          targetEndDate: isValidIsoDate(leaveEnd) ? leaveEnd : today(),
+        }, today());
+        if (totalWage > 0) {
+          eosSalaryItems.push({
+            id: 'eos-profile-monthly-income', title: 'الراتب الشامل من نهاية الخدمة', amount: totalWage.toFixed(3), currency: 'KWD',
+            date: serviceStart, startDate: serviceStart, status: 'expected', details: 'مصدر تلقائي من موديول نهاية الخدمة',
+            related: 'employment-profile', plannerType: 'income', plannerCategory: 'راتب', recurrence: 'monthly',
+            dueDay: salaryDay, priority: 'essential', sourceSalaryId: 'eos-profile',
+          });
+        }
+        if (isValidIsoDate(leaveStart) && entitlements.leaveEncashment > 0) {
+          eosSalaryItems.push({
+            id: 'eos-profile-leave-' + leaveStart.slice(0, 7), title: 'مستحق رصيد الإجازات', amount: entitlements.leaveEncashment.toFixed(3),
+            currency: 'KWD', date: leaveStart, startDate: leaveStart, status: 'expected', details: 'مستحق الإجازات محسوب تلقائياً من موديول نهاية الخدمة',
+            related: 'employment-profile-leave', plannerType: 'income', plannerCategory: 'بدل إجازات', recurrence: 'once',
+            dueDay: Number(leaveStart.slice(-2)) || 1, priority: 'essential', sourceSalaryId: 'eos-profile',
+          });
+        }
+      }
+    } catch { /* Keep the salary plan usable if the employment profile is unavailable. */ }
+    salaryItemsRaw.push(...eosSalaryItems);
     const seenSalarySignatures = new Set<string>();
     const salaryItems = salaryItemsRaw.filter(item => {
       const cardFeeOnce = item.recurrence === 'once' && isCardFeeRecord(item);
@@ -4266,6 +4315,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
         .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       return [title, item.currency, item.plannerType || 'commitment'].join('|');
+    };
+    const deleteManualIncome = (detailKey: string) => {
+      const ids = new Set(salaryItems
+        .filter(item => item.plannerType === 'income' && item.sourceSalaryId !== 'eos-profile' && salaryDetailKey(item) === detailKey)
+        .map(item => item.id));
+      if (!ids.size) return;
+      if (!window.confirm(text(c('هل تريد حذف بند الدخل المحدد نهائياً من خطة الراتب؟','Delete this income item permanently from the salary plan?')))) return;
+      setAll(prev => ({
+        ...prev,
+        salary: (prev.salary || []).filter(item => !ids.has(item.id)),
+        money: (prev.money || []).filter(item => !item.sourceSalaryId || !ids.has(item.sourceSalaryId)),
+      }));
+      setNotice(text(c('تم حذف بند الدخل. الراتب والبدلات والإجازات التلقائية من موديول نهاية الخدمة ستظل موجودة.','Income item deleted. Automatic salary, allowances, and leave items from End of Service remain.')));
     };
     const cardNamesById: Record<string, string> = {};
     try {
@@ -4772,6 +4834,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     <th className="sp-col-item">
                       <span className="sp-item-label">
                         <span>{line.label}</span>
+                        {line.kind === 'income-item' && projectionItemsByMonth.some(monthItems => monthItems.some(item => item.plannerType === 'income' && item.sourceSalaryId !== 'eos-profile' && salaryDetailKey(item) === line.key.replace(/^detail-/, ''))) && (
+                          <button type="button" className="sp-inline-act" title={text(c('حذف بند الدخل','Delete income item'))} aria-label={text(c('حذف بند الدخل','Delete income item'))} onClick={event => { event.stopPropagation(); deleteManualIncome(line.key.replace(/^detail-/, '')); }}>
+                            <Trash2 size={13}/>
+                          </button>
+                        )}
                         {!fixedTotal && <span
                           className="sp-row-order-tools"
                           title={text(c('اسحب وأفلت لإعادة الترتيب','Drag and drop to reorder'))}
