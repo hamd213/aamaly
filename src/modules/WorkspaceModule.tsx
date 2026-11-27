@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
+import { computeEmploymentEntitlements, computeEmploymentLeaveBreakdown, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate, KUWAIT_OFFICIAL_HOLIDAYS } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -277,9 +277,14 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
 
 
 type EmploymentScenario = 'leave' | 'termination';
-type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
+type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official'; reason?: string; notes?: string };
 type EmploymentProfile = {
   vacations: EmploymentLeaveEntry[];
+  officialHolidayDates: string[];
+  employeeName: string;
+  companyName: string;
+  department: string;
+  jobTitle: string;
   scenario: EmploymentScenario;
   travelDate: string;
   serviceStartDate: string;
@@ -298,8 +303,11 @@ type EmploymentProfile = {
 };
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
-  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
+  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '',
+  employeeName: 'محمد حمدي', companyName: 'بلو دولفن', department: '', jobTitle: 'مدير حسابات',
+  officialHolidayDates: KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+  contractType: 'unlimited', terminationReason: 'resignation', noticeMonthsServed: '3',
+  leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -311,7 +319,23 @@ const readEmploymentProfile = (): EmploymentProfile => {
         ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
         : []
     );
-    return { ...defaultEmploymentProfile(), ...parsed, basicSalary: parsed.basicSalary || '', fixedAllowances: parsed.fixedAllowances || '', vacations: legacy };
+    const officialHolidayDates = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
+    const leaveBreakdown = computeEmploymentLeaveBreakdown(legacy, officialHolidayDates);
+    const normalizedVacations = legacy.map((item, index) => {
+      const valid = isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate;
+      return {
+        ...item,
+        days: valid ? String(item.type === 'annual' ? leaveBreakdown[index]?.annualLeaveDays || 0 : leaveBreakdown[index]?.paidDays || 0) : (item.days || '0'),
+      };
+    });
+    return {
+      ...defaultEmploymentProfile(),
+      ...parsed,
+      basicSalary: parsed.basicSalary || '',
+      fixedAllowances: parsed.fixedAllowances || '',
+      vacations: normalizedVacations,
+      officialHolidayDates,
+    };
   } catch { return defaultEmploymentProfile(); }
 };
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
@@ -320,21 +344,24 @@ const addCurrency = (target: Record<string, number>, currency: string, amount: n
 function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number; egpToKwd: number | null }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
-  const detectedSalary = useMemo(() => {
-    const candidates = (all.salary || []).filter(
-      row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD' &&
-        /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '))
-    );
-    const monthly = candidates.find(row => (row.recurrence || 'monthly') === 'monthly') || candidates[0];
-    const parsed = monthly ? parseFlexibleNumber(monthly.amount || 0) : 0;
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  }, [all.salary]);
+  const payrollIncomeRows = useMemo(
+    () => (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD'),
+    [all.salary],
+  );
+  const payrollText = (row: RecordItem) => [row.title, row.plannerCategory, row.category].filter(Boolean).join(' ').toLocaleLowerCase();
+  const isAllowanceRow = (row: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport/.test(payrollText(row));
+  const monthlyAmount = (rows: RecordItem[]) => sumMoneyValues(rows.filter(row => (row.recurrence || 'monthly') === 'monthly').map(row => row.amount || 0));
+  const detectedBasicSalary = monthlyAmount(payrollIncomeRows.filter(row => !isAllowanceRow(row) && /راتب|salary|wage|basic/.test(payrollText(row))));
+  const detectedAllowances = monthlyAmount(payrollIncomeRows.filter(isAllowanceRow));
+  const detectedSalary = sumMoneyValues([detectedBasicSalary, detectedAllowances]);
   const [profile, setProfile] = useState<EmploymentProfile>(() => {
     const initial = readEmploymentProfile();
-    if (!initial.wage && detectedSalary > 0) {
-      return { ...initial, wage: String(detectedSalary) };
-    }
-    return initial;
+    return {
+      ...initial,
+      wage: initial.wage || (detectedSalary > 0 ? String(detectedSalary) : ''),
+      basicSalary: initial.basicSalary || (detectedBasicSalary > 0 ? String(detectedBasicSalary) : ''),
+      fixedAllowances: initial.fixedAllowances || (detectedAllowances > 0 ? String(detectedAllowances) : ''),
+    };
   });
   const [saved, setSaved] = useState(true);
   const [coreEditing, setCoreEditing] = useState(() => {
@@ -373,37 +400,41 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         const vStart = key === 'vacationStart' ? String(value) : prev.vacationStart;
         const vEnd = key === 'vacationEnd' ? String(value) : prev.vacationEnd;
         if (isValidIsoDate(vStart) && isValidIsoDate(vEnd) && vEnd >= vStart) {
-          next.vacationDays = String(dateDaysBetween(vStart, vEnd) + 1);
+          next.vacationDays = String(computeEmploymentLeaveBreakdown([
+            { id: 'legacy', startDate: vStart, endDate: vEnd, days: '0', type: 'annual' },
+          ], prev.officialHolidayDates)[0]?.annualLeaveDays || 0);
         }
       }
       return next;
     });
   const addVacation = () => {
-    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual' };
+    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual', reason: '', notes: '' };
     setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
   };
-  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
-    ...prev,
-    vacations: (prev.vacations || []).map(item => {
-      if (item.id !== id) return item;
-      const next = { ...item, ...patch };
-      if (patch.startDate !== undefined || patch.endDate !== undefined) {
-        if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
-          let count = 0;
-          for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5) count += 1;
-          }
-          next.days = String(count);
-        }
-      }
-      return next;
-    }),
-    updatedAt: new Date().toISOString(),
-  }));
+  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => {
+    const updated = (prev.vacations || []).map(item => item.id === id ? { ...item, ...patch } : item);
+    if (patch.startDate !== undefined || patch.endDate !== undefined || patch.type !== undefined) {
+      const breakdowns = computeEmploymentLeaveBreakdown(updated, prev.officialHolidayDates);
+      return {
+        ...prev,
+        vacations: updated.map((item, index) => ({
+          ...item,
+          days: String(item.type === 'annual' ? breakdowns[index]?.annualLeaveDays || 0 : breakdowns[index]?.paidDays || 0),
+        })),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return { ...prev, vacations: updated, updatedAt: new Date().toISOString() };
+  });
   const removeVacation = (id: string) => setProfile(prev => ({
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
+  const primaryVacation = (profile.vacations || []).find(item =>
+    item.type === 'annual' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+  );
+  const primaryVacationStart = primaryVacation?.startDate || profile.vacationStart;
+  const primaryVacationEnd = primaryVacation?.endDate || profile.vacationEnd;
   const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
   const cash = useMemo(() => {
     const result: Record<string, number> = {};
@@ -434,7 +465,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       if (amountKwd > 0) target.push({ id, label: label || id, basis, amount: amountKwd });
     };
     const todayDate = today();
-    const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
+    const end = profile.scenario === 'leave' ? (primaryVacationStart || profile.travelDate) : profile.travelDate;
     // Include every planned income source, not only rows stored in the Salary section.
     // Pending income ledger entries are included; posted income is already reflected in cash balances.
     const incomeRows = [...new Map([
@@ -486,7 +517,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
     }
     if (wage > 0) {
-      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(profile.vacationStart) ? profile.vacationStart : end) : end;
+      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(primaryVacationStart) ? primaryVacationStart : end) : end;
       const targetMonth = targetAnchor.slice(0,7);
       if (/^\d{4}-\d{2}$/.test(targetMonth)) {
         const monthCursor = new Date(todayDate.slice(0,7) + '-01T12:00:00');
@@ -524,6 +555,20 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           monthCursor.setMonth(monthCursor.getMonth()+1);
         }
       }
+    }
+    const annualLeavePayout = primaryVacation && isValidIsoDate(primaryVacationStart) && primaryVacationStart >= todayDate
+      ? Math.max(0, parseFlexibleNumber(primaryVacation.days || 0)) * Math.max(0, parseFlexibleNumber(profile.basicSalary || 0)) / 26
+      : 0;
+    if (annualLeavePayout > 0 && primaryVacation) {
+      addCurrency(income, 'KWD', annualLeavePayout);
+      addDetail(
+        incomeDetails,
+        'leave-pay:' + primaryVacation.id,
+        text('مستحقات الإجازة السنوية','Annual leave entitlement'),
+        String(primaryVacation.days) + ' ' + text('يوم × الأساسي ÷ 26','days × basic salary ÷ 26'),
+        'KWD',
+        annualLeavePayout,
+      );
     }
     // Keep scheduled principal rows when the card summary excludes that scheduled portion; unscheduled card debt remains counted directly.
     const isCardPrincipalPlanRow = (row: RecordItem) => {
@@ -607,8 +652,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       ));
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
-  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
-  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacations, profile.vacationStart, profile.wage, profile.basicSalary, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  const employmentEndDate = profile.scenario === 'leave' ? (primaryVacationEnd || primaryVacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
     : profile.terminationReason;
@@ -621,10 +666,11 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
     leaveBalanceDate: profile.leaveBalanceDate,
-    vacationStart: profile.vacationStart,
-    vacationEnd: profile.vacationEnd,
-    vacationDays: profile.vacationDays,
+    vacationStart: primaryVacationStart,
+    vacationEnd: primaryVacationEnd,
+    vacationDays: primaryVacation?.days || profile.vacationDays,
     vacations: profile.vacations || [],
+    officialHolidayDates: profile.officialHolidayDates,
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
@@ -862,6 +908,22 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <span>{text('إجمالي البدلات الشهرية (د.ك)','Total monthly allowances (KWD)')}</span>
             <input inputMode="decimal" value={profile.fixedAllowances} onChange={e => update('fixedAllowances', e.target.value)} placeholder="0.000" />
           </label>
+          <label className="eos-field">
+            <span>{text('اسم الموظف','Employee name')}</span>
+            <input value={profile.employeeName} onChange={e => update('employeeName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الشركة','Company')}</span>
+            <input value={profile.companyName} onChange={e => update('companyName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الإدارة / القسم','Department')}</span>
+            <input value={profile.department} onChange={e => update('department', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('المسمى الوظيفي','Job title')}</span>
+            <input value={profile.jobTitle} onChange={e => update('jobTitle', e.target.value)} />
+          </label>
           <label className="eos-field eos-field-full">
             <span>{text('نوع العقد','Contract type')}</span>
             <select value={profile.contractType} onChange={e => update('contractType', e.target.value as EmploymentProfile['contractType'])}>
@@ -921,7 +983,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       <div className="eos-card-head">
         <div>
           <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
-          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة لا تخصم من رصيد الإجازة السنوية','Multiple annual and official leave records; Fridays are excluded from annual leave deduction')}</p>
+          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة والعطلات الرسمية لا تخصم من الرصيد، والعطلات الرسمية مدفوعة بالكامل','Multiple annual and official leave records; Fridays and official holidays are excluded from annual leave deduction, and official holidays are fully paid')}</p>
         </div>
         <button type="button" className="eos-btn-secondary" onClick={addVacation}>{text('إضافة إجازة','Add leave')}</button>
       </div>
@@ -949,16 +1011,24 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             </select>
           </label>
           <label className="eos-field">
-            <span>{text('عدد الأيام','Days')}</span>
-            <input inputMode="numeric" value={leave.days} onChange={e => updateVacation(leave.id, { days: e.target.value })} />
+            <span>{text('عدد الأيام المحسوبة','Calculated days')}</span>
+            <input inputMode="numeric" value={leave.days} readOnly />
           </label>
           <label className="eos-field">
             <span>{text('تاريخ البداية','Start date')}</span>
             <input type="date" value={leave.startDate} onChange={e => updateVacation(leave.id, { startDate: e.target.value })} />
           </label>
           <label className="eos-field">
-            <span>{text('تاريخ النهاية / العودة','End date / return')}</span>
+            <span>{text('آخر يوم في الإجازة','Last leave day')}</span>
             <input type="date" value={leave.endDate} onChange={e => updateVacation(leave.id, { endDate: e.target.value })} />
+          </label>
+          <label className="eos-field">
+            <span>{text('سبب الإجازة','Leave reason')}</span>
+            <input value={leave.reason || ''} onChange={e => updateVacation(leave.id, { reason: e.target.value })} />
+          </label>
+          <label className="eos-field eos-field-full">
+            <span>{text('ملاحظات','Notes')}</span>
+            <input value={leave.notes || ''} onChange={e => updateVacation(leave.id, { notes: e.target.value })} />
           </label>
         </div>
       ))}
@@ -3971,6 +4041,50 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       seenSalarySignatures.add(sig);
       return true;
     });
+    const payrollProfile = readEmploymentProfile();
+    const payrollLeaves = (payrollProfile.vacations || []).filter(item =>
+      isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+    );
+    const payrollLeaveBreakdown = computeEmploymentLeaveBreakdown(
+      payrollLeaves,
+      payrollProfile.officialHolidayDates?.length ? payrollProfile.officialHolidayDates : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+    );
+    const payrollText = (item: RecordItem) => [item.title, item.category, item.plannerCategory, item.details].filter(Boolean).join(' ').toLocaleLowerCase();
+    const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport/.test(payrollText(item));
+    const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
+    const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item) && (item.recurrence || 'monthly') === 'monthly');
+    const payrollAllowanceRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollAllowance(item) && (item.recurrence || 'monthly') === 'monthly');
+    const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+      sumMoneyValues(payrollBasicRows.map(item => item.amount || 0));
+    const payrollAllowancesTotal = parseFlexibleNumber(payrollProfile.fixedAllowances || 0) ||
+      sumMoneyValues(payrollAllowanceRows.map(item => item.amount || 0));
+    const leavePayByMonth = (month: string) => payrollLeaves.reduce((sum, leave, index) => {
+      if (leave.type !== 'annual' || leave.startDate.slice(0, 7) !== month) return sum;
+      const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
+      return sum + (payrollBasicSalary > 0 ? days * payrollBasicSalary / 26 : 0);
+    }, 0);
+    const leavePayoutItemsForMonth = (month: string): RecordItem[] => payrollLeaves.flatMap((leave, index) => {
+      if (leave.type !== 'annual' || leave.startDate.slice(0, 7) !== month) return [];
+      const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
+      const amount = payrollBasicSalary > 0 ? days * payrollBasicSalary / 26 : 0;
+      if (amount <= 0) return [];
+      return [{
+        id: 'leave-pay:' + leave.id,
+        title: 'مستحقات إجازة سنوية',
+        amount: amount.toFixed(3),
+        currency: 'KWD',
+        date: leave.startDate,
+        status: 'expected',
+        details: leave.reason || 'يُصرف مرة واحدة عند بداية الإجازة',
+        related: '',
+        plannerType: 'income' as const,
+        plannerCategory: 'مستحقات إجازات',
+        recurrence: 'once' as const,
+        startDate: leave.startDate,
+        dueDay: Number(leave.startDate.slice(-2)) || 1,
+        priority: 'essential' as const,
+      }];
+    });
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
@@ -4157,7 +4271,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           };
         });
       const scheduled = getInstallmentSalaryItems(targetMonth).filter(row => !currencyFilter || row.currency === currencyFilter);
-      return [...manual, ...scheduled];
+      const leavePayouts = currencyFilter && currencyFilter !== 'KWD' ? [] : leavePayoutItemsForMonth(targetMonth);
+      return [...manual, ...scheduled, ...leavePayouts];
     };
     const monthItems = resolveSalaryMonthItems(planningMonth);
     const projectionMonths = Array.from({ length: 12 }, (_, index) => {
@@ -4384,12 +4499,36 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .sort((a, b) => targetType === 'commitment'
           ? (commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail)) || a.label.localeCompare(b.label, 'ar')
           : a.label.localeCompare(b.label, 'ar'));
-      const incomeDetailLines = buildDetailLines('income');
+      const incomeDetailLines = buildDetailLines('income').filter(() => false);
       const commitmentDetailLines = buildDetailLines('commitment');
+      const salaryValues = row.months.map((_, index) => {
+        const monthItems = row.currency === 'KWD'
+          ? (projectionItemsByMonth[index] || [])
+          : resolveSalaryMonthItems(projectionMonths[index], row.currency);
+        const payrollRows = monthItems.filter(item =>
+          item.plannerType === 'income' &&
+          (isPayrollBasic(item) || isPayrollAllowance(item) || (row.currency === 'KWD' && String(item.id).startsWith('leave-pay:')))
+        );
+        const hasBasicRecord = payrollRows.some(isPayrollBasic);
+        const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
+        const fallbackBasic = row.currency === 'KWD' && !hasBasicRecord ? payrollBasicSalary : 0;
+        const fallbackAllowances = row.currency === 'KWD' && !hasAllowanceRecord ? payrollAllowancesTotal : 0;
+        return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
+      });
+      const otherIncomeValues = row.months.map((_, index) => {
+        const monthItems = row.currency === 'KWD'
+          ? (projectionItemsByMonth[index] || [])
+          : resolveSalaryMonthItems(projectionMonths[index], row.currency);
+        return sumMoneyValues(monthItems
+          .filter(item => item.plannerType === 'income' && !isPayrollBasic(item) && !isPayrollAllowance(item) && !String(item.id).startsWith('leave-pay:'))
+          .map(item => effectiveRowAmount(item)));
+      });
+      const hasOtherIncome = otherIncomeValues.some(value => Math.abs(value) >= 0.0005);
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
+        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: salaryValues },
+        ...(hasOtherIncome ? [{ key: 'other-income-' + row.currency, label: text(c('دخل إضافي','Other income')), detail: '', kind: 'income-item' as const, values: otherIncomeValues }] : []),
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
@@ -4401,8 +4540,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const priority = (line: typeof projectionTableLines[number]) => {
         switch (line.kind) {
           case 'opening': return 0;
-          case 'income-item': return 1;
-          case 'income-total': return 2;
+          case 'income-total': return 1;
+          case 'income-item': return 2;
           case 'expense-item': return 3;
           case 'expense-total': return 4;
           case 'net-total': return 5;
@@ -4505,6 +4644,104 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       } catch {
         if (previewWindow && !previewWindow.closed) previewWindow.close();
         setNotice(text(c('تعذر إنشاء ملف PDF. حاول مرة أخرى.','Could not create the PDF file. Please try again.')));
+      }
+    };
+    const exportLeaveEntitlementPdf = async (month: string) => {
+      const monthIndex = projectionMonths.indexOf(month);
+      if (monthIndex < 0) return;
+      const leaves = payrollLeaves.filter(leave => leave.startDate.slice(0, 7) === month);
+      if (!leaves.length) return;
+      const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
+      if (previewWindow) previewWindow.opener = null;
+      try {
+        const monthItemsForPdf = projectionItemsByMonth[monthIndex] || [];
+        const incomeRows = monthItemsForPdf.filter(item => item.plannerType === 'income' && !String(item.id).startsWith('leave-pay:'));
+        const basicRows = incomeRows.filter(isPayrollBasic);
+        const allowanceRows = incomeRows.filter(isPayrollAllowance);
+        const deductions = monthItemsForPdf.filter(item => item.plannerType === 'commitment' && /خصم|استقطاع|deduction/i.test(payrollText(item)));
+        const basicTotal = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+          payrollBasicSalary ||
+          sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)));
+        const allowancesTotal = allowanceRows.length
+          ? sumMoneyValues(allowanceRows.map(item => effectiveRowAmount(item)))
+          : payrollAllowancesTotal;
+        const leaveTotal = leavePayByMonth(month);
+        const deductionTotal = sumMoneyValues(deductions.map(item => effectiveRowAmount(item)));
+        const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, leaveTotal]);
+        const netTotal = grossTotal - deductionTotal;
+        const pdfRows: StyledPdfTableRow[] = [
+          { kind: 'section', cells: [text(c('بيانات الموظف والشركة','Employee & company details'))] },
+          { cells: [text(c('اسم الموظف','Employee name')), payrollProfile.employeeName || '—', ''] },
+          { cells: [text(c('الشركة','Company')), payrollProfile.companyName || '—', ''] },
+          { cells: [text(c('الإدارة / القسم','Department')), payrollProfile.department || '—', ''] },
+          { cells: [text(c('المسمى الوظيفي','Job title')), payrollProfile.jobTitle || '—', ''] },
+          { kind: 'section', cells: [text(c('تفاصيل الإجازة','Leave details'))] },
+        ];
+        leaves.forEach(leave => {
+          const leaveIndex = payrollLeaves.findIndex(item => item.id === leave.id);
+          const breakdown = payrollLeaveBreakdown[leaveIndex] || { totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0, officialHolidayNames: [] };
+          pdfRows.push({ cells: [text(c('نوع الإجازة','Leave type')), leave.type === 'official' ? text(c('عطلة رسمية مدفوعة','Paid official holiday')) : text(c('إجازة سنوية','Annual leave')), ''] });
+          pdfRows.push({ cells: [text(c('الفترة','Period')), leave.startDate + ' – ' + leave.endDate, ''] });
+          pdfRows.push({ cells: [text(c('إجمالي أيام الفترة','Calendar days')), String(breakdown.totalCalendarDays), ''] });
+          pdfRows.push({ cells: [text(c('أيام الجمعة المستبعدة','Fridays excluded')), String(breakdown.fridaysExcluded), ''] });
+          pdfRows.push({ cells: [text(c('أيام الإجازة المدفوعة','Paid leave days')), String(breakdown.paidDays), ''] });
+          pdfRows.push({ cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), String(breakdown.officialHolidays), ''] });
+          if (breakdown.officialHolidayNames.length) {
+            pdfRows.push({ cells: [text(c('بيان العطلات الرسمية','Official holiday names')), breakdown.officialHolidayNames.join('، '), ''] });
+            pdfRows.push({ cells: [
+              text(c('معالجة العطلات الرسمية','Official holiday treatment')),
+              text(c('مدفوعة بالكامل ضمن الراتب الشهري ولا تخصم من رصيد الإجازة السنوية','Paid in full within monthly salary and not deducted from annual leave balance')),
+              '',
+            ] });
+          }
+          pdfRows.push({ cells: [text(c('أيام الإجازة السنوية المحتسبة','Annual leave days deducted')), String(breakdown.annualLeaveDays), ''] });
+          if (leave.reason) pdfRows.push({ cells: [text(c('سبب الإجازة','Leave reason')), leave.reason, ''] });
+          if (leave.notes) pdfRows.push({ cells: [text(c('ملاحظات','Notes')), leave.notes, ''] });
+        });
+        pdfRows.push({ kind: 'section', cells: [text(c('مفردات الراتب والبدلات','Salary & allowances breakdown'))] });
+        pdfRows.push({ cells: [text(c('الراتب الأساسي','Basic salary')), text(c('القيمة الشهرية','Monthly amount')), basicTotal.toFixed(3)] });
+        allowanceRows.forEach(item => pdfRows.push({
+          cells: [item.title, item.category || item.plannerCategory || text(c('بدل','Allowance')), effectiveRowAmount(item).toFixed(3)]
+        }));
+        if (!allowanceRows.length && payrollAllowancesTotal > 0) {
+          pdfRows.push({ cells: [text(c('إجمالي البدلات المسجل','Recorded total allowances')), text(c('لم تُسجل البدلات كلٌ على حدة','Allowances are not itemized')), payrollAllowancesTotal.toFixed(3)] });
+        }
+        const annualDaysForMonth = leaves.reduce((sum, leave) => {
+          const index = payrollLeaves.findIndex(item => item.id === leave.id);
+          return sum + (leave.type === 'annual' ? payrollLeaveBreakdown[index]?.annualLeaveDays || 0 : 0);
+        }, 0);
+        pdfRows.push({
+          cells: [
+            text(c('مستحقات الإجازة','Leave entitlement')),
+            payrollBasicSalary > 0 ? String(annualDaysForMonth) + ' × ' + payrollBasicSalary.toFixed(3) + ' ÷ 26' : text(c('الراتب الأساسي غير مسجل','Basic salary not recorded')),
+            leaveTotal.toFixed(3),
+          ]
+        });
+        if (deductions.length) {
+          pdfRows.push({ kind: 'section', cells: [text(c('الاستقطاعات','Deductions'))] });
+          deductions.forEach(item => pdfRows.push({
+            cells: [item.title, item.details || item.category || '—', effectiveRowAmount(item).toFixed(3)]
+          }));
+        }
+        pdfRows.push({ kind: 'total', cells: [text(c('الإجمالي قبل الاستقطاعات','Gross total')), '', grossTotal.toFixed(3)] });
+        pdfRows.push({ kind: 'total', cells: [text(c('صافي المستحق','Net payable')), '', netTotal.toFixed(3)] });
+        const blob = await buildStyledTablePdfBlob({
+          title: text(c('استمارة استحقاق إجازة','Leave entitlement form')),
+          subtitle: formatPlanningMonthLabel(month) + ' · ' + month + ' · KWD',
+          summaryMetrics: [
+            { label: text(c('الراتب الأساسي','Basic salary')), value: basicTotal.toFixed(3) },
+            { label: text(c('إجمالي البدلات','Total allowances')), value: allowancesTotal.toFixed(3) },
+            { label: text(c('مستحق الإجازة','Leave entitlement')), value: leaveTotal.toFixed(3), tone: 'bronze' },
+            { label: text(c('الصافي','Net payable')), value: netTotal.toFixed(3), tone: 'green' },
+          ],
+          headers: [text(c('البند','Item')), text(c('البيان','Details')), text(c('القيمة (د.ك)','Amount (KWD)'))],
+          rows: pdfRows,
+          rtl,
+        });
+        await shareOrDownloadFile(blob, 'aamaly-leave-entitlement-' + month + '.pdf', 'Aamaly leave entitlement', previewWindow);
+      } catch {
+        if (previewWindow && !previewWindow.closed) previewWindow.close();
+        setNotice(text(c('تعذر إنشاء ملف استحقاق الإجازة PDF.','Could not create the leave entitlement PDF.')));
       }
     };
     const formatPlanningMonthLabel = (ym: string) => {
@@ -4860,12 +5097,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           );
                         }
                       }
+                      const month = projectionMonths[index];
+                      const hasLeavePdf = line.kind === 'income-total' && line.currency === 'KWD' && payrollLeaves.some(leave => leave.startDate.slice(0, 7) === month);
                       return (
-                        <td key={projectionMonths[index]} className={[
+                        <td key={month} className={[
                           typeof value === 'number' && value < 0 ? 'is-negative' : '',
                           isExpenseLine ? 'is-expense' : ''
                         ].filter(Boolean).join(' ')}>
-                          {formattedVal}
+                          <span>{formattedVal}</span>
+                          {hasLeavePdf && (
+                            <button type="button" className="sp-export-btn" onClick={() => void exportLeaveEntitlementPdf(month)} aria-label={text(c('فتح كشف الإجازة PDF','Open leave PDF'))}>
+                              <FileText size={12}/><span>PDF</span>
+                            </button>
+                          )}
                         </td>
                       );
                     })}
