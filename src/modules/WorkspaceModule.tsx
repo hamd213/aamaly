@@ -4590,9 +4590,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const basicRows = incomeRows.filter(isPayrollBasic);
         const allowanceRows = incomeRows.filter(isPayrollAllowance);
         const deductions = monthItemsForPdf.filter(item => item.plannerType === 'commitment' && /خصم|استقطاع|deduction/i.test(payrollText(item)));
-        const basicTotal = basicRows.length
-          ? sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)))
-          : (parseFlexibleNumber(payrollProfile.basicSalary || 0) || payrollBasicSalary);
+        const basicTotal = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+          payrollBasicSalary ||
+          sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)));
         const allowancesTotal = allowanceRows.length
           ? sumMoneyValues(allowanceRows.map(item => effectiveRowAmount(item)))
           : parseFlexibleNumber(payrollProfile.fixedAllowances || 0);
