@@ -1514,6 +1514,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!didMountWorkspaceRef.current) {
       didMountWorkspaceRef.current = true;
       lastAuditSnapshotRef.current = serialized;
+      // Persist the one-time card-ledger migration on first load so the removed duplicate
+      // planner rows do not reappear after a refresh or cloud restore.
+      try {
+        if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+          localStorage.setItem(STORAGE_KEY, serialized);
+          localStorage.setItem('aamaly-demo-seeded-v1', 'yes');
+          window.dispatchEvent(new Event('aamaly-workspace-updated'));
+        }
+      } catch { /* Keep the in-memory cleaned view if storage is temporarily unavailable. */ }
       return;
     }
     if (serialized === lastAuditSnapshotRef.current) return;
