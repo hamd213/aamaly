@@ -276,6 +276,62 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
 }
 
 
+type KuwaitOfficialHoliday = { id: string; startDate: string; endDate: string; days: string; type: 'official'; name: string };
+const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
+  { id: 'kw-holiday-2027-01-01', startDate: '2027-01-01', endDate: '2027-01-01', days: '1', type: 'official', name: 'رأس السنة الميلادية' },
+  { id: 'kw-holiday-2027-01-06', startDate: '2027-01-06', endDate: '2027-01-06', days: '1', type: 'official', name: 'الإسراء والمعراج' },
+  { id: 'kw-holiday-2027-02-25', startDate: '2027-02-25', endDate: '2027-02-25', days: '1', type: 'official', name: 'العيد الوطني' },
+  { id: 'kw-holiday-2027-02-26', startDate: '2027-02-26', endDate: '2027-02-26', days: '1', type: 'official', name: 'عيد التحرير' },
+  { id: 'kw-holiday-2027-03-10', startDate: '2027-03-10', endDate: '2027-03-10', days: '1', type: 'official', name: 'عيد الفطر' },
+  { id: 'kw-holiday-2027-03-11', startDate: '2027-03-11', endDate: '2027-03-11', days: '1', type: 'official', name: 'ثاني أيام عيد الفطر' },
+  { id: 'kw-holiday-2027-03-12', startDate: '2027-03-12', endDate: '2027-03-12', days: '1', type: 'official', name: 'ثالث أيام عيد الفطر' },
+  { id: 'kw-holiday-2027-05-16', startDate: '2027-05-16', endDate: '2027-05-16', days: '1', type: 'official', name: 'وقفة عرفة' },
+  { id: 'kw-holiday-2027-05-17', startDate: '2027-05-17', endDate: '2027-05-17', days: '1', type: 'official', name: 'عيد الأضحى' },
+  { id: 'kw-holiday-2027-05-18', startDate: '2027-05-18', endDate: '2027-05-18', days: '1', type: 'official', name: 'ثاني أيام عيد الأضحى' },
+  { id: 'kw-holiday-2027-05-19', startDate: '2027-05-19', endDate: '2027-05-19', days: '1', type: 'official', name: 'ثالث أيام عيد الأضحى' },
+  { id: 'kw-holiday-2027-06-06', startDate: '2027-06-06', endDate: '2027-06-06', days: '1', type: 'official', name: 'رأس السنة الهجرية' },
+  { id: 'kw-holiday-2027-08-15', startDate: '2027-08-15', endDate: '2027-08-15', days: '1', type: 'official', name: 'المولد النبوي' },
+  { id: 'kw-holiday-2027-12-26', startDate: '2027-12-26', endDate: '2027-12-26', days: '1', type: 'official', name: 'الإسراء والمعراج' },
+  { id: 'kw-holiday-2028-01-01', startDate: '2028-01-01', endDate: '2028-01-01', days: '1', type: 'official', name: 'رأس السنة الميلادية' },
+  { id: 'kw-holiday-2028-02-25', startDate: '2028-02-25', endDate: '2028-02-25', days: '1', type: 'official', name: 'العيد الوطني' },
+  { id: 'kw-holiday-2028-02-26', startDate: '2028-02-26', endDate: '2028-02-26', days: '1', type: 'official', name: 'عيد التحرير' },
+  { id: 'kw-holiday-2028-02-27', startDate: '2028-02-27', endDate: '2028-02-27', days: '1', type: 'official', name: 'عيد الفطر' },
+  { id: 'kw-holiday-2028-02-28', startDate: '2028-02-28', endDate: '2028-02-28', days: '1', type: 'official', name: 'ثاني أيام عيد الفطر' },
+  { id: 'kw-holiday-2028-02-29', startDate: '2028-02-29', endDate: '2028-02-29', days: '1', type: 'official', name: 'ثالث أيام عيد الفطر' },
+  { id: 'kw-holiday-2028-05-04', startDate: '2028-05-04', endDate: '2028-05-04', days: '1', type: 'official', name: 'وقفة عرفة' },
+  { id: 'kw-holiday-2028-05-05', startDate: '2028-05-05', endDate: '2028-05-05', days: '1', type: 'official', name: 'عيد الأضحى' },
+  { id: 'kw-holiday-2028-05-06', startDate: '2028-05-06', endDate: '2028-05-06', days: '1', type: 'official', name: 'ثاني أيام عيد الأضحى' },
+  { id: 'kw-holiday-2028-05-07', startDate: '2028-05-07', endDate: '2028-05-07', days: '1', type: 'official', name: 'ثالث أيام عيد الأضحى' },
+  { id: 'kw-holiday-2028-05-25', startDate: '2028-05-25', endDate: '2028-05-25', days: '1', type: 'official', name: 'رأس السنة الهجرية' },
+  { id: 'kw-holiday-2028-08-03', startDate: '2028-08-03', endDate: '2028-08-03', days: '1', type: 'official', name: 'المولد النبوي' },
+  { id: 'kw-holiday-2028-12-14', startDate: '2028-12-14', endDate: '2028-12-14', days: '1', type: 'official', name: 'الإسراء والمعراج' },
+  { id: 'kw-holiday-2029-01-01', startDate: '2029-01-01', endDate: '2029-01-01', days: '1', type: 'official', name: 'رأس السنة الميلادية' },
+  { id: 'kw-holiday-2029-02-15', startDate: '2029-02-15', endDate: '2029-02-15', days: '1', type: 'official', name: 'عيد الفطر' },
+  { id: 'kw-holiday-2029-02-16', startDate: '2029-02-16', endDate: '2029-02-16', days: '1', type: 'official', name: 'ثاني أيام عيد الفطر' },
+  { id: 'kw-holiday-2029-02-17', startDate: '2029-02-17', endDate: '2029-02-17', days: '1', type: 'official', name: 'ثالث أيام عيد الفطر' },
+  { id: 'kw-holiday-2029-02-25', startDate: '2029-02-25', endDate: '2029-02-25', days: '1', type: 'official', name: 'العيد الوطني' },
+  { id: 'kw-holiday-2029-02-26', startDate: '2029-02-26', endDate: '2029-02-26', days: '1', type: 'official', name: 'عيد التحرير' },
+  { id: 'kw-holiday-2029-04-23', startDate: '2029-04-23', endDate: '2029-04-23', days: '1', type: 'official', name: 'وقفة عرفة' },
+  { id: 'kw-holiday-2029-04-24', startDate: '2029-04-24', endDate: '2029-04-24', days: '1', type: 'official', name: 'عيد الأضحى' },
+  { id: 'kw-holiday-2029-04-25', startDate: '2029-04-25', endDate: '2029-04-25', days: '1', type: 'official', name: 'ثاني أيام عيد الأضحى' },
+  { id: 'kw-holiday-2029-04-26', startDate: '2029-04-26', endDate: '2029-04-26', days: '1', type: 'official', name: 'ثالث أيام عيد الأضحى' },
+  { id: 'kw-holiday-2029-05-15', startDate: '2029-05-15', endDate: '2029-05-15', days: '1', type: 'official', name: 'رأس السنة الهجرية' },
+  { id: 'kw-holiday-2029-07-24', startDate: '2029-07-24', endDate: '2029-07-24', days: '1', type: 'official', name: 'المولد النبوي' },
+  { id: 'kw-holiday-2029-12-04', startDate: '2029-12-04', endDate: '2029-12-04', days: '1', type: 'official', name: 'الإسراء والمعراج' },
+  { id: 'kw-holiday-2030-01-01', startDate: '2030-01-01', endDate: '2030-01-01', days: '1', type: 'official', name: 'رأس السنة الميلادية' },
+  { id: 'kw-holiday-2030-02-05', startDate: '2030-02-05', endDate: '2030-02-05', days: '1', type: 'official', name: 'عيد الفطر' },
+  { id: 'kw-holiday-2030-02-06', startDate: '2030-02-06', endDate: '2030-02-06', days: '1', type: 'official', name: 'ثاني أيام عيد الفطر' },
+  { id: 'kw-holiday-2030-02-07', startDate: '2030-02-07', endDate: '2030-02-07', days: '1', type: 'official', name: 'ثالث أيام عيد الفطر' },
+  { id: 'kw-holiday-2030-02-25', startDate: '2030-02-25', endDate: '2030-02-25', days: '1', type: 'official', name: 'العيد الوطني' },
+  { id: 'kw-holiday-2030-02-26', startDate: '2030-02-26', endDate: '2030-02-26', days: '1', type: 'official', name: 'عيد التحرير' },
+  { id: 'kw-holiday-2030-04-13', startDate: '2030-04-13', endDate: '2030-04-13', days: '1', type: 'official', name: 'وقفة عرفة' },
+  { id: 'kw-holiday-2030-04-14', startDate: '2030-04-14', endDate: '2030-04-14', days: '1', type: 'official', name: 'عيد الأضحى' },
+  { id: 'kw-holiday-2030-04-15', startDate: '2030-04-15', endDate: '2030-04-15', days: '1', type: 'official', name: 'ثاني أيام عيد الأضحى' },
+  { id: 'kw-holiday-2030-04-16', startDate: '2030-04-16', endDate: '2030-04-16', days: '1', type: 'official', name: 'ثالث أيام عيد الأضحى' },
+  { id: 'kw-holiday-2030-05-04', startDate: '2030-05-04', endDate: '2030-05-04', days: '1', type: 'official', name: 'رأس السنة الهجرية' },
+  { id: 'kw-holiday-2030-07-13', startDate: '2030-07-13', endDate: '2030-07-13', days: '1', type: 'official', name: 'المولد النبوي' },
+  { id: 'kw-holiday-2030-11-23', startDate: '2030-11-23', endDate: '2030-11-23', days: '1', type: 'official', name: 'الإسراء والمعراج' },
+];
 type EmploymentScenario = 'leave' | 'termination';
 type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
 type EmploymentProfile = {
@@ -376,7 +432,9 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
           let count = 0;
           for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5) count += 1;
+            const isOfficialHoliday = KUWAIT_OFFICIAL_HOLIDAYS.some(item => cursor >= item.startDate && cursor <= item.endDate)
+              || (prev.vacations || []).some(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && cursor >= item.startDate && cursor <= item.endDate);
+            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5 && !isOfficialHoliday) count += 1;
           }
           next.days = String(count);
         }
@@ -943,6 +1001,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           </label>
         </div>
       ))}
+      <div className="eos-field-full" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #ddd)' }}>
+        <strong>{text('جدول العطلات الرسمية في الكويت (2027–2030)','Kuwait official holidays (2027–2030)')}</strong>
+        <p className="eos-field-hint">{text('التواريخ الدينية تقديرية وفق التقويم المتوقع وقد تتغير بقرار رسمي أو رؤية الهلال. تُستبعد تلقائيًا من رصيد الإجازة، وتظل أيامًا مدفوعة.','Religious dates are estimates and may change by official announcement or moon sighting. They are automatically excluded from annual leave balance and remain paid days.')}</p>
+        <div style={{ maxHeight: 260, overflowY: 'auto', marginTop: 8 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead><tr><th style={{ textAlign: 'start', padding: 7 }}>{text('التاريخ','Date')}</th><th style={{ textAlign: 'start', padding: 7 }}>{text('العطلة','Holiday')}</th><th style={{ textAlign: 'start', padding: 7 }}>{text('السنة','Year')}</th></tr></thead>
+            <tbody>{KUWAIT_OFFICIAL_HOLIDAYS.map(item => <tr key={item.id} style={{ borderTop: '1px solid var(--line, #ddd)' }}>
+              <td style={{ padding: 7, whiteSpace: 'nowrap' }}>{item.startDate}</td><td style={{ padding: 7 }}>{item.name}</td><td style={{ padding: 7 }}>{item.startDate.slice(0, 4)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </div>
       {vacationDaysIgnoredHint && <p className="eos-field-hint">{text('أدخل تاريخ بداية ونهاية كل إجازة حتى تدخل في حساب الرصيد.','Enter start and end dates for each leave record so it is included in the balance calculation.')}</p>}
     </section>
 
@@ -3956,11 +4026,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const serviceStart = isValidIsoDate(String(saved.serviceStartDate || '')) ? String(saved.serviceStartDate) : today();
         const legacyStart = String(saved.vacationStart || '');
         const legacyEnd = String(saved.vacationEnd || legacyStart);
-        salaryLeaveEntries = Array.isArray(saved.vacations) && saved.vacations.length
+        const userLeaveEntries: SalaryLeaveEntry[] = Array.isArray(saved.vacations) && saved.vacations.length
           ? saved.vacations as SalaryLeaveEntry[]
           : (isValidIsoDate(legacyStart) && isValidIsoDate(legacyEnd)
             ? [{ id: 'legacy-leave', startDate: legacyStart, endDate: legacyEnd, days: String(saved.vacationDays ?? '0'), type: 'annual' }]
             : []);
+        salaryLeaveEntries = [
+          ...userLeaveEntries,
+          ...KUWAIT_OFFICIAL_HOLIDAYS.map(item => ({ id: item.id, startDate: item.startDate, endDate: item.endDate, days: item.days, type: 'official' as const })),
+        ];
         if (salaryTotalWage > 0) {
           eosSalaryItems.push({
             id: 'eos-profile-monthly-income', title: 'الراتب الشامل من نهاية الخدمة', amount: salaryTotalWage.toFixed(3), currency: 'KWD',
@@ -4156,7 +4230,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const annualLeaveRanges = salaryLeaveEntries.filter(leave =>
       leave.type === 'annual' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate
     );
-    const isAnnualLeaveWorkday = (isoDate: string) => new Date(isoDate + 'T12:00:00Z').getUTCDay() !== 5;
+    const officialHolidayRanges = salaryLeaveEntries.filter(leave =>
+      leave.type === 'official' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate
+    );
+    const isPaidWorkday = (isoDate: string) => new Date(isoDate + 'T12:00:00Z').getUTCDay() !== 5;
+    const isOfficialHoliday = (isoDate: string) => officialHolidayRanges.some(item => isoDate >= item.startDate && isoDate <= item.endDate);
+    const isAnnualLeaveWorkday = (isoDate: string) => isPaidWorkday(isoDate) && !isOfficialHoliday(isoDate);
     const countWorkdaysInRange = (startDate: string, endDate: string) => {
       let count = 0;
       for (let cursor = startDate; cursor <= endDate; cursor = addDaysToIsoDate(cursor, 1)) {
@@ -4164,10 +4243,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       return count;
     };
+    const countPaidWorkdaysInRange = (startDate: string, endDate: string) => {
+      let count = 0;
+      for (let cursor = startDate; cursor <= endDate; cursor = addDaysToIsoDate(cursor, 1)) {
+        if (isPaidWorkday(cursor)) count++;
+      }
+      return count;
+    };
     const countWorkdaysInMonth = (month: string) => {
       const [year, monthNumber] = month.split('-').map(Number);
       const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-      return countWorkdaysInRange(month + '-01', month + '-' + String(lastDay).padStart(2, '0'));
+      return countPaidWorkdaysInRange(month + '-01', month + '-' + String(lastDay).padStart(2, '0'));
     };
     const annualLeaveWorkdaysByMonth = (month: string) => {
       const [year, monthNumber] = month.split('-').map(Number);
@@ -4227,21 +4313,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const advanceMonth = previousCalendarMonth(leave.startDate.slice(0, 7));
           if (advanceMonth !== targetMonth) continue;
           const leaveDays = countWorkdaysInRange(leave.startDate, leave.endDate);
-          const leavePay = salaryDailyLeaveRate * leaveDays;
+          const paidLeaveDays = countPaidWorkdaysInRange(leave.startDate, leave.endDate);
+          const leavePay = salaryDailyLeaveRate * paidLeaveDays;
           const salaryDate = advanceMonth + '-' + String(Math.min(salaryDay, new Date(Number(advanceMonth.slice(0, 4)), Number(advanceMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
           if (leavePay > 0) {
             advanceItems.push({
               id: 'eos-profile-annual-leave-pay-' + leave.id, title: 'مستحق الإجازة السنوية مقدمًا (' + leaveDays + ' يوم عمل)',
               amount: leavePay.toFixed(3), currency: 'KWD', date: salaryDate, startDate: salaryDate, status: 'expected',
-              details: 'صرف مقدم قبل بداية الإجازة؛ احتساب أيام العمل مع استبعاد الجمعة فقط',
+              details: 'صرف مقدم؛ المستحق يشمل العطلات الرسمية المدفوعة، بينما لا تخصم من رصيد الإجازة السنوية',
               related: 'employment-profile-leave-' + leave.id, plannerType: 'income', plannerCategory: 'مستحق إجازة سنوية',
               recurrence: 'once', dueDay: Number(salaryDate.slice(-2)), priority: 'essential', sourceSalaryId: 'eos-profile',
             });
           }
           // A full month of leave receives its fixed allowance in advance with the preceding month's salary.
           const leaveMonth = leave.startDate.slice(0, 7);
-          const leaveMonthWorkdays = countWorkdaysInMonth(leaveMonth);
-          if (annualLeaveWorkdaysByMonth(leaveMonth) >= leaveMonthWorkdays && salaryFixedAllowances > 0) {
+          const [leaveYear, leaveMonthNumber] = leaveMonth.split('-').map(Number);
+          const leaveMonthLastDay = new Date(Date.UTC(leaveYear, leaveMonthNumber, 0)).getUTCDate();
+          const leaveMonthAnnualWorkdays = countWorkdaysInRange(leaveMonth + '-01', leaveMonth + '-' + String(leaveMonthLastDay).padStart(2, '0'));
+          if (annualLeaveWorkdaysByMonth(leaveMonth) >= leaveMonthAnnualWorkdays && salaryFixedAllowances > 0) {
             advanceItems.push({
               id: 'eos-profile-leave-month-allowance-' + leaveMonth, title: 'بدل شهر ' + String(Number(leaveMonth.slice(5, 7))),
               amount: salaryFixedAllowances.toFixed(3), currency: 'KWD', date: salaryDate, startDate: salaryDate, status: 'expected',
@@ -4640,6 +4729,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const uniqueDates = [...new Set(dates)].sort();
       const fridays = uniqueDates.filter(date => new Date(date + 'T12:00:00Z').getUTCDay() === 5);
       const officialHolidayDates = uniqueDates.filter(date => officialLeaves.some(item => date >= item.startDate && date <= item.endDate));
+      const paidOfficialHolidayDates = officialHolidayDates.filter(date => new Date(date + 'T12:00:00Z').getUTCDay() !== 5);
       const countedDates = uniqueDates.filter(date =>
         new Date(date + 'T12:00:00Z').getUTCDay() !== 5 &&
         !officialLeaves.some(item => date >= item.startDate && date <= item.endDate)
@@ -4649,7 +4739,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
       // Official holidays are paid days: they do not consume annual leave balance,
       // but their pay remains included in the advance leave payment.
-      const leavePayThisMonth = dailyRate * (countedDates.length + officialHolidayDates.length);
+      const leavePayThisMonth = dailyRate * (countedDates.length + paidOfficialHolidayDates.length);
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
       const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
       try {
