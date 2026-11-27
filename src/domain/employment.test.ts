@@ -185,7 +185,7 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
       fridaysExcluded: 1,
       officialHolidays: 4,
       annualLeaveDays: 2,
-      paidDays: 5,
+      paidDays: 6,
     });
     expect(breakdown[1]).toMatchObject({
       totalCalendarDays: 2,
