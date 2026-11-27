@@ -399,7 +399,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       return next;
     });
   const addVacation = () => {
-    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual' };
+    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual', reason: '', notes: '' };
     setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
   };
   const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
@@ -407,14 +407,9 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     vacations: (prev.vacations || []).map(item => {
       if (item.id !== id) return item;
       const next = { ...item, ...patch };
-      if (patch.startDate !== undefined || patch.endDate !== undefined) {
-        if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
-          let count = 0;
-          for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5) count += 1;
-          }
-          next.days = String(count);
-        }
+      if (patch.startDate !== undefined || patch.endDate !== undefined || patch.type !== undefined) {
+        const breakdown = computeEmploymentLeaveBreakdown([next], profile.officialHolidayDates)[0];
+        next.days = String(next.type === 'annual' ? breakdown.annualLeaveDays : breakdown.paidDays);
       }
       return next;
     }),
@@ -959,16 +954,24 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             </select>
           </label>
           <label className="eos-field">
-            <span>{text('عدد الأيام','Days')}</span>
-            <input inputMode="numeric" value={leave.days} onChange={e => updateVacation(leave.id, { days: e.target.value })} />
+            <span>{text('عدد الأيام المحسوبة','Calculated days')}</span>
+            <input inputMode="numeric" value={leave.days} readOnly />
           </label>
           <label className="eos-field">
             <span>{text('تاريخ البداية','Start date')}</span>
             <input type="date" value={leave.startDate} onChange={e => updateVacation(leave.id, { startDate: e.target.value })} />
           </label>
           <label className="eos-field">
-            <span>{text('تاريخ النهاية / العودة','End date / return')}</span>
+            <span>{text('آخر يوم في الإجازة','Last leave day')}</span>
             <input type="date" value={leave.endDate} onChange={e => updateVacation(leave.id, { endDate: e.target.value })} />
+          </label>
+          <label className="eos-field">
+            <span>{text('سبب الإجازة','Leave reason')}</span>
+            <input value={leave.reason || ''} onChange={e => updateVacation(leave.id, { reason: e.target.value })} />
+          </label>
+          <label className="eos-field eos-field-full">
+            <span>{text('ملاحظات','Notes')}</span>
+            <input value={leave.notes || ''} onChange={e => updateVacation(leave.id, { notes: e.target.value })} />
           </label>
         </div>
       ))}
