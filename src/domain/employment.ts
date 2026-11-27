@@ -60,6 +60,7 @@ export interface EmploymentValidationWarning {
 export interface EmploymentEntitlementSummary {
   wage: number;
   dailyWage: number;
+  dailyLeaveWage: number;
   serviceStartDate: string;
   employmentEndDate: string;
   serviceDays: number;
@@ -297,6 +298,10 @@ export function computeEmploymentEntitlements(
   }
 
   const dailyWage = wage / 26;
+  // Annual leave cash-out is calculated on basic salary only when it is explicitly recorded.
+  // Legacy profiles without a separate basic salary retain their previous total-wage behavior.
+  const basicSalary = Math.max(0, parseFlexibleNumber(profile.basicSalary || 0));
+  const dailyLeaveWage = (basicSalary > 0 ? basicSalary : wage) / 26;
   const employmentEndDate = isValidIsoDate(profile.targetEndDate) ? profile.targetEndDate : todayIso;
   const serviceStartDate = isValidIsoDate(profile.serviceStartDate) ? profile.serviceStartDate : '';
 
@@ -454,12 +459,13 @@ export function computeEmploymentEntitlements(
     });
   }
 
-  const leaveEncashment = roundKwd(projectedLeaveDays * dailyWage);
+  const leaveEncashment = roundKwd(projectedLeaveDays * dailyLeaveWage);
   const totalEstimatedSettlement = roundKwd(sumMoneyValues([netIndemnity, leaveEncashment]));
 
   return {
     wage,
     dailyWage,
+    dailyLeaveWage,
     serviceStartDate,
     employmentEndDate,
     serviceDays,
