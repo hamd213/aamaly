@@ -432,8 +432,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
   const primaryVacation = (profile.vacations || []).find(item =>
     item.type === 'annual' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
-  ) || (profile.vacations || []).find(item =>
-    isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
   );
   const primaryVacationStart = primaryVacation?.startDate || profile.vacationStart;
   const primaryVacationEnd = primaryVacation?.endDate || profile.vacationEnd;
