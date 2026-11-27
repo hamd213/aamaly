@@ -96,7 +96,6 @@ export interface OtaCandidateInput {
 export interface OtaCandidateDecision {
   allow: boolean;
   reason: 'newer' | 'older_or_same' | 'ignored' | 'unknown_version';
-  effectiveCurrentVersion: string;
 }
 
 /**
@@ -122,17 +121,17 @@ export function evaluateOtaCandidate(input: OtaCandidateInput): OtaCandidateDeci
   }
 
   if (cmp === 0) {
-    // When running a native builtin build (e.g. fresh Xcode/Mac build),
-    // never prompt to overwrite it with an OTA carrying the same version.
-    if (!input.currentStatus || input.currentStatus === 'builtin') {
-      return { allow: false, reason: 'older_or_same', effectiveCurrentVersion };
-    }
-    // When already running an OTA on the same semver, allow a higher OtaKit build sequence.
+    // Build metadata is normally ignored by SemVer, but OtaKit uses the final
+    // numeric segment (+otk.<hash>.<sequence>) as a monotonically increasing
+    // release sequence. A native builtin has no OTA sequence, so treat it as 0.
     const latestSeq = parseVersion(input.latestVersion)?.otaSequence ?? null;
-    const currentSeq = parseVersion(input.currentVersion)?.otaSequence ?? null;
+    const currentSeq = parseVersion(input.currentVersion)?.otaSequence
+      ?? (input.currentStatus === 'builtin' ? 0 : null);
+
     if (latestSeq !== null && currentSeq !== null && latestSeq > currentSeq) {
       return { allow: true, reason: 'newer', effectiveCurrentVersion };
     }
+
     return { allow: false, reason: 'older_or_same', effectiveCurrentVersion };
   }
 
