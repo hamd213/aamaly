@@ -2319,7 +2319,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 amount: (refreshedOption.monthlyContribution > 0 ? refreshedOption.monthlyContribution : refreshedOption.upfrontFromCash).toFixed(refreshedPlan.currency === 'KWD' ? 3 : 2),
                 currency: refreshedPlan.currency,
                 recurrence: refreshedOption.monthlyContribution > 0 ? 'monthly' : 'once',
-                endDate: refreshedOption.monthlyContribution > 0 && endMonth ? endMonth + '-' + String(Math.min(28, Number((linkedPlan.dueDay || 1))).padStart(2, '0') : '',
+                endDate: refreshedOption.monthlyContribution > 0 && endMonth ? endMonth + '-' + String(Math.min(28, Number(linkedPlan.dueDay) || 1)).padStart(2, '0') : '',
               } : {}),
             })),
           };
