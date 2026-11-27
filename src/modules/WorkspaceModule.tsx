@@ -648,7 +648,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const visibleWarnings = entitlements.validationWarnings.filter(w =>
     w.code !== 'invalid_wage' || Boolean(profile.wage.trim())
   );
-  const vacationDaysEntered = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
   const vacationDaysIgnoredHint = (profile.vacations || []).some(item => parseFlexibleNumber(item.days || 0) > 0 && !isValidIsoDate(item.startDate));
   const projectedCash: Record<string, number> = { ...cash };
   for (const [cur, amount] of Object.entries(projection.income)) addCurrency(projectedCash, cur, amount);
