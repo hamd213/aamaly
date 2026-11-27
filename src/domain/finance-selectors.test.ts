@@ -154,14 +154,13 @@ describe('finance-selectors', () => {
   it('computes credit card outstanding, available limit, and full vs capped monthly due', () => {
     const store: CreditCardStore = {
       cards: [
-        { id: 'warba', bank: 'بنك وربة', limit: 1500, repayment: 'capped', monthlyCap: 50, active: true },
+        { id: 'warba', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 50, active: true },
         { id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true },
         { id: 'closed-card', bank: 'بطاقة مغلقة', limit: 300, repayment: 'full', monthlyCap: 0, active: false },
       ],
       moves: [
-        { id: 'm1', cardId: 'warba', kind: 'purchase', amount: 420, date: '2026-11-01' },
-        { id: 'm2', cardId: 'warba', kind: 'payment', amount: 50, date: '2026-11-05' },
-        { id: 'm3', cardId: 'kfh', kind: 'purchase', amount: 180, date: '2026-11-06' },
+        { id: 'm1', cardId: 'warba', kind: 'purchase', amount: 2000, date: '2026-11-01' },
+        { id: 'm2', cardId: 'kfh', kind: 'purchase', amount: 400, date: '2026-11-06' },
         { id: 'm4', cardId: 'closed-card', kind: 'purchase', amount: 90, date: '2026-10-01' },
       ],
     };
@@ -170,17 +169,24 @@ describe('finance-selectors', () => {
     const warba = summary.cards.find(c => c.id === 'warba')!;
     const kfh = summary.cards.find(c => c.id === 'kfh')!;
 
-    expect(warba.outstanding).toBeCloseTo(370, 3);
-    expect(warba.available).toBeCloseTo(1130, 3);
+    expect(warba.outstanding).toBeCloseTo(2000, 3);
+    expect(warba.available).toBeCloseTo(0, 3);
     expect(warba.due).toBeCloseTo(50, 3);
 
-    expect(kfh.outstanding).toBeCloseTo(180, 3);
-    expect(kfh.available).toBeCloseTo(220, 3);
-    expect(kfh.due).toBeCloseTo(180, 3);
+    expect(kfh.outstanding).toBeCloseTo(400, 3);
+    expect(kfh.available).toBeCloseTo(0, 3);
+    expect(kfh.due).toBeCloseTo(400, 3);
 
     // totalOutstanding includes all cards, totalDue only active cards
-    expect(summary.totalOutstanding).toBeCloseTo(640, 3);
-    expect(summary.totalDue).toBeCloseTo(230, 3);
+    expect(summary.totalOutstanding).toBeCloseTo(2400, 3);
+    expect(summary.totalDue).toBeCloseTo(450, 3);
+    expect(summary.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
+    expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2400, 3);
+
+    // The repayment schedule was deleted, so no scheduled principal is deducted from either card.
+    const withoutPlan = computeCreditCardSummary(store, []);
+    expect(withoutPlan.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
+    expect(withoutPlan.cards.find(c => c.id === 'kfh')!.due).toBeCloseTo(400, 3);
   });
 
   it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
