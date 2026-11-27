@@ -314,6 +314,10 @@ const readEmploymentProfile = (): EmploymentProfile => {
     if (!saved) return defaultEmploymentProfile();
     const parsed = JSON.parse(saved) as Partial<EmploymentProfile>;
     const merged = { ...defaultEmploymentProfile(), ...parsed };
+    merged.officialHolidayDates = [...new Set([
+      ...KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+      ...(Array.isArray(parsed.officialHolidayDates) ? parsed.officialHolidayDates : []),
+    ])];
     if (!Array.isArray(parsed.leaves) && merged.vacationStart && merged.vacationEnd) {
       merged.leaves = [{
         id: 'legacy-leave-' + merged.vacationStart + '-' + merged.vacationEnd,
