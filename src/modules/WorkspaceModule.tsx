@@ -407,7 +407,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     const incomeRows = [...new Map([
       ...(all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income'),
       ...(all.commitments || []).filter(row => !row.isDemo && row.plannerType === 'income'),
-      ...(all.money || []).filter(row => !row.isDemo && row.kind === 'income' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
+      ...(all.installments || []).filter(row => !row.isDemo && row.plannerType === 'income'),
+      ...(all.money || []).filter(row => !row.isDemo && row.kind === 'income' && ['pending', 'expected', 'upcoming', 'active', 'due'].includes(row.status) && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
     ].map(row => [row.id, row] as const)).values()];
     const salaryRows = incomeRows;
     const isSalaryRow = (row: RecordItem) => /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '));
@@ -419,7 +420,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       const rowEnd = profile.scenario === 'leave' && isSalary ? leaveMonthEnd : end;
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
-      if (!start || start > rowEnd || (row.endDate && row.endDate < todayDate)) continue;
+      if (!start || start > rowEnd || (row.endDate && row.endDate < todayDate) || ['closed', 'disposed', 'cancelled', 'canceled'].includes(String(row.status || '').toLowerCase())) continue;
       const dueDates: string[] = [];
       if (recurrence === 'once') {
         const oneTimeDate = row.date || start;
@@ -437,7 +438,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       }
       for (const due of dueDates) {
         const occurrence = row.occurrences?.[due.slice(0,7)];
-        if (occurrence?.status === 'received' || (recurrence === 'once' && row.status === 'received')) continue;
+        if (occurrence?.status === 'received' || (recurrence === 'once' && ['received', 'paid', 'completed', 'done'].includes(String(row.status || '').toLowerCase()))) continue;
         addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
