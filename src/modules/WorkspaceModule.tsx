@@ -419,6 +419,13 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
+  const primaryVacation = (profile.vacations || []).find(item =>
+    item.type === 'annual' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+  ) || (profile.vacations || []).find(item =>
+    isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+  );
+  const primaryVacationStart = primaryVacation?.startDate || profile.vacationStart;
+  const primaryVacationEnd = primaryVacation?.endDate || profile.vacationEnd;
   const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
   const cash = useMemo(() => {
     const result: Record<string, number> = {};
@@ -449,7 +456,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       if (amountKwd > 0) target.push({ id, label: label || id, basis, amount: amountKwd });
     };
     const todayDate = today();
-    const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
+    const end = profile.scenario === 'leave' ? (primaryVacationStart || profile.travelDate) : profile.travelDate;
     // Include every planned income source, not only rows stored in the Salary section.
     // Pending income ledger entries are included; posted income is already reflected in cash balances.
     const incomeRows = [...new Map([
@@ -501,7 +508,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
     }
     if (wage > 0) {
-      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(profile.vacationStart) ? profile.vacationStart : end) : end;
+      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(primaryVacationStart) ? primaryVacationStart : end) : end;
       const targetMonth = targetAnchor.slice(0,7);
       if (/^\d{4}-\d{2}$/.test(targetMonth)) {
         const monthCursor = new Date(todayDate.slice(0,7) + '-01T12:00:00');
@@ -611,8 +618,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     if (cardSummary.totalDue > 0) addDetail(commitmentDetails, 'credit-card-due', text('مستحقات البطاقات الائتمانية','Credit card dues'), text('إجمالي المستحق الحالي','Current amount due'), 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
-  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
-  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacations, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  const employmentEndDate = profile.scenario === 'leave' ? (primaryVacationEnd || primaryVacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
     : profile.terminationReason;
@@ -625,10 +632,11 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
     leaveBalanceDate: profile.leaveBalanceDate,
-    vacationStart: profile.vacationStart,
-    vacationEnd: profile.vacationEnd,
-    vacationDays: profile.vacationDays,
+    vacationStart: primaryVacationStart,
+    vacationEnd: primaryVacationEnd,
+    vacationDays: primaryVacation?.days || profile.vacationDays,
     vacations: profile.vacations || [],
+    officialHolidayDates: profile.officialHolidayDates,
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
