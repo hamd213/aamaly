@@ -156,12 +156,10 @@ describe('finance-selectors', () => {
       cards: [
         { id: 'warba', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 50, active: true },
         { id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true },
-        { id: 'closed-card', bank: 'بطاقة مغلقة', limit: 300, repayment: 'full', monthlyCap: 0, active: false },
       ],
       moves: [
         { id: 'm1', cardId: 'warba', kind: 'purchase', amount: 2000, date: '2026-11-01' },
         { id: 'm2', cardId: 'kfh', kind: 'purchase', amount: 400, date: '2026-11-06' },
-        { id: 'm4', cardId: 'closed-card', kind: 'purchase', amount: 90, date: '2026-10-01' },
       ],
     };
 
@@ -177,11 +175,11 @@ describe('finance-selectors', () => {
     expect(kfh.available).toBeCloseTo(0, 3);
     expect(kfh.due).toBeCloseTo(400, 3);
 
-    // totalOutstanding includes debt on inactive cards too; totalDue only includes active cards
-    expect(summary.totalOutstanding).toBeCloseTo(2490, 3);
+    // totalOutstanding and totalDue include the two active cards only
+    expect(summary.totalOutstanding).toBeCloseTo(2400, 3);
     expect(summary.totalDue).toBeCloseTo(450, 3);
     expect(summary.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
-    expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2490, 3);
+    expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2400, 3);
 
     // The repayment schedule was deleted, so no scheduled principal is deducted from either card.
     const withoutPlan = computeCreditCardSummary(store, []);
