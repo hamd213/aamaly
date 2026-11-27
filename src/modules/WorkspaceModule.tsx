@@ -500,7 +500,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         }
       }
     }
-    // Avoid double-counting credit card repayment plans already captured in cardSummary.totalDue / totalOutstanding.
+    // Keep scheduled principal rows when the card summary excludes that scheduled portion; unscheduled card debt remains counted directly.
     const isCardPrincipalPlanRow = (row: RecordItem) => {
       if (isCardFeeRecord(row)) return false;
       const match = String(row.related || '').match(/^credit-card-obligation:([^:]+):(?:kfh-card-plan:|card-repayment-plan:)/);
@@ -1066,7 +1066,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
                     const cardOutstanding = cur === 'KWD' ? cardSummary.totalOutstanding : 0;
                     const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
                     const futureInstallments = Math.max(0, sumMoneyValues([projection.outstandingInstallments[cur] || 0, -cardOutstanding, -(projection.dueInstallments[cur] || 0)]));
-                    const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue]));
+                    const remainingCardDebt = Math.max(0, sumMoneyValues([cardOutstanding, -cardDue, -cardSummary.totalScheduledPrincipalOutstanding]));
                     const closeAmount = sumMoneyValues([futureInstallments, remainingCardDebt, projection.futureCommitments[cur] || 0]);
                     return <td key={cur} className="is-expense">{closeAmount > 0 ? '−' + formatNum(closeAmount, cur === 'KWD' ? 3 : 2) : '0'}</td>;
                   })}
