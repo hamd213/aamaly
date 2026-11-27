@@ -4657,7 +4657,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { label: text(c('أيام الإجازة المحتسبة','Leave days counted')), value: String(countedDates.length), tone: 'bronze' },
             { label: text(c('أيام الجمعة المستبعدة','Fridays excluded')), value: String(fridays.length) },
             { label: text(c('العطلات الرسمية خلال الإجازة','Official holidays during leave')), value: String(officialHolidayDates.length) },
-            { label: text(c('مستحق الإجازة في الشهر','Leave entitlement this month')), value: fmt(leavePayThisMonth), tone: 'bronze' }
+            { label: text(c('مستحق الإجازة المصروف مقدمًا','Annual leave pay advanced')), value: fmt(leavePayThisMonth), tone: 'bronze' }
           ],
           headers: [text(c('البيان','Description')), text(c('التفاصيل','Details'))],
           rows: [
@@ -4671,7 +4671,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('شهر صرف المستحق مقدمًا','Advance payment month')), selectedMonth] },
             { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), uniqueDates.length] },
             { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays excluded')), fridays.length] },
-            { cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), officialHolidayDates.length] },
+            { cells: [text(c('العطلات الرسمية خلال فترة الإجازة','Official holidays during leave')), officialHolidayDates.length] },
             { cells: [text(c('أيام الإجازة المحتسبة','Counted annual leave days')), countedDates.length] },
             { cells: [text(c('أيام العمل المحتسبة في شهر بداية الإجازة','Counted workdays in leave start month')), monthCountedDays] },
             { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
