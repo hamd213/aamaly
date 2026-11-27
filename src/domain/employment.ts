@@ -534,8 +534,21 @@ export function computeEmploymentEntitlements(
       (!isValidIsoDate(profile.leaveBalanceDate) || leave.startDate >= profile.leaveBalanceDate);
   });
   const leavePayDays = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.annualLeaveDays, 0);
-  const leaveFridaysExcluded = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.fridaysExcluded, 0);
-  const leaveOfficialHolidays = eligibleLeaveBreakdown.reduce((sum, item) => sum + item.officialHolidays, 0);
+  const uniqueFridays = new Set<string>();
+  const uniqueOfficialHolidays = new Set<string>();
+  const officialHolidaySet = new Set(holidayDates);
+  leaveRecords.forEach(leave => {
+    if (!isValidIsoDate(leave.startDate) || !isValidIsoDate(leave.endDate) || leave.endDate < leave.startDate ||
+      leave.startDate > employmentEndDate || (isValidIsoDate(profile.leaveBalanceDate) && leave.startDate < profile.leaveBalanceDate)) return;
+    const days = dateDaysBetween(leave.startDate, leave.endDate) + 1;
+    for (let offset = 0; offset < days; offset++) {
+      const date = addDaysToIsoDate(leave.startDate, offset);
+      if (new Date(date + 'T12:00:00').getDay() === 5) uniqueFridays.add(date);
+      if (officialHolidaySet.has(date) || leave.kind === 'official') uniqueOfficialHolidays.add(date);
+    }
+  });
+  const leaveFridaysExcluded = uniqueFridays.size;
+  const leaveOfficialHolidays = uniqueOfficialHolidays.size;
   const leavePay = roundKwd(leavePayDays * leaveDailyWage);
   const projectedLeaveDays = Math.max(0, leaveBalanceAtRef + accruedSinceRef - leaveDaysUsed);
 
