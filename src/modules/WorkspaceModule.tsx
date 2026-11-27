@@ -387,6 +387,13 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     for (const account of moneyRows.filter(row => row.kind === 'bank' || row.kind === 'cash')) addCurrency(result, account.currency || 'KWD', balances[account.id] || 0);
     return result;
   }, [all.money]);
+  const addProjectedCurrency = (target: Record<string, number>, currency: string, amount: number) => {
+    if (currency === 'EGP' && egpToKwd && Number.isFinite(egpToKwd) && egpToKwd > 0) {
+      addCurrency(target, 'KWD', amount * egpToKwd);
+      return;
+    }
+    addCurrency(target, currency || 'KWD', amount);
+  };
   const projection = useMemo(() => {
     const income: Record<string, number> = {};
     const dueCommitments: Record<string, number> = {};
@@ -395,7 +402,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     const outstandingInstallments: Record<string, number> = {};
     const todayDate = today();
     const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
-    const salaryRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
+    // Include every planned income source, not only rows stored in the Salary section.
+    // Pending income ledger entries are included; posted income is already reflected in cash balances.
+    const incomeRows = [...new Map([
+      ...(all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income'),
+      ...(all.commitments || []).filter(row => !row.isDemo && row.plannerType === 'income'),
+      ...(all.money || []).filter(row => !row.isDemo && row.kind === 'income' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
+    ].map(row => [row.id, row] as const)).values()];
+    const salaryRows = incomeRows;
     const isSalaryRow = (row: RecordItem) => /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '));
     const leaveMonthEnd = profile.scenario === 'leave' && isValidIsoDate(profile.vacationStart)
       ? (() => { const year = Number(profile.vacationStart.slice(0,4)); const month = Number(profile.vacationStart.slice(5,7)); const last = new Date(year, month, 0).getDate(); return year + '-' + String(month).padStart(2,'0') + '-' + String(last).padStart(2,'0'); })()
@@ -424,7 +438,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       for (const due of dueDates) {
         const occurrence = row.occurrences?.[due.slice(0,7)];
         if (occurrence?.status === 'received' || (recurrence === 'once' && row.status === 'received')) continue;
-        addCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
     if (wage > 0) {
@@ -473,7 +487,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       if (recurrence === 'once') {
         const oneTimeDate = row.date || start;
         if (oneTimeDate >= todayDate && oneTimeDate <= end) dueDates.push(oneTimeDate);
-        else if (oneTimeDate > end && row.status !== 'paid') addCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        else if (oneTimeDate > end && row.status !== 'paid') addProjectedCurrency(futureCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       } else {
         if (start > end) continue;
         const cursor = new Date(start + 'T12:00:00');
@@ -490,7 +504,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
         const occurrence = row.occurrences?.[due.slice(0,7)];
         if (row.status === 'paid' && recurrence === 'once') continue;
         if (occurrence?.status === 'paid') continue;
-        addCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        addProjectedCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
       }
     }
     const wealthAssets = (all.wealth || []).filter(item => !item.isDemo) as unknown as FinanceRecord[];
@@ -498,13 +512,13 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthAssets);
       const amount = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).ownerRemaining;
       if (amount <= 0) continue;
-      addCurrency(outstandingInstallments, row.currency || 'KWD', amount);
-      if (row.date && row.date <= end) addCurrency(dueInstallments, row.currency || 'KWD', amount);
+      addProjectedCurrency(outstandingInstallments, row.currency || 'KWD', amount);
+      if (row.date && row.date <= end) addProjectedCurrency(dueInstallments, row.currency || 'KWD', amount);
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
-  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
