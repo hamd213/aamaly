@@ -4442,8 +4442,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map((_, index) => {
           const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
             item.plannerType === 'income' &&
-            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:')) &&
-            !((item.status === 'received' || item.status === 'paid') && item.accountId)
+            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
           );
           const hasBasicRecord = payrollRows.some(isPayrollBasic);
           const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
