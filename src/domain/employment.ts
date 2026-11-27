@@ -519,7 +519,6 @@ export function computeEmploymentEntitlements(
   const officialHolidayDates = profile.officialHolidayDates?.length
     ? profile.officialHolidayDates
     : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
-  const leaveBreakdown = computeEmploymentLeaveBreakdown(leaveEntries, officialHolidayDates);
   if ((leaveBalanceAtRef > 0 || leaveEntries.length > 0) && basicSalary <= 0) {
     warnings.push({
       code: 'missing_basic_salary_for_leave',
