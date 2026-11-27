@@ -394,12 +394,20 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     }
     addCurrency(target, currency || 'KWD', amount);
   };
+  const detailNum = (amount: number, digits = 3) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
   const projection = useMemo(() => {
     const income: Record<string, number> = {};
     const dueCommitments: Record<string, number> = {};
     const futureCommitments: Record<string, number> = {};
     const dueInstallments: Record<string, number> = {};
     const outstandingInstallments: Record<string, number> = {};
+    const incomeDetails: { id: string; label: string; basis: string; amount: number }[] = [];
+    const commitmentDetails: { id: string; label: string; basis: string; amount: number }[] = [];
+    const detailAmountKwd = (currency: string, amount: number) => currency === 'EGP' && egpToKwd && egpToKwd > 0 ? amount * egpToKwd : currency === 'KWD' ? amount : 0;
+    const addDetail = (target: typeof incomeDetails, id: string, label: string, basis: string, currency: string, amount: number) => {
+      const amountKwd = detailAmountKwd(currency || 'KWD', amount);
+      if (amountKwd > 0) target.push({ id, label: label || id, basis, amount: amountKwd });
+    };
     const todayDate = today();
     const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
     // Include every planned income source, not only rows stored in the Salary section.
@@ -436,10 +444,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           if (recurrence === 'yearly') cursor.setFullYear(cursor.getFullYear()+1); else cursor.setMonth(cursor.getMonth()+1);
         }
       }
-      for (const due of dueDates) {
+      const eligibleIncomeDates = dueDates.filter(due => {
         const occurrence = row.occurrences?.[due.slice(0,7)];
-        if (occurrence?.status === 'received' || (recurrence === 'once' && ['received', 'paid', 'completed', 'done'].includes(String(row.status || '').toLowerCase()))) continue;
-        addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        return occurrence?.status !== 'received' && !(recurrence === 'once' && ['received', 'paid', 'completed', 'done'].includes(String(row.status || '').toLowerCase()));
+      });
+      for (const due of eligibleIncomeDates) addProjectedCurrency(income, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      if (eligibleIncomeDates.length) {
+        const unit = parseFlexibleNumber(row.amount || 0);
+        const currency = row.currency || 'KWD';
+        const basis = recurrence === 'once'
+          ? `${eligibleIncomeDates[0]} · ${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency}`
+          : `${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency} × ${eligibleIncomeDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}`;
+        addDetail(incomeDetails, row.id, row.title, basis, currency, unit * eligibleIncomeDates.length);
       }
     }
     if (wage > 0) {
@@ -466,7 +482,17 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             const lastDay = new Date(year, monthNumber, 0).getDate();
             const payday = year + '-' + String(monthNumber).padStart(2,'0') + '-' + String(Math.min(salaryDay, lastDay)).padStart(2,'0');
             const paydayLimit = profile.scenario === 'leave' && month === targetMonth ? leaveMonthEnd : end;
-            if (payday >= todayDate && payday <= paydayLimit) addCurrency(income, 'KWD', wage);
+            if (payday >= todayDate && payday <= paydayLimit) {
+              addCurrency(income, 'KWD', wage);
+              const detail = incomeDetails.find(item => item.id === 'projected-base-wage');
+              if (detail) {
+                detail.amount += wage;
+                const count = Number(detail.basis.match(/×\s*(\d+)/)?.[1] || 1) + 1;
+                detail.basis = `${detailNum(wage)} × ${count} ${text('شهر','months')}`;
+              } else {
+                addDetail(incomeDetails, 'projected-base-wage', text('الراتب الشهري المتوقع','Expected monthly salary'), `${detailNum(wage)} × 1 ${text('شهر','months')}`, 'KWD', wage);
+              }
+            }
           }
           monthCursor.setMonth(monthCursor.getMonth()+1);
         }
@@ -509,11 +535,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           if (recurrence === 'yearly') cursor.setFullYear(cursor.getFullYear()+1); else cursor.setMonth(cursor.getMonth()+1);
         }
       }
-      for (const due of dueDates) {
+      const eligibleCommitmentDates = dueDates.filter(due => {
         const occurrence = row.occurrences?.[due.slice(0,7)];
-        if (row.status === 'paid' && recurrence === 'once') continue;
-        if (occurrence?.status === 'paid') continue;
-        addProjectedCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+        return !(row.status === 'paid' && recurrence === 'once') && occurrence?.status !== 'paid';
+      });
+      for (const due of eligibleCommitmentDates) addProjectedCurrency(dueCommitments, row.currency || 'KWD', parseFlexibleNumber(row.amount || 0));
+      if (eligibleCommitmentDates.length) {
+        const unit = parseFlexibleNumber(row.amount || 0);
+        const currency = row.currency || 'KWD';
+        const basis = recurrence === 'once'
+          ? `${eligibleCommitmentDates[0]} · ${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency}`
+          : `${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency} × ${eligibleCommitmentDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}`;
+        addDetail(commitmentDetails, row.id, row.title, basis, currency, unit * eligibleCommitmentDates.length);
       }
     }
     const wealthAssets = (all.wealth || []).filter(item => !item.isDemo) as unknown as FinanceRecord[];
@@ -522,11 +555,15 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       const amount = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).ownerRemaining;
       if (amount <= 0) continue;
       addProjectedCurrency(outstandingInstallments, row.currency || 'KWD', amount);
-      if (row.date && row.date <= end) addProjectedCurrency(dueInstallments, row.currency || 'KWD', amount);
+      if (row.date && row.date <= end) {
+        addProjectedCurrency(dueInstallments, row.currency || 'KWD', amount);
+        addDetail(commitmentDetails, `installment-${row.id}`, row.title, `${row.date} · ${detailNum(amount, row.currency === 'KWD' ? 3 : 2)} ${row.currency || 'KWD'}`, row.currency || 'KWD', amount);
+      }
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
+    if (cardSummary.totalDue > 0) addDetail(commitmentDetails, 'credit-card-due', text('مستحقات البطاقات الائتمانية','Credit card dues'), text('إجمالي المستحق الحالي','Current amount due'), 'KWD', cardSummary.totalDue);
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
-    return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments };
+    return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
   }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
@@ -1035,6 +1072,40 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
                   })}
                 </tr>
               </>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="sp-budget-head" style={{ marginTop: 18 }}>
+        <div className="sp-budget-title-group">
+          <span className="sp-budget-kicker">{text('تفاصيل المبالغ الداخلة','INCOME BREAKDOWN')}</span>
+          <h2>{text('تفاصيل الرواتب والإيرادات المتوقعة حتى الموعد','Expected salaries & income through target date')}</h2>
+        </div>
+      </div>
+      <div className="sp-table-frame">
+        <div className="sp-table-wrap">
+          <table className="sp-table eos-table">
+            <thead><tr><th className="sp-col-item">{text('البند','Item')}</th><th>{text('طريقة الحساب','Calculation')}</th><th>{text('الإجمالي (د.ك)','Total (KWD)')}</th></tr></thead>
+            <tbody>
+              {projection.incomeDetails.map(item => <tr key={item.id} className="sp-row-income-item"><th className="sp-col-item"><span className="sp-item-label"><span>{item.label}</span></span></th><td className="eos-col-basis">{item.basis}</td><td>{detailNum(item.amount)}</td></tr>)}
+              <tr className="sp-row-income-total"><th className="sp-col-item">{text('الإجمالي','Total')}</th><td className="eos-col-basis">{text('إجمالي الإيرادات المحوّلة إلى الدينار الكويتي','All income converted to KWD')}</td><td>{detailNum(projection.incomeDetails.reduce((sum, item) => sum + item.amount, 0))}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="sp-budget-head" style={{ marginTop: 18 }}>
+        <div className="sp-budget-title-group">
+          <span className="sp-budget-kicker">{text('تفاصيل المبالغ الخارجة','COMMITMENTS BREAKDOWN')}</span>
+          <h2>{text('تفاصيل الالتزامات والأقساط المستحقة حتى الموعد','Commitments & installments due through target date')}</h2>
+        </div>
+      </div>
+      <div className="sp-table-frame">
+        <div className="sp-table-wrap">
+          <table className="sp-table eos-table">
+            <thead><tr><th className="sp-col-item">{text('البند','Item')}</th><th>{text('طريقة الحساب','Calculation')}</th><th>{text('الإجمالي (د.ك)','Total (KWD)')}</th></tr></thead>
+            <tbody>
+              {projection.commitmentDetails.map(item => <tr key={item.id} className="sp-row-expense-item"><th className="sp-col-item"><span className="sp-item-label"><span>{item.label}</span></span></th><td className="eos-col-basis">{item.basis}</td><td className="is-expense">{detailNum(item.amount)}</td></tr>)}
+              <tr className="sp-row-expense-total"><th className="sp-col-item">{text('الإجمالي','Total')}</th><td className="eos-col-basis">{text('إجمالي الالتزامات والأقساط المستحقة','Total commitments & installments due')}</td><td className="is-expense">{detailNum(projection.commitmentDetails.reduce((sum, item) => sum + item.amount, 0))}</td></tr>
             </tbody>
           </table>
         </div>
