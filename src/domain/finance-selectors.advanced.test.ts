@@ -11,6 +11,7 @@ import {
   computeCurrencyTotals,
   sumMoneyValues,
   computeSmartGoalPlans,
+  removeDuplicateCardPlannerRows,
   getUpcomingPropertyCharges,
   buildSyncedCardFeeCommitments,
   isCardFeeRecord,
@@ -19,6 +20,21 @@ import {
   type FinanceRecord,
   type CreditCardMoveLite,
 } from './finance-selectors';
+
+describe('removeDuplicateCardPlannerRows', () => {
+  it('removes duplicated card ledger entries but preserves card repayment plans, fees, and unrelated obligations', () => {
+    const rows = [
+      { id: 'legacy-card-copy', title: 'فيزا وربة', amount: '567.667', sourceCardId: 'warba', related: 'credit-card-obligation:warba:legacy' },
+      { id: 'plan-row', title: 'قسط سداد فيزا', amount: '100.000', sourceCardId: 'warba', scheduleId: 'card-repayment-plan:warba:1', related: 'credit-card-obligation:warba:card-repayment-plan:2026-12' },
+      { id: 'legacy-plan', title: 'قسط بيت التمويل', amount: '100.000', related: 'credit-card-obligation:kfh:plan1' },
+      { id: 'card-fee:warba:2026-12', title: 'رسوم بطاقة', amount: '25.000', related: 'credit-card-obligation:warba:fees' },
+      { id: 'rent', title: 'إيجار', amount: '220.000', related: '' },
+    ];
+    expect(removeDuplicateCardPlannerRows(rows).map(row => row.id)).toEqual([
+      'plan-row', 'legacy-plan', 'card-fee:warba:2026-12', 'rent',
+    ]);
+  });
+});
 
 describe('selected financial regression coverage', () => {
   it('sums signed decimal money values without floating-point drift', () => {
