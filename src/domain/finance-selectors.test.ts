@@ -187,6 +187,26 @@ describe('finance-selectors', () => {
     expect(withoutPlan.cards.find(c => c.id === 'kfh')!.due).toBeCloseTo(400, 3);
   });
 
+  it('does not double-count duplicate synced card records or movement IDs', () => {
+    const store: CreditCardStore = {
+      cards: [
+        { id: 'warba', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 50, active: true },
+        { id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true },
+        { id: 'kfh', bank: 'بيت التمويل الكويتي', limit: 400, repayment: 'full', monthlyCap: 0, active: true },
+      ],
+      moves: [
+        { id: 'purchase-warba-1', cardId: 'warba', kind: 'purchase', amount: 2000, date: '2026-11-01' },
+        { id: 'purchase-warba-1', cardId: 'warba', kind: 'purchase', amount: 2000, date: '2026-11-01' },
+        { id: 'purchase-kfh-1', cardId: 'kfh', kind: 'purchase', amount: 400, date: '2026-11-06' },
+        { id: 'purchase-kfh-1', cardId: 'kfh', kind: 'purchase', amount: 400, date: '2026-11-06' },
+      ],
+    };
+    const summary = computeCreditCardSummary(store);
+    expect(summary.cards).toHaveLength(2);
+    expect(summary.totalOutstanding).toBeCloseTo(2400, 3);
+    expect(summary.totalDue).toBeCloseTo(450, 3);
+  });
+
   it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
     const snapshot = buildFinancialContextForAI({
       wealth: [{
