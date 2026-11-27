@@ -4640,10 +4640,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const fridays = uniqueDates.filter(date => new Date(date + 'T12:00:00Z').getUTCDay() === 5);
       const officialHolidayDates = uniqueDates.filter(date => officialLeaves.some(item => date >= item.startDate && date <= item.endDate));
       const countedDates = uniqueDates.filter(date =>
-        new Date(date + 'T12:00:00Z').getUTCDay() !== 5 &&
-        !officialLeaves.some(item => date >= item.startDate && date <= item.endDate)
+        new Date(date + 'T12:00:00Z').getUTCDay() !== 5
       );
-      const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === selectedMonth).length;
+      const leaveStartMonth = annualLeaves[0]?.startDate.slice(0, 7) || selectedMonth;
+      const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === leaveStartMonth).length;
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
       const leavePayThisMonth = dailyRate * countedDates.length;
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
@@ -4655,7 +4655,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           summaryMetrics: [
             { label: text(c('أيام الإجازة المحتسبة','Leave days counted')), value: String(countedDates.length), tone: 'bronze' },
             { label: text(c('أيام الجمعة المستبعدة','Fridays excluded')), value: String(fridays.length) },
-            { label: text(c('العطلات الرسمية المستبعدة','Official holidays excluded')), value: String(officialHolidayDates.length) },
+            { label: text(c('العطلات الرسمية خلال الإجازة','Official holidays during leave')), value: String(officialHolidayDates.length) },
             { label: text(c('مستحق الإجازة في الشهر','Leave entitlement this month')), value: fmt(leavePayThisMonth), tone: 'bronze' }
           ],
           headers: [text(c('البيان','Description')), text(c('التفاصيل','Details'))],
@@ -4667,19 +4667,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('الإدارة / القسم','Department')), text(c('الحسابات والمالية','Accounts & Finance'))] },
             { kind: 'section', cells: [text(c('تفاصيل الإجازة','Leave details'))] },
             { cells: [text(c('فترة الإجازة','Leave period')), leavePeriods] },
-            { cells: [text(c('شهر الاستحقاق','Entitlement month')), selectedMonth] },
+            { cells: [text(c('شهر صرف المستحق مقدمًا','Advance payment month')), selectedMonth] },
             { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), uniqueDates.length] },
             { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays excluded')), fridays.length] },
             { cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), officialHolidayDates.length] },
             { cells: [text(c('أيام الإجازة المحتسبة','Counted annual leave days')), countedDates.length] },
-            { cells: [text(c('أيام الإجازة المحتسبة في هذا الشهر','Counted leave days this month')), monthCountedDays] },
+            { cells: [text(c('أيام العمل المحتسبة في شهر بداية الإجازة','Counted workdays in leave start month')), monthCountedDays] },
             { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
             { cells: [text(c('الراتب الأساسي','Basic salary')), fmt(salaryBasicSalary)] },
             { cells: [text(c('إجمالي البدلات الشهرية','Monthly allowances')), fmt(salaryFixedAllowances)] },
             { cells: [text(c('الراتب الشامل الشهري','Total monthly salary')), fmt(salaryTotalWage)] },
             { cells: [text(c('معدل اليوم (الأساسي ÷ 26)','Daily rate (basic ÷ 26)')), fmt(dailyRate)] },
-            { cells: [text(c('بدل شهر كامل (دون تجزئة بالأيام)','Full monthly leave allowance (not prorated)')), fmt(leavePayThisMonth)] },
-            { cells: [text(c('إجمالي الراتب + مستحق الإجازة','Monthly salary + leave entitlement')), fmt(salaryTotalWage + leavePayThisMonth)] },
+            { cells: [text(c('مستحق الإجازة المصروف مقدمًا','Annual leave pay advanced')), fmt(leavePayThisMonth)] },
             { kind: 'section', cells: [text(c('الاعتماد','Approval'))] },
             { cells: [text(c('تاريخ إصدار الاستمارة','Form issue date')), today()] },
             { cells: [text(c('اعتماد شئون الأفراد','HR approval')), '____________________________'] }
