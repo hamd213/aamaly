@@ -537,6 +537,12 @@ export function computeEmploymentEntitlements(
   const uniqueFridays = new Set<string>();
   const uniqueOfficialHolidays = new Set<string>();
   const officialHolidaySet = new Set(holidayDates);
+  const explicitOfficialDates = new Set<string>();
+  leaveRecords.filter(leave => leave.kind === 'official' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate)
+    .forEach(leave => {
+      const days = dateDaysBetween(leave.startDate, leave.endDate) + 1;
+      for (let offset = 0; offset < days; offset++) explicitOfficialDates.add(addDaysToIsoDate(leave.startDate, offset));
+    });
   leaveRecords.forEach(leave => {
     if (!isValidIsoDate(leave.startDate) || !isValidIsoDate(leave.endDate) || leave.endDate < leave.startDate ||
       leave.startDate > employmentEndDate || (isValidIsoDate(profile.leaveBalanceDate) && leave.startDate < profile.leaveBalanceDate)) return;
@@ -544,7 +550,7 @@ export function computeEmploymentEntitlements(
     for (let offset = 0; offset < days; offset++) {
       const date = addDaysToIsoDate(leave.startDate, offset);
       if (new Date(date + 'T12:00:00').getDay() === 5) uniqueFridays.add(date);
-      if (officialHolidaySet.has(date) || leave.kind === 'official') uniqueOfficialHolidays.add(date);
+      if (officialHolidaySet.has(date) || explicitOfficialDates.has(date)) uniqueOfficialHolidays.add(date);
     }
   });
   const leaveFridaysExcluded = uniqueFridays.size;
