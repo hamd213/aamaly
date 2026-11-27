@@ -988,7 +988,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
                 <input type="date" value={leave.startDate} onChange={e => updateLeaveRecord(leave.id, { startDate: e.target.value })} />
               </label>
               <label className="eos-field">
-                <span>{text('تاريخ العودة','Return date')}</span>
+                <span>{text('آخر يوم في الإجازة','Last leave day')}</span>
                 <input type="date" value={leave.endDate} onChange={e => updateLeaveRecord(leave.id, { endDate: e.target.value })} />
               </label>
               <label className="eos-field">
@@ -4606,6 +4606,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           pdfRows.push({ cells: [text(c('الفترة','Period')), leave.startDate + ' – ' + leave.endDate, ''] });
           pdfRows.push({ cells: [text(c('إجمالي أيام الفترة','Calendar days')), String(breakdown.totalCalendarDays), ''] });
           pdfRows.push({ cells: [text(c('أيام الجمعة المستبعدة','Fridays excluded')), String(breakdown.fridaysExcluded), ''] });
+          pdfRows.push({ cells: [text(c('أيام الإجازة المدفوعة','Paid leave days'),), String(breakdown.paidDays), ''] });
           pdfRows.push({ cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), String(breakdown.officialHolidays), ''] });
           pdfRows.push({ cells: [text(c('أيام الإجازة السنوية المحتسبة','Annual leave days deducted')), String(breakdown.annualLeaveDays), ''] });
           if (leave.reason) pdfRows.push({ cells: [text(c('سبب الإجازة','Leave reason')), leave.reason, ''] });
