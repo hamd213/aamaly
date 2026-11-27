@@ -195,15 +195,15 @@ describe('finance-selectors', () => {
       ],
       moves: [
         { id: 'w-purchase', cardId: 'warba', kind: 'purchase', amount: 500, date: '2026-11-01' },
-        { id: 'k-purchase', cardId: 'kfh', kind: 'purchase', amount: 500, date: '2026-11-01' },
+        { id: 'k-purchase', cardId: 'kfh', kind: 'purchase', amount: 400, date: '2026-11-01' },
       ],
     };
     const plans: FinanceRecord[] = [
       { id: 'card-repayment-plan:warba:1:0', scheduleId: 'card-repayment-plan:warba:1', title: 'أصل قسط وربة', amount: '332.333', principalAmount: '332.333', currency: 'KWD', date: '2026-12-01', status: 'due', sourceCardId: 'warba', related: 'credit-card-obligation:warba:card-repayment-plan:warba:1' },
-      { id: 'card-repayment-plan:kfh:1:0', scheduleId: 'card-repayment-plan:kfh:1', title: 'أصل قسط بيت التمويل', amount: '100.000', principalAmount: '100.000', currency: 'KWD', date: '2026-12-01', status: 'due', sourceCardId: 'kfh', related: 'credit-card-obligation:kfh:card-repayment-plan:kfh:1' },
     ];
     const summary = computeCreditCardSummary(store, plans);
     expect(summary.cards.find(card => card.id === 'warba')!.due).toBeCloseTo(167.667, 3);
+    expect(summary.cards.find(card => card.id === 'kfh')!.outstanding).toBeCloseTo(400, 3);
     expect(summary.cards.find(card => card.id === 'kfh')!.due).toBeCloseTo(400, 3);
   });
 
