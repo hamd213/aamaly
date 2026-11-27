@@ -1136,9 +1136,22 @@ export function getActiveCardRepaymentPlanRows(cardId: string, rows: FinanceReco
 }
 
 export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRows: FinanceRecord[] = []) {
-  const cards = (store.cards ?? []).map(card => {
+  // Cloud/local reconciliation can surface the same persisted card or movement more than once.
+  // Deduplicate by stable record ID before computing balances; distinct IDs remain untouched.
+  const uniqueCards = new Map<string, CreditCardAccountLite>();
+  (store.cards ?? []).forEach((card, index) => {
+    const key = String(card.id || '').trim() || '__missing-card-id-' + index;
+    uniqueCards.set(key, card);
+  });
+  const uniqueMoves = new Map<string, CreditCardMoveLite>();
+  (store.moves ?? []).forEach((move, index) => {
+    const key = String(move.id || '').trim() || '__missing-move-id-' + index;
+    uniqueMoves.set(key, move);
+  });
+  const movementRows = [...uniqueMoves.values()];
+  const cards = [...uniqueCards.values()].map(card => {
     const netMoves = sumMoneyValues(
-      (store.moves ?? [])
+      movementRows
         .filter(m => m.cardId === card.id)
         .map(m => (m.kind === 'purchase' ? m.amount : -m.amount))
     );
