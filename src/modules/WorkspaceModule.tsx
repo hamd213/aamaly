@@ -277,7 +277,9 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
 
 
 type EmploymentScenario = 'leave' | 'termination';
+type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
 type EmploymentProfile = {
+  vacations: EmploymentLeaveEntry[];
   scenario: EmploymentScenario;
   travelDate: string;
   serviceStartDate: string;
@@ -295,12 +297,19 @@ type EmploymentProfile = {
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
   scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0'
+  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
     const saved = localStorage.getItem(EMPLOYMENT_PROFILE_KEY);
-    return saved ? { ...defaultEmploymentProfile(), ...(JSON.parse(saved) as Partial<EmploymentProfile>) } : defaultEmploymentProfile();
+    if (!saved) return defaultEmploymentProfile();
+    const parsed = JSON.parse(saved) as Partial<EmploymentProfile>;
+    const legacy = parsed.vacations?.length ? parsed.vacations : (
+      parsed.vacationStart || parsed.vacationEnd || parseFlexibleNumber(parsed.vacationDays || 0) > 0
+        ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
+        : []
+    );
+    return { ...defaultEmploymentProfile(), ...parsed, vacations: legacy };
   } catch { return defaultEmploymentProfile(); }
 };
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
@@ -330,10 +339,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     const initial = readEmploymentProfile();
     return !(initial.serviceStartDate && (initial.wage || detectedSalary > 0));
   });
-  const [showVacationDates, setShowVacationDates] = useState(() => {
-    const initial = readEmploymentProfile();
-    return Boolean(initial.vacationStart || initial.vacationEnd || parseFlexibleNumber(initial.vacationDays || 0) > 0);
-  });
+  const [showVacationDates, setShowVacationDates] = useState(() => readEmploymentProfile().vacations.length > 0);
   const skipProfileWriteRef = useRef(true);
   useEffect(() => {
     const refreshFromCloud = () => {
@@ -371,12 +377,31 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
       return next;
     });
-  const clearVacationDates = () => setProfile(prev => ({
+  const addVacation = () => {
+    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual' };
+    setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
+    setShowVacationDates(true);
+  };
+  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
     ...prev,
-    vacationStart: '',
-    vacationEnd: '',
-    vacationDays: '0',
+    vacations: (prev.vacations || []).map(item => {
+      if (item.id !== id) return item;
+      const next = { ...item, ...patch };
+      if (patch.startDate !== undefined || patch.endDate !== undefined) {
+        if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
+          let count = 0;
+          for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
+            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5) count += 1;
+          }
+          next.days = String(count);
+        }
+      }
+      return next;
+    }),
     updatedAt: new Date().toISOString(),
+  }));
+  const removeVacation = (id: string) => setProfile(prev => ({
+    ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
   const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
@@ -588,6 +613,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     vacationStart: profile.vacationStart,
     vacationEnd: profile.vacationEnd,
     vacationDays: profile.vacationDays,
+    vacations: profile.vacations || [],
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
@@ -612,7 +638,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     w.code !== 'invalid_wage' || Boolean(profile.wage.trim())
   );
   const vacationDaysEntered = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
-  const vacationDaysIgnoredHint = vacationDaysEntered > 0 && !isValidIsoDate(profile.vacationStart);
+  const vacationDaysIgnoredHint = (profile.vacations || []).some(item => parseFlexibleNumber(item.days || 0) > 0 && !isValidIsoDate(item.startDate));
   const projectedCash: Record<string, number> = { ...cash };
   for (const [cur, amount] of Object.entries(projection.income)) addCurrency(projectedCash, cur, amount);
   for (const [cur, amount] of Object.entries(projection.dueCommitments)) addCurrency(projectedCash, cur, -amount);
@@ -869,22 +895,9 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       <div className="eos-card-head">
         <div>
           <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
-          <p>{text('الاستحقاق يُحسب بواقع 30 يوماً سنوياً من تاريخ آخر رصيد HR مسجّل','Accrues at 30 days/year from your recorded HR balance date')}</p>
+          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة لا تخصم من رصيد الإجازة السنوية','Multiple annual and official leave records; Fridays are excluded from annual leave deduction')}</p>
         </div>
-        <button
-          type="button"
-          className="eos-btn-secondary"
-          onClick={() => {
-            if (showVacationDates) {
-              clearVacationDates();
-              setShowVacationDates(false);
-            } else {
-              setShowVacationDates(true);
-            }
-          }}
-        >
-          {showVacationDates ? text('إزالة إجازة مخططة','Clear leave dates') : text('إضافة إجازة مخططة','Plan vacation')}
-        </button>
+        <button type="button" className="eos-btn-secondary" onClick={addVacation}>{text('إضافة إجازة','Add leave')}</button>
       </div>
       <div className="eos-form-grid">
         <label className="eos-field">
@@ -895,26 +908,35 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           <span>{text('تاريخ الرصيد المسجّل','Balance reference date')}</span>
           <input type="date" value={profile.leaveBalanceDate} onChange={e => update('leaveBalanceDate', e.target.value)} />
         </label>
-        {showVacationDates && <>
-          <label className="eos-field">
-            <span>{text('بداية الإجازة','Vacation start')}</span>
-            <input type="date" value={profile.vacationStart} onChange={e => update('vacationStart', e.target.value)} />
-          </label>
-          <label className="eos-field">
-            <span>{text('تاريخ العودة','Return date')}</span>
-            <input type="date" value={profile.vacationEnd} onChange={e => update('vacationEnd', e.target.value)} />
-          </label>
-          <label className="eos-field eos-field-full">
-            <span>{text('أيام الإجازة المخصومة من الرصيد (تُحسب تلقائياً ويمكن تعديلها)','Leave days deducted (auto-calculated, editable)')}</span>
-            <input inputMode="numeric" value={profile.vacationDays} onChange={e => update('vacationDays', e.target.value)} />
-          </label>
-        </>}
       </div>
-      {vacationDaysIgnoredHint && (
-        <p className="eos-field-hint">
-          {text('أدخل تاريخ بداية الإجازة حتى تُخصم هذه الأيام تلقائياً من الرصيد المتبقي.','Enter a vacation start date so these days are deducted from your projected balance.')}
-        </p>
-      )}
+      {(profile.vacations || []).map((leave, index) => (
+        <div className="eos-form-grid" key={leave.id} style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line, #ddd)' }}>
+          <div className="eos-field eos-field-full" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong>{text('الإجازة','Leave')} #{index + 1}</strong>
+            <button type="button" className="eos-inline-link" onClick={() => removeVacation(leave.id)}>{text('حذف السجل','Remove record')}</button>
+          </div>
+          <label className="eos-field">
+            <span>{text('نوع الإجازة','Leave type')}</span>
+            <select value={leave.type} onChange={e => updateVacation(leave.id, { type: e.target.value as EmploymentLeaveEntry['type'] })}>
+              <option value="annual">{text('سنوية','Annual')}</option>
+              <option value="official">{text('رسمية مدفوعة','Official paid holiday')}</option>
+            </select>
+          </label>
+          <label className="eos-field">
+            <span>{text('عدد الأيام','Days')}</span>
+            <input inputMode="numeric" value={leave.days} onChange={e => updateVacation(leave.id, { days: e.target.value })} />
+          </label>
+          <label className="eos-field">
+            <span>{text('تاريخ البداية','Start date')}</span>
+            <input type="date" value={leave.startDate} onChange={e => updateVacation(leave.id, { startDate: e.target.value })} />
+          </label>
+          <label className="eos-field">
+            <span>{text('تاريخ النهاية / العودة','End date / return')}</span>
+            <input type="date" value={leave.endDate} onChange={e => updateVacation(leave.id, { endDate: e.target.value })} />
+          </label>
+        </div>
+      ))}
+      {vacationDaysIgnoredHint && <p className="eos-field-hint">{text('أدخل تاريخ بداية ونهاية كل إجازة حتى تدخل في حساب الرصيد.','Enter start and end dates for each leave record so it is included in the balance calculation.')}</p>}
     </section>
 
     {visibleWarnings.length > 0 && (
