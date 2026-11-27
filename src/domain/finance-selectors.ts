@@ -282,6 +282,28 @@ export function isManagedCardFeeRecord(row: Pick<FinanceRecord, 'id' | 'related'
  * deduplicating any one-time fee that repeats the monthly fee in the same month and preventing
  * duplicate rows for the same card and calendar month.
  */
+/**
+ * Removes legacy card-debt copies from planner sections. The card ledger is the source of truth
+ * for purchases, payments, limits and balances. Explicit repayment schedules and generated fees
+ * stay in the planner because they represent separate dated cash obligations.
+ */
+export function removeDuplicateCardPlannerRows<T extends FinanceRecord>(rows: T[]): T[] {
+  return rows.filter(row => {
+    if (isManagedCardFeeRecord(row)) return true;
+    const related = String(row.related || '');
+    const scheduleId = String(row.scheduleId || '');
+    const linkedToCard = Boolean(row.sourceCardId) || /^credit-card-obligation:[^:]+:/i.test(related);
+    if (!linkedToCard) return true;
+    const isRepaymentPlan =
+      related.includes(':card-repayment-plan:') ||
+      related.includes(':kfh-card-plan:') ||
+      /:plan[^:]*$/i.test(related) ||
+      scheduleId.startsWith('card-repayment-plan:') ||
+      scheduleId.startsWith('kfh-card-plan:');
+    return isRepaymentPlan;
+  });
+}
+
 export function buildSyncedCardFeeCommitments<T extends FinanceRecord>(
   rows: T[],
   cards: CreditCardAccountLite[],
