@@ -89,7 +89,8 @@ export interface EmploymentValidationWarning {
     | 'end_before_leave_balance_date'
     | 'notice_worked_exceeds_required'
     | 'fixed_term_early_resignation'
-    | 'leave_eligibility_under_6_months';
+    | 'leave_eligibility_under_6_months'
+    | 'missing_basic_salary_for_leave';
   ar: string;
   en: string;
 }
