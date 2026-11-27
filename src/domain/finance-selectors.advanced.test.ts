@@ -866,7 +866,119 @@ describe('selected financial regression coverage', () => {
     expect(ctx).toContain('2026-11: +0.00 / -30000.00 (-30000.00)');
   });
 
+  it('reproduces real 12-month KWD budget with paid recurring rent, EGP installments converted via FX, and deadline-capped goal proposal', () => {
+    // Reproduces the exact user budget (تفاصيل الميزانية 2026-11..2027-10) where previously:
+    // - paid recurring rent (220 KWD) was dropped -> obligations became 446.333 KWD
+    // - EGP installments (105,000 EGP/mo in Nov) were isolated from KWD surplus -> fake surplus 843.667 KWD
+    // - 100% of fake surplus (843.667 KWD) was proposed even though the 3,000 KWD goal by 2027-07-31 only needs 333.333 KWD/mo
+    const fx = 0.005691125; // 160,000 EGP ≈ 910.580 KWD, 75,000 EGP ≈ 426.834 KWD, 30,000 EGP ≈ 170.734 KWD
+    const workspace: Record<string, FinanceRecord[]> = {
+      money: [
+        { id: 'bank-kw', title: 'البنك الكويتي', kind: 'bank', openingBalance: '231.493', amount: '231.493', currency: 'KWD', date: '2026-11-01', status: 'active' },
+      ],
+      salary: [
+        { id: 'sal-main', title: 'الراتب', plannerType: 'income', recurrence: 'monthly', amount: '1290', currency: 'KWD', date: '2026-01-25', startDate: '2026-01-01', status: 'received' },
+        { id: 'inc-assoc', title: 'جمعية حسام', plannerType: 'income', recurrence: 'once', amount: '160000', currency: 'EGP', date: '2027-01-25', status: 'expected' },
+        // Monthly rent marked 'paid' for the latest cycle — MUST still count across all 12 months!
+        { id: 'com-rent', title: 'ايجار', plannerType: 'commitment', recurrence: 'monthly', amount: '220', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'paid' },
+        { id: 'com-car', title: 'قسط السياره', plannerType: 'commitment', recurrence: 'monthly', amount: '159', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'expected' },
+        { id: 'com-eg', title: 'تحويل مصر', plannerType: 'commitment', recurrence: 'monthly', amount: '129', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'expected' },
+        { id: 'com-home', title: 'مصاريف المنزل الكويت', plannerType: 'commitment', recurrence: 'monthly', amount: '150', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'expected' },
+        { id: 'com-warba', title: 'مصروفات بطاقة بنك وربة', plannerType: 'commitment', recurrence: 'monthly', amount: '8.333', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'expected' },
+        { id: 'com-kfh-fee', title: 'مصروفات بطاقة بيت التمويل', plannerType: 'commitment', recurrence: 'once', amount: '25', currency: 'KWD', date: '2027-02-01', status: 'expected', sourceCardFeeType: 'one-time' },
+      ],
+      installments: [
+        // جمعية حسام (30,000 EGP × 3 months: Nov, Dec, Jan)
+        { id: 'assoc-1', title: 'جمعية حسام', amount: '30000', currency: 'EGP', date: '2026-11-28', status: 'upcoming', scheduleType: 'association' },
+        { id: 'assoc-2', title: 'جمعية حسام', amount: '30000', currency: 'EGP', date: '2026-12-28', status: 'upcoming', scheduleType: 'association' },
+        { id: 'assoc-3', title: 'جمعية حسام', amount: '30000', currency: 'EGP', date: '2027-01-28', status: 'upcoming', scheduleType: 'association' },
+        // قسط شقة بدر (EGP installments across 12 months)
+        { id: 'badr-1', title: 'قسط شقة بدر', amount: '75000', currency: 'EGP', date: '2026-11-28', status: 'upcoming', scheduleType: 'property' },
+        { id: 'badr-2', title: 'قسط شقة بدر', amount: '150000', currency: 'EGP', date: '2027-01-28', status: 'upcoming', scheduleType: 'property' },
+        { id: 'badr-3', title: 'قسط شقة بدر', amount: '75000', currency: 'EGP', date: '2027-02-28', status: 'upcoming', scheduleType: 'property' },
+        { id: 'badr-4', title: 'قسط شقة بدر', amount: '75000', currency: 'EGP', date: '2027-05-28', status: 'upcoming', scheduleType: 'property' },
+        { id: 'badr-5', title: 'قسط شقة بدر', amount: '175000', currency: 'EGP', date: '2027-08-28', status: 'upcoming', scheduleType: 'property' },
+        // قسط شقة النرجس
+        { id: 'narg-1', title: 'قسط شقة النرجس', amount: '15000', currency: 'EGP', date: '2026-12-28', status: 'upcoming', scheduleType: 'property' },
+        { id: 'narg-2', title: 'قسط شقة النرجس', amount: '40000', currency: 'EGP', date: '2027-03-28', status: 'upcoming', scheduleType: 'property' },
+      ],
+      goals: [
+        {
+          id: 'goal-andalus',
+          title: 'تشطيب شقة الاندلس',
+          amount: '3000',
+          goalSavedAmount: '0',
+          currency: 'KWD',
+          date: '2026-11-27',
+          goalDeadline: '2027-07-31',
+          priority: 'essential',
+          status: 'active',
+        },
+      ],
+    };
+
+    const result = computeSmartGoalPlans(
+      workspace,
+      { 'bank-kw': 231.493 },
+      { cards: [], moves: [] },
+      '2026-11-27',
+      0.25,
+      25,
+      fx,
+    );
+
+    expect(result.egpConsolidatedToKwd).toBe(true);
+    // 12-month avg income: (12 * 1290 + 160000 * fx) / 12 ≈ 1365.882 KWD
+    expect(result.horizonIncome.KWD).toBeCloseTo(1365.882, 2);
+    // 12-month avg obligations (including paid recurring rent 220 + converted EGP installments): ≈ 998.027 KWD
+    expect(result.horizonObligations.KWD).toBeCloseTo(998.027, 2);
+    // Real 12-month avg surplus ≈ 367.854 KWD (NOT the phantom 843.667 KWD!)
+    expect(result.surplus.KWD).toBeCloseTo(367.854, 2);
+    expect(result.deployableCash.KWD).toBe(0);
+
+    expect(result.plans).toHaveLength(1);
+    const plan = result.plans[0];
+    expect(plan.monthsLeft).toBe(9);
+    expect(plan.requiredMonthly).toBeCloseTo(333.334, 3);
+    // Balanced proposal caps at requiredMonthly (333.334) instead of dumping 100% of surplus
+    expect(plan.monthlyAmount).toBeCloseTo(333.334, 3);
+    expect(plan.deadlineFeasible).toBe(true);
+    expect(plan.shortfallMonthly).toBe(0);
+    expect(plan.months).toBe(9);
+    expect(plan.options[0].monthlyContribution).toBeCloseTo(216.667, 2); // comfortable (65%)
+    expect(plan.options[1].monthlyContribution).toBeCloseTo(333.334, 3); // balanced (exact target pace)
+    expect(plan.options[2].monthlyContribution).toBeCloseTo(367.854, 2); // accelerated (full real surplus)
+    expect(plan.options[1].estimatedCompletion).toBe('2027-07');
+  });
+
+  it('redistributes leftover surplus via water-filling when one goal reaches its deadline cap and flags shortfalls honestly', () => {
+    const workspace: Record<string, FinanceRecord[]> = {
+      money: [],
+      salary: [
+        { id: 'sal', title: 'الراتب', plannerType: 'income', recurrence: 'monthly', amount: '1000', currency: 'KWD', date: '2026-01-25', startDate: '2026-01-01' },
+        { id: 'rent', title: 'إيجار', plannerType: 'commitment', recurrence: 'monthly', amount: '600', currency: 'KWD', date: '2026-01-01', startDate: '2026-01-01', status: 'paid' },
+      ],
+      goals: [
+        // Needs only 100 KWD/mo (1000 / 10 months) — essential priority
+        { id: 'g-small', title: 'هدف صغير', amount: '1000', currency: 'KWD', date: '2026-11-01', goalDeadline: '2027-08-31', priority: 'essential', status: 'active' },
+        // Needs 350 KWD/mo (3500 / 10 months) — important priority; receives the leftover 300 KWD/mo -> 50 KWD shortfall
+        { id: 'g-large', title: 'هدف كبير', amount: '3500', currency: 'KWD', date: '2026-11-01', goalDeadline: '2027-08-31', priority: 'important', status: 'active' },
+      ],
+    };
+
+    const result = computeSmartGoalPlans(workspace, {}, { cards: [], moves: [] }, '2026-11-27', 0.25, 25);
+    expect(result.surplus.KWD).toBeCloseTo(400, 3);
+    const small = result.plans.find(p => p.goal.id === 'g-small')!;
+    const large = result.plans.find(p => p.goal.id === 'g-large')!;
+    expect(small.monthlyAmount).toBeCloseTo(100, 3);
+    expect(small.deadlineFeasible).toBe(true);
+    expect(large.monthlyAmount).toBeCloseTo(300, 3);
+    expect(large.deadlineFeasible).toBe(false);
+    expect(large.shortfallMonthly).toBeCloseTo(50, 3);
+  });
+
 });
+
 
 
 

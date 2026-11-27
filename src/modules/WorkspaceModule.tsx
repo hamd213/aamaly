@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
@@ -1467,30 +1467,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const clearDemo = () => { if (!window.confirm(text(c('سيتم حذف السجلات التجريبية من هذا الموديول فقط، ولن تتأثر سجلاتك الحقيقية. متابعة؟','Remove demo records from this module only? Your real records will not be affected.')))) return; const source = section === 'money' ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash') : (all[section] ?? []); updateRecords(source.filter(r => !r.isDemo)); setNotice(text(c('تم حذف البيانات التجريبية من هذا الموديول.','Demo data removed from this module.'))); };
   const visible = useMemo(() => records.filter(r => [r.title, r.details, r.related, r.status].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())), [records, query]);
   const goalPlanning = useMemo(() => {
-    const smart = computeSmartGoalPlans(all, availableBalances, readCreditCardStore(), today(), 0.25, salaryDay);
+    const smart = computeSmartGoalPlans(all, availableBalances, readCreditCardStore(), today(), 0.25, salaryDay, egpToKwd);
     return {
       ...smart,
-      plans: smart.plans.map(plan => {
-        const deadline = plan.goal.goalDeadline || '';
-        const deadlineDate = deadline ? new Date(deadline + 'T12:00:00') : null;
-        const monthStart = new Date(today().slice(0, 7) + '-01T12:00:00');
-        const monthsLeft = deadlineDate && Number.isFinite(deadlineDate.getTime())
-          ? Math.max(1, Math.ceil((deadlineDate.getTime() - monthStart.getTime()) / (30.4375 * 86400000)))
-          : null;
-        const requiredMonthly = plan.remaining > 0 && monthsLeft ? plan.remaining / monthsLeft : 0;
-        const shortfallMonthly = Math.max(0, requiredMonthly - plan.monthlyAmount);
-        return {
-          ...plan,
-          deadline,
-          monthsLeft,
-          requiredMonthly,
-          progressPercent: plan.target > 0 ? Math.min(100, plan.saved / plan.target * 100) : 0,
-          deadlineFeasible: !monthsLeft || plan.remaining === 0 || shortfallMonthly < 0.005,
-          shortfallMonthly,
-        };
-      }),
+      plans: smart.plans.map(plan => ({
+        ...plan,
+        deadline: plan.goal.goalDeadline || '',
+        progressPercent: plan.target > 0 ? Math.min(100, plan.saved / plan.target * 100) : 0,
+      })),
     };
-  }, [all, availableBalances]);
+  }, [all, availableBalances, egpToKwd, salaryDay]);
   const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption) => {
     const startDate = today();
     const currency = plan.currency || 'KWD';
@@ -5316,32 +5302,58 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <div className="aw-toolbar"><label className="aw-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/></label><span>{visible.length} / {count}</span></div>
     </>}
     {!(section === 'wealth' && selectedAssetId) && notice && <p className="aw-notice" role="status">{notice}</p>}
-    {section === 'goals' && <section className="aw-panel aw-goal-plan">
+    {section === 'goals' && (() => {
+      const renderCurrencyMap = (map: Record<string, number>) => {
+        const entries = Object.entries(map);
+        if (!entries.length) return '—';
+        return entries.map(([cur, val], idx) => (
+          <Fragment key={cur}>
+            {idx > 0 ? ' · ' : null}
+            <bdi dir="ltr">{currencyFormat(String(val), cur, language)}</bdi>
+          </Fragment>
+        ));
+      };
+      return <section className="aw-panel aw-goal-plan">
       <h2>{text(c('المخطط الذكي للأهداف','Smart goal planner'))}</h2>
-      <p>{text(c('يوزّع الفائض حسب أولوية كل هدف وقرب موعده، ويقارن المبلغ المقترح بالمبلغ اللازم لتحقيق الموعد. كل عملة تُحسب بشكل مستقل.','Allocates monthly surplus by each goal’s priority and deadline urgency, and compares the proposal with the amount needed to meet the target date. Each currency is planned separately.'))}</p>
+      <p>{text(c(
+        goalPlanning.egpConsolidatedToKwd
+          ? 'يعتمد على متوسط خطة الراتب والالتزامات والأقساط خلال 12 شهراً (بما فيها التزامات مصر المحوّلة بسعر الصرف الحالي)، ويوزّع الفائض الحقيقي حسب الأولوية والموعد المطلوب.'
+          : 'يعتمد على متوسط خطة الراتب والالتزامات والأقساط خلال 12 شهراً، ويوزّع الفائض الحقيقي حسب أولوية كل هدف وقرب موعده. كل عملة تُحسب بشكل مستقل.',
+        goalPlanning.egpConsolidatedToKwd
+          ? 'Based on your 12-month average salary, commitments, and installments (including EGP obligations converted at the live exchange rate), allocating real surplus by priority and target date.'
+          : 'Based on your 12-month average salary, commitments, and installments, allocating real surplus by priority and deadline urgency. Each currency is planned separately.'
+      ))}</p>
       <div className="aw-report-list">
-        <div><span>{text(c('الدخل الشهري المتوقع','Expected monthly income'))}</span><strong>{Object.entries(goalPlanning.income).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
-        <div><span>{text(c('الالتزامات الشهرية المقدرة','Estimated monthly obligations'))}</span><strong>{Object.entries(goalPlanning.obligations).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
-        <div><span>{text(c('الفائض القابل للتوزيع شهرياً','Monthly surplus available to allocate'))}</span><strong>{Object.entries(goalPlanning.surplus).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
-        <div><span>{text(c('الأرصدة النقدية الحالية (غير مضافة للفائض)','Current cash balances (not added to surplus)'))}</span><strong>{Object.entries(goalPlanning.cash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
-        <div><span>{text(c('الكاش المتاح بعد احتياطي الطوارئ','Deployable cash after emergency reserve'))}</span><strong>{Object.entries(goalPlanning.deployableCash).map(([cur,val])=>currencyFormat(String(val),cur,language)).join(' · ') || '—'}</strong></div>
+        <div><span>{text(c('متوسط الدخل الشهري (12 شهراً)','Avg. monthly income (12 mo)'))}</span><strong>{renderCurrencyMap(goalPlanning.horizonIncome)}</strong></div>
+        <div><span>{text(c('متوسط الالتزامات والأقساط شهرياً (12 شهراً)','Avg. monthly obligations & installments (12 mo)'))}</span><strong>{renderCurrencyMap(goalPlanning.horizonObligations)}</strong></div>
+        <div><span>{text(c('الفائض الشهري الحقيقي القابل للتوزيع','Real monthly surplus available to allocate'))}</span><strong>{renderCurrencyMap(goalPlanning.surplus)}</strong></div>
+        <div><span>{text(c('الأرصدة النقدية الحالية (غير مضافة للفائض)','Current cash balances (not added to surplus)'))}</span><strong>{renderCurrencyMap(goalPlanning.cash)}</strong></div>
+        <div><span>{text(c('الكاش المتاح بعد احتياطي الطوارئ','Deployable cash after emergency reserve'))}</span><strong>{renderCurrencyMap(goalPlanning.deployableCash)}</strong></div>
       </div>
       {goalPlanning.plans.length ? <div className="aw-report-list">{goalPlanning.plans.map(plan=><div key={plan.goal.id}>
         <span><strong>{plan.goal.title}</strong><small>
-          {text(c('الإنجاز','Progress'))}: {plan.progressPercent.toFixed(1)}% · {text(c('المدخر','Saved'))}: {currencyFormat(String(plan.saved),plan.currency,language)} · {text(c('المتبقي','Remaining'))}: {currencyFormat(String(plan.remaining),plan.currency,language)}
+          {text(c('الإنجاز','Progress'))}: {plan.progressPercent.toFixed(1)}% · {text(c('المدخر','Saved'))}: <bdi dir="ltr">{currencyFormat(String(plan.saved),plan.currency,language)}</bdi> · {text(c('المتبقي','Remaining'))}: <bdi dir="ltr">{currencyFormat(String(plan.remaining),plan.currency,language)}</bdi>
           {' · '}{text(c('الأولوية','Priority'))}: {text(c(plan.goal.priority==='essential'?'أساسي':plan.goal.priority==='flexible'?'مرن':'مهم',plan.goal.priority==='essential'?'Essential':plan.goal.priority==='flexible'?'Flexible':'Important'))}
           {plan.deadline ? ' · '+text(c('الموعد المطلوب','Target date'))+': '+plan.deadline : ' · '+text(c('لا يوجد موعد مستهدف','No target date'))}
-          {plan.monthsLeft ? ' · '+text(c('المطلوب شهرياً','Required monthly'))+': '+currencyFormat(String(plan.requiredMonthly),plan.currency,language) : ''}
+          {plan.monthsLeft ? ' · '+text(c('المطلوب شهرياً','Required monthly'))+': ' : ''}{plan.monthsLeft ? <bdi dir="ltr">{currencyFormat(String(plan.requiredMonthly),plan.currency,language)}</bdi> : null}
           {plan.completion ? ' · '+text(c('الإنجاز المتوقع بالمقترح','Projected completion'))+': '+plan.completion.toLocaleDateString(rtl?'ar-KW':'en-KW') : ''}
         </small>
         <small>{plan.remaining <= 0 ? text(c('تم الوصول إلى الهدف','Target reached')) : plan.deadline && !plan.deadlineFeasible
-          ? text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))+currencyFormat(String(plan.shortfallMonthly),plan.currency,language)
-          : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}</small></span>
-        <strong>{text(c('المقترح شهرياً','Suggested monthly'))}: {currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</strong>
+          ? <>{text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))}<bdi dir="ltr">{currencyFormat(String(plan.shortfallMonthly),plan.currency,language)}</bdi></>
+          : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}</small>
+        <small>{plan.options.map((opt, idx) => (
+          <Fragment key={opt.tier}>
+            {idx > 0 ? ' · ' : null}
+            {text(c(opt.tier==='comfortable'?'المريحة':opt.tier==='cash_boosted'?'المعززة':'المتوازنة',opt.tier==='comfortable'?'Comfortable':opt.tier==='cash_boosted'?'Cash-boosted':'Balanced'))}: <bdi dir="ltr">{currencyFormat(String(opt.monthlyContribution),plan.currency,language)}</bdi>/{text(c('شهر','mo'))}
+            {opt.upfrontFromCash > 0 ? <> (+<bdi dir="ltr">{currencyFormat(String(opt.upfrontFromCash),plan.currency,language)}</bdi> {text(c('دفعة كاش','upfront'))})</> : null}
+          </Fragment>
+        ))}</small></span>
+        <strong>{text(c('المقترح شهرياً','Suggested monthly'))}: <bdi dir="ltr">{currencyFormat(String(plan.monthlyAmount),plan.currency,language)}</bdi></strong>
         <div className="aw-goal-plan-actions">{plan.options.map(option=><button key={option.tier} type="button" className="aw-secondary" disabled={option.monthlyContribution<=0&&option.upfrontFromCash<=0} onClick={()=>adoptGoalPlan(plan,option)}>{text(c('اعتماد ','Adopt '))}{text(c(option.tier==='comfortable'?'المريحة':option.tier==='cash_boosted'?'المعززة':'المتوازنة',option.tier==='comfortable'?'comfortable':option.tier==='cash_boosted'?'cash-boosted':'balanced'))}</button>)}</div>
       </div>)}</div> : <p>{text(c('أضف هدفاً مالياً نشطاً لعرض خطة الادخار.','Add an active financial goal to see a savings plan.'))}</p>}
       <p className="aw-footnote">{text(c('الخطة اقتراحية فقط. الرصيد النقدي لا يُضاف للفائض حتى لا يُحتسب مرتين، ولا يتم تحويل أموال أو تعديل السجلات تلقائياً. حدّث خانة المدخر حالياً بعد تسجيل ادخارك الفعلي.','This is a proposal only. Cash balances are kept separate from monthly surplus to avoid double counting. No transfers or records are changed automatically. Update the saved amount after recording actual savings.'))}</p>
-    </section>}
+    </section>;
+    })()}
     {section === 'wealth' && selectedAssetId && (() => {
       const asset = (all.wealth ?? []).find(item => item.id === selectedAssetId);
       if (!asset) return null;

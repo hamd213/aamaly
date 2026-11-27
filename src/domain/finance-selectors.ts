@@ -224,6 +224,10 @@ export interface SmartGoalPlan {
   monthlyAmount: number;
   months: number | null;
   completion: Date | null;
+  monthsLeft: number | null;
+  requiredMonthly: number;
+  shortfallMonthly: number;
+  deadlineFeasible: boolean;
   options: SmartGoalOption[];
   adoptedCommitmentId: string | null;
 }
@@ -1186,12 +1190,20 @@ export function computeSmartGoalPlans(
   cardStore: CreditCardStore = { cards: [], moves: [] },
   todayIso?: string,
   emergencyReserveRatio = 0.25,
-  salaryDay = 25
+  salaryDay = 25,
+  egpToKwd?: number | null
 ) {
   const refDate = todayIso || localIsoDate();
   const month = refDate.slice(0, 7);
+  const fxRate = typeof egpToKwd === 'number' && Number.isFinite(egpToKwd) && egpToKwd > 0 ? egpToKwd : null;
+  const horizonMonthsCount = 12;
+  const horizonMonths = Array.from({ length: horizonMonthsCount }, (_, idx) => shiftYearMonth(month, idx));
+  const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
 
-  const monthlyFor = (row: FinanceRecord, targetMonth: string) => {
+  const isPermanentlyClosedRecurring = (row: { status?: string }) =>
+    ['closed', 'disposed', 'cancelled', 'canceled'].includes((row.status ?? '').trim().toLowerCase());
+
+  const monthlyFor = (row: FinanceRecord, targetMonth: string, mode: 'snapshot' | 'horizon' = 'snapshot') => {
     const recurrence = row.recurrence || 'once';
     const start = (row.startDate || row.date || '').slice(0, 7);
     const end = (row.endDate || '').slice(0, 7);
@@ -1202,14 +1214,94 @@ export function computeSmartGoalPlans(
       }
       const dueMonth = row.plannerType === 'commitment' && row.date
         ? salaryMonthForDueDate(row.date, salaryDay)
-        : (row.date || '').slice(0, 7);
-      const effectiveMonth = dueMonth && dueMonth < month ? month : dueMonth;
+        : (row.date || row.startDate || '').slice(0, 7);
+      const effectiveMonth = row.plannerType === 'commitment' && dueMonth && dueMonth < month ? month : dueMonth;
       return effectiveMonth === targetMonth ? parseFlexibleNumber(row.actualAmount || row.amount || 0) : 0;
     }
     if (start && start > targetMonth) return 0;
     if (end && end < targetMonth) return 0;
     const amount = parseFlexibleNumber(row.amount || 0);
-    return recurrence === 'yearly' ? amount / 12 : amount;
+    if (recurrence === 'yearly') {
+      if (mode === 'horizon' && start.length >= 7) {
+        return start.slice(5, 7) === targetMonth.slice(5, 7) ? amount : 0;
+      }
+      return amount / 12;
+    }
+    return amount;
+  };
+
+  const add = (map: Record<string, number>, currency: string, value: number) => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    map[currency] = sumMoneyValues([map[currency] || 0, value]);
+  };
+
+  const dedupeRecords = (rows: FinanceRecord[], fallbackType: 'income' | 'commitment'): FinanceRecord[] => {
+    const byId = new Map<string, FinanceRecord>();
+    rows.forEach(row => byId.set(row.id, row));
+    const seen = new Set<string>();
+    const out: FinanceRecord[] = [];
+    for (const row of byId.values()) {
+      const rec = row.recurrence || 'once';
+      const pType = row.plannerType || fallbackType;
+      const cardFeeOnce = rec === 'once' && isCardFeeRecord(row);
+      const sig = [
+        String(row.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase(),
+        pType,
+        row.currency || 'KWD',
+        rec,
+        rec === 'once' ? (cardFeeOnce ? (row.date || '').slice(0, 7) : (row.date || '')) : String(row.dueDay || 1),
+        parseFlexibleNumber(row.amount || 0).toFixed(3),
+      ].join('|');
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      out.push(row);
+    }
+    return out;
+  };
+
+  const normalizedSalaryRows = (all.salary || [])
+    .filter(row => !row.isDemo)
+    .map(row =>
+      row.plannerType
+        ? row
+        : {
+            ...row,
+            plannerType: String(row.title || '').includes('راتب') ? ('income' as const) : ('commitment' as const),
+            recurrence: row.recurrence || ('monthly' as const),
+            startDate: row.startDate || row.date,
+          }
+    );
+
+  const salaryIncomeRows = dedupeRecords(
+    normalizedSalaryRows.filter(row => row.plannerType === 'income'),
+    'income'
+  );
+
+  const rawCommitmentRows = [
+    ...(all.commitments || []).filter(row => !row.isDemo).map(row => ({ ...row, plannerType: 'commitment' as const })),
+    ...normalizedSalaryRows.filter(row => row.plannerType === 'commitment'),
+  ].filter(row => !row.isDemo && !row.sourceGoalId && !isZeroDebtCardRepaymentPlanRow(row, cardStore));
+
+  const commitmentRows = dedupeRecords(rawCommitmentRows, 'commitment');
+
+  // Determine whether EGP budget items are funded from KWD income (same consolidation rule as Salary Plan / Budget Details).
+  const hasKwdIncome = salaryIncomeRows.some(row => {
+    const rec = row.recurrence || 'once';
+    if (rec === 'once' && !isRecordOpen(row)) return false;
+    if (rec !== 'once' && isPermanentlyClosedRecurring(row)) return false;
+    return (row.currency || 'KWD') === 'KWD' && horizonMonths.some(m => monthlyFor(row, m, 'horizon') > 0);
+  });
+  const hasEgpRecurringIncome = salaryIncomeRows.some(row => {
+    const rec = row.recurrence || 'once';
+    if (rec === 'once' || isPermanentlyClosedRecurring(row)) return false;
+    return (row.currency || 'KWD') === 'EGP' && horizonMonths.some(m => monthlyFor(row, m, 'horizon') > 0);
+  });
+  const consolidateEgpToKwd = Boolean(fxRate && hasKwdIncome && !hasEgpRecurringIncome);
+  const toBudgetCurrency = (cur: string, amount: number): { currency: string; amount: number } => {
+    if (consolidateEgpToKwd && cur === 'EGP' && fxRate) {
+      return { currency: 'KWD', amount: sumMoneyValues([amount * fxRate]) };
+    }
+    return { currency: cur, amount };
   };
 
   const income: Record<string, number> = {};
@@ -1218,20 +1310,35 @@ export function computeSmartGoalPlans(
   const upcoming3mObligations: Record<string, number> = {};
   const upcomingOneTimeObligations: Record<string, number> = {};
 
-  const add = (map: Record<string, number>, currency: string, value: number) => {
-    if (!Number.isFinite(value) || value <= 0) return;
-    map[currency] = sumMoneyValues([map[currency] || 0, value]);
+  const horizonIncomeTotals: Record<string, number> = {};
+  const horizonObligationTotals: Record<string, number> = {};
+  let hasConvertedEgpItems = false;
+
+  const addBudget = (
+    map: Record<string, number>,
+    rawCur: string,
+    rawAmount: number,
+    allowConsolidate = false
+  ) => {
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) return;
+    const mapped = allowConsolidate ? toBudgetCurrency(rawCur, rawAmount) : { currency: rawCur, amount: rawAmount };
+    if (allowConsolidate && rawCur === 'EGP' && mapped.currency === 'KWD') {
+      hasConvertedEgpItems = true;
+    }
+    add(map, mapped.currency, mapped.amount);
   };
 
-  const salaryIncomeRows = (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income');
-  salaryIncomeRows.forEach(row => add(income, row.currency || 'KWD', monthlyFor(row, month)));
+  salaryIncomeRows.forEach(row => {
+    const rec = row.recurrence || 'once';
+    if (rec === 'once' && !isRecordOpen(row)) return;
+    if (rec !== 'once' && isPermanentlyClosedRecurring(row)) return;
+    const cur = row.currency || 'KWD';
+    addBudget(income, cur, monthlyFor(row, month, 'snapshot'), consolidateEgpToKwd);
+    for (const m of horizonMonths) {
+      addBudget(horizonIncomeTotals, cur, monthlyFor(row, m, 'horizon'), consolidateEgpToKwd);
+    }
+  });
 
-  const commitmentMap = new Map<string, FinanceRecord>();
-  [...(all.commitments || []), ...(all.salary || []).filter(row => row.plannerType === 'commitment')]
-    .filter(row => !row.isDemo && !row.sourceGoalId && !isZeroDebtCardRepaymentPlanRow(row, cardStore))
-    .forEach(row => commitmentMap.set(row.id, row));
-
-  const monthsWindow = [month, shiftYearMonth(month, 1), shiftYearMonth(month, 2)];
   const wealthAssets = (all.wealth || []).filter(asset => !asset.isDemo);
   const propertyChargeRows = getUpcomingPropertyCharges(all.installments || []);
   propertyChargeRows.forEach(row => {
@@ -1240,10 +1347,13 @@ export function computeSmartGoalPlans(
     const cur = row.currency || 'KWD';
     const { share } = resolveInstallmentOwnerShare(row, wealthAssets);
     const amount = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * share]);
-    if (dueMonth === month) add(obligations, cur, amount);
+    if (dueMonth === month) addBudget(obligations, cur, amount, consolidateEgpToKwd);
     if (monthsWindow.includes(dueMonth)) {
-      add(upcoming3mObligations, cur, amount);
-      add(upcomingOneTimeObligations, cur, amount);
+      addBudget(upcoming3mObligations, cur, amount, consolidateEgpToKwd);
+      addBudget(upcomingOneTimeObligations, cur, amount, consolidateEgpToKwd);
+    }
+    if (horizonMonths.includes(dueMonth)) {
+      addBudget(horizonObligationTotals, cur, amount, consolidateEgpToKwd);
     }
   });
 
@@ -1258,31 +1368,40 @@ export function computeSmartGoalPlans(
       const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
       const cur = row.currency || 'KWD';
       const amount = parseFlexibleNumber(row.amount || 0);
-      if (dueMonth === month) add(obligations, cur, amount);
+      if (dueMonth === month) addBudget(obligations, cur, amount, consolidateEgpToKwd);
       if (monthsWindow.includes(dueMonth)) {
-        add(upcoming3mObligations, cur, amount);
-        add(upcomingOneTimeObligations, cur, amount);
+        addBudget(upcoming3mObligations, cur, amount, consolidateEgpToKwd);
+        addBudget(upcomingOneTimeObligations, cur, amount, consolidateEgpToKwd);
+      }
+      if (horizonMonths.includes(dueMonth)) {
+        addBudget(horizonObligationTotals, cur, amount, consolidateEgpToKwd);
       }
     });
 
-  commitmentMap.forEach(row => {
-    if (!isRecordOpen(row)) return;
-    const cur = row.currency || 'KWD';
+  commitmentRows.forEach(row => {
     const recurrence = row.recurrence || 'once';
-    const currentAmount = monthlyFor(row, month);
-    add(obligations, cur, currentAmount);
+    // Recurring monthly/yearly commitments remain active across future months even when the
+    // latest occurrence was marked paid; only one-time items stop once marked paid/completed.
+    if (recurrence === 'once' && !isRecordOpen(row)) return;
+    if (recurrence !== 'once' && isPermanentlyClosedRecurring(row)) return;
+    const cur = row.currency || 'KWD';
+    const currentAmount = monthlyFor(row, month, 'snapshot');
+    addBudget(obligations, cur, currentAmount, consolidateEgpToKwd);
     if (recurrence === 'once') {
       // One-off commitments are protected separately from the recurring monthly buffer,
       // including items due in the current month.
-      add(upcomingOneTimeObligations, cur, currentAmount);
+      addBudget(upcomingOneTimeObligations, cur, currentAmount, consolidateEgpToKwd);
     } else {
-      add(recurringObligations, cur, currentAmount);
+      addBudget(recurringObligations, cur, currentAmount, consolidateEgpToKwd);
     }
     for (const m of monthsWindow) {
-      add(upcoming3mObligations, cur, monthlyFor(row, m));
+      addBudget(upcoming3mObligations, cur, monthlyFor(row, m, 'snapshot'), consolidateEgpToKwd);
       if (m !== month && recurrence === 'once') {
-        add(upcomingOneTimeObligations, cur, monthlyFor(row, m));
+        addBudget(upcomingOneTimeObligations, cur, monthlyFor(row, m, 'snapshot'), consolidateEgpToKwd);
       }
+    }
+    for (const m of horizonMonths) {
+      addBudget(horizonObligationTotals, cur, monthlyFor(row, m, 'horizon'), consolidateEgpToKwd);
     }
   });
 
@@ -1293,19 +1412,45 @@ export function computeSmartGoalPlans(
     const cur = row.currency || 'KWD';
     const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
     const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
-    if (dueMonth === month) add(obligations, cur, rem);
+    if (dueMonth === month) addBudget(obligations, cur, rem, consolidateEgpToKwd);
     if (monthsWindow.includes(dueMonth)) {
-      add(upcoming3mObligations, cur, rem);
-      add(upcomingOneTimeObligations, cur, rem);
+      addBudget(upcoming3mObligations, cur, rem, consolidateEgpToKwd);
+      addBudget(upcomingOneTimeObligations, cur, rem, consolidateEgpToKwd);
+    }
+    if (horizonMonths.includes(dueMonth)) {
+      addBudget(horizonObligationTotals, cur, rem, consolidateEgpToKwd);
     }
   });
 
-  // Include active credit card monthly dues in KWD obligations
+  // Include active credit card monthly dues in KWD obligations (capped by remaining outstanding debt over the horizon)
   const cardSummary = computeCreditCardSummary(cardStore);
   if (cardSummary.totalDue > 0) {
     add(obligations, 'KWD', cardSummary.totalDue);
     add(recurringObligations, 'KWD', cardSummary.totalDue);
     add(upcoming3mObligations, 'KWD', Math.min(cardSummary.totalOutstanding, cardSummary.totalDue * 3));
+    add(horizonObligationTotals, 'KWD', Math.min(cardSummary.totalOutstanding, cardSummary.totalDue * horizonMonthsCount));
+  }
+
+  const roundCur = (val: number, cur: string) => Number(val.toFixed(cur === 'KWD' ? 3 : 2));
+
+  const horizonCurrencies = Array.from(
+    new Set([
+      ...Object.keys(income),
+      ...Object.keys(obligations),
+      ...Object.keys(horizonIncomeTotals),
+      ...Object.keys(horizonObligationTotals),
+    ])
+  );
+
+  const horizonIncome: Record<string, number> = {};
+  const horizonObligations: Record<string, number> = {};
+  const surplusByCurrency: Record<string, number> = {};
+  for (const cur of horizonCurrencies) {
+    const avgInc = roundCur((horizonIncomeTotals[cur] || 0) / horizonMonthsCount, cur);
+    const avgObl = roundCur((horizonObligationTotals[cur] || 0) / horizonMonthsCount, cur);
+    if (avgInc > 0) horizonIncome[cur] = avgInc;
+    if (avgObl > 0) horizonObligations[cur] = avgObl;
+    surplusByCurrency[cur] = Math.max(0, roundCur(sumMoneyValues([avgInc, -avgObl]), cur));
   }
 
   const cash: Record<string, number> = {};
@@ -1327,44 +1472,155 @@ export function computeSmartGoalPlans(
   }
 
   const activeGoals = (all.goals || []).filter(goal => !goal.isDemo && goal.status === 'active');
-  const weights: Record<string, number> = {};
-  activeGoals.forEach(goal => {
-    const cur = goal.currency || 'KWD';
-    const w = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
-    weights[cur] = (weights[cur] || 0) + w;
+  const [curYear, curMon] = month.split('-').map(Number);
+
+  const computeMonthsLeft = (deadlineRaw?: string): number | null => {
+    const dl = String(deadlineRaw || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dl)) return null;
+    const [dlY, dlM] = dl.slice(0, 7).split('-').map(Number);
+    if (!Number.isFinite(dlY) || !Number.isFinite(dlM)) return null;
+    return Math.max(1, (dlY - curYear) * 12 + (dlM - curMon) + 1);
+  };
+
+  interface GoalMeta {
+    goal: FinanceRecord;
+    currency: string;
+    fundingCurrency: string;
+    toFundingRate: number;
+    target: number;
+    saved: number;
+    remaining: number;
+    monthsLeft: number | null;
+    requiredMonthly: number;
+    weight: number;
+    balancedCapInFunding: number;
+    remainingInFunding: number;
+  }
+
+  const ceilCur = (val: number, cur: string) => {
+    const scale = cur === 'KWD' ? 1000 : 100;
+    return Math.ceil(val * scale - 1e-9) / scale;
+  };
+
+  const goalMetas: GoalMeta[] = activeGoals.map(goal => {
+    const currency = goal.currency || 'KWD';
+    const target = parseFlexibleNumber(goal.amount || 0);
+    const saved = parseFlexibleNumber(goal.goalSavedAmount || 0);
+    const remaining = Math.max(0, sumMoneyValues([target, -saved]));
+    const monthsLeft = computeMonthsLeft(goal.goalDeadline);
+    const requiredMonthly = remaining > 0 && monthsLeft ? ceilCur(remaining / monthsLeft, currency) : 0;
+    const baseWeight = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
+    const urgencyBoost = monthsLeft !== null ? (monthsLeft <= 6 ? 1.5 : monthsLeft <= 12 ? 1.25 : 1) : 1;
+    const weight = baseWeight * urgencyBoost;
+
+    const fundedFromKwd = Boolean(
+      consolidateEgpToKwd &&
+      fxRate &&
+      currency === 'EGP' &&
+      (surplusByCurrency.EGP || 0) <= 0 &&
+      (surplusByCurrency.KWD || 0) > 0
+    );
+    const fundingCurrency = fundedFromKwd ? 'KWD' : currency;
+    const toFundingRate = fundedFromKwd && fxRate ? fxRate : 1;
+    const remainingInFunding = remaining * toFundingRate;
+    const balancedCapInFunding = monthsLeft && requiredMonthly > 0
+      ? Math.min(remainingInFunding, requiredMonthly * toFundingRate)
+      : remainingInFunding;
+
+    return {
+      goal,
+      currency,
+      fundingCurrency,
+      toFundingRate,
+      target,
+      saved,
+      remaining,
+      monthsLeft,
+      requiredMonthly,
+      weight,
+      balancedCapInFunding,
+      remainingInFunding,
+    };
   });
 
-  const surplusByCurrency = Object.fromEntries(
-    Array.from(new Set([...Object.keys(income), ...Object.keys(obligations)])).map(cur => [
-      cur,
-      Math.max(0, sumMoneyValues([income[cur] || 0, -(obligations[cur] || 0)])),
-    ])
-  ) as Record<string, number>;
+  // Water-filling surplus allocation per funding currency:
+  // Respects priority & deadline urgency while preventing a goal with a feasible deadline from
+  // hogging surplus beyond its required monthly target.
+  const balancedFundingAlloc = new Map<string, number>();
+  const maxFundingShare = new Map<string, number>();
+  const fundingCurrencies = Array.from(new Set(goalMetas.map(g => g.fundingCurrency)));
+
+  for (const fCur of fundingCurrencies) {
+    const group = goalMetas.filter(g => g.fundingCurrency === fCur && g.remainingInFunding > 0);
+    const totalSurplus = surplusByCurrency[fCur] || 0;
+    const totalWeightAll = group.reduce((sum, g) => sum + g.weight, 0);
+    for (const g of group) {
+      maxFundingShare.set(g.goal.id, totalWeightAll > 0 ? totalSurplus * (g.weight / totalWeightAll) : 0);
+    }
+
+    let unallocated = totalSurplus;
+    let open = [...group];
+    const settled = new Map<string, number>();
+
+    while (open.length > 0 && unallocated > 0.0005) {
+      const openWeight = open.reduce((sum, g) => sum + g.weight, 0);
+      if (openWeight <= 0) break;
+      let clampedAny = false;
+      const nextOpen: GoalMeta[] = [];
+      for (const g of open) {
+        const current = settled.get(g.goal.id) || 0;
+        const share = unallocated * (g.weight / openWeight);
+        const capRemaining = Math.max(0, g.balancedCapInFunding - current);
+        if (share >= capRemaining - 0.0001) {
+          settled.set(g.goal.id, current + capRemaining);
+          unallocated = Math.max(0, unallocated - capRemaining);
+          clampedAny = true;
+        } else {
+          nextOpen.push(g);
+        }
+      }
+      if (!clampedAny) {
+        for (const g of open) {
+          const current = settled.get(g.goal.id) || 0;
+          const share = unallocated * (g.weight / openWeight);
+          settled.set(g.goal.id, current + share);
+        }
+        unallocated = 0;
+        break;
+      }
+      open = nextOpen;
+    }
+
+    for (const g of group) {
+      balancedFundingAlloc.set(g.goal.id, settled.get(g.goal.id) || 0);
+    }
+  }
+
+  const cashWeightsByCurrency: Record<string, number> = {};
+  goalMetas.forEach(g => {
+    cashWeightsByCurrency[g.currency] = (cashWeightsByCurrency[g.currency] || 0) + g.weight;
+  });
 
   const adoptedByGoalId = new Map<string, string>();
   (all.commitments || []).filter(r => !r.isDemo && r.sourceGoalId).forEach(r => {
     if (r.sourceGoalId) adoptedByGoalId.set(r.sourceGoalId, r.id);
   });
 
-  const roundCur = (val: number, cur: string) => Number(val.toFixed(cur === 'KWD' ? 3 : 2));
-
-  const plans: SmartGoalPlan[] = activeGoals.map(goal => {
-    const currency = goal.currency || 'KWD';
-    const target = parseFlexibleNumber(goal.amount || 0);
-    const saved = parseFlexibleNumber(goal.goalSavedAmount || 0);
-    const remaining = Math.max(0, target - saved);
-    const surplus = surplusByCurrency[currency] || 0;
-    const freeCash = deployableCash[currency] || 0;
-    const weight = goal.priority === 'essential' ? 3 : goal.priority === 'flexible' ? 1 : 2;
-    const shareFactor = weights[currency] ? weight / weights[currency] : 0;
-
-    const balancedMonthly = roundCur(Math.min(remaining, surplus * shareFactor), currency);
+  const plans: SmartGoalPlan[] = goalMetas.map(meta => {
+    const { goal, currency, target, saved, remaining, monthsLeft, requiredMonthly, toFundingRate } = meta;
+    const allocatedInFunding = balancedFundingAlloc.get(goal.id) || 0;
+    const maxShareInFunding = maxFundingShare.get(goal.id) || 0;
+    const balancedMonthly = roundCur(Math.min(remaining, allocatedInFunding / toFundingRate), currency);
     const comfortableMonthly = roundCur(Math.min(remaining, balancedMonthly * 0.65), currency);
-    const upfrontFromCash = roundCur(Math.min(remaining * 0.5, freeCash * shareFactor), currency);
+
+    const freeCash = deployableCash[currency] || 0;
+    const cashShareFactor = cashWeightsByCurrency[currency] ? meta.weight / cashWeightsByCurrency[currency] : 0;
+    const upfrontFromCash = roundCur(Math.min(remaining * 0.5, freeCash * cashShareFactor), currency);
     const afterCashRemaining = Math.max(0, remaining - upfrontFromCash);
+    const fullShareMonthly = maxShareInFunding / toFundingRate;
     const boostedMonthly = roundCur(
       afterCashRemaining > 0
-        ? Math.min(afterCashRemaining, Math.max(balancedMonthly, surplus * Math.min(1, shareFactor * 1.15)))
+        ? Math.min(afterCashRemaining, Math.max(balancedMonthly, fullShareMonthly))
         : 0,
       currency
     );
@@ -1376,7 +1632,7 @@ export function computeSmartGoalPlans(
     ): SmartGoalOption => {
       const remAfterUpfront = Math.max(0, remaining - upfront);
       const months = remAfterUpfront <= 0.0005 ? 0 : monthly > 0 ? Math.ceil(remAfterUpfront / monthly) : null;
-      const completionYm = months !== null ? shiftYearMonth(month, months) : null;
+      const completionYm = months !== null ? shiftYearMonth(month, Math.max(0, months - 1)) : null;
       return {
         tier,
         upfrontFromCash: upfront,
@@ -1386,10 +1642,15 @@ export function computeSmartGoalPlans(
       };
     };
 
-    const months = balancedMonthly > 0 ? Math.ceil(remaining / balancedMonthly) : null;
-    const completion = months !== null
-      ? new Date(new Date(month + '-01T12:00:00').getFullYear(), new Date(month + '-01T12:00:00').getMonth() + months, 1)
+    const months = remaining <= 0.0005 ? 0 : balancedMonthly > 0 ? Math.ceil(remaining / balancedMonthly) : null;
+    const completionYm = months !== null ? shiftYearMonth(month, Math.max(0, months - 1)) : null;
+    const completion = completionYm
+      ? new Date(Number(completionYm.slice(0, 4)), Number(completionYm.slice(5, 7)) - 1, 1)
       : null;
+    const shortfallMonthly = monthsLeft && remaining > 0
+      ? roundCur(Math.max(0, requiredMonthly - balancedMonthly), currency)
+      : 0;
+    const deadlineFeasible = !monthsLeft || remaining <= 0.0005 || shortfallMonthly < 0.005;
 
     return {
       goal,
@@ -1400,6 +1661,10 @@ export function computeSmartGoalPlans(
       monthlyAmount: balancedMonthly,
       months,
       completion,
+      monthsLeft,
+      requiredMonthly,
+      shortfallMonthly,
+      deadlineFeasible,
       options: [
         makeOption('comfortable', 0, comfortableMonthly),
         makeOption('balanced', 0, balancedMonthly),
@@ -1411,8 +1676,12 @@ export function computeSmartGoalPlans(
 
   return {
     month,
+    horizonMonths: horizonMonthsCount,
+    egpConsolidatedToKwd: consolidateEgpToKwd && hasConvertedEgpItems,
     income,
     obligations,
+    horizonIncome,
+    horizonObligations,
     upcoming3mObligations,
     cash,
     deployableCash,
