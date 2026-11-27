@@ -867,6 +867,22 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <span>{text('إجمالي البدلات الشهرية (د.ك)','Total monthly allowances (KWD)')}</span>
             <input inputMode="decimal" value={profile.fixedAllowances} onChange={e => update('fixedAllowances', e.target.value)} placeholder="0.000" />
           </label>
+          <label className="eos-field">
+            <span>{text('اسم الموظف','Employee name')}</span>
+            <input value={profile.employeeName} onChange={e => update('employeeName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الشركة','Company')}</span>
+            <input value={profile.companyName} onChange={e => update('companyName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الإدارة / القسم','Department')}</span>
+            <input value={profile.department} onChange={e => update('department', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('المسمى الوظيفي','Job title')}</span>
+            <input value={profile.jobTitle} onChange={e => update('jobTitle', e.target.value)} />
+          </label>
           <label className="eos-field eos-field-full">
             <span>{text('نوع العقد','Contract type')}</span>
             <select value={profile.contractType} onChange={e => update('contractType', e.target.value as EmploymentProfile['contractType'])}>
