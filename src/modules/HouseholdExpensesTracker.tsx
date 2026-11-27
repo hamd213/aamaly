@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileText,
+  FolderOpen,
   Home,
   Loader2,
   Pencil,
@@ -20,6 +21,11 @@ import {
 } from 'lucide-react';
 import { parseFlexibleNumber } from '../domain/money';
 import { shiftYearMonth } from '../domain/finance-selectors';
+import {
+  buildHouseholdDisplayRows,
+  renameHouseholdGroup,
+  type HouseholdGroupKind,
+} from '../domain/household-groups';
 import {
   extractHouseholdBudgetFromSalaryPlan,
   normalizeParsedReceipt,
@@ -69,6 +75,7 @@ interface HouseholdStore {
   months: Record<string, HouseholdMonthBudget>;
   items: HouseholdExpenseItem[];
   linkedSalaryIds?: string[];
+  groupHeaders?: Record<string, string>;
 }
 
 type WorkspaceLikeRecord = SalaryBudgetSourceRow;
@@ -121,6 +128,14 @@ const readStore = (): HouseholdStore => {
       linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
         ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined,
+      groupHeaders:
+        parsed.groupHeaders && typeof parsed.groupHeaders === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.groupHeaders).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0,
+              ),
+            )
+          : {},
     };
   } catch {
     return { months: {}, items: [] };
@@ -224,6 +239,13 @@ export function HouseholdExpensesTracker({
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
   const [categoryFilter, setCategoryFilter] = useState<HouseholdCategoryId | 'all'>('all');
   const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
+  const [editingGroup, setEditingGroup] = useState<{
+    key: string;
+    kind: HouseholdGroupKind;
+    itemIds: string[];
+    title: string;
+  } | null>(null);
+  const [groupTitleDraft, setGroupTitleDraft] = useState('');
   const [notice, setNotice] = useState('');
 
   // Budget modal state
@@ -817,6 +839,85 @@ export function HouseholdExpensesTracker({
     );
   };
 
+  const existingMerchants = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const item of store.items) {
+      const m = (item.merchant || '').trim();
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      list.push(m);
+    }
+    return list;
+  }, [store.items]);
+
+  const openRenameGroupModal = (group: {
+    key: string;
+    kind: HouseholdGroupKind;
+    items: HouseholdExpenseItem[];
+    title: string;
+  }) => {
+    setEditingGroup({
+      key: group.key,
+      kind: group.kind,
+      itemIds: group.items.map((item) => item.id),
+      title: group.title,
+    });
+    setGroupTitleDraft(group.title);
+  };
+
+  const saveRenamedGroup = (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingGroup) return;
+    const trimmed = groupTitleDraft.trim();
+    if (!trimmed) {
+      setNotice(t('أدخل اسم عنوان المجموعة أولاً.', 'Enter a group header title first.'));
+      return;
+    }
+
+    let resolvedNewKey = editingGroup.key;
+    persistStore((prev) => {
+      const result = renameHouseholdGroup({
+        allItems: prev.items,
+        groupItemIds: editingGroup.itemIds,
+        oldGroupKey: editingGroup.key,
+        kind: editingGroup.kind,
+        newTitle: trimmed,
+        groupHeaders: prev.groupHeaders,
+      });
+      resolvedNewKey = result.newGroupKey;
+      return {
+        ...prev,
+        items: result.items.map((item) =>
+          editingGroup.itemIds.includes(item.id) ? { ...item, updatedAt: new Date().toISOString() } : item,
+        ),
+        groupHeaders: result.groupHeaders,
+      };
+    });
+
+    if (resolvedNewKey !== editingGroup.key) {
+      setExpandedReceiptGroups((prev) => {
+        if (!prev.has(editingGroup.key)) return prev;
+        const next = new Set(prev);
+        next.delete(editingGroup.key);
+        next.add(resolvedNewKey);
+        return next;
+      });
+    }
+
+    setEditingGroup(null);
+    setNotice(t(`تم تغيير عنوان المجموعة إلى "${trimmed}".`, `Group header renamed to "${trimmed}".`));
+  };
+
+  const toggleGroupExpanded = (groupKey: string) => {
+    setExpandedReceiptGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
   const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
     const isPaid = item.status === 'paid';
     return (
@@ -1222,90 +1323,81 @@ export function HouseholdExpensesTracker({
                   </tr>
                 </thead>
                 <tbody>
-                  {(() => {
-                    const receiptGroups = new Map<string, HouseholdExpenseItem[]>();
-                    const rows: Array<
-                      | { type: 'item'; item: HouseholdExpenseItem }
-                      | { type: 'receipt'; key: string; items: HouseholdExpenseItem[] }
-                    > = [];
-                    for (const item of visibleItems) {
-                      if (item.source !== 'receipt') {
-                        rows.push({ type: 'item', item });
-                        continue;
-                      }
-                      const key = [item.date, item.merchant || t('فاتورة بدون متجر', 'Receipt'), item.notes || ''].join('|');
-                      const existing = receiptGroups.get(key);
-                      if (existing) existing.push(item);
-                      else {
-                        const groupItems = [item];
-                        receiptGroups.set(key, groupItems);
-                        rows.push({ type: 'receipt', key, items: groupItems });
-                      }
-                    }
-                    return rows.map((row) => {
-                      if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
-                      const expanded = expandedReceiptGroups.has(row.key);
-                      const total = row.items.reduce(
-                        (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
-                        0,
-                      );
-                      const first = row.items[0];
-                      return (
-                        <Fragment key={row.key}>
-                          <tr className="tr-receipt-group-row">
-                            <th scope="row" className="sp-sticky-col">
+                  {buildHouseholdDisplayRows(visibleItems, {
+                    rtl,
+                    groupHeaders: store.groupHeaders,
+                  }).map((row) => {
+                    if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
+                    const expanded = expandedReceiptGroups.has(row.key);
+                    const total = row.items.reduce(
+                      (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
+                      0,
+                    );
+                    const isReceiptGroup = row.kind === 'receipt';
+                    return (
+                      <Fragment key={row.key}>
+                        <tr className="tr-receipt-group-row">
+                          <th scope="row" className="sp-sticky-col">
+                            <div className="tr-receipt-group-bar">
                               <button
                                 type="button"
                                 className="tr-receipt-group-toggle"
-                                onClick={() =>
-                                  setExpandedReceiptGroups((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(row.key)) next.delete(row.key);
-                                    else next.add(row.key);
-                                    return next;
-                                  })
-                                }
+                                onClick={() => toggleGroupExpanded(row.key)}
                                 aria-expanded={expanded}
                               >
-                                <Receipt size={16} />
-                                <strong>
-                                  {first.merchant?.toLowerCase().includes('lulu')
-                                    ? t('لولو هايبر ماركت', 'Lulu Hypermarket')
-                                    : first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}
-                                </strong>
-                                <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
+                                {isReceiptGroup ? <Receipt size={16} /> : <FolderOpen size={16} />}
+                                <span className="tr-receipt-group-meta">
+                                  <strong>{row.title}</strong>
+                                  <small>
+                                    {row.dateLabel} · {row.items.length} {t('صنف', 'items')}
+                                  </small>
+                                </span>
                                 <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
                               </button>
-                            </th>
-                            <td>{t('فاتورة', 'Receipt')}</td>
-                            <td>{row.items.length} {t('صنف', 'items')}</td>
-                            <td dir="ltr">{first.date || '—'}</td>
-                            <td dir="ltr" className="tr-receipt-group-total">
-                              {formatAmt(total, activeCurrency)} {activeCurrency}
-                            </td>
-                            <td>
+                              <button
+                                type="button"
+                                className="tr-receipt-group-edit-btn"
+                                onClick={() => openRenameGroupModal(row)}
+                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
+                                title={t('تعديل عنوان المجموعة', 'Rename group header')}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                            </div>
+                          </th>
+                          <td>{isReceiptGroup ? t('فاتورة', 'Receipt') : t('مجموعة', 'Group')}</td>
+                          <td>
+                            {row.items.length} {t('صنف', 'items')}
+                          </td>
+                          <td dir="ltr">{row.dateLabel}</td>
+                          <td dir="ltr" className="tr-receipt-group-total">
+                            {formatAmt(total, activeCurrency)} {activeCurrency}
+                          </td>
+                          <td>
+                            <div className="tr-row-actions">
                               <button
                                 type="button"
                                 className="tr-icon-btn"
-                                onClick={() =>
-                                  setExpandedReceiptGroups((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(row.key)) next.delete(row.key);
-                                    else next.add(row.key);
-                                    return next;
-                                  })
-                                }
-                                aria-label={expanded ? t('طي الفاتورة', 'Collapse receipt') : t('فتح الفاتورة', 'Expand receipt')}
+                                onClick={() => openRenameGroupModal(row)}
+                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-icon-btn"
+                                onClick={() => toggleGroupExpanded(row.key)}
+                                aria-label={expanded ? t('طي المجموعة', 'Collapse group') : t('فتح المجموعة', 'Expand group')}
                               >
                                 {expanded ? '−' : '+'}
                               </button>
-                            </td>
-                          </tr>
-                          {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
-                        </Fragment>
-                      );
-                    });
-                  })()}
+                            </div>
+                          </td>
+                        </tr>
+                        {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                      </Fragment>
+                    );
+                  })}
                   <tr className="sp-row-net-total">
                     <th scope="row" className="sp-sticky-col">
                       {t('إجمالي البنود المعروضة', 'Total shown')}
@@ -1497,12 +1589,18 @@ export function HouseholdExpensesTracker({
                 />
               </label>
               <label>
-                {t('المتجر / المحطة (اختياري)', 'Store / station (optional)')}
+                {t('المتجر / المجموعة (اختياري)', 'Store / group (optional)')}
                 <input
+                  list="household-merchant-suggestions"
                   value={draftMerchant}
                   onChange={(e) => setDraftMerchant(e.target.value)}
-                  placeholder={t('مثال: الجمعية، لولو، محطة ألفا', 'e.g. Co-op, Carrefour, Fuel station')}
+                  placeholder={t('مثال: البقالة، الجمعية، لولو، محطة ألفا', 'e.g. Grocery, Co-op, Fuel station')}
                 />
+                <datalist id="household-merchant-suggestions">
+                  {existingMerchants.map((merchant) => (
+                    <option key={merchant} value={merchant} />
+                  ))}
+                </datalist>
               </label>
             </div>
             <div className="aw-form-grid">
@@ -1769,6 +1867,53 @@ export function HouseholdExpensesTracker({
               )}
             </footer>
           </section>
+        </div>
+      )}
+
+      {/* Rename Group Header Modal */}
+      {editingGroup && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditingGroup(null);
+          }}
+        >
+          <form className="aw-modal" onSubmit={saveRenamedGroup} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('تعديل عنوان المجموعة', 'RENAME EXPENSE GROUP')}</span>
+                <h2>{t('تغيير هيدر مجموعة المصروفات', 'Edit group header')}</h2>
+              </div>
+              <button type="button" onClick={() => setEditingGroup(null)} aria-label={t('إغلاق', 'Close')}>
+                <X size={20} />
+              </button>
+            </header>
+            <label>
+              {t('اسم الهيدر الجديد للمجموعة', 'New group header title')}
+              <input
+                value={groupTitleDraft}
+                onChange={(e) => setGroupTitleDraft(e.target.value)}
+                placeholder={t('مثال: البقالة، جمعية الجهراء، مقاضي الشهر...', 'e.g. Grocery, Co-op, Monthly shopping...')}
+                autoFocus
+              />
+            </label>
+            <p className="sp-budget-note" style={{ marginTop: 4 }}>
+              {t(
+                `سيتم تطبيق هذا العنوان على جميع البنود داخل المجموعة (${editingGroup.itemIds.length} صنف).`,
+                `This header will apply to all ${editingGroup.itemIds.length} items inside this group.`,
+              )}
+            </p>
+            <footer>
+              <button type="button" className="aw-secondary" onClick={() => setEditingGroup(null)}>
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button type="submit" className="aw-primary">
+                <Check size={16} />
+                <span>{t('حفظ العنوان', 'Save header')}</span>
+              </button>
+            </footer>
+          </form>
         </div>
       )}
     </section>

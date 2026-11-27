@@ -4353,11 +4353,11 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  max-height: min(62vh, 620px);
+  max-height: none;
   overflow-x: auto !important;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow-y: visible !important;
   overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   scrollbar-width: thin;
@@ -4367,11 +4367,6 @@
   width: max-content;
   min-width: 760px;
 }
-.tr-household-table-scroll .sp-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-}
 .tr-receipt-group-row th,
 .tr-receipt-group-row td {
   padding: 7px 9px !important;
@@ -4379,12 +4374,19 @@
   border-bottom: 1px solid rgba(140, 104, 57, 0.18);
   white-space: nowrap;
 }
+.tr-receipt-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 210px;
+  max-width: 290px;
+}
 .tr-receipt-group-row .tr-receipt-group-toggle {
   display: flex;
   align-items: center;
   gap: 7px;
-  min-width: 190px;
-  max-width: 260px;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 7px 9px;
   border: 1px solid rgba(140, 104, 57, 0.24);
   border-radius: 10px;
@@ -4394,11 +4396,31 @@
   text-align: start;
   cursor: pointer;
 }
-.tr-receipt-group-toggle strong { font-size: 12px; }
-.tr-receipt-group-toggle small { color: #75636B; font-size: 10px; }
+.tr-receipt-group-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tr-receipt-group-toggle strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-receipt-group-toggle small {
+  color: #75636B;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tr-receipt-group-chevron {
   width: 22px;
   height: 22px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
   margin-inline-start: auto;
@@ -4407,10 +4429,27 @@
   font-size: 16px;
   font-weight: 800;
 }
+.tr-receipt-group-edit-btn {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 104, 57, 0.24);
+  background: rgba(255, 253, 249, 0.92);
+  color: #6B4D29;
+  cursor: pointer;
+}
+.tr-receipt-group-edit-btn:hover {
+  background: #FFFFFF;
+  border-color: #B48E5B;
+}
 .tr-receipt-group-total { font-weight: 850; white-space: nowrap; }
 .theme-dark .tr-receipt-group-row th,
 .theme-dark .tr-receipt-group-row td { background: rgba(214, 178, 132, .08); }
-.theme-dark .tr-receipt-group-row .tr-receipt-group-toggle {
+.theme-dark .tr-receipt-group-row .tr-receipt-group-toggle,
+.theme-dark .tr-receipt-group-edit-btn {
   background: rgba(38, 24, 33, .94);
   border-color: rgba(214, 178, 132, .26);
   color: #FAF3F6;
@@ -4419,7 +4458,7 @@
 .theme-dark .tr-receipt-group-chevron { background: rgba(214, 178, 132, .16); color: #EBD0AC; }
 @media (max-width: 720px) {
   .tr-household-table-scroll { touch-action: pan-x pan-y; }
-  .tr-receipt-group-row .tr-receipt-group-toggle { min-width: 175px; }
+  .tr-receipt-group-bar { min-width: 195px; max-width: 245px; }
 }
 
 .sp-table-frame {
