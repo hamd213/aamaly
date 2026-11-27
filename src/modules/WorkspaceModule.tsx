@@ -335,21 +335,26 @@ const addCurrency = (target: Record<string, number>, currency: string, amount: n
 function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number; egpToKwd: number | null }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
-  const detectedSalary = useMemo(() => {
-    const candidates = (all.salary || []).filter(
-      row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD' &&
-        /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '))
-    );
-    const monthly = candidates.find(row => (row.recurrence || 'monthly') === 'monthly') || candidates[0];
-    const parsed = monthly ? parseFlexibleNumber(monthly.amount || 0) : 0;
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  }, [all.salary]);
+  const payrollIncomeRows = useMemo(
+    () => (all.salary || []).filter(row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD'),
+    [all.salary],
+  );
+  const payrollText = (row: RecordItem) => [row.title, row.plannerCategory, row.category].filter(Boolean).join(' ').toLocaleLowerCase();
+  const isAllowanceRow = (row: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport/.test(payrollText(row));
+  const monthlyAmount = (rows: RecordItem[]) => sumMoneyValues(rows
+    .filter(row => (row.recurrence || 'monthly') === 'monthly')
+    .map(row => row.amount || 0));
+  const detectedBasicSalary = monthlyAmount(payrollIncomeRows.filter(row => !isAllowanceRow(row) && /راتب|salary|wage|basic/.test(payrollText(row))));
+  const detectedAllowances = monthlyAmount(payrollIncomeRows.filter(isAllowanceRow));
+  const detectedSalary = sumMoneyValues([detectedBasicSalary, detectedAllowances]);
   const [profile, setProfile] = useState<EmploymentProfile>(() => {
     const initial = readEmploymentProfile();
-    if (!initial.wage && detectedSalary > 0) {
-      return { ...initial, wage: String(detectedSalary) };
-    }
-    return initial;
+    return {
+      ...initial,
+      wage: initial.wage || (detectedSalary > 0 ? String(detectedSalary) : ''),
+      basicSalary: initial.basicSalary || (detectedBasicSalary > 0 ? String(detectedBasicSalary) : ''),
+      fixedAllowances: initial.fixedAllowances || (detectedAllowances > 0 ? String(detectedAllowances) : ''),
+    };
   });
   const [saved, setSaved] = useState(true);
   const [coreEditing, setCoreEditing] = useState(() => {
