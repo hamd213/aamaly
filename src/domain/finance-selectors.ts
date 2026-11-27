@@ -1108,10 +1108,13 @@ export function readCreditCardStore(): CreditCardStore {
     const raw = localStorage.getItem('aamaly-credit-cards-v1');
     if (!raw) return { cards: [], moves: [] };
     const parsed = JSON.parse(raw) as Partial<CreditCardStore>;
-    return {
-      cards: Array.isArray(parsed.cards) ? parsed.cards : [],
-      moves: Array.isArray(parsed.moves) ? parsed.moves : [],
-    };
+    const cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    const moves = Array.isArray(parsed.moves) ? parsed.moves : [];
+    const uniqueCards = new Map<string, CreditCardAccountLite>();
+    cards.forEach((card, index) => uniqueCards.set(String(card.id || '').trim() || '__missing-card-id-' + index, card));
+    const uniqueMoves = new Map<string, CreditCardMoveLite>();
+    moves.forEach((move, index) => uniqueMoves.set(String(move.id || '').trim() || '__missing-move-id-' + index, move));
+    return { cards: [...uniqueCards.values()], moves: [...uniqueMoves.values()] };
   } catch {
     return { cards: [], moves: [] };
   }
@@ -1136,9 +1139,15 @@ export function getActiveCardRepaymentPlanRows(cardId: string, rows: FinanceReco
 }
 
 export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRows: FinanceRecord[] = []) {
-  const cards = (store.cards ?? []).map(card => {
+  // Duplicate stable IDs can appear during cloud/local reconciliation; count each saved record once.
+  const uniqueCards = new Map<string, CreditCardAccountLite>();
+  (store.cards ?? []).forEach((card, index) => uniqueCards.set(String(card.id || '').trim() || '__missing-card-id-' + index, card));
+  const uniqueMoves = new Map<string, CreditCardMoveLite>();
+  (store.moves ?? []).forEach((move, index) => uniqueMoves.set(String(move.id || '').trim() || '__missing-move-id-' + index, move));
+  const movementRows = [...uniqueMoves.values()];
+  const cards = [...uniqueCards.values()].map(card => {
     const netMoves = sumMoneyValues(
-      (store.moves ?? [])
+      movementRows
         .filter(m => m.cardId === card.id)
         .map(m => (m.kind === 'purchase' ? m.amount : -m.amount))
     );
