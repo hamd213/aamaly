@@ -15,7 +15,16 @@ import {
 export type ContractType = 'unlimited' | 'fixed';
 export type SeparationType = 'resignation' | 'employer_termination' | 'contract_expiry';
 
+export interface EmploymentLeaveEntry {
+  id: string;
+  startDate: string;
+  endDate: string;
+  days: string;
+  type: 'annual' | 'official';
+}
+
 export interface EmploymentProfile {
+  vacations?: EmploymentLeaveEntry[];
   serviceStartDate: string;
   contractType: ContractType;
   separationType: SeparationType;
@@ -382,7 +391,11 @@ export function computeEmploymentEntitlements(
   }
   const leaveBalanceAtRef = Math.max(0, Number.isFinite(rawLeaveBalance) ? rawLeaveBalance : 0);
 
-  const rawVacationDays = parseFlexibleNumber(profile.vacationDays || 0);
+  const leaveEntries = Array.isArray(profile.vacations) ? profile.vacations : [];
+  const legacyVacationDays = parseFlexibleNumber(profile.vacationDays || 0);
+  const rawVacationDays = leaveEntries.length
+    ? leaveEntries.filter(item => item.type === 'annual').reduce((sum, item) => sum + Math.max(0, parseFlexibleNumber(item.days || 0)), 0)
+    : legacyVacationDays;
   if (rawVacationDays < 0) {
     warnings.push({
       code: 'negative_vacation_days',
@@ -397,13 +410,29 @@ export function computeEmploymentEntitlements(
     : 0;
   const accruedSinceRef = (daysSinceRef / 365.25) * 30;
 
-  const hasValidVacationStart = isValidIsoDate(profile.vacationStart);
-  const leaveFallsInWindow =
-    hasValidVacationStart &&
-    profile.vacationStart <= employmentEndDate &&
-    (!isValidIsoDate(profile.leaveBalanceDate) || profile.vacationStart >= profile.leaveBalanceDate);
-
-  const leaveDaysUsed = leaveFallsInWindow ? plannedVacationDays : 0;
+  const countAnnualLeaveDays = (start: string, end: string) => {
+    if (!isValidIsoDate(start) || !isValidIsoDate(end) || end < start) return 0;
+    let count = 0;
+    for (let cursor = start; cursor <= end; cursor = addDaysToIsoDate(cursor, 1)) {
+      const weekday = new Date(cursor + 'T12:00:00Z').getUTCDay();
+      if (weekday !== 5) count += 1; // Friday is excluded from annual leave deduction.
+    }
+    return count;
+  };
+  const leaveDaysUsed = leaveEntries.length
+    ? leaveEntries.reduce((sum, item) => {
+        if (item.type !== 'annual' || !isValidIsoDate(item.startDate) || !isValidIsoDate(item.endDate)) return sum;
+        if (item.startDate > employmentEndDate || (isValidIsoDate(profile.leaveBalanceDate) && item.endDate < profile.leaveBalanceDate)) return sum;
+        const end = item.endDate > employmentEndDate ? employmentEndDate : item.endDate;
+        return sum + Math.min(Math.max(0, parseFlexibleNumber(item.days || 0)), countAnnualLeaveDays(item.startDate, end));
+      }, 0)
+    : (() => {
+        const hasValidVacationStart = isValidIsoDate(profile.vacationStart);
+        const leaveFallsInWindow = hasValidVacationStart &&
+          profile.vacationStart <= employmentEndDate &&
+          (!isValidIsoDate(profile.leaveBalanceDate) || profile.vacationStart >= profile.leaveBalanceDate);
+        return leaveFallsInWindow ? plannedVacationDays : 0;
+      })();
   const projectedLeaveDays = Math.max(0, leaveBalanceAtRef + accruedSinceRef - leaveDaysUsed);
 
   if (serviceStartDate && serviceDays > 0 && serviceDays < 180) {
