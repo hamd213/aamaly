@@ -562,12 +562,12 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
     addCurrency(cashAfterCloseAll, cur, -sumMoneyValues([futureInstallments, remainingCardDebt, projection.futureCommitments[cur] || 0]));
   }
   const format = (amount: number, currency = 'KWD') =>
-    new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', {
+    new Intl.NumberFormat('en-KW', {
       minimumFractionDigits: currency === 'KWD' ? 3 : 2,
       maximumFractionDigits: currency === 'KWD' ? 3 : 2,
     }).format(amount) + ' ' + currency;
   const formatNum = (amount: number, digits = 3) =>
-    new Intl.NumberFormat(rtl ? 'ar-KW' : 'en-KW', {
+    new Intl.NumberFormat('en-KW', {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(amount);
