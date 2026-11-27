@@ -520,7 +520,7 @@ export function computeEmploymentEntitlements(
   const officialHolidayDates = profile.officialHolidayDates?.length
     ? profile.officialHolidayDates
     : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
-  if ((leaveBalanceAtRef > 0 || leaveEntries.length > 0) && basicSalary <= 0) {
+  if ((leaveBalanceAtRef > 0 || leaveEntries.some(item => item.type === 'annual')) && basicSalary <= 0) {
     warnings.push({
       code: 'missing_basic_salary_for_leave',
       ar: 'أدخل الراتب الأساسي بشكل مستقل لحساب مستحقات الإجازة؛ لن تُستخدم البدلات ضمن أساس الحساب.',
