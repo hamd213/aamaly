@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   addDaysToIsoDate,
   computeEmploymentEntitlements,
+  computeEmploymentLeaveBreakdown,
   computeEmploymentProjection,
   computeNextResignationMilestone,
   createDefaultEmploymentProfile,
@@ -168,6 +169,47 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
       '2026-11-24',
     );
     expect(underSixMonths.validationWarnings.some(w => w.code === 'leave_eligibility_under_6_months')).toBe(true);
+  });
+
+  it('supports multiple leave records, excludes Fridays and official holidays, and values leave on basic salary only', () => {
+    const leaves = [
+      { id: 'leave-1', kind: 'annual' as const, startDate: '2026-05-25', endDate: '2026-05-30' },
+      { id: 'leave-2', kind: 'annual' as const, startDate: '2026-06-01', endDate: '2026-06-02' },
+    ];
+    const breakdown = computeEmploymentLeaveBreakdown(leaves, [
+      '2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29',
+    ]);
+    expect(breakdown[0]).toMatchObject({
+      totalCalendarDays: 6,
+      fridaysExcluded: 1,
+      officialHolidays: 4,
+      annualLeaveDays: 2,
+      paidDays: 5,
+    });
+    expect(breakdown[1]).toMatchObject({
+      totalCalendarDays: 2,
+      fridaysExcluded: 0,
+      officialHolidays: 0,
+      annualLeaveDays: 2,
+    });
+
+    const result = computeEmploymentEntitlements(makeProfile({
+      monthlyWage: '1150',
+      basicSalary: '550',
+      fixedAllowances: '600',
+      annualLeaveBalance: '20',
+      leaveBalanceDate: '2026-05-25',
+      targetEndDate: '2026-06-02',
+      leaves,
+      officialHolidayDates: ['2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29'],
+    }), '2026-06-02');
+    expect(result.dailyWage).toBeCloseTo(1150 / 26, 3);
+    expect(result.leaveDailyWage).toBeCloseTo(550 / 26, 3);
+    expect(result.leaveDaysUsed).toBe(4);
+    expect(result.leavePayDays).toBe(4);
+    expect(result.leaveFridaysExcluded).toBe(1);
+    expect(result.leaveOfficialHolidays).toBe(4);
+    expect(result.leavePay).toBeCloseTo((550 / 26) * 4, 3);
   });
 
   it('emits structured validation warnings for reversed dates and negative inputs', () => {
