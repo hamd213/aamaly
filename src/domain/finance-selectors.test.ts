@@ -181,6 +181,21 @@ describe('finance-selectors', () => {
     // totalOutstanding includes all cards, totalDue only active cards
     expect(summary.totalOutstanding).toBeCloseTo(640, 3);
     expect(summary.totalDue).toBeCloseTo(230, 3);
+
+    // An active repayment plan is excluded from direct card due before applying the monthly cap.
+    const withPlan = computeCreditCardSummary(store, [{
+      id: 'warba-plan',
+      title: 'خطة سداد وربة',
+      amount: '100',
+      principalAmount: '100',
+      currency: 'KWD',
+      date: '2026-11-01',
+      status: 'upcoming',
+      related: 'credit-card-obligation:warba:card-repayment-plan:plan-1',
+    }]);
+    const warbaWithPlan = withPlan.cards.find(c => c.id === 'warba')!;
+    expect(warbaWithPlan.scheduledPrincipalOutstanding).toBeCloseTo(100, 3);
+    expect(warbaWithPlan.due).toBeCloseTo(50, 3);
   });
 
   it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
