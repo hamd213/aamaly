@@ -96,6 +96,7 @@ export interface OtaCandidateInput {
 export interface OtaCandidateDecision {
   allow: boolean;
   reason: 'newer' | 'older_or_same' | 'ignored' | 'unknown_version';
+  effectiveCurrentVersion: string;
 }
 
 /**
