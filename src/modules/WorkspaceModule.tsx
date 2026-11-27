@@ -433,8 +433,10 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
           let count = 0;
           for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            const isOfficialHoliday = KUWAIT_OFFICIAL_HOLIDAYS.some(item => cursor >= item.startDate && cursor <= item.endDate)
-              || (prev.vacations || []).some(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && cursor >= item.startDate && cursor <= item.endDate);
+            const isOfficialHoliday = KUWAIT_OFFICIAL_HOLIDAYS.some(item => {
+              const holidayDate = prev.officialHolidayOverrides?.[item.id] || item.startDate;
+              return cursor === holidayDate;
+            }) || (prev.vacations || []).some(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && cursor >= item.startDate && cursor <= item.endDate);
             if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5 && !isOfficialHoliday) count += 1;
           }
           next.days = String(count);
