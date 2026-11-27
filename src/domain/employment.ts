@@ -21,10 +21,47 @@ export interface EmploymentLeaveEntry {
   endDate: string;
   days: string;
   type: 'annual' | 'official';
+  reason?: string;
+  notes?: string;
 }
+export interface KuwaitOfficialHoliday {
+  date: string;
+  name: string;
+  provisional?: boolean;
+}
+export const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
+  { date: '2026-01-01', name: 'رأس السنة الميلادية' },
+  { date: '2026-01-18', name: 'الإسراء والمعراج' },
+  { date: '2026-02-25', name: 'العيد الوطني' },
+  { date: '2026-02-26', name: 'عيد التحرير' },
+  { date: '2026-03-19', name: 'عيد الفطر' },
+  { date: '2026-03-20', name: 'عطلة عيد الفطر' },
+  { date: '2026-03-21', name: 'عطلة عيد الفطر' },
+  { date: '2026-03-22', name: 'عطلة عيد الفطر' },
+  { date: '2026-05-26', name: 'وقفة عرفة' },
+  { date: '2026-05-27', name: 'عيد الأضحى' },
+  { date: '2026-05-28', name: 'عطلة عيد الأضحى' },
+  { date: '2026-05-29', name: 'عطلة عيد الأضحى' },
+  { date: '2026-06-16', name: 'رأس السنة الهجرية' },
+  { date: '2026-08-27', name: 'المولد النبوي' },
+  { date: '2027-01-06', name: 'الإسراء والمعراج', provisional: true },
+  { date: '2027-02-25', name: 'العيد الوطني' },
+  { date: '2027-02-26', name: 'عيد التحرير' },
+  { date: '2027-03-10', name: 'عيد الفطر', provisional: true },
+  { date: '2027-03-11', name: 'عطلة عيد الفطر', provisional: true },
+  { date: '2027-03-12', name: 'عطلة عيد الفطر', provisional: true },
+  { date: '2027-05-16', name: 'وقفة عرفة', provisional: true },
+  { date: '2027-05-17', name: 'عيد الأضحى', provisional: true },
+  { date: '2027-05-18', name: 'عطلة عيد الأضحى', provisional: true },
+  { date: '2027-05-19', name: 'عطلة عيد الأضحى', provisional: true },
+  { date: '2027-06-06', name: 'رأس السنة الهجرية', provisional: true },
+  { date: '2027-08-15', name: 'المولد النبوي', provisional: true },
+  { date: '2027-12-26', name: 'الإسراء والمعراج', provisional: true },
+];
 
 export interface EmploymentProfile {
   vacations?: EmploymentLeaveEntry[];
+  officialHolidayDates?: string[];
   serviceStartDate: string;
   contractType: ContractType;
   separationType: SeparationType;
@@ -132,6 +169,60 @@ export function dateDaysBetween(start: string, end: string): number {
   const startUtc = Date.UTC(sy, sm - 1, sd);
   const endUtc = Date.UTC(ey, em - 1, ed);
   return Math.max(0, Math.round((endUtc - startUtc) / 86_400_000));
+}
+
+export interface EmploymentLeaveBreakdown {
+  id: string;
+  type: 'annual' | 'official';
+  totalCalendarDays: number;
+  fridaysExcluded: number;
+  officialHolidays: number;
+  annualLeaveDays: number;
+  paidDays: number;
+}
+export function computeEmploymentLeaveBreakdown(
+  vacations: EmploymentLeaveEntry[],
+  officialHolidayDates: string[] = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+): EmploymentLeaveBreakdown[] {
+  const holidaySet = new Set(officialHolidayDates.filter(isValidIsoDate));
+  const explicitOfficialDates = new Set<string>();
+  vacations.filter(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate)
+    .forEach(item => {
+      const days = dateDaysBetween(item.startDate, item.endDate) + 1;
+      for (let offset = 0; offset < days; offset++) explicitOfficialDates.add(addDaysToIsoDate(item.startDate, offset));
+    });
+  const countedAnnualDays = new Set<string>();
+  return vacations.map(item => {
+    if (!isValidIsoDate(item.startDate) || !isValidIsoDate(item.endDate) || item.endDate < item.startDate) {
+      return { id: item.id, type: item.type, totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0 };
+    }
+    const totalCalendarDays = dateDaysBetween(item.startDate, item.endDate) + 1;
+    let fridaysExcluded = 0;
+    let officialHolidays = 0;
+    let annualLeaveDays = 0;
+    let paidDays = 0;
+    for (let offset = 0; offset < totalCalendarDays; offset++) {
+      const date = addDaysToIsoDate(item.startDate, offset);
+      const friday = new Date(date + 'T12:00:00Z').getUTCDay() === 5;
+      const official = holidaySet.has(date) || explicitOfficialDates.has(date);
+      if (friday) fridaysExcluded++;
+      if (official) officialHolidays++;
+      if (item.type === 'annual' && !friday && !official && !countedAnnualDays.has(date)) {
+        countedAnnualDays.add(date);
+        annualLeaveDays++;
+      }
+      if (!friday || official || item.type === 'official') paidDays++;
+    }
+    if (item.type === 'official') officialHolidays = totalCalendarDays;
+    return { id: item.id, type: item.type, totalCalendarDays, fridaysExcluded, officialHolidays, annualLeaveDays, paidDays };
+  });
+}
+export function countEmploymentAnnualLeaveDays(
+  startDate: string,
+  endDate: string,
+  officialHolidayDates: string[] = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+): number {
+  return computeEmploymentLeaveBreakdown([{ id: 'count', startDate, endDate, days: '0', type: 'annual' }], officialHolidayDates)[0]?.annualLeaveDays || 0;
 }
 
 export function addDaysToIsoDate(isoDate: string, days: number): string {
@@ -298,10 +389,9 @@ export function computeEmploymentEntitlements(
   }
 
   const dailyWage = wage / 26;
-  // Annual leave cash-out is calculated on basic salary only when it is explicitly recorded.
-  // Legacy profiles without a separate basic salary retain their previous total-wage behavior.
+  // Leave pay and leave encashment use basic salary only; allowances remain separate.
   const basicSalary = Math.max(0, parseFlexibleNumber(profile.basicSalary || 0));
-  const dailyLeaveWage = (basicSalary > 0 ? basicSalary : wage) / 26;
+  const dailyLeaveWage = basicSalary / 26;
   const employmentEndDate = isValidIsoDate(profile.targetEndDate) ? profile.targetEndDate : todayIso;
   const serviceStartDate = isValidIsoDate(profile.serviceStartDate) ? profile.serviceStartDate : '';
 
@@ -426,21 +516,24 @@ export function computeEmploymentEntitlements(
     : 0;
   const accruedSinceRef = (daysSinceRef / 365.25) * 30;
 
-  const countAnnualLeaveDays = (start: string, end: string) => {
-    if (!isValidIsoDate(start) || !isValidIsoDate(end) || end < start) return 0;
-    let count = 0;
-    for (let cursor = start; cursor <= end; cursor = addDaysToIsoDate(cursor, 1)) {
-      const weekday = new Date(cursor + 'T12:00:00Z').getUTCDay();
-      if (weekday !== 5) count += 1; // Friday is excluded from annual leave deduction.
-    }
-    return count;
-  };
+  const officialHolidayDates = profile.officialHolidayDates?.length
+    ? profile.officialHolidayDates
+    : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
+  const leaveBreakdown = computeEmploymentLeaveBreakdown(leaveEntries, officialHolidayDates);
+  if ((leaveBalanceAtRef > 0 || leaveEntries.length > 0) && basicSalary <= 0) {
+    warnings.push({
+      code: 'missing_basic_salary_for_leave',
+      ar: 'أدخل الراتب الأساسي بشكل مستقل لحساب مستحقات الإجازة؛ لن تُستخدم البدلات ضمن أساس الحساب.',
+      en: 'Enter basic salary separately to calculate leave entitlement; allowances are not used as the leave-pay basis.',
+    });
+  }
   const leaveDaysUsed = leaveEntries.length
-    ? leaveEntries.reduce((sum, item) => {
+    ? leaveEntries.reduce((sum, item, index) => {
         if (item.type !== 'annual' || !isValidIsoDate(item.startDate) || !isValidIsoDate(item.endDate)) return sum;
         if (item.startDate > employmentEndDate || (isValidIsoDate(profile.leaveBalanceDate) && item.endDate < profile.leaveBalanceDate)) return sum;
         const end = item.endDate > employmentEndDate ? employmentEndDate : item.endDate;
-        return sum + Math.min(Math.max(0, parseFlexibleNumber(item.days || 0)), countAnnualLeaveDays(item.startDate, end));
+        const effectiveDays = countEmploymentAnnualLeaveDays(item.startDate, end, officialHolidayDates);
+        return sum + Math.min(Math.max(0, parseFlexibleNumber(item.days || 0)), effectiveDays);
       }, 0)
     : (() => {
         const hasValidVacationStart = isValidIsoDate(profile.vacationStart);
