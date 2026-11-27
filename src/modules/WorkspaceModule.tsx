@@ -4501,20 +4501,28 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : a.label.localeCompare(b.label, 'ar'));
       const incomeDetailLines = buildDetailLines('income').filter(() => false);
       const commitmentDetailLines = buildDetailLines('commitment');
+      const salaryValues = row.months.map((_, index) => {
+        const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
+          item.plannerType === 'income' &&
+          (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
+        );
+        const hasBasicRecord = payrollRows.some(isPayrollBasic);
+        const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
+        const fallbackBasic = !hasBasicRecord ? payrollBasicSalary : 0;
+        const fallbackAllowances = !hasAllowanceRecord ? payrollAllowancesTotal : 0;
+        return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
+      });
+      const otherIncomeValues = row.months.map((_, index) => sumMoneyValues(
+        (projectionItemsByMonth[index] || [])
+          .filter(item => item.plannerType === 'income' && !isPayrollBasic(item) && !isPayrollAllowance(item) && !String(item.id).startsWith('leave-pay:'))
+          .map(item => effectiveRowAmount(item))
+      ));
+      const hasOtherIncome = otherIncomeValues.some(value => Math.abs(value) >= 0.0005);
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map((_, index) => {
-          const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
-            item.plannerType === 'income' &&
-            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
-          );
-          const hasBasicRecord = payrollRows.some(isPayrollBasic);
-          const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
-          const fallbackBasic = !hasBasicRecord ? payrollBasicSalary : 0;
-          const fallbackAllowances = !hasAllowanceRecord ? payrollAllowancesTotal : 0;
-          return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
-        }) },
+        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: salaryValues },
+        ...(hasOtherIncome ? [{ key: 'other-income-' + row.currency, label: text(c('دخل إضافي','Other income')), detail: '', kind: 'income-item' as const, values: otherIncomeValues }] : []),
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
@@ -4526,8 +4534,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const priority = (line: typeof projectionTableLines[number]) => {
         switch (line.kind) {
           case 'opening': return 0;
-          case 'income-item': return 1;
-          case 'income-total': return 2;
+          case 'income-total': return 1;
+          case 'income-item': return 2;
           case 'expense-item': return 3;
           case 'expense-total': return 4;
           case 'net-total': return 5;
