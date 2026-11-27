@@ -237,6 +237,18 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     expect(result.dailyLeaveWage).toBeCloseTo(550 / 26, 3);
   });
 
+  it('requires a separately recorded basic salary before valuing unused leave', () => {
+    const result = computeEmploymentEntitlements(makeProfile({
+      monthlyWage: '1300',
+      basicSalary: '',
+      fixedAllowances: '300',
+      annualLeaveBalance: '10',
+    }), '2026-11-24');
+    expect(result.dailyLeaveWage).toBe(0);
+    expect(result.leaveEncashment).toBe(0);
+    expect(result.validationWarnings.some(warning => warning.code === 'missing_basic_salary_for_leave')).toBe(true);
+  });
+
   it('emits structured validation warnings for reversed dates and negative inputs', () => {
     const invalid = computeEmploymentEntitlements(
       makeProfile({
