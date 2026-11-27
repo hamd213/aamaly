@@ -320,26 +320,11 @@ const addCurrency = (target: Record<string, number>, currency: string, amount: n
 function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number; egpToKwd: number | null }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
-  const detectedSalary = useMemo(() => {
-    const candidates = (all.salary || []).filter(
-      row => !row.isDemo && row.plannerType === 'income' && (row.currency || 'KWD') === 'KWD' &&
-        /راتب|salary|wage/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '))
-    );
-    const monthly = candidates.find(row => (row.recurrence || 'monthly') === 'monthly') || candidates[0];
-    const parsed = monthly ? parseFlexibleNumber(monthly.amount || 0) : 0;
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  }, [all.salary]);
-  const [profile, setProfile] = useState<EmploymentProfile>(() => {
-    const initial = readEmploymentProfile();
-    if (!initial.wage && detectedSalary > 0) {
-      return { ...initial, wage: String(detectedSalary) };
-    }
-    return initial;
-  });
+  const [profile, setProfile] = useState<EmploymentProfile>(() => readEmploymentProfile());
   const [saved, setSaved] = useState(true);
   const [coreEditing, setCoreEditing] = useState(() => {
     const initial = readEmploymentProfile();
-    return !(initial.serviceStartDate && (initial.wage || detectedSalary > 0));
+    return !(initial.serviceStartDate && (initial.basicSalary || initial.fixedAllowances));
   });
   const skipProfileWriteRef = useRef(true);
   useEffect(() => {
@@ -403,7 +388,9 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const removeVacation = (id: string) => setProfile(prev => ({
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
-  const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
+  const basicSalaryAmount = Math.max(0, parseFlexibleNumber(profile.basicSalary || 0));
+  const fixedAllowancesAmount = Math.max(0, parseFlexibleNumber(profile.fixedAllowances || 0));
+  const wage = sumMoneyValues([basicSalaryAmount, fixedAllowancesAmount]);
   const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
   const cash = useMemo(() => {
     const result: Record<string, number> = {};
@@ -616,7 +603,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     serviceStartDate: profile.serviceStartDate,
     contractType: profile.contractType,
     separationType: (effectiveTerminationReason === 'employer' ? 'employer_termination' : effectiveTerminationReason === 'expiry' ? 'contract_expiry' : 'resignation') as 'resignation' | 'employer_termination' | 'contract_expiry',
-    monthlyWage: profile.wage,
+    monthlyWage: String(wage),
     basicSalary: profile.basicSalary,
     fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
@@ -628,7 +615,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
-  }), [profile, effectiveTerminationReason, employmentEndDate]);
+  }), [profile, effectiveTerminationReason, employmentEndDate, wage]);
   const entitlements = useMemo(() => computeEmploymentEntitlements(domainProfile, today()), [domainProfile]);
   const durationParts = useMemo(
     () => formatServiceDurationParts(entitlements.serviceStartDate, entitlements.employmentEndDate),
@@ -646,7 +633,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const leaveCash = entitlements.leaveEncashment;
   const totalSettlement = profile.scenario === 'termination' ? entitlements.totalEstimatedSettlement : 0;
   const visibleWarnings = entitlements.validationWarnings.filter(w =>
-    w.code !== 'invalid_wage' || Boolean(profile.wage.trim())
+    w.code !== 'invalid_wage' || wage > 0
   );
   const vacationDaysIgnoredHint = (profile.vacations || []).some(item => parseFlexibleNumber(item.days || 0) > 0 && !isValidIsoDate(item.startDate));
   const projectedCash: Record<string, number> = { ...cash };
@@ -844,15 +831,9 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <input type="date" value={profile.serviceStartDate} onChange={e => update('serviceStartDate', e.target.value)} />
           </label>
           <label className="eos-field">
-            <span className="eos-field-label-row">
-              <span>{text('آخر راتب شهري شامل (د.ك)','Last monthly wage (KWD)')}</span>
-              {detectedSalary > 0 && Math.abs(wage - detectedSalary) > 0.001 && (
-                <button type="button" className="eos-inline-link" onClick={() => update('wage', String(detectedSalary))}>
-                  {text('استيراد ','Import ')}{formatNum(detectedSalary, 0)}
-                </button>
-              )}
-            </span>
-            <input inputMode="decimal" value={profile.wage} onChange={e => update('wage', e.target.value)} placeholder="1290.000" />
+            <span>{text('الأجر الشهري الشامل (د.ك) — محسوب تلقائيًا','Total monthly remuneration (KWD) — calculated automatically')}</span>
+            <input inputMode="decimal" value={formatNum(wage)} readOnly aria-readonly="true" />
+            <small>{text('مجموع الراتب الأساسي وإجمالي البدلات','Basic salary plus total allowances')}</small>
           </label>
           <label className="eos-field">
             <span>{text('الراتب الأساسي (د.ك)','Basic salary (KWD)')}</span>
