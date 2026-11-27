@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   addDaysToIsoDate,
   computeEmploymentEntitlements,
+  computeEmploymentLeaveBreakdown,
+  countEmploymentAnnualLeaveDays,
   computeEmploymentProjection,
   computeNextResignationMilestone,
   createDefaultEmploymentProfile,
