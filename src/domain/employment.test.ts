@@ -170,6 +170,24 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     expect(underSixMonths.validationWarnings.some(w => w.code === 'leave_eligibility_under_6_months')).toBe(true);
   });
 
+  it('calculates annual leave cash-out on basic salary only while retaining total remuneration for indemnity', () => {
+    const result = computeEmploymentEntitlements(
+      makeProfile({
+        monthlyWage: '1300',
+        basicSalary: '900',
+        fixedAllowances: '400',
+        annualLeaveBalance: '20',
+        leaveBalanceDate: '2026-11-24',
+        targetEndDate: '2026-11-24',
+      }),
+      '2026-11-24',
+    );
+    expect(result.wage).toBe(1300);
+    expect(result.dailyWage).toBe(50);
+    expect(result.dailyLeaveWage).toBeCloseTo(900 / 26, 6);
+    expect(result.leaveEncashment).toBeCloseTo(20 * 900 / 26, 3);
+  });
+
   it('supports multiple annual leave records, excludes Fridays, and keeps official holidays paid without deducting annual balance', () => {
     const result = computeEmploymentEntitlements(
       makeProfile({
