@@ -1190,9 +1190,44 @@ export function HouseholdExpensesTracker({
         {visibleItems.length === 0 ? (
           <div className="tr-empty-state">
             <h3>{t('لا توجد بنود مسجلة في هذا العرض', 'No items recorded in this view')}</h3>
-                         {(() => {
+            <p>
+              {t(
+                'صوّر فاتورة الجمعية أو محطة الوقود أو ارفع ملف PDF ليقرأ النظام كل صنف (زيت، سكر، بنزين...) تلقائياً، أو أضف البند يدوياً.',
+                'Snap a supermarket or fuel receipt photo, upload a PDF, or add an item manually.',
+              )}
+            </p>
+            <div className="tr-empty-actions">
+              <button type="button" className="aw-primary" onClick={openReceiptScanner}>
+                <Camera size={16} />
+                <span>{t('مسح فاتورة (كاميرا / PDF)', 'Scan receipt (Camera / PDF)')}</span>
+              </button>
+              <button type="button" className="aw-secondary" onClick={() => openAddModal()}>
+                <CirclePlus size={16} />
+                <span>{t('إضافة بند يدوي', 'Add manually')}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="sp-table-frame">
+            <div className="sp-table-scroll">
+              <table className="sp-table tr-sheet-table">
+                <thead>
+                  <tr>
+                    <th className="sp-sticky-col">{t('الصنف / البند', 'Item')}</th>
+                    <th>{t('التصنيف', 'Category')}</th>
+                    <th>{t('الكمية', 'Qty')}</th>
+                    <th>{t('التاريخ', 'Date')}</th>
+                    <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
+                    <th>{t('إجراء', 'Actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(() => {
                     const receiptGroups = new Map<string, HouseholdExpenseItem[]>();
-                    const rows: Array<{ type: 'item'; item: HouseholdExpenseItem } | { type: 'receipt'; key: string; items: HouseholdExpenseItem[] }> = [];
+                    const rows: Array<
+                      | { type: 'item'; item: HouseholdExpenseItem }
+                      | { type: 'receipt'; key: string; items: HouseholdExpenseItem[] }
+                    > = [];
                     for (const item of visibleItems) {
                       if (item.source !== 'receipt') {
                         rows.push({ type: 'item', item });
@@ -1208,75 +1243,47 @@ export function HouseholdExpensesTracker({
                       }
                     }
                     return rows.map((row) => {
-                      if (row.type === 'receipt') {
-                        const expanded = expandedReceiptGroups.has(row.key);
-                        const total = row.items.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
-                        const first = row.items[0];
-                        return (
-                          <Fragment key={row.key}>
-                            <tr className="tr-receipt-group-row">
-                              <td colSpan={6}>
-                                <button
-                                  type="button"
-                                  className="tr-receipt-group-toggle"
-                                  onClick={() => setExpandedReceiptGroups((prev) => {
+                      if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
+                      const expanded = expandedReceiptGroups.has(row.key);
+                      const total = row.items.reduce(
+                        (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
+                        0,
+                      );
+                      const first = row.items[0];
+                      return (
+                        <Fragment key={row.key}>
+                          <tr className="tr-receipt-group-row">
+                            <td colSpan={6}>
+                              <button
+                                type="button"
+                                className="tr-receipt-group-toggle"
+                                onClick={() =>
+                                  setExpandedReceiptGroups((prev) => {
                                     const next = new Set(prev);
                                     if (next.has(row.key)) next.delete(row.key);
                                     else next.add(row.key);
                                     return next;
-                                  })}
-                                  aria-expanded={expanded}
-                                >
-                                  <span className="tr-receipt-group-title">
-                                    <Receipt size={16} />
-                                    <strong>{first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}</strong>
-                                    <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
-                                  </span>
-                                  <span className="tr-receipt-group-total" dir="ltr">{formatAmt(total, activeCurrency)} {activeCurrency}</span>
-                                  <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
-                                </button>
-                              </td>
-                            </tr>
-                            {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
-                          </Fragment>
-                        );
-                      }
-                      return renderHouseholdExpenseRow(row.item);
+                                  })
+                                }
+                                aria-expanded={expanded}
+                              >
+                                <span className="tr-receipt-group-title">
+                                  <Receipt size={16} />
+                                  <strong>{first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}</strong>
+                                  <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
+                                </span>
+                                <span className="tr-receipt-group-total" dir="ltr">
+                                  {formatAmt(total, activeCurrency)} {activeCurrency}
+                                </span>
+                                <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
+                              </button>
+                            </td>
+                          </tr>
+                          {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                        </Fragment>
+                      );
                     });
                   })()}
-                          aria-pressed={isPaid}
-                          >
-                            <span className="sp-cell-val" dir="ltr">
-                              {formatAmt(item.amount, item.currency)} {item.currency}
-                            </span>
-                            <span className="sp-cell-state">
-                              {isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
-                            </span>
-                          </button>
-                        </td>
-                        <td>
-                          <div className="tr-row-actions">
-                            <button
-                              type="button"
-                              className="tr-icon-btn"
-                              onClick={() => openEditModal(item)}
-                              aria-label={t('تعديل', 'Edit')}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="tr-icon-btn is-danger"
-                              onClick={() => deleteItem(item.id)}
-                              aria-label={t('حذف', 'Delete')}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
                   <tr className="sp-row-net-total">
                     <th scope="row" className="sp-sticky-col">
                       {t('إجمالي البنود المعروضة', 'Total shown')}
