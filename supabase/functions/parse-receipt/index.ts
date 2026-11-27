@@ -170,8 +170,18 @@ function allowRequest(key: string) {
 }
 
 const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
-const PRIMARY_MAX_ATTEMPTS = 3;
-const FALLBACK_MAX_ATTEMPTS = 2;
+const PRIMARY_MAX_ATTEMPTS = 1;
+const FALLBACK_MAX_ATTEMPTS = 1;
+
+function isTransientGeminiError(error: unknown): boolean {
+  const status = getHttpStatus(error);
+  if (status && RETRYABLE_GEMINI_STATUSES.has(status)) return true;
+  if (!error || typeof error !== "object") return false;
+  const value = error as { name?: unknown; message?: unknown };
+  const name = String(value.name ?? "").toLowerCase();
+  const message = String(value.message ?? "").toLowerCase();
+  return name.includes("abort") || name.includes("timeout") || message.includes("timeout") || message.includes("timed out");
+}
 
 function getHttpStatus(error: unknown): number | undefined {
   if (!error || typeof error !== "object") return undefined;
@@ -207,7 +217,7 @@ async function generateWithRetryAndFallback(
       } catch (error) {
         lastError = error;
         const status = getHttpStatus(error);
-        if (!status || !RETRYABLE_GEMINI_STATUSES.has(status) || attempt === maxAttempts) {
+        if (!isTransientGeminiError(error) || attempt === maxAttempts) {
           throw error;
         }
         const baseDelay = 700 * (2 ** (attempt - 1));
@@ -226,8 +236,7 @@ async function generateWithRetryAndFallback(
   } catch (primaryError) {
     const status = getHttpStatus(primaryError);
     if (
-      !status ||
-      !RETRYABLE_GEMINI_STATUSES.has(status) ||
+      !isTransientGeminiError(primaryError) ||
       !fallbackModel ||
       fallbackModel === primaryModel
     ) {
@@ -370,11 +379,13 @@ Deno.serve(async (req: Request) => {
         headers: {
           "User-Agent": "aistudio-build",
         },
+        timeout: 25_000,
+        retryOptions: { attempts: 1 },
       },
     });
 
-    const primaryModel = Deno.env.get("GEMINI_MODEL") || "gemini-4-hydrogen";
-    const fallbackModel = Deno.env.get("GEMINI_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
+    const primaryModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+    const fallbackModel = Deno.env.get("GEMINI_FALLBACK_MODEL") || "gemini-3.1-flash-lite";
     const requestContents = [
       {
         role: "user" as const,
