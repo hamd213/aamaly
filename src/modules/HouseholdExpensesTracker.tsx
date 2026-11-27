@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Camera,
   Car,
@@ -1213,7 +1213,7 @@ export function HouseholdExpensesTracker({
                         const total = row.items.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
                         const first = row.items[0];
                         return (
-                          <React.Fragment key={row.key}>
+                          <Fragment key={row.key}>
                             <tr className="tr-receipt-group-row">
                               <td colSpan={6}>
                                 <button
@@ -1238,7 +1238,7 @@ export function HouseholdExpensesTracker({
                               </td>
                             </tr>
                             {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
-                          </React.Fragment>
+                          </Fragment>
                         );
                       }
                       return renderHouseholdExpenseRow(row.item);
