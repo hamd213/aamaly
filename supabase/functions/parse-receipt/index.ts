@@ -169,6 +169,84 @@ function allowRequest(key: string) {
   return true;
 }
 
+const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
+const PRIMARY_MAX_ATTEMPTS = 3;
+const FALLBACK_MAX_ATTEMPTS = 2;
+
+function getHttpStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const value = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    response?: { status?: unknown };
+    error?: { code?: unknown };
+  };
+  for (const candidate of [value.status, value.statusCode, value.response?.status, value.error?.code]) {
+    const status = Number(candidate);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) return status;
+  }
+  return undefined;
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithRetryAndFallback(
+  ai: GoogleGenAI,
+  primaryModel: string,
+  fallbackModel: string,
+  contents: Parameters<typeof ai.models.generateContent>[0]["contents"],
+  config: Parameters<typeof ai.models.generateContent>[0]["config"],
+) {
+  const runModel = async (model: string, maxAttempts: number) => {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await ai.models.generateContent({ model, contents, config });
+      } catch (error) {
+        lastError = error;
+        const status = getHttpStatus(error);
+        if (!status || !RETRYABLE_GEMINI_STATUSES.has(status) || attempt === maxAttempts) {
+          throw error;
+        }
+        const baseDelay = 700 * (2 ** (attempt - 1));
+        const jitter = Math.floor(Math.random() * 300);
+        console.warn(
+          `[parse-receipt] Gemini model ${model} returned ${status}; retry ${attempt}/${maxAttempts - 1} in ${baseDelay + jitter}ms.`,
+        );
+        await wait(baseDelay + jitter);
+      }
+    }
+    throw lastError;
+  };
+
+  try {
+    return await runModel(primaryModel, PRIMARY_MAX_ATTEMPTS);
+  } catch (primaryError) {
+    const status = getHttpStatus(primaryError);
+    if (
+      !status ||
+      !RETRYABLE_GEMINI_STATUSES.has(status) ||
+      !fallbackModel ||
+      fallbackModel === primaryModel
+    ) {
+      throw primaryError;
+    }
+    console.warn(
+      `[parse-receipt] Primary model ${primaryModel} remained unavailable (HTTP ${status}); trying fallback model ${fallbackModel}.`,
+    );
+    try {
+      return await runModel(fallbackModel, FALLBACK_MAX_ATTEMPTS);
+    } catch (fallbackError) {
+      console.error(
+        `[parse-receipt] Fallback model ${fallbackModel} also failed (HTTP ${getHttpStatus(fallbackError) ?? "unknown"}).`,
+      );
+      throw fallbackError;
+    }
+  }
+}
+
 function getSupabaseApiKey() {
   const keys = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
   if (keys) {
@@ -295,30 +373,36 @@ Deno.serve(async (req: Request) => {
       },
     });
 
-    const response = await ai.models.generateContent({
-      model: Deno.env.get("GEMINI_MODEL") || "gemini-4-hydrogen",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: cleanBase64,
-              },
+    const primaryModel = Deno.env.get("GEMINI_MODEL") || "gemini-4-hydrogen";
+    const fallbackModel = Deno.env.get("GEMINI_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
+    const requestContents = [
+      {
+        role: "user" as const,
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: cleanBase64,
             },
-            {
-              text: `اقرأ هذه الفاتورة بالكامل واستخرج اسم المتجر، التاريخ، العملة (الافتراضية ${defaultCurrency} إذا لم تذكر)، الإجمالي، وجميع البنود المفصلة (مثل زيت، سكر، خضار، منظفات، بنزين، صيانة سيارة...) بدقة.`,
-            },
-          ],
-        },
-      ],
-      config: {
-        systemInstruction: RECEIPT_SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: RECEIPT_SCHEMA,
+          },
+          {
+            text: `اقرأ هذه الفاتورة بالكامل واستخرج اسم المتجر، التاريخ، العملة (الافتراضية ${defaultCurrency} إذا لم تذكر)، الإجمالي، وجميع البنود المفصلة (مثل زيت، سكر، خضار، منظفات، بنزين، صيانة سيارة...) بدقة.`,
+          },
+        ],
       },
-    });
+    ];
+    const requestConfig = {
+      systemInstruction: RECEIPT_SYSTEM_INSTRUCTION,
+      responseMimeType: "application/json",
+      responseSchema: RECEIPT_SCHEMA,
+    };
+    const response = await generateWithRetryAndFallback(
+      ai,
+      primaryModel,
+      fallbackModel,
+      requestContents,
+      requestConfig,
+    );
 
     const rawText = response.text?.trim();
     if (!rawText) {
