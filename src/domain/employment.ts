@@ -218,15 +218,16 @@ export function computeEmploymentLeaveBreakdown(
       const date = addDaysToIsoDate(cursor, offset);
       const weekday = new Date(date + 'T12:00:00').getDay();
       const isFriday = weekday === 5;
-      const isHoliday = holidaySet.has(date);
+      const isHoliday = holidaySet.has(date) || leave.kind === 'official';
       if (isFriday) fridaysExcluded++;
       if (isHoliday) {
         officialHolidays++;
         const holiday = KUWAIT_OFFICIAL_HOLIDAYS.find(item => item.date === date);
-        if (holiday && !officialHolidayNames.includes(holiday.name)) officialHolidayNames.push(holiday.name);
+        const holidayName = holiday?.name || 'عطلة رسمية مدفوعة';
+        if (!officialHolidayNames.includes(holidayName)) officialHolidayNames.push(holidayName);
       }
       if (isFriday || isHoliday) excludedFromAnnual.add(date);
-      if (!isFriday) paidDays++;
+      if (!isFriday || isHoliday) paidDays++;
     }
     annualLeaveDays = leave.kind === 'annual'
       ? Math.max(0, totalCalendarDays - excludedFromAnnual.size)
