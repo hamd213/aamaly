@@ -1209,7 +1209,7 @@ export function HouseholdExpensesTracker({
           </div>
         ) : (
           <div className="sp-table-frame">
-            <div className="sp-table-scroll">
+            <div className="sp-table-wrap tr-household-table-scroll">
               <table className="sp-table tr-sheet-table">
                 <thead>
                   <tr>
@@ -1253,7 +1253,7 @@ export function HouseholdExpensesTracker({
                       return (
                         <Fragment key={row.key}>
                           <tr className="tr-receipt-group-row">
-                            <td colSpan={6}>
+                            <th scope="row" className="sp-sticky-col">
                               <button
                                 type="button"
                                 className="tr-receipt-group-toggle"
@@ -1267,15 +1267,37 @@ export function HouseholdExpensesTracker({
                                 }
                                 aria-expanded={expanded}
                               >
-                                <span className="tr-receipt-group-title">
-                                  <Receipt size={16} />
-                                  <strong>{first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}</strong>
-                                  <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
-                                </span>
-                                <span className="tr-receipt-group-total" dir="ltr">
-                                  {formatAmt(total, activeCurrency)} {activeCurrency}
-                                </span>
+                                <Receipt size={16} />
+                                <strong>
+                                  {first.merchant?.toLowerCase().includes('lulu')
+                                    ? t('لولو هايبر ماركت', 'Lulu Hypermarket')
+                                    : first.merchant || t('فاتورة مشتريات', 'Shopping receipt')}
+                                </strong>
+                                <small>{first.date} · {row.items.length} {t('صنف', 'items')}</small>
                                 <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
+                              </button>
+                            </th>
+                            <td>{t('فاتورة', 'Receipt')}</td>
+                            <td>{row.items.length} {t('صنف', 'items')}</td>
+                            <td dir="ltr">{first.date || '—'}</td>
+                            <td dir="ltr" className="tr-receipt-group-total">
+                              {formatAmt(total, activeCurrency)} {activeCurrency}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="tr-icon-btn"
+                                onClick={() =>
+                                  setExpandedReceiptGroups((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(row.key)) next.delete(row.key);
+                                    else next.add(row.key);
+                                    return next;
+                                  })
+                                }
+                                aria-label={expanded ? t('طي الفاتورة', 'Collapse receipt') : t('فتح الفاتورة', 'Expand receipt')}
+                              >
+                                {expanded ? '−' : '+'}
                               </button>
                             </td>
                           </tr>
