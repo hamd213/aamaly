@@ -615,7 +615,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
-    if (cardSummary.totalDue > 0) addDetail(commitmentDetails, 'credit-card-due', text('مستحقات البطاقات الائتمانية','Credit card dues'), text('إجمالي المستحق الحالي','Current amount due'), 'KWD', cardSummary.totalDue);
+    cardSummary.cards.filter(card => card.active && card.due > 0).forEach(card => addDetail(
+      commitmentDetails,
+      'credit-card-due:' + card.id,
+      text('مستحق بطاقة ','Card due: ') + card.bank,
+      text('المستحق بعد تطبيق نوع السداد والجدول النشط','Due after repayment type and active schedule'),
+      'KWD',
+      card.due,
+    ));
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
   }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacations, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
