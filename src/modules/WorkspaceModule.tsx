@@ -4606,7 +4606,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           pdfRows.push({ cells: [text(c('الفترة','Period')), leave.startDate + ' – ' + leave.endDate, ''] });
           pdfRows.push({ cells: [text(c('إجمالي أيام الفترة','Calendar days')), String(breakdown.totalCalendarDays), ''] });
           pdfRows.push({ cells: [text(c('أيام الجمعة المستبعدة','Fridays excluded')), String(breakdown.fridaysExcluded), ''] });
-          pdfRows.push({ cells: [text(c('أيام الإجازة المدفوعة','Paid leave days'),), String(breakdown.paidDays), ''] });
+          pdfRows.push({ cells: [text(c('أيام الإجازة المدفوعة','Paid leave days')), String(breakdown.paidDays), ''] });
           pdfRows.push({ cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), String(breakdown.officialHolidays), ''] });
           pdfRows.push({ cells: [text(c('أيام الإجازة السنوية المحتسبة','Annual leave days deducted')), String(breakdown.annualLeaveDays), ''] });
           if (leave.reason) pdfRows.push({ cells: [text(c('سبب الإجازة','Leave reason')), leave.reason, ''] });
