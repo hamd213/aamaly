@@ -4968,12 +4968,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           );
                         }
                       }
+                      const month = projectionMonths[index];
+                      const hasLeavePdf = line.kind === 'income-total' && line.currency === 'KWD' && payrollLeaves.some(leave => leave.startDate.slice(0, 7) === month);
                       return (
-                        <td key={projectionMonths[index]} className={[
+                        <td key={month} className={[
                           typeof value === 'number' && value < 0 ? 'is-negative' : '',
                           isExpenseLine ? 'is-expense' : ''
                         ].filter(Boolean).join(' ')}>
-                          {formattedVal}
+                          <span>{formattedVal}</span>
+                          {hasLeavePdf && (
+                            <button type="button" className="sp-export-btn" onClick={() => void exportLeaveEntitlementPdf(month)} aria-label={text(c('فتح كشف الإجازة PDF','Open leave PDF'))}>
+                              <FileText size={12}/><span>PDF</span>
+                            </button>
+                          )}
                         </td>
                       );
                     })}
