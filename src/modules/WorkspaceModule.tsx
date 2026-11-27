@@ -306,7 +306,7 @@ const readEmploymentProfile = (): EmploymentProfile => {
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
   if (Number.isFinite(amount)) target[currency] = sumMoneyValues([target[currency] || 0, amount]);
 };
-function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number }) {
+function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all: Record<string, RecordItem[]>; language: Lang; salaryDay: number; egpToKwd: number | null }) {
   const rtl = language === 'ar';
   const text = (ar: string, en: string) => rtl ? ar : en;
   const detectedSalary = useMemo(() => {
@@ -3777,7 +3777,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           <p>{text(c('احسب مستحقات نهاية الخدمة ورصيد الإجازات والسيولة المتوقعة في صفحة مستقلة ومنظمة.','Estimate end-of-service benefits, annual leave balance, and projected liquidity in one focused workspace.'))}</p>
         </div>
       </header>
-      <EmploymentDecisionPlanner all={all} language={language} salaryDay={salaryDay}/>
+      <EmploymentDecisionPlanner all={all} language={language} salaryDay={salaryDay} egpToKwd={egpToKwd}/>
     </section>;
   }
   if (section === 'salary') {
