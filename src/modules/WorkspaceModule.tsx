@@ -4665,7 +4665,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ];
         leaves.forEach(leave => {
           const leaveIndex = payrollLeaves.findIndex(item => item.id === leave.id);
-          const breakdown = payrollLeaveBreakdown[leaveIndex];
+          const breakdown = payrollLeaveBreakdown[leaveIndex] || { totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0, officialHolidayNames: [] };
           pdfRows.push({ cells: [text(c('نوع الإجازة','Leave type')), leave.type === 'official' ? text(c('عطلة رسمية مدفوعة','Paid official holiday')) : text(c('إجازة سنوية','Annual leave')), ''] });
           pdfRows.push({ cells: [text(c('الفترة','Period')), leave.startDate + ' – ' + leave.endDate, ''] });
           pdfRows.push({ cells: [text(c('إجمالي أيام الفترة','Calendar days')), String(breakdown.totalCalendarDays), ''] });
