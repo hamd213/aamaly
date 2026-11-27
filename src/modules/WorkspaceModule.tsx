@@ -556,6 +556,20 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         }
       }
     }
+    const annualLeavePayout = primaryVacation && isValidIsoDate(primaryVacationStart) && primaryVacationStart >= todayDate
+      ? Math.max(0, parseFlexibleNumber(primaryVacation.days || 0)) * Math.max(0, parseFlexibleNumber(profile.basicSalary || 0)) / 26
+      : 0;
+    if (annualLeavePayout > 0 && primaryVacation) {
+      addCurrency(income, 'KWD', annualLeavePayout);
+      addDetail(
+        incomeDetails,
+        'leave-pay:' + primaryVacation.id,
+        text('مستحقات الإجازة السنوية','Annual leave entitlement'),
+        String(primaryVacation.days) + ' ' + text('يوم × الأساسي ÷ 26','days × basic salary ÷ 26'),
+        'KWD',
+        annualLeavePayout,
+      );
+    }
     // Keep scheduled principal rows when the card summary excludes that scheduled portion; unscheduled card debt remains counted directly.
     const isCardPrincipalPlanRow = (row: RecordItem) => {
       if (isCardFeeRecord(row)) return false;
