@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   addDaysToIsoDate,
   computeEmploymentEntitlements,
+  computeEmploymentLeaveBreakdown,
+  countEmploymentAnnualLeaveDays,
   computeEmploymentProjection,
   computeNextResignationMilestone,
   createDefaultEmploymentProfile,
@@ -147,6 +149,7 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     const leaveRes = computeEmploymentEntitlements(
       makeProfile({
         monthlyWage: '1300', // dailyWage = 50 KWD
+        basicSalary: '1300',
         annualLeaveBalance: '20',
         leaveBalanceDate: '2026-11-24',
         vacationStart: '2026-11-24',
@@ -205,6 +208,45 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     // Nov 5-8 includes Friday Nov 6, so only 3 days count; Dec 3-6 includes Friday Dec 4, so only 3 count.
     expect(result.leaveDaysUsed).toBe(6);
     expect(result.projectedLeaveDays).toBeGreaterThan(14);
+  });
+
+  it('excludes Fridays and official holidays from annual leave days while keeping official holidays paid', () => {
+    const holidays = ['2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29'];
+    expect(countEmploymentAnnualLeaveDays('2026-05-25', '2026-05-30', holidays)).toBe(2);
+    const breakdown = computeEmploymentLeaveBreakdown([
+      { id: 'annual', type: 'annual', startDate: '2026-05-25', endDate: '2026-05-30', days: '2' },
+      { id: 'official', type: 'official', startDate: '2026-05-26', endDate: '2026-05-29', days: '4' },
+    ], holidays);
+    expect(breakdown[0]).toMatchObject({ totalCalendarDays: 6, fridaysExcluded: 1, officialHolidays: 4, annualLeaveDays: 2 });
+    expect(breakdown[1]).toMatchObject({ totalCalendarDays: 4, officialHolidays: 4, annualLeaveDays: 0, paidDays: 4 });
+    const result = computeEmploymentEntitlements(makeProfile({
+      monthlyWage: '1150',
+      basicSalary: '550',
+      fixedAllowances: '600',
+      annualLeaveBalance: '20',
+      leaveBalanceDate: '2026-05-25',
+      targetEndDate: '2026-05-30',
+      officialHolidayDates: holidays,
+      vacations: [
+        { id: 'annual', type: 'annual', startDate: '2026-05-25', endDate: '2026-05-30', days: '2' },
+        { id: 'official', type: 'official', startDate: '2026-05-26', endDate: '2026-05-29', days: '4' },
+      ],
+    }), '2026-05-30');
+    expect(result.leaveDaysUsed).toBe(2);
+    expect(result.dailyWage).toBeCloseTo(1150 / 26, 3);
+    expect(result.dailyLeaveWage).toBeCloseTo(550 / 26, 3);
+  });
+
+  it('requires a separately recorded basic salary before valuing unused leave', () => {
+    const result = computeEmploymentEntitlements(makeProfile({
+      monthlyWage: '1300',
+      basicSalary: '',
+      fixedAllowances: '300',
+      annualLeaveBalance: '10',
+    }), '2026-11-24');
+    expect(result.dailyLeaveWage).toBe(0);
+    expect(result.leaveEncashment).toBe(0);
+    expect(result.validationWarnings.some(warning => warning.code === 'missing_basic_salary_for_leave')).toBe(true);
   });
 
   it('emits structured validation warnings for reversed dates and negative inputs', () => {
