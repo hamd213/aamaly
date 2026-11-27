@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type ExcelJS from 'exceljs';
 
 export type BudgetExportLine = {
@@ -109,12 +110,16 @@ const renderHtmlToPdfBlob = async (html: string, rtl: boolean, widthPx: number):
   element.innerHTML = html;
   document.body.appendChild(element);
   try {
+    const rawW = Math.max(1, element.scrollWidth || widthPx);
+    const rawH = Math.max(1, element.scrollHeight || 1);
+    const maxCanvasPixels = Capacitor.isNativePlatform() ? 10_000_000 : 14_000_000;
+    const safeScale = Math.min(2, Math.max(1, Math.sqrt(maxCanvasPixels / (rawW * rawH))));
     const canvas = await html2canvas(element, {
-      scale: 2,
+      scale: safeScale,
       backgroundColor: '#FAF7F0',
       logging: false,
-      width: element.scrollWidth,
-      windowWidth: element.scrollWidth,
+      width: rawW,
+      windowWidth: rawW,
     });
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
     if (canvas.width <= 0 || canvas.height <= 0) {
@@ -559,4 +564,56 @@ export const buildStyledTablePdfBlob = async (opts: {
   `;
 
   return renderHtmlToPdfBlob(html, rtl, 1220);
+};
+
+/**
+ * Exports a generated PDF or Excel Blob reliably across Capacitor iOS/Android
+ * (using the native Share Sheet via Web Share API so users can Save to Files / Share)
+ * and desktop/mobile web browsers (standard anchor download).
+ */
+export const shareOrDownloadBlob = async (
+  blob: Blob,
+  filename: string,
+  title?: string,
+): Promise<void> => {
+  const inferredMime =
+    blob.type ||
+    (filename.toLowerCase().endsWith('.pdf')
+      ? 'application/pdf'
+      : filename.toLowerCase().endsWith('.xlsx')
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/octet-stream');
+
+  const typedBlob = blob.type ? blob : new Blob([blob], { type: inferredMime });
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+    share?: (data?: ShareData) => Promise<void>;
+  };
+
+  if (Capacitor.isNativePlatform() && typeof nav.share === 'function') {
+    try {
+      const file = new File([typedBlob], filename, { type: inferredMime });
+      const canShareFiles = typeof nav.canShare === 'function' ? nav.canShare({ files: [file] }) : true;
+      if (canShareFiles) {
+        await nav.share({ files: [file], title: title || filename });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      // Fall through to anchor download if share fails unexpectedly
+    }
+  }
+
+  const url = URL.createObjectURL(typedBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };

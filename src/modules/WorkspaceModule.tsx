@@ -7381,9 +7381,6 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
   return <div className="aw-finance-hub" dir={rtl ? 'rtl' : 'ltr'}>
     <div className="aw-finance-sticky-dock">
       <nav className="aw-finance-tabs aw-finance-main-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
-    </div>
-    <div className="aw-finance-body">
-      {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
       {tab === 'salary' && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أقسام الراتب والتخطيط' : 'Salary & planning sections'}>
         <button type="button" className={salarySubview === 'planning' ? 'is-active' : ''} onClick={() => setSalarySubview('planning')}>{rtl ? 'الراتب والتخطيط' : 'Salary & planning'}</button>
         <button type="button" className={salarySubview === 'egypt-transfer' ? 'is-active' : ''} onClick={() => setSalarySubview('egypt-transfer')}>{rtl ? 'تحويل مصر' : 'Egypt transfer'}</button>
@@ -7394,6 +7391,9 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
         <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
         <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
       </nav>}
+    </div>
+    <div className="aw-finance-body">
+      {tab === 'cards' ? <CreditCardsPanel language={language}/> : null}
       {tab !== 'cards' && <WorkspaceSection key={tab} section={tab} language={language} openCreateSignal={childCreateSignal} quickAddType={quickAddType} onCreateSignalHandled={handleCreateSignalHandled} salarySubview={salarySubview} pendingScheduleId={pendingScheduleId} onPendingScheduleHandled={handlePendingScheduleHandled} onOpenInstallmentsSchedule={handleOpenInstallmentsSchedule}/>}
     </div>
   </div>;

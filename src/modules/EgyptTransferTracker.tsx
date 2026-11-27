@@ -35,6 +35,7 @@ import { useCloudSync } from '../lib/cloud-sync';
 import {
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
+  shareOrDownloadBlob,
   type StyledPdfSummaryMetric,
   type StyledPdfTableRow,
 } from '../lib/styled-export';
@@ -126,17 +127,6 @@ const formatShortFxDate = (raw: string | undefined, rtl: boolean): string => {
     day: 'numeric',
     month: 'short',
   }).format(parsed);
-};
-
-const downloadBlob = (blob: Blob, filename: string) => {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1200);
 };
 
 export function EgyptTransferTracker({
@@ -822,44 +812,60 @@ export function EgyptTransferTracker({
         cells: [t('صافي المتبقي في مصر', 'Net remaining'), ...forecastMonthTotals.map((m) => formatNum(m.netEgp))],
       },
     ];
-    const blob = await buildStyledTablePdfBlob({
-      title: t('توقعات تحويل مصر الشهري (12 شهراً)', 'Egypt Transfer 12-Month Forecast'),
-      subtitle: `${formatMonthLabel(month)} → ${projectionMonths[projectionMonths.length - 1]}`,
-      summaryMetrics,
-      headers,
-      rows,
-      rtl,
-    });
-    downloadBlob(blob, `egypt-transfer-forecast-${month}.pdf`);
+    try {
+      const blob = await buildStyledTablePdfBlob({
+        title: t('توقعات تحويل مصر الشهري (12 شهراً)', 'Egypt Transfer 12-Month Forecast'),
+        subtitle: `${formatMonthLabel(month)} → ${projectionMonths[projectionMonths.length - 1]}`,
+        summaryMetrics,
+        headers,
+        rows,
+        rtl,
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `egypt-transfer-forecast-${month}.pdf`,
+        t('تقرير توقعات تحويل مصر', 'Egypt Transfer Forecast PDF'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف PDF حالياً. حاول مرة أخرى.', 'Could not export PDF right now. Please try again.'));
+    }
   };
 
   const exportForecastExcel = async () => {
-    const blob = await buildStyledSheetsExcelBlob({
-      rtl,
-      sheets: [
-        {
-          name: t('التوقعات 12 شهراً', '12M Forecast'),
-          title: t('جدول تحويل مصر الشهري (المتوقع والفعلي)', 'Egypt Transfer 12-Month Schedule'),
-          subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
-          headers: [t('البند', 'Item'), t('التصنيف', 'Category'), t('التكرار', 'Recurrence'), ...projectionMonths],
-          rows: [
-            [t('مبلغ التحويل الشهري', 'Monthly transfer'), '—', '—', ...forecastMonthTotals.map((m) => m.transferEgp)],
-            ...forecastItems.map((item) => [
-              item.title,
-              getCategoryLabel(item.category),
-              getRecurrenceBadge(getItemRecurrence(item)) || t('مرة واحدة', 'Once'),
-              ...projectionMonths.map((m) => {
-                const r = resolveEgyptItemForMonth(item, m);
-                if (!r) return 0;
-                return -(r.isPaid ? r.actualEgp : r.plannedEgp);
-              }),
-            ]),
-          ],
-          totalsRow: [t('صافي المتبقي', 'Net remaining'), '', '', ...forecastMonthTotals.map((m) => m.netEgp)],
-        },
-      ],
-    });
-    downloadBlob(blob, `egypt-transfer-forecast-${month}.xlsx`);
+    try {
+      const blob = await buildStyledSheetsExcelBlob({
+        rtl,
+        sheets: [
+          {
+            name: t('التوقعات 12 شهراً', '12M Forecast'),
+            title: t('جدول تحويل مصر الشهري (المتوقع والفعلي)', 'Egypt Transfer 12-Month Schedule'),
+            subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
+            headers: [t('البند', 'Item'), t('التصنيف', 'Category'), t('التكرار', 'Recurrence'), ...projectionMonths],
+            rows: [
+              [t('مبلغ التحويل الشهري', 'Monthly transfer'), '—', '—', ...forecastMonthTotals.map((m) => m.transferEgp)],
+              ...forecastItems.map((item) => [
+                item.title,
+                getCategoryLabel(item.category),
+                getRecurrenceBadge(getItemRecurrence(item)) || t('مرة واحدة', 'Once'),
+                ...projectionMonths.map((m) => {
+                  const r = resolveEgyptItemForMonth(item, m);
+                  if (!r) return 0;
+                  return -(r.isPaid ? r.actualEgp : r.plannedEgp);
+                }),
+              ]),
+            ],
+            totalsRow: [t('صافي المتبقي', 'Net remaining'), '', '', ...forecastMonthTotals.map((m) => m.netEgp)],
+          },
+        ],
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `egypt-transfer-forecast-${month}.xlsx`,
+        t('جدول توقعات تحويل مصر (Excel)', 'Egypt Transfer Forecast Excel'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف Excel حالياً. حاول مرة أخرى.', 'Could not export Excel right now. Please try again.'));
+    }
   };
 
   // Exports for Planned vs Actual Variance Table
@@ -899,58 +905,74 @@ export function EgyptTransferTracker({
         `${kpis.paidPct}%`,
       ],
     });
-    const blob = await buildStyledTablePdfBlob({
-      title: t('تقرير المخطط مقابل الفعلي — تحويل مصر', 'Egypt Transfer Planned vs Actual'),
-      subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
-      summaryMetrics,
-      headers,
-      rows,
-      statusColIndex: 5,
-      rtl,
-    });
-    downloadBlob(blob, `egypt-transfer-variance-${month}.pdf`);
+    try {
+      const blob = await buildStyledTablePdfBlob({
+        title: t('تقرير المخطط مقابل الفعلي — تحويل مصر', 'Egypt Transfer Planned vs Actual'),
+        subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
+        summaryMetrics,
+        headers,
+        rows,
+        statusColIndex: 5,
+        rtl,
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `egypt-transfer-variance-${month}.pdf`,
+        t('تقرير فروقات تحويل مصر (PDF)', 'Egypt Transfer Variance PDF'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف PDF حالياً. حاول مرة أخرى.', 'Could not export PDF right now. Please try again.'));
+    }
   };
 
   const exportVarianceExcel = async () => {
-    const blob = await buildStyledSheetsExcelBlob({
-      rtl,
-      sheets: [
-        {
-          name: t('المخطط مقابل الفعلي', 'Planned vs Actual'),
-          title: t('تقرير الفروقات — تحويل مصر', 'Egypt Transfer Variance Report'),
-          subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
-          headers: [
-            t('البند', 'Item'),
-            t('التصنيف', 'Category'),
-            t('التكرار', 'Recurrence'),
-            t('المتوقع (EGP)', 'Planned (EGP)'),
-            t('الفعلي (EGP)', 'Actual (EGP)'),
-            t('الفرق (EGP)', 'Variance (EGP)'),
-            t('الحالة', 'Status'),
-          ],
-          rows: varianceRows.map((r) => [
-            r.item.title,
-            getCategoryLabel(r.item.category),
-            getRecurrenceBadge(r.recurrence) || t('مرة واحدة', 'Once'),
-            r.plannedEgp,
-            r.isPaid ? r.actualEgp : 0,
-            r.varianceEgp,
-            getVarianceStatusMeta(r).label,
-          ]),
-          totalsRow: [
-            t('الإجمالي', 'Total'),
-            '',
-            '',
-            kpis.plannedExpensesEgp,
-            kpis.paidEgp,
-            kpis.expenseVarianceEgp,
-            `${kpis.paidPct}%`,
-          ],
-          statusColIndex: 6,
-        },
-      ],
-    });
-    downloadBlob(blob, `egypt-transfer-variance-${month}.xlsx`);
+    try {
+      const blob = await buildStyledSheetsExcelBlob({
+        rtl,
+        sheets: [
+          {
+            name: t('المخطط مقابل الفعلي', 'Planned vs Actual'),
+            title: t('تقرير الفروقات — تحويل مصر', 'Egypt Transfer Variance Report'),
+            subtitle: `${formatMonthLabel(month)} · 1 KWD = ${formatNum(kpis.fx, 2)} EGP`,
+            headers: [
+              t('البند', 'Item'),
+              t('التصنيف', 'Category'),
+              t('التكرار', 'Recurrence'),
+              t('المتوقع (EGP)', 'Planned (EGP)'),
+              t('الفعلي (EGP)', 'Actual (EGP)'),
+              t('الفرق (EGP)', 'Variance (EGP)'),
+              t('الحالة', 'Status'),
+            ],
+            rows: varianceRows.map((r) => [
+              r.item.title,
+              getCategoryLabel(r.item.category),
+              getRecurrenceBadge(r.recurrence) || t('مرة واحدة', 'Once'),
+              r.plannedEgp,
+              r.isPaid ? r.actualEgp : 0,
+              r.varianceEgp,
+              getVarianceStatusMeta(r).label,
+            ]),
+            totalsRow: [
+              t('الإجمالي', 'Total'),
+              '',
+              '',
+              kpis.plannedExpensesEgp,
+              kpis.paidEgp,
+              kpis.expenseVarianceEgp,
+              `${kpis.paidPct}%`,
+            ],
+            statusColIndex: 6,
+          },
+        ],
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `egypt-transfer-variance-${month}.xlsx`,
+        t('تقرير فروقات تحويل مصر (Excel)', 'Egypt Transfer Variance Excel'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف Excel حالياً. حاول مرة أخرى.', 'Could not export Excel right now. Please try again.'));
+    }
   };
 
   return (
@@ -1262,7 +1284,7 @@ export function EgyptTransferTracker({
         ) : (
           <div className="sp-table-frame">
             <div className="sp-table-wrap">
-              <table className="sp-table">
+              <table className="sp-table tr-egypt-table">
                 <thead>
                   <tr>
                     <th className="sp-col-item">{t('البند', 'Item')}</th>
@@ -1295,33 +1317,33 @@ export function EgyptTransferTracker({
                       <tr key={item.id} className="sp-row-expense-item">
                         <th className="sp-col-item">
                           <div className="tr-forecast-item-head">
-                            <span className="sp-item-label">
-                              <span>{item.title}</span>
+                            <span className="tr-forecast-item-title">{item.title}</span>
+                            <div className="tr-forecast-item-meta">
                               {recLabel && (
                                 <span className="tr-recurrence-pill">
                                   <Repeat size={10} />
                                   {recLabel}
                                 </span>
                               )}
-                            </span>
-                            <span className="tr-item-mini-actions">
-                              <button
-                                type="button"
-                                className="tr-mini-icon-btn"
-                                onClick={() => openEditModal(item)}
-                                aria-label={t('تعديل البند', 'Edit item')}
-                              >
-                                <Pencil size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tr-mini-icon-btn is-danger"
-                                onClick={() => deleteItem(item.id)}
-                                aria-label={t('حذف البند', 'Delete item')}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </span>
+                              <span className="tr-item-mini-actions">
+                                <button
+                                  type="button"
+                                  className="tr-mini-icon-btn"
+                                  onClick={() => openEditModal(item)}
+                                  aria-label={t('تعديل البند', 'Edit item')}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tr-mini-icon-btn is-danger"
+                                  onClick={() => deleteItem(item.id)}
+                                  aria-label={t('حذف البند', 'Delete item')}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </span>
+                            </div>
                           </div>
                         </th>
                         {projectionMonths.map((m) => {
@@ -1496,7 +1518,7 @@ export function EgyptTransferTracker({
 
         <div className="sp-table-frame">
           <div className="sp-table-wrap">
-            <table className="sp-table sp-variance-table">
+            <table className="sp-table sp-variance-table tr-egypt-table">
               <thead>
                 <tr>
                   <th className="sp-col-item">{t('البند', 'Item')}</th>
@@ -1549,33 +1571,36 @@ export function EgyptTransferTracker({
                       <tr key={row.item.id} className="sp-row-expense-item">
                         <th className="sp-col-item">
                           <div className="tr-forecast-item-head">
-                            <div className="tr-item-title-cell">
-                              <strong>
-                                {row.item.title}
-                                {recLabel && <span className="tr-recurrence-pill">{recLabel}</span>}
-                              </strong>
-                              <small>
-                                {[getCategoryLabel(row.item.category), row.item.recipient].filter(Boolean).join(' · ')}
-                              </small>
-                            </div>
-                            <span className="tr-item-mini-actions">
-                              <button
-                                type="button"
-                                className="tr-mini-icon-btn"
-                                onClick={() => openEditModal(row.item)}
-                                aria-label={t('تعديل البند', 'Edit item')}
-                              >
-                                <Pencil size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tr-mini-icon-btn is-danger"
-                                onClick={() => deleteItem(row.item.id)}
-                                aria-label={t('حذف البند', 'Delete item')}
-                              >
-                                <Trash2 size={12} />
-                              </button>
+                            <span className="tr-forecast-item-title">{row.item.title}</span>
+                            <span className="tr-forecast-item-sub">
+                              {[getCategoryLabel(row.item.category), row.item.recipient].filter(Boolean).join(' · ')}
                             </span>
+                            <div className="tr-forecast-item-meta">
+                              {recLabel && (
+                                <span className="tr-recurrence-pill">
+                                  <Repeat size={10} />
+                                  {recLabel}
+                                </span>
+                              )}
+                              <span className="tr-item-mini-actions">
+                                <button
+                                  type="button"
+                                  className="tr-mini-icon-btn"
+                                  onClick={() => openEditModal(row.item)}
+                                  aria-label={t('تعديل البند', 'Edit item')}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tr-mini-icon-btn is-danger"
+                                  onClick={() => deleteItem(row.item.id)}
+                                  aria-label={t('حذف البند', 'Delete item')}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </span>
+                            </div>
                           </div>
                         </th>
                         <td className="is-expense" dir="ltr">

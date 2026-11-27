@@ -10,6 +10,7 @@ import {
   Download,
   FileText,
   FolderOpen,
+  FolderPlus,
   Home,
   Loader2,
   Pencil,
@@ -41,6 +42,7 @@ import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '..
 import {
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
+  shareOrDownloadBlob,
   type StyledPdfSummaryMetric,
   type StyledPdfTableRow,
 } from '../lib/styled-export';
@@ -51,7 +53,7 @@ export interface HouseholdExpenseItem {
   id: string;
   month: string; // YYYY-MM
   name: string;
-  category: HouseholdCategoryId;
+  category: string;
   quantity: number;
   unitPrice: number;
   amount: number;
@@ -62,6 +64,14 @@ export interface HouseholdExpenseItem {
   source: 'manual' | 'receipt';
   notes?: string;
   updatedAt?: string;
+}
+
+export interface HouseholdCategoryDef {
+  id: string;
+  ar: string;
+  en: string;
+  examples?: string;
+  isCustom?: boolean;
 }
 
 export interface HouseholdMonthBudget {
@@ -76,16 +86,18 @@ interface HouseholdStore {
   items: HouseholdExpenseItem[];
   linkedSalaryIds?: string[];
   groupHeaders?: Record<string, string>;
+  customCategories?: HouseholdCategoryDef[];
 }
 
 type WorkspaceLikeRecord = SalaryBudgetSourceRow;
 
-interface ReviewReceiptItem extends ParsedReceiptItem {
+interface ReviewReceiptItem extends Omit<ParsedReceiptItem, 'category'> {
   id: string;
+  category: string;
   selected: boolean;
 }
 
-const HOUSEHOLD_CATEGORIES: { id: HouseholdCategoryId; ar: string; en: string; examples: string }[] = [
+const HOUSEHOLD_CATEGORIES: HouseholdCategoryDef[] = [
   { id: 'groceries', ar: 'تموين ومطبخ', en: 'Groceries & pantry', examples: 'زيت، سكر، أرز، شاي' },
   { id: 'produce', ar: 'خضار وفواكه', en: 'Produce', examples: 'طماطم، بطاطس، فاكهة' },
   { id: 'meat_dairy', ar: 'لحوم وألبان', en: 'Meat & dairy', examples: 'دجاج، لحم، حليب، جبن، بيض' },
@@ -136,9 +148,17 @@ const readStore = (): HouseholdStore => {
               ),
             )
           : {},
+      customCategories: Array.isArray(parsed.customCategories)
+        ? parsed.customCategories
+            .filter(
+              (c): c is HouseholdCategoryDef =>
+                Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.ar === 'string' && c.ar.trim()),
+            )
+            .map((c) => ({ ...c, isCustom: true }))
+        : [],
     };
   } catch {
-    return { months: {}, items: [] };
+    return { months: {}, items: [], customCategories: [] };
   }
 };
 
@@ -149,17 +169,6 @@ const formatAmt = (val: number, cur: string) => {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(safe);
-};
-
-const downloadBlob = (blob: Blob, filename: string) => {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1200);
 };
 
 async function fileToBase64Payload(file: File): Promise<{ mimeType: string; dataBase64: string; previewUrl?: string }> {
@@ -237,8 +246,11 @@ export function HouseholdExpensesTracker({
 
   const [month, setMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
-  const [categoryFilter, setCategoryFilter] = useState<HouseholdCategoryId | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
+  const [addingCategoryInCard, setAddingCategoryInCard] = useState(false);
+  const [addingCategoryInModal, setAddingCategoryInModal] = useState(false);
+  const [newCategoryDraft, setNewCategoryDraft] = useState('');
   const [editingGroup, setEditingGroup] = useState<{
     key: string;
     kind: HouseholdGroupKind;
@@ -259,7 +271,7 @@ export function HouseholdExpensesTracker({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [draftCategory, setDraftCategory] = useState<HouseholdCategoryId>('groceries');
+  const [draftCategory, setDraftCategory] = useState<string>('groceries');
   const [draftQuantity, setDraftQuantity] = useState('1');
   const [draftAmount, setDraftAmount] = useState('');
   const [draftMerchant, setDraftMerchant] = useState('');
@@ -409,19 +421,24 @@ export function HouseholdExpensesTracker({
     };
   }, [monthItems, monthBudget, activeCurrency, egpToKwd]);
 
+  const allCategories = useMemo<HouseholdCategoryDef[]>(() => {
+    const custom = (store.customCategories ?? []).map((c) => ({ ...c, isCustom: true }));
+    return [...HOUSEHOLD_CATEGORIES, ...custom];
+  }, [store.customCategories]);
+
   const categoryBreakdown = useMemo(() => {
-    const map = new Map<HouseholdCategoryId, { total: number; count: number }>();
+    const map = new Map<string, { total: number; count: number }>();
     for (const item of monthItems) {
       const prev = map.get(item.category) ?? { total: 0, count: 0 };
       prev.total += toActiveCurrency(item.amount, item.currency);
       prev.count += 1;
       map.set(item.category, prev);
     }
-    return HOUSEHOLD_CATEGORIES.map((cat) => ({
+    return allCategories.map((cat) => ({
       ...cat,
       ...(map.get(cat.id) ?? { total: 0, count: 0 }),
     }));
-  }, [monthItems, activeCurrency, egpToKwd]);
+  }, [monthItems, allCategories, activeCurrency, egpToKwd]);
 
   const formatMonthLabel = (ym: string) => {
     const [y, m] = ym.split('-').map(Number);
@@ -432,9 +449,60 @@ export function HouseholdExpensesTracker({
     }).format(new Date(y, m - 1, 15));
   };
 
-  const getCategoryLabel = (id: HouseholdCategoryId) => {
-    const found = HOUSEHOLD_CATEGORIES.find((cat) => cat.id === id);
+  const getCategoryLabel = (id: string) => {
+    const found = allCategories.find((cat) => cat.id === id);
     return found ? (rtl ? found.ar : found.en) : id;
+  };
+
+  const handleAddCustomCategory = (rawName: string, selectInModal: boolean) => {
+    const label = rawName.trim();
+    if (!label) {
+      setNotice(t('أدخل اسم التصنيف الجديد أولاً.', 'Enter a category name first.'));
+      return;
+    }
+    const duplicate = allCategories.find(
+      (cat) => cat.ar.trim().toLowerCase() === label.toLowerCase() || cat.en.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (duplicate) {
+      if (selectInModal) {
+        setDraftCategory(duplicate.id);
+        setAddingCategoryInModal(false);
+      } else {
+        setAddingCategoryInCard(false);
+      }
+      setNewCategoryDraft('');
+      setNotice(t('هذا التصنيف موجود بالفعل.', 'This category already exists.'));
+      return;
+    }
+    const created: HouseholdCategoryDef = {
+      id: `hh-cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ar: label,
+      en: label,
+      isCustom: true,
+    };
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: [...(prev.customCategories ?? []), created],
+    }));
+    if (selectInModal) {
+      setDraftCategory(created.id);
+      setAddingCategoryInModal(false);
+    } else {
+      setAddingCategoryInCard(false);
+    }
+    setNewCategoryDraft('');
+    setNotice(t(`تم إضافة تصنيف "${label}" بنجاح.`, `Category "${label}" added.`));
+  };
+
+  const handleDeleteCustomCategory = (catId: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: (prev.customCategories ?? []).filter((c) => c.id !== catId),
+      items: prev.items.map((item) => (item.category === catId ? { ...item, category: 'other' } : item)),
+    }));
+    if (categoryFilter === catId) setCategoryFilter('all');
+    if (draftCategory === catId) setDraftCategory('other');
+    setNotice(t('تم حذف التصنيف المخصص ونقل بنوده إلى "أخرى".', 'Custom category removed; its items moved to "Other".'));
   };
 
   const openBudgetEditor = () => {
@@ -521,7 +589,9 @@ export function HouseholdExpensesTracker({
     );
   };
 
-  const openAddModal = (presetName = '', presetCat: HouseholdCategoryId = 'groceries') => {
+  const openAddModal = (presetName = '', presetCat: string = 'groceries') => {
+    setAddingCategoryInModal(false);
+    setNewCategoryDraft('');
     setEditingId(null);
     setDraftName(presetName);
     setDraftCategory(presetCat);
@@ -986,64 +1056,80 @@ export function HouseholdExpensesTracker({
         `${kpis.usedPct}%`,
       ],
     });
-    const blob = await buildStyledTablePdfBlob({
-      title: t('تقرير مصاريف البيت والسيارة', 'Household & Car Expenses Report'),
-      subtitle: formatMonthLabel(month),
-      summaryMetrics,
-      headers,
-      rows,
-      statusColIndex: 6,
-      rtl,
-    });
-    downloadBlob(blob, `household-expenses-${month}.pdf`);
+    try {
+      const blob = await buildStyledTablePdfBlob({
+        title: t('تقرير مصاريف البيت والسيارة', 'Household & Car Expenses Report'),
+        subtitle: formatMonthLabel(month),
+        summaryMetrics,
+        headers,
+        rows,
+        statusColIndex: 6,
+        rtl,
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `household-expenses-${month}.pdf`,
+        t('تقرير مصاريف البيت والسيارة (PDF)', 'Household & Car Expenses PDF'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف PDF حالياً. حاول مرة أخرى.', 'Could not export PDF right now. Please try again.'));
+    }
   };
 
   const exportExcel = async () => {
-    const blob = await buildStyledSheetsExcelBlob({
-      rtl,
-      sheets: [
-        {
-          name: t('مصاريف البيت', 'Household'),
-          title: t('جدول مصاريف البيت والسيارة', 'Household & Car Expenses'),
-          subtitle: formatMonthLabel(month),
-          headers: [
-            t('البند', 'Item'),
-            t('التصنيف', 'Category'),
-            t('المتجر / المحطة', 'Merchant'),
-            t('الكمية', 'Qty'),
-            t('التاريخ', 'Date'),
-            t('المبلغ', 'Amount'),
-            t('العملة', 'Currency'),
-            t('الحالة', 'Status'),
-            t('المصدر', 'Source'),
-          ],
-          rows: monthItems.map((item) => [
-            item.name,
-            getCategoryLabel(item.category),
-            item.merchant || '—',
-            item.quantity || 1,
-            item.date || '—',
-            item.amount,
-            item.currency,
-            item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
-            item.source === 'receipt' ? t('فاتورة ممسوحة', 'Scanned receipt') : t('يدوي', 'Manual'),
-          ]),
-          totalsRow: [
-            t('الإجمالي', 'Total'),
-            '',
-            '',
-            '',
-            '',
-            Math.round(kpis.totalLogged * 1000) / 1000,
-            activeCurrency,
-            `${kpis.usedPct}%`,
-            '',
-          ],
-          statusColIndex: 7,
-        },
-      ],
-    });
-    downloadBlob(blob, `household-expenses-${month}.xlsx`);
+    try {
+      const blob = await buildStyledSheetsExcelBlob({
+        rtl,
+        sheets: [
+          {
+            name: t('مصاريف البيت', 'Household'),
+            title: t('جدول مصاريف البيت والسيارة', 'Household & Car Expenses'),
+            subtitle: formatMonthLabel(month),
+            headers: [
+              t('البند', 'Item'),
+              t('التصنيف', 'Category'),
+              t('المتجر / المحطة', 'Merchant'),
+              t('الكمية', 'Qty'),
+              t('التاريخ', 'Date'),
+              t('المبلغ', 'Amount'),
+              t('العملة', 'Currency'),
+              t('الحالة', 'Status'),
+              t('المصدر', 'Source'),
+            ],
+            rows: monthItems.map((item) => [
+              item.name,
+              getCategoryLabel(item.category),
+              item.merchant || '—',
+              item.quantity || 1,
+              item.date || '—',
+              item.amount,
+              item.currency,
+              item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
+              item.source === 'receipt' ? t('فاتورة ممسوحة', 'Scanned receipt') : t('يدوي', 'Manual'),
+            ]),
+            totalsRow: [
+              t('الإجمالي', 'Total'),
+              '',
+              '',
+              '',
+              '',
+              Math.round(kpis.totalLogged * 1000) / 1000,
+              activeCurrency,
+              `${kpis.usedPct}%`,
+              '',
+            ],
+            statusColIndex: 7,
+          },
+        ],
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `household-expenses-${month}.xlsx`,
+        t('جدول مصاريف البيت والسيارة (Excel)', 'Household & Car Expenses Excel'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف Excel حالياً. حاول مرة أخرى.', 'Could not export Excel right now. Please try again.'));
+    }
   };
 
   const scanSelectedTotal = useMemo(
@@ -1223,6 +1309,54 @@ export function HouseholdExpensesTracker({
         <div className="tr-progress-track" role="progressbar" aria-valuenow={kpis.usedPct} aria-valuemin={0} aria-valuemax={100}>
           <div className="tr-progress-fill" style={{ width: `${Math.min(100, kpis.usedPct)}%` }} />
         </div>
+        <div className="tr-cat-header-bar">
+          <span className="tr-cat-header-title">{t('تصنيفات مصاريف البيت', 'Expense categories')}</span>
+          <button
+            type="button"
+            className="tr-cat-add-btn"
+            onClick={() => {
+              setAddingCategoryInCard((v) => !v);
+              setNewCategoryDraft('');
+            }}
+          >
+            <FolderPlus size={14} />
+            <span>{t('إضافة تصنيف جديد', 'Add category')}</span>
+          </button>
+        </div>
+
+        {addingCategoryInCard && (
+          <form
+            className="tr-cat-add-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddCustomCategory(newCategoryDraft, false);
+            }}
+          >
+            <input
+              type="text"
+              value={newCategoryDraft}
+              onChange={(e) => setNewCategoryDraft(e.target.value)}
+              placeholder={t('اسم التصنيف الجديد (مثال: مطاعم، ألعاب أطفال، اشتراكات...)', 'New category name...')}
+              autoFocus
+            />
+            <button type="submit" className="aw-primary">
+              <Check size={14} />
+              <span>{t('إضافة', 'Add')}</span>
+            </button>
+            <button
+              type="button"
+              className="aw-secondary"
+              onClick={() => {
+                setAddingCategoryInCard(false);
+                setNewCategoryDraft('');
+              }}
+              aria-label={t('إغلاق', 'Close')}
+            >
+              <X size={14} />
+            </button>
+          </form>
+        )}
+
         <div className="tr-cat-summary-grid">
           <button
             type="button"
@@ -1233,17 +1367,32 @@ export function HouseholdExpensesTracker({
             <strong>{formatAmt(kpis.totalLogged, activeCurrency)} {activeCurrency}</strong>
           </button>
           {categoryBreakdown
-            .filter((cat) => cat.count > 0 || cat.id === 'car' || cat.id === 'groceries')
+            .filter((cat) => cat.isCustom || cat.count > 0 || cat.id === 'car' || cat.id === 'groceries')
             .map((cat) => (
-              <button
+              <div
                 key={cat.id}
-                type="button"
-                className={'tr-cat-summary-item' + (categoryFilter === cat.id ? ' is-active' : '')}
-                onClick={() => setCategoryFilter((prev) => (prev === cat.id ? 'all' : cat.id))}
+                className={'tr-cat-summary-card' + (categoryFilter === cat.id ? ' is-active' : '')}
               >
-                <span>{rtl ? cat.ar : cat.en}</span>
-                <strong>{formatAmt(cat.total, activeCurrency)} {activeCurrency}</strong>
-              </button>
+                <button
+                  type="button"
+                  className="tr-cat-summary-main"
+                  onClick={() => setCategoryFilter((prev) => (prev === cat.id ? 'all' : cat.id))}
+                >
+                  <span>{rtl ? cat.ar : cat.en}</span>
+                  <strong>{formatAmt(cat.total, activeCurrency)} {activeCurrency}</strong>
+                </button>
+                {cat.isCustom && (
+                  <button
+                    type="button"
+                    className="tr-cat-del-btn"
+                    title={t('حذف هذا التصنيف المخصص', 'Delete custom category')}
+                    aria-label={t('حذف التصنيف', 'Delete category')}
+                    onClick={() => handleDeleteCustomCategory(cat.id)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             ))}
         </div>
       </article>
@@ -1554,17 +1703,52 @@ export function HouseholdExpensesTracker({
             </label>
             <div className="aw-form-grid">
               <label>
-                {t('التصنيف', 'Category')}
+                <span className="tr-modal-cat-label-row">
+                  <span>{t('التصنيف', 'Category')}</span>
+                  <button
+                    type="button"
+                    className="tr-cat-inline-link"
+                    onClick={() => {
+                      setAddingCategoryInModal((v) => !v);
+                      setNewCategoryDraft('');
+                    }}
+                  >
+                    + {t('تصنيف جديد', 'New category')}
+                  </button>
+                </span>
                 <select
                   value={draftCategory}
-                  onChange={(e) => setDraftCategory(e.target.value as HouseholdCategoryId)}
+                  onChange={(e) => setDraftCategory(e.target.value)}
                 >
-                  {HOUSEHOLD_CATEGORIES.map((cat) => (
+                  {allCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {rtl ? `${cat.ar} (${cat.examples})` : cat.en}
+                      {rtl ? (cat.examples ? `${cat.ar} (${cat.examples})` : cat.ar) : cat.en}
                     </option>
                   ))}
                 </select>
+                {addingCategoryInModal && (
+                  <div className="tr-cat-add-row is-compact">
+                    <input
+                      type="text"
+                      value={newCategoryDraft}
+                      onChange={(e) => setNewCategoryDraft(e.target.value)}
+                      placeholder={t('اسم التصنيف الجديد...', 'New category name...')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomCategory(newCategoryDraft, true);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="aw-primary"
+                      onClick={() => handleAddCustomCategory(newCategoryDraft, true)}
+                    >
+                      <Check size={14} />
+                    </button>
+                  </div>
+                )}
               </label>
               <label>
                 {t('الكمية', 'Quantity')}
@@ -1799,9 +1983,9 @@ export function HouseholdExpensesTracker({
                       <select
                         className="tr-scan-cat-select"
                         value={item.category}
-                        onChange={(e) => updateScanItem(item.id, { category: e.target.value as HouseholdCategoryId })}
+                        onChange={(e) => updateScanItem(item.id, { category: e.target.value })}
                       >
-                        {HOUSEHOLD_CATEGORIES.map((cat) => (
+                        {allCategories.map((cat) => (
                           <option key={cat.id} value={cat.id}>
                             {rtl ? cat.ar : cat.en}
                           </option>
