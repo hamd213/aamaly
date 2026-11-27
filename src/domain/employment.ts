@@ -3,6 +3,7 @@ import {
   computeInstallmentOwnerAmounts,
   getUpcomingPropertyCharges,
   isCardFeeRecord,
+  isOrphanedGoalPlanRow,
   isZeroDebtCardRepaymentPlanRow,
   readCreditCardStore,
   resolveInstallmentOwnerShare,
@@ -530,12 +531,17 @@ export function computeEmploymentProjection(params: {
   const resolvedCardStore = cardStore ?? readCreditCardStore();
   const isExcludedZeroDebtPlan = (row: FinanceRecord) =>
     isZeroDebtCardRepaymentPlanRow(row, resolvedCardStore);
+  const goalRows = all.goals ?? [];
   const recurringCommitments = [
     ...(all.salary ?? []).filter(
-      row => !row.isDemo && row.plannerType === 'commitment' && !isExcludedZeroDebtPlan(row),
+      row =>
+        !row.isDemo &&
+        row.plannerType === 'commitment' &&
+        !isExcludedZeroDebtPlan(row) &&
+        !isOrphanedGoalPlanRow(row, goalRows),
     ),
     ...(all.commitments ?? []).filter(
-      row => !row.isDemo && !isExcludedZeroDebtPlan(row),
+      row => !row.isDemo && !isExcludedZeroDebtPlan(row) && !isOrphanedGoalPlanRow(row, goalRows),
     ),
   ];
   const activeAssets = (all.wealth ?? []).filter(row => !row.isDemo && row.status !== 'disposed');

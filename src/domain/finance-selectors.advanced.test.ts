@@ -11,7 +11,9 @@ import {
   computeCurrencyTotals,
   sumMoneyValues,
   computeSmartGoalPlans,
+  isOrphanedGoalPlanRow,
   removeDuplicateCardPlannerRows,
+  removeOrphanedGoalPlanRows,
   getUpcomingPropertyCharges,
   buildSyncedCardFeeCommitments,
   isCardFeeRecord,
@@ -32,6 +34,33 @@ describe('removeDuplicateCardPlannerRows', () => {
     ];
     expect(removeDuplicateCardPlannerRows(rows).map(row => row.id)).toEqual([
       'plan-row', 'legacy-plan', 'card-fee:warba:2026-12', 'rent',
+    ]);
+  });
+});
+
+describe('removeOrphanedGoalPlanRows', () => {
+  it('removes orphaned goal-savings rows (by sourceGoalId, goal-plan prefix, or legacy title) while keeping active goals and manual savings', () => {
+    const goals: FinanceRecord[] = [
+      { id: 'goal-active', title: 'صندوق الطوارئ', amount: '2000', currency: 'KWD', date: '2026-11-01', status: 'active' },
+    ];
+    const rows: FinanceRecord[] = [
+      { id: 'goal-plan-deleted-1', sourceGoalId: 'deleted-1', title: 'ادخار هدف: سيارة جديدة', category: 'ادخار', amount: '150', currency: 'KWD', date: '2026-11-01' },
+      { id: 'goal-plan-deleted-2', title: 'ادخار هدف: رحلة', category: 'ادخار', amount: '80', currency: 'KWD', date: '2026-11-01' },
+      { id: 'legacy-orphan-row', title: 'ادخار هدف: تشطيب شقة الاندلس', category: 'ادخار', amount: '250', currency: 'KWD', date: '2026-11-01' },
+      { id: 'goal-plan-goal-active', sourceGoalId: 'goal-active', title: 'ادخار هدف: صندوق الطوارئ', category: 'ادخار', amount: '120', currency: 'KWD', date: '2026-11-01' },
+      { id: 'manual-saving', title: 'ادخار شهري للطوارئ', category: 'ادخار', amount: '100', currency: 'KWD', date: '2026-11-01' },
+      { id: 'rent-row', title: 'إيجار السكن', category: 'سكن', amount: '220', currency: 'KWD', date: '2026-11-01' },
+    ];
+
+    expect(isOrphanedGoalPlanRow(rows[0], goals)).toBe(true);
+    expect(isOrphanedGoalPlanRow(rows[1], goals)).toBe(true);
+    expect(isOrphanedGoalPlanRow(rows[2], goals)).toBe(true);
+    expect(isOrphanedGoalPlanRow(rows[3], goals)).toBe(false);
+    expect(isOrphanedGoalPlanRow(rows[4], goals)).toBe(false);
+    expect(removeOrphanedGoalPlanRows(rows, goals).map(row => row.id)).toEqual([
+      'goal-plan-goal-active',
+      'manual-saving',
+      'rent-row',
     ]);
   });
 });

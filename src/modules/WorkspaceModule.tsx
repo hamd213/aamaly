@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -590,11 +590,15 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       const card = cardSummary.cards.find(item => item.id === match[1]);
       return Boolean(card && card.outstanding > 0.0005 && !card.hasRepaymentPlan);
     };
-    const commitmentRows = [...new Map([
-      ...(all.commitments || []).filter(row => row.plannerType !== 'income'),
-      ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
-      ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
-    ].filter(row => !row.isDemo && !isCardPrincipalPlanRow(row)).map(row => [row.id, row] as const)).values()];
+    const activeGoalsForProjection = (all.goals || []).filter(row => !row.isDemo) as unknown as FinanceRecord[];
+    const commitmentRows = removeOrphanedGoalPlanRows(
+      [...new Map([
+        ...(all.commitments || []).filter(row => row.plannerType !== 'income'),
+        ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
+        ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
+      ].filter(row => !row.isDemo && !isCardPrincipalPlanRow(row)).map(row => [row.id, row] as const)).values()] as unknown as FinanceRecord[],
+      activeGoalsForProjection,
+    ) as unknown as RecordItem[];
     for (const row of commitmentRows) {
       const recurrence = row.recurrence || 'once';
       const start = row.startDate || row.date;
@@ -661,7 +665,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       ));
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
-  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, all.goals, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
   const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
@@ -1273,24 +1277,36 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
     } catch { /* optional display preference */ }
   }, [salaryLineOrder, syncNow]);
+  const sanitizeWorkspaceRecords = (source: Record<string, RecordItem[]>, stripDemo = false) => {
+    const goalRows = (source.goals ?? []).filter(row => !row.isDemo) as unknown as FinanceRecord[];
+    const prunedIds: string[] = [];
+    const cleaned = Object.fromEntries(Object.entries(source).map(([key, rows]) => {
+      const baseRows = stripDemo ? rows.filter(row => !row.isDemo) : rows;
+      if (key !== 'commitments' && key !== 'salary') return [key, baseRows];
+      const noDupCards = removeDuplicateCardPlannerRows(baseRows as unknown as FinanceRecord[]);
+      const noOrphanGoals = removeOrphanedGoalPlanRows(noDupCards, goalRows);
+      if (noOrphanGoals.length !== noDupCards.length) {
+        const keptIds = new Set(noOrphanGoals.map(row => row.id));
+        for (const row of noDupCards) {
+          if (!keptIds.has(row.id) && row.id) prunedIds.push(row.id);
+        }
+      }
+      return [key, noOrphanGoals as unknown as RecordItem[]];
+    })) as Record<string, RecordItem[]>;
+    return { cleaned, prunedIds };
+  };
+  const initialPrunedIdsRef = useRef<string[]>([]);
   const [all, setAllState] = useState<Record<string, RecordItem[]>>(() => {
-    const current = readAll();
-    return Object.fromEntries(Object.entries(current).map(([key, rows]) => {
-      const cleanRows = rows.filter(row => !row.isDemo);
-      return [key, key === 'commitments' || key === 'salary' ? removeDuplicateCardPlannerRows(cleanRows as unknown as FinanceRecord[]) as unknown as RecordItem[] : cleanRows];
-    }));
+    const { cleaned, prunedIds } = sanitizeWorkspaceRecords(readAll(), true);
+    initialPrunedIdsRef.current = prunedIds;
+    return cleaned;
   });
   const skipMutationMetadataRef = useRef(false);
   const setAll = (update: Record<string, RecordItem[]> | ((previous: Record<string, RecordItem[]>) => Record<string, RecordItem[]>)) => {
     const now = new Date().toISOString();
     setAllState(previous => {
       const candidate = typeof update === 'function' ? update(previous) : update;
-      const next = Object.fromEntries(Object.entries(candidate).map(([key, rows]) => [
-        key,
-        key === 'commitments' || key === 'salary'
-          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
-          : rows,
-      ])) as Record<string, RecordItem[]>;
+      const { cleaned: next } = sanitizeWorkspaceRecords(candidate);
       if (JSON.stringify(next) === JSON.stringify(previous)) return previous;
       if (skipMutationMetadataRef.current) {
         skipMutationMetadataRef.current = false;
@@ -1579,9 +1595,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (!didMountWorkspaceRef.current) {
       didMountWorkspaceRef.current = true;
       lastAuditSnapshotRef.current = serialized;
-      // Persist the one-time card-ledger migration on first load so the removed duplicate
-      // planner rows do not reappear after a refresh or cloud restore.
+      // Persist one-time migrations (duplicate card rows & orphaned goal savings plans)
+      // on first load and tombstone pruned IDs so cloud sync does not resurrect them.
       try {
+        if (initialPrunedIdsRef.current.length) {
+          recordDeletedIds(initialPrunedIdsRef.current);
+          initialPrunedIdsRef.current = [];
+        }
         if (localStorage.getItem(STORAGE_KEY) !== serialized) {
           localStorage.setItem(STORAGE_KEY, serialized);
           localStorage.setItem('aamaly-demo-seeded-v1', 'yes');
@@ -1630,23 +1650,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [all]);
   useEffect(() => {
     const refreshFromLedger = () => {
-      const rawLatest = readAll();
-      const latest = Object.fromEntries(Object.entries(rawLatest).map(([key, rows]) => [
-        key,
-        key === 'commitments' || key === 'salary'
-          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
-          : rows,
-      ])) as Record<string, RecordItem[]>;
+      const { cleaned: latest, prunedIds } = sanitizeWorkspaceRecords(readAll());
+      if (prunedIds.length) recordDeletedIds(prunedIds);
       setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest);
     };
     const refreshFromCloud = () => {
-      const incomingRaw = readAll();
-      const incoming = Object.fromEntries(Object.entries(incomingRaw).map(([key, rows]) => [
-        key,
-        key === 'commitments' || key === 'salary'
-          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
-          : rows,
-      ])) as Record<string, RecordItem[]>;
+      const { cleaned: incoming, prunedIds } = sanitizeWorkspaceRecords(readAll());
+      if (prunedIds.length) recordDeletedIds(prunedIds);
       skipAuditSnapshotRef.current = JSON.stringify(incoming);
       skipMutationMetadataRef.current = true;
       setAll(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
@@ -2639,13 +2649,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     if (!window.confirm(text(c('هل تريد حذف هذا السجل؟','Delete this record?')))) return;
     if (section === 'goals') {
+      const expectedPlanId = 'goal-plan-' + record.id;
+      const normalizedTitle = String(record.title || '').trim().toLowerCase();
+      const matchesDeletedGoalPlan = (row: RecordItem) => {
+        if (row.sourceGoalId === record.id || row.id === expectedPlanId) return true;
+        const rowTitle = String(row.title || '').trim();
+        const match = rowTitle.match(/^(?:ادخار هدف|goal savings)\s*:\s*(.+)$/i);
+        return Boolean(match && match[1].trim().toLowerCase() === normalizedTitle);
+      };
+      const removedIds = new Set<string>([record.id, expectedPlanId]);
+      for (const row of [...(all.commitments ?? []), ...(all.salary ?? [])]) {
+        if (matchesDeletedGoalPlan(row)) removedIds.add(row.id);
+      }
+      recordDeletedIds([...removedIds]);
       setAll(prev => {
-        const linkedPlanIds = new Set((prev.commitments ?? []).filter(row => row.sourceGoalId === record.id).map(row => row.id));
+        const linkedPlanIds = new Set([
+          ...removedIds,
+          ...(prev.commitments ?? []).filter(matchesDeletedGoalPlan).map(row => row.id),
+          ...(prev.salary ?? []).filter(matchesDeletedGoalPlan).map(row => row.id),
+        ]);
         return {
           ...prev,
           goals: (prev.goals ?? []).filter(row => row.id !== record.id),
-          commitments: (prev.commitments ?? []).filter(row => row.sourceGoalId !== record.id),
-          salary: (prev.salary ?? []).filter(row => row.sourceGoalId !== record.id && !linkedPlanIds.has(row.id)),
+          commitments: (prev.commitments ?? []).filter(row => !matchesDeletedGoalPlan(row) && !linkedPlanIds.has(row.id)),
+          salary: (prev.salary ?? []).filter(row => !matchesDeletedGoalPlan(row) && !linkedPlanIds.has(row.id)),
+          money: (prev.money ?? []).filter(row => !(row.sourceSalaryId && linkedPlanIds.has(row.sourceSalaryId))),
         };
       });
       setNotice(text(c('تم حذف الهدف وخطة الادخار المرتبطة به من جدول الراتب.','Goal and its linked savings plan were removed from the salary plan.')));
@@ -4054,10 +4082,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         status: 'expected',
       }));
     const activeCardStore = readCreditCardStore();
-    const manualCommitmentItems = (all.commitments ?? [])
-      .filter(row => !row.isDemo && !isZeroDebtCardRepaymentPlanRow(row as unknown as FinanceRecord, activeCardStore))
-      .map(row => ({ ...row, plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
-    const salaryItemsRaw = [...new Map([...records.filter(r => !r.isDemo && !isZeroDebtCardRepaymentPlanRow(r as unknown as FinanceRecord, activeCardStore)), ...ledgerExpenseItems, ...manualCommitmentItems].map(r => [r.id, r] as const)).values()]
+    const activeGoalRows = (all.goals ?? []) as unknown as FinanceRecord[];
+    const manualCommitmentItems = removeOrphanedGoalPlanRows(
+      (all.commitments ?? [])
+        .filter(row => !row.isDemo && !isZeroDebtCardRepaymentPlanRow(row as unknown as FinanceRecord, activeCardStore)) as unknown as FinanceRecord[],
+      activeGoalRows,
+    ).map(row => ({ ...(row as unknown as RecordItem), plannerType: 'commitment' as const, plannerCategory: row.category || row.plannerCategory || 'أخرى', recurrence: row.recurrence || 'once', startDate: row.startDate || row.date, dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1, priority: row.priority || 'essential', status: row.status === 'paid' ? 'paid' : 'expected' }));
+    const salaryItemsRaw = [...new Map([
+      ...removeOrphanedGoalPlanRows(
+        records.filter(r => !r.isDemo && !isZeroDebtCardRepaymentPlanRow(r as unknown as FinanceRecord, activeCardStore)) as unknown as FinanceRecord[],
+        activeGoalRows,
+      ) as unknown as RecordItem[],
+      ...ledgerExpenseItems,
+      ...manualCommitmentItems,
+    ].map(r => [r.id, r] as const)).values()]
       .map(r => r.plannerType ? r : ({ ...r, plannerType: r.title.includes('راتب') ? 'income' as const : 'commitment' as const, recurrence: 'monthly' as const, startDate: r.date, dueDay: Number(r.date.slice(-2)) || 1 }))
       .map(convertSalaryItemToKwd);
     // The employment profile is the single source of truth for salary and annual leave.

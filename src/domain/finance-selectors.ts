@@ -304,6 +304,61 @@ export function removeDuplicateCardPlannerRows<T extends FinanceRecord>(rows: T[
   });
 }
 
+const GOAL_PLAN_TITLE_PREFIX_RE = /^(?:ادخار هدف|goal savings)\s*:\s*/i;
+
+/**
+ * Returns true when a commitment/salary planner row represents an adopted goal
+ * savings plan whose parent goal no longer exists in `goals`.
+ */
+export function isOrphanedGoalPlanRow(
+  row: FinanceRecord,
+  goals: readonly FinanceRecord[],
+): boolean {
+  const activeGoals = goals.filter(goal => !goal.isDemo);
+  const activeGoalIds = new Set(activeGoals.map(goal => String(goal.id)));
+  const activeGoalTitles = new Set(
+    activeGoals.map(goal => String(goal.title || '').trim().toLowerCase()).filter(Boolean),
+  );
+
+  if (row.sourceGoalId) {
+    return !activeGoalIds.has(String(row.sourceGoalId));
+  }
+
+  const rowId = String(row.id || '');
+  if (rowId.startsWith('goal-plan-')) {
+    const inferredGoalId = rowId.slice('goal-plan-'.length);
+    return !activeGoalIds.has(inferredGoalId);
+  }
+
+  const title = String(row.title || '').trim();
+  if (GOAL_PLAN_TITLE_PREFIX_RE.test(title)) {
+    const isSavingsCategory =
+      !row.category && !row.plannerCategory
+        ? true
+        : row.category === 'ادخار' || row.plannerCategory === 'ادخار';
+    if (isSavingsCategory) {
+      const goalTitle = title.replace(GOAL_PLAN_TITLE_PREFIX_RE, '').trim().toLowerCase();
+      if (goalTitle && !activeGoalTitles.has(goalTitle)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Removes orphaned goal-savings plan rows from `commitments` or `salary` when
+ * their parent goal has been deleted, while keeping active goal plans and
+ * unrelated manual savings commitments intact.
+ */
+export function removeOrphanedGoalPlanRows<T extends FinanceRecord>(
+  rows: T[],
+  goals: readonly FinanceRecord[],
+): T[] {
+  return rows.filter(row => !isOrphanedGoalPlanRow(row, goals));
+}
+
 export function buildSyncedCardFeeCommitments<T extends FinanceRecord>(
   rows: T[],
   cards: CreditCardAccountLite[],
