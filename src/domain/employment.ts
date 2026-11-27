@@ -615,12 +615,20 @@ export function computeEmploymentProjection(params: {
   };
 
   const endMonth = entitlements.employmentEndDate.slice(0, 7);
-  const leaveMonth = isValidIsoDate(profile.vacationStart) ? profile.vacationStart.slice(0, 7) : '';
-  const vacationDays = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
+  const primaryVacation = (profile.vacations || []).find(item =>
+    item.type === 'annual' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate
+  );
+  const leaveMonth = primaryVacation
+    ? primaryVacation.startDate.slice(0, 7)
+    : (isValidIsoDate(profile.vacationStart) ? profile.vacationStart.slice(0, 7) : '');
+  const vacationDays = Math.max(0, parseFlexibleNumber(primaryVacation?.days || profile.vacationDays || 0));
   const leaveMonthSalary =
     leaveMonth && leaveMonth <= endMonth
       ? entitlements.wage
       : 0;
+  const plannedLeavePay = primaryVacation && leaveMonth && leaveMonth <= endMonth
+    ? roundKwd(vacationDays * entitlements.dailyLeaveWage)
+    : 0;
 
   const recurringIncome = (all.salary ?? []).filter(
     row => !row.isDemo && row.plannerType === 'income',
@@ -674,6 +682,9 @@ export function computeEmploymentProjection(params: {
       }
     }
 
+    if (leaveMonth && month === leaveMonth && plannedLeavePay > 0) {
+      addCurrency(income, 'KWD', plannedLeavePay);
+    }
     if (endMonth && month === endMonth) {
       addCurrency(income, 'KWD', entitlements.totalEstimatedSettlement);
     }
