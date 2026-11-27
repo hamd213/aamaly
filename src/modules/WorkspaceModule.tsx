@@ -1506,6 +1506,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (changed) window.dispatchEvent(new Event('aamaly-workspace-updated'));
   }, [salaryDay]);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
+  const [goalPlanStartDates, setGoalPlanStartDates] = useState<Record<string, string>>({});
+  const [goalPlanConfirmation, setGoalPlanConfirmation] = useState('');
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'income' | 'commitment' | 'variance'>('all');
   const [editingVarianceKey, setEditingVarianceKey] = useState<string | null>(null);
   const [varianceActualDraft, setVarianceActualDraft] = useState('');
@@ -1727,8 +1729,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       })),
     };
   }, [all, availableBalances, egpToKwd, salaryDay]);
-  const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption) => {
-    const startDate = today();
+  const goalOptionCompletionDate = (option: SmartGoalOption, startDate: string) => {
+    if (option.months === null) return '';
+    const completionMonth = shiftYearMonth(startDate.slice(0, 7), Math.max(0, option.months - 1));
+    const [year, month] = completionMonth.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return `${completionMonth}-${String(lastDay).padStart(2, '0')}`;
+  };
+  const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption, startDate: string) => {
     const currency = plan.currency || 'KWD';
     const digits = currency === 'KWD' ? 3 : 2;
     const dueDay = Number(startDate.slice(-2)) || 1;
@@ -1737,7 +1745,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('لا يوجد فائض متاح لاعتماد هذه الخطة حالياً.','There is no available surplus to adopt this plan right now.')));
       return;
     }
-    const endMonth = option.months && option.months > 0 ? shiftYearMonth(startDate.slice(0, 7), option.months) : '';
+    const endMonth = option.months && option.months > 0 ? shiftYearMonth(startDate.slice(0, 7), Math.max(0, option.months - 1)) : '';
     const existing = (all.commitments ?? []).find(row => !row.isDemo && row.sourceGoalId === plan.goal.id);
     const tier = option.tier === 'comfortable' ? text(c('خطة مريحة','Comfortable plan')) : option.tier === 'cash_boosted' ? text(c('خطة معززة بالكاش','Cash-boosted plan')) : text(c('خطة متوازنة','Balanced plan'));
     const next: RecordItem = {
@@ -1757,7 +1765,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const exists = rows.some(row => row.id === next.id || row.sourceGoalId === plan.goal.id);
       return { ...prev, commitments: exists ? rows.map(row => row.id === next.id || row.sourceGoalId === plan.goal.id ? next : row) : [next, ...rows] };
     });
-    setNotice(text(c('تم اعتماد الخطة كالتزام ادخار متوقع. لم يتم خصم أي مبلغ من الحسابات.','The plan was added as an expected savings commitment. No money was deducted from any account.')));
+    const confirmation = text(c('تم اعتماد خطة ادخار «','Savings plan adopted: “')) + plan.goal.title + '» — ' + text(c('بداية من ','starting ')) + startDate + ' — ' + currencyFormat(String(next.amount), currency, language) + (oneTime ? '' : ' / ' + text(c('شهرياً','month'))) + '. ' + text(c('تمت إضافتها إلى جدول الالتزامات والادخار.','Added to the commitments and savings table.'));
+    setGoalPlanConfirmation(confirmation);
+    setNotice(text(c('تم اعتماد الخطة وإضافتها إلى جدول الالتزامات والادخار.','Plan adopted and added to the commitments and savings table.')));
   };
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
@@ -6048,6 +6058,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </div>
           </div>
 
+          {goalPlanConfirmation && <p className="gp-plan-status is-good" role="status" aria-live="polite">✓ {goalPlanConfirmation}</p>}
           {goalPlanning.plans.length ? (
             <div className="gp-plan-list">
               {goalPlanning.plans.map(plan => (
@@ -6078,14 +6089,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       ? <>{text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))}<bdi dir="ltr">{currencyFormat(String(plan.shortfallMonthly),plan.currency,language)}</bdi></>
                       : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}
                   </p>
+                  <label className="gp-start-date-field">{text(c('تاريخ بداية الادخار','Savings start date'))}<input type="date" value={goalPlanStartDates[plan.goal.id] || today()} onChange={event => setGoalPlanStartDates(prev => ({ ...prev, [plan.goal.id]: event.target.value }))}/></label>
                   <div className="gp-plan-options-summary">
                     {plan.options.map((opt) => (
                       <div className="gp-option-line" key={opt.tier}>
                         <strong>{text(c(opt.tier==='comfortable'?'المريحة':opt.tier==='cash_boosted'?'المعززة':'المتوازنة',opt.tier==='comfortable'?'Comfortable':opt.tier==='cash_boosted'?'Cash-boosted':'Balanced'))}:</strong>{' '}
                         <bdi dir="ltr">{currencyFormat(String(opt.monthlyContribution),plan.currency,language)}</bdi>/{text(c('شهر','mo'))}
                         {opt.upfrontFromCash > 0 ? <> (+<bdi dir="ltr">{currencyFormat(String(opt.upfrontFromCash),plan.currency,language)}</bdi> {text(c('دفعة كاش','upfront'))})</> : null}
-                        {' · '}{text(c('ينتهي متوقعاً','Est. completion'))}: {opt.estimatedCompletion
-                          ? new Date(Number(opt.estimatedCompletion.slice(0,4)), Number(opt.estimatedCompletion.slice(5,7)), 0).toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })
+                        {' · '}{text(c('ينتهي متوقعاً','Est. completion'))}: {goalOptionCompletionDate(opt, goalPlanStartDates[plan.goal.id] || today())
+                          ? new Date(goalOptionCompletionDate(opt, goalPlanStartDates[plan.goal.id] || today()) + 'T12:00:00').toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })
                           : text(c('غير محدد لعدم وجود فائض','Not available: no surplus'))}
                         {opt.estimatedCompletion && plan.deadline ? (opt.estimatedCompletion <= plan.deadline.slice(0,7)
                           ? ' · ' + text(c('قبل الموعد المطلوب','Before deadline'))
@@ -6100,7 +6112,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         type="button"
                         className={'gp-adopt-btn' + (option.tier === 'balanced' ? ' is-primary' : '')}
                         disabled={option.monthlyContribution<=0&&option.upfrontFromCash<=0}
-                        onClick={()=>adoptGoalPlan(plan,option)}
+                        onClick={()=>adoptGoalPlan(plan,option,goalPlanStartDates[plan.goal.id] || today())}
                       >
                         {text(c('اعتماد ','Adopt '))}{text(c(option.tier==='comfortable'?'المريحة':option.tier==='cash_boosted'?'المعززة':'المتوازنة',option.tier==='comfortable'?'comfortable':option.tier==='cash_boosted'?'cash-boosted':'balanced'))}
                       </button>
