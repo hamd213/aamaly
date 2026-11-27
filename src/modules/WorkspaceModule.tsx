@@ -1508,6 +1508,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
   const [goalPlanStartDates, setGoalPlanStartDates] = useState<Record<string, string>>({});
   const [goalPlanConfirmation, setGoalPlanConfirmation] = useState('');
+  const [goalPlanMonthlyAmounts, setGoalPlanMonthlyAmounts] = useState<Record<string, string>>({});
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'income' | 'commitment' | 'variance'>('all');
   const [editingVarianceKey, setEditingVarianceKey] = useState<string | null>(null);
   const [varianceActualDraft, setVarianceActualDraft] = useState('');
@@ -6090,6 +6091,33 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}
                   </p>
                   <label className="gp-start-date-field">{text(c('تاريخ بداية الادخار','Savings start date'))}<input type="date" value={goalPlanStartDates[plan.goal.id] || today()} onChange={event => setGoalPlanStartDates(prev => ({ ...prev, [plan.goal.id]: event.target.value }))}/></label>
+                  <div className="gp-custom-amount-field">
+                    <label>{text(c('مبلغ الادخار الشهري من اختيارك','Your own monthly savings amount'))}
+                      <input type="number" min="0" step={plan.currency === 'KWD' ? '0.001' : '0.01'} inputMode="decimal"
+                        value={goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || '')}
+                        onChange={event => setGoalPlanMonthlyAmounts(prev => ({ ...prev, [plan.goal.id]: event.target.value }))}
+                        placeholder={String(plan.monthlyAmount || 0)}/>
+                    </label>
+                    <small>{text(c('تقدر تختار مبلغ أقل أو أكبر من المقترح. تاريخ الإنجاز هيتحسب تلقائياً حسب المبلغ.','Choose an amount below or above the suggestion. The estimated completion date updates automatically.'))}</small>
+                    {(() => {
+                      const customAmount = parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0));
+                      const customMonths = customAmount > 0 ? Math.ceil(plan.remaining / customAmount) : null;
+                      const customOption: SmartGoalOption = { tier: 'balanced', upfrontFromCash: 0, monthlyContribution: customAmount, months: customMonths, estimatedCompletion: customMonths === null ? null : shiftYearMonth((goalPlanStartDates[plan.goal.id] || today()).slice(0, 7), Math.max(0, customMonths - 1)) };
+                      const customEnd = goalOptionCompletionDate(customOption, goalPlanStartDates[plan.goal.id] || today());
+                      return <small className="gp-custom-completion">{text(c('الإنجاز المتوقع بالمبلغ المختار: ','Estimated completion with your amount: '))}{customEnd ? new Date(customEnd + 'T12:00:00').toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' }) : text(c('أدخل مبلغاً أكبر من صفر','Enter an amount above zero'))}</small>;
+                    })()}
+                    <button type="button" className="gp-adopt-btn is-primary"
+                      disabled={parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0)) <= 0 || plan.remaining <= 0}
+                      onClick={() => {
+                        const customAmount = parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0));
+                        const customMonths = Math.ceil(plan.remaining / customAmount);
+                        const startDate = goalPlanStartDates[plan.goal.id] || today();
+                        const customOption: SmartGoalOption = { tier: 'balanced', upfrontFromCash: 0, monthlyContribution: customAmount, months: customMonths, estimatedCompletion: shiftYearMonth(startDate.slice(0, 7), Math.max(0, customMonths - 1)) };
+                        adoptGoalPlan(plan, customOption, startDate);
+                      }}>
+                      {text(c('اعتماد المبلغ الذي اخترته','Adopt my chosen amount'))}
+                    </button>
+                  </div>
                   <div className="gp-plan-options-summary">
                     {plan.options.map((opt) => (
                       <div className="gp-option-line" key={opt.tier}>
