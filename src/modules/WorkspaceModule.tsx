@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -1216,7 +1216,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [salaryLineOrder, syncNow]);
   const [all, setAllState] = useState<Record<string, RecordItem[]>>(() => {
     const current = readAll();
-    return Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, rows.filter(row => !row.isDemo)]));
+    return Object.fromEntries(Object.entries(current).map(([key, rows]) => {
+      const cleanRows = rows.filter(row => !row.isDemo);
+      return [key, key === 'commitments' || key === 'salary' ? removeDuplicateCardPlannerRows(cleanRows as unknown as FinanceRecord[]) as unknown as RecordItem[] : cleanRows];
+    }));
   });
   const skipMutationMetadataRef = useRef(false);
   const setAll = (update: Record<string, RecordItem[]> | ((previous: Record<string, RecordItem[]>) => Record<string, RecordItem[]>)) => {
@@ -1557,7 +1560,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest);
     };
     const refreshFromCloud = () => {
-      const incoming = readAll();
+      const incomingRaw = readAll();
+      const incoming = Object.fromEntries(Object.entries(incomingRaw).map(([key, rows]) => [
+        key,
+        key === 'commitments' || key === 'salary'
+          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
+          : rows,
+      ])) as Record<string, RecordItem[]>;
       skipAuditSnapshotRef.current = JSON.stringify(incoming);
       skipMutationMetadataRef.current = true;
       setAll(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
