@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
+import { computeEmploymentEntitlements, computeEmploymentLeaveBreakdown, computeNextResignationMilestone, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate, KUWAIT_OFFICIAL_HOLIDAYS, type EmploymentLeaveRecord } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -282,6 +282,14 @@ type EmploymentProfile = {
   travelDate: string;
   serviceStartDate: string;
   wage: string;
+  basicSalary: string;
+  fixedAllowances: string;
+  employeeName: string;
+  companyName: string;
+  department: string;
+  jobTitle: string;
+  leaves: EmploymentLeaveRecord[];
+  officialHolidayDates: string[];
   contractType: 'unlimited' | 'fixed';
   terminationReason: 'resignation' | 'expiry' | 'employer';
   noticeMonthsServed: string;
@@ -294,13 +302,29 @@ type EmploymentProfile = {
 };
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
-  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0'
+  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '',
+  employeeName: 'محمد حمدي', companyName: 'بلو دولفن', department: '', jobTitle: 'مدير حسابات',
+  leaves: [], officialHolidayDates: KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+  contractType: 'unlimited', terminationReason: 'resignation', noticeMonthsServed: '3',
+  leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0'
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
     const saved = localStorage.getItem(EMPLOYMENT_PROFILE_KEY);
-    return saved ? { ...defaultEmploymentProfile(), ...(JSON.parse(saved) as Partial<EmploymentProfile>) } : defaultEmploymentProfile();
+    if (!saved) return defaultEmploymentProfile();
+    const parsed = JSON.parse(saved) as Partial<EmploymentProfile>;
+    const merged = { ...defaultEmploymentProfile(), ...parsed };
+    if (!Array.isArray(parsed.leaves) && merged.vacationStart && merged.vacationEnd) {
+      merged.leaves = [{
+        id: 'legacy-leave-' + merged.vacationStart + '-' + merged.vacationEnd,
+        kind: 'annual',
+        startDate: merged.vacationStart,
+        endDate: merged.vacationEnd,
+      }];
+    }
+    if (!Array.isArray(merged.leaves)) merged.leaves = [];
+    if (!Array.isArray(merged.officialHolidayDates)) merged.officialHolidayDates = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
+    return merged;
   } catch { return defaultEmploymentProfile(); }
 };
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
@@ -329,10 +353,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const [coreEditing, setCoreEditing] = useState(() => {
     const initial = readEmploymentProfile();
     return !(initial.serviceStartDate && (initial.wage || detectedSalary > 0));
-  });
-  const [showVacationDates, setShowVacationDates] = useState(() => {
-    const initial = readEmploymentProfile();
-    return Boolean(initial.vacationStart || initial.vacationEnd || parseFlexibleNumber(initial.vacationDays || 0) > 0);
   });
   const skipProfileWriteRef = useRef(true);
   useEffect(() => {
@@ -371,11 +391,26 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
       return next;
     });
-  const clearVacationDates = () => setProfile(prev => ({
+  const addLeaveRecord = () => setProfile(prev => ({
     ...prev,
-    vacationStart: '',
-    vacationEnd: '',
-    vacationDays: '0',
+    leaves: [...(prev.leaves || []), {
+      id: 'leave-' + Date.now(),
+      kind: 'annual',
+      startDate: '',
+      endDate: '',
+      reason: '',
+      notes: '',
+    }],
+    updatedAt: new Date().toISOString(),
+  }));
+  const updateLeaveRecord = (id: string, patch: Partial<EmploymentLeaveRecord>) => setProfile(prev => ({
+    ...prev,
+    leaves: (prev.leaves || []).map(item => item.id === id ? { ...item, ...patch } : item),
+    updatedAt: new Date().toISOString(),
+  }));
+  const removeLeaveRecord = (id: string) => setProfile(prev => ({
+    ...prev,
+    leaves: (prev.leaves || []).filter(item => item.id !== id),
     updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
@@ -581,13 +616,15 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     contractType: profile.contractType,
     separationType: (effectiveTerminationReason === 'employer' ? 'employer_termination' : effectiveTerminationReason === 'expiry' ? 'contract_expiry' : 'resignation') as 'resignation' | 'employer_termination' | 'contract_expiry',
     monthlyWage: profile.wage,
-    basicSalary: '',
-    fixedAllowances: '',
+    basicSalary: profile.basicSalary,
+    fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
     leaveBalanceDate: profile.leaveBalanceDate,
     vacationStart: profile.vacationStart,
     vacationEnd: profile.vacationEnd,
     vacationDays: profile.vacationDays,
+    leaves: profile.leaves,
+    officialHolidayDates: profile.officialHolidayDates,
     noticeMonths: '3',
     noticeWorkedMonths: profile.noticeMonthsServed,
     targetEndDate: employmentEndDate,
@@ -611,8 +648,6 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
   const visibleWarnings = entitlements.validationWarnings.filter(w =>
     w.code !== 'invalid_wage' || Boolean(profile.wage.trim())
   );
-  const vacationDaysEntered = Math.max(0, parseFlexibleNumber(profile.vacationDays || 0));
-  const vacationDaysIgnoredHint = vacationDaysEntered > 0 && !isValidIsoDate(profile.vacationStart);
   const projectedCash: Record<string, number> = { ...cash };
   for (const [cur, amount] of Object.entries(projection.income)) addCurrency(projectedCash, cur, amount);
   for (const [cur, amount] of Object.entries(projection.dueCommitments)) addCurrency(projectedCash, cur, -amount);
@@ -785,6 +820,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <strong>{profile.serviceStartDate || '—'}</strong>
           </div>
           <div className="eos-summary-item">
+            <span>{text('الراتب الأساسي','Basic salary')}</span>
+            <strong className="eos-num">{parseFlexibleNumber(profile.basicSalary || 0) > 0 ? format(parseFlexibleNumber(profile.basicSalary), 'KWD') : '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
+            <span>{text('إجمالي البدلات','Total allowances')}</span>
+            <strong className="eos-num">{parseFlexibleNumber(profile.fixedAllowances || 0) > 0 ? format(parseFlexibleNumber(profile.fixedAllowances), 'KWD') : '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
             <span>{text('الأجر الشهري الشامل','Monthly wage')}</span>
             <strong className="eos-num">{wage > 0 ? format(wage, 'KWD') : '—'}</strong>
           </div>
@@ -809,6 +852,30 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
               )}
             </span>
             <input inputMode="decimal" value={profile.wage} onChange={e => update('wage', e.target.value)} placeholder="1290.000" />
+          </label>
+          <label className="eos-field">
+            <span>{text('الراتب الأساسي (د.ك)','Basic salary (KWD)')}</span>
+            <input inputMode="decimal" value={profile.basicSalary} onChange={e => update('basicSalary', e.target.value)} placeholder="0.000" />
+          </label>
+          <label className="eos-field">
+            <span>{text('إجمالي البدلات (د.ك)','Total allowances (KWD)')}</span>
+            <input inputMode="decimal" value={profile.fixedAllowances} onChange={e => update('fixedAllowances', e.target.value)} placeholder="0.000" />
+          </label>
+          <label className="eos-field">
+            <span>{text('اسم الموظف','Employee name')}</span>
+            <input value={profile.employeeName} onChange={e => update('employeeName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الشركة','Company')}</span>
+            <input value={profile.companyName} onChange={e => update('companyName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الإدارة / القسم','Department')}</span>
+            <input value={profile.department} onChange={e => update('department', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('المسمى الوظيفي','Job title')}</span>
+            <input value={profile.jobTitle} onChange={e => update('jobTitle', e.target.value)} />
           </label>
           <label className="eos-field eos-field-full">
             <span>{text('نوع العقد','Contract type')}</span>
@@ -871,19 +938,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
           <p>{text('الاستحقاق يُحسب بواقع 30 يوماً سنوياً من تاريخ آخر رصيد HR مسجّل','Accrues at 30 days/year from your recorded HR balance date')}</p>
         </div>
-        <button
-          type="button"
-          className="eos-btn-secondary"
-          onClick={() => {
-            if (showVacationDates) {
-              clearVacationDates();
-              setShowVacationDates(false);
-            } else {
-              setShowVacationDates(true);
-            }
-          }}
-        >
-          {showVacationDates ? text('إزالة إجازة مخططة','Clear leave dates') : text('إضافة إجازة مخططة','Plan vacation')}
+        <button type="button" className="eos-btn-secondary" onClick={addLeaveRecord}>
+          {text('إضافة إجازة','Add leave')}
         </button>
       </div>
       <div className="eos-form-grid">
@@ -895,26 +951,43 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
           <span>{text('تاريخ الرصيد المسجّل','Balance reference date')}</span>
           <input type="date" value={profile.leaveBalanceDate} onChange={e => update('leaveBalanceDate', e.target.value)} />
         </label>
-        {showVacationDates && <>
-          <label className="eos-field">
-            <span>{text('بداية الإجازة','Vacation start')}</span>
-            <input type="date" value={profile.vacationStart} onChange={e => update('vacationStart', e.target.value)} />
-          </label>
-          <label className="eos-field">
-            <span>{text('تاريخ العودة','Return date')}</span>
-            <input type="date" value={profile.vacationEnd} onChange={e => update('vacationEnd', e.target.value)} />
-          </label>
-          <label className="eos-field eos-field-full">
-            <span>{text('أيام الإجازة المخصومة من الرصيد (تُحسب تلقائياً ويمكن تعديلها)','Leave days deducted (auto-calculated, editable)')}</span>
-            <input inputMode="numeric" value={profile.vacationDays} onChange={e => update('vacationDays', e.target.value)} />
-          </label>
-        </>}
+        {(profile.leaves || []).map((leave, index) => (
+          <div className="eos-field-full eos-leave-record" key={leave.id}>
+            <div className="eos-card-head">
+              <strong>{text('الإجازة رقم ','Leave #')}{index + 1}</strong>
+              <button type="button" className="eos-inline-link" onClick={() => removeLeaveRecord(leave.id)}>{text('حذف الإجازة','Remove leave')}</button>
+            </div>
+            <div className="eos-form-grid">
+              <label className="eos-field">
+                <span>{text('نوع الإجازة','Leave type')}</span>
+                <select value={leave.kind} onChange={e => updateLeaveRecord(leave.id, { kind: e.target.value as EmploymentLeaveRecord['kind'] })}>
+                  <option value="annual">{text('إجازة سنوية','Annual leave')}</option>
+                  <option value="official">{text('عطلة رسمية مدفوعة','Paid official holiday')}</option>
+                </select>
+              </label>
+              <label className="eos-field">
+                <span>{text('تاريخ البداية','Start date')}</span>
+                <input type="date" value={leave.startDate} onChange={e => updateLeaveRecord(leave.id, { startDate: e.target.value })} />
+              </label>
+              <label className="eos-field">
+                <span>{text('تاريخ العودة','Return date')}</span>
+                <input type="date" value={leave.endDate} onChange={e => updateLeaveRecord(leave.id, { endDate: e.target.value })} />
+              </label>
+              <label className="eos-field">
+                <span>{text('سبب الإجازة','Leave reason')}</span>
+                <input value={leave.reason || ''} onChange={e => updateLeaveRecord(leave.id, { reason: e.target.value })} />
+              </label>
+              <label className="eos-field eos-field-full">
+                <span>{text('ملاحظات','Notes')}</span>
+                <input value={leave.notes || ''} onChange={e => updateLeaveRecord(leave.id, { notes: e.target.value })} />
+              </label>
+            </div>
+          </div>
+        ))}
+        {(!profile.leaves || profile.leaves.length === 0) && (
+          <p className="eos-field-hint">{text('لا توجد إجازات مسجلة. أضف كل إجازة كسجل مستقل.','No leave records yet. Add each leave as a separate record.')}</p>
+        )}
       </div>
-      {vacationDaysIgnoredHint && (
-        <p className="eos-field-hint">
-          {text('أدخل تاريخ بداية الإجازة حتى تُخصم هذه الأيام تلقائياً من الرصيد المتبقي.','Enter a vacation start date so these days are deducted from your projected balance.')}
-        </p>
-      )}
     </section>
 
     {visibleWarnings.length > 0 && (
