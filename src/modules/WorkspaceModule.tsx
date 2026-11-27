@@ -3944,8 +3944,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const raw = localStorage.getItem(EMPLOYMENT_PROFILE_STORAGE_KEY);
       const saved = raw ? JSON.parse(raw) as Record<string, unknown> : null;
       if (saved) {
-        const basic = Math.max(0, parseFlexibleNumber(saved.basicSalary || 0));
-        const allowances = Math.max(0, parseFlexibleNumber(saved.fixedAllowances || 0));
+        const basic = Math.max(0, parseFlexibleNumber(String(saved.basicSalary ?? 0)));
+        const allowances = Math.max(0, parseFlexibleNumber(String(saved.fixedAllowances ?? 0)));
         const totalWage = sumMoneyValues([basic, allowances]);
         const serviceStart = isValidIsoDate(String(saved.serviceStartDate || '')) ? String(saved.serviceStartDate) : today();
         const leaveStart = String(saved.vacationStart || '');
