@@ -4667,11 +4667,29 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return parseFlexibleNumber(row.amount || 0);
     };
     const projectionRows = projectionCurrencies.map(currency => {
-      let opening = (all.money ?? []).filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency).reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0);
+      const projectedMonthSet = new Set(projectionMonths);
+      const linkedPostedSalaryMoves = (all.money ?? []).filter(move =>
+        !move.isDemo &&
+        move.sourceSalaryId &&
+        move.status !== 'pending' &&
+        move.currency === currency &&
+        (projectedMonthSet.has(move.sourceSalaryMonth || '') ||
+          (!move.sourceSalaryMonth && projectedMonthSet.has((move.date || '').slice(0, 7))))
+      );
+      // The live bank balance already includes posted salary-plan movements. Reverse
+      // those movements from the starting figure so they remain visible in their
+      // own income/commitment rows instead of being absorbed into "opening balance".
+      const postedSalaryDelta = linkedPostedSalaryMoves.reduce((sum, move) => {
+        const amount = parseFlexibleNumber(move.amount || 0);
+        return sum + (move.kind === 'income' ? amount : move.kind === 'expense' ? -amount : 0);
+      }, 0);
+      let opening = (all.money ?? [])
+        .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
+        .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
       const months = projectionMonths.map((month, idx) => {
         const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
-        const income = items.filter(row => row.plannerType === 'income' && !(row.status === 'received' && row.accountId)).reduce((sum, row) => sum + effectiveRowAmount(row), 0);
-        const expenses = items.filter(row => row.plannerType === 'commitment' && !(row.status === 'paid' && row.accountId)).reduce((sum, row) => sum + effectiveRowAmount(row), 0);
+        const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
+        const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const closing = opening + income - expenses;
         const result = { month, opening, income, expenses, closing };
         opening = closing;
@@ -4699,8 +4717,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           detail: group.category,
           kind: targetType === 'income' ? 'income-item' as const : 'expense-item' as const,
           values: row.months.map((_, index) => {
-            const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key)
-              .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+            const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key);
             if (!matching.length) return null;
             const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
             return Math.abs(total) < 0.0005 ? null : total;
@@ -4719,7 +4736,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           values: row.months.map((_, index) => {
             const matching = projectionItemsByMonth[index].filter(candidate =>
               candidate.currency === row.currency && candidate.plannerType === 'income' && candidate.sourceSalaryId === 'eos-profile'
-            ).filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+            );
             if (!matching.length) return null;
             const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
             return Math.abs(total) < 0.0005 ? null : total;
@@ -4830,8 +4847,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               kind: 'income-item' as const,
               currency: line.currency,
               values: projectionMonths.map((_, index) => {
-                const matching = projectionItemsByMonth[index].filter(candidate => candidate.id === item.id && candidate.plannerType === 'income')
-                  .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+                const matching = projectionItemsByMonth[index].filter(candidate => candidate.id === item.id && candidate.plannerType === 'income');
                 return matching.length ? matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0) : null;
               }),
             })).filter(detail => detail.values.some(value => value !== null && Math.abs(value) >= 0.0005));
