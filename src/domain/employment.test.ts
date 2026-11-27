@@ -170,6 +170,25 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     expect(underSixMonths.validationWarnings.some(w => w.code === 'leave_eligibility_under_6_months')).toBe(true);
   });
 
+  it('supports multiple annual leave records, excludes Fridays, and keeps official holidays paid without deducting annual balance', () => {
+    const result = computeEmploymentEntitlements(
+      makeProfile({
+        annualLeaveBalance: '20',
+        leaveBalanceDate: '2026-11-01',
+        targetEndDate: '2026-12-31',
+        vacations: [
+          { id: 'annual-1', type: 'annual', startDate: '2026-11-05', endDate: '2026-11-08', days: '3' },
+          { id: 'official-1', type: 'official', startDate: '2026-11-25', endDate: '2026-11-26', days: '2' },
+          { id: 'annual-2', type: 'annual', startDate: '2026-12-03', endDate: '2026-12-06', days: '3' },
+        ],
+      }),
+      '2026-11-24',
+    );
+    // Nov 5-8 includes Friday Nov 6, so only 3 days count; Dec 3-6 includes Friday Dec 4, so only 3 count.
+    expect(result.leaveDaysUsed).toBe(6);
+    expect(result.projectedLeaveDays).toBeGreaterThan(14);
+  });
+
   it('emits structured validation warnings for reversed dates and negative inputs', () => {
     const invalid = computeEmploymentEntitlements(
       makeProfile({
