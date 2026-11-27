@@ -202,6 +202,13 @@ export function computeEmploymentLeaveBreakdown(
   officialHolidayDates: string[] = KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
 ): EmploymentLeaveBreakdown[] {
   const holidaySet = new Set(officialHolidayDates.filter(isValidIsoDate));
+  const explicitOfficialDates = new Set<string>();
+  leaves.filter(leave => leave.kind === 'official' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate)
+    .forEach(leave => {
+      const days = dateDaysBetween(leave.startDate, leave.endDate) + 1;
+      for (let offset = 0; offset < days; offset++) explicitOfficialDates.add(addDaysToIsoDate(leave.startDate, offset));
+    });
+  const countedAnnualLeaveDates = new Set<string>();
   return leaves.map(leave => {
     if (!isValidIsoDate(leave.startDate) || !isValidIsoDate(leave.endDate) || leave.endDate < leave.startDate) {
       return { id: leave.id, kind: leave.kind, totalCalendarDays: 0, fridaysExcluded: 0, officialHolidays: 0, annualLeaveDays: 0, paidDays: 0, officialHolidayNames: [] };
@@ -212,13 +219,11 @@ export function computeEmploymentLeaveBreakdown(
     let annualLeaveDays = 0;
     let paidDays = 0;
     const officialHolidayNames: string[] = [];
-    const cursor = leave.startDate;
-    const excludedFromAnnual = new Set<string>();
     for (let offset = 0; offset < totalCalendarDays; offset++) {
-      const date = addDaysToIsoDate(cursor, offset);
+      const date = addDaysToIsoDate(leave.startDate, offset);
       const weekday = new Date(date + 'T12:00:00').getDay();
       const isFriday = weekday === 5;
-      const isHoliday = holidaySet.has(date) || leave.kind === 'official';
+      const isHoliday = holidaySet.has(date) || explicitOfficialDates.has(date) || leave.kind === 'official';
       if (isFriday) fridaysExcluded++;
       if (isHoliday) {
         officialHolidays++;
@@ -226,12 +231,12 @@ export function computeEmploymentLeaveBreakdown(
         const holidayName = holiday?.name || 'عطلة رسمية مدفوعة';
         if (!officialHolidayNames.includes(holidayName)) officialHolidayNames.push(holidayName);
       }
-      if (isFriday || isHoliday) excludedFromAnnual.add(date);
+      if (leave.kind === 'annual' && !isFriday && !isHoliday && !countedAnnualLeaveDates.has(date)) {
+        countedAnnualLeaveDates.add(date);
+        annualLeaveDays++;
+      }
       if (!isFriday || isHoliday) paidDays++;
     }
-    annualLeaveDays = leave.kind === 'annual'
-      ? Math.max(0, totalCalendarDays - excludedFromAnnual.size)
-      : 0;
     return { id: leave.id, kind: leave.kind, totalCalendarDays, fridaysExcluded, officialHolidays, annualLeaveDays, paidDays, officialHolidayNames };
   });
 }
