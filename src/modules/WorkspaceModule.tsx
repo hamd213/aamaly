@@ -593,7 +593,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
-    if (cardSummary.totalDue > 0) addDetail(commitmentDetails, 'credit-card-due', text('مستحقات البطاقات الائتمانية','Credit card dues'), text('إجمالي المستحق الحالي','Current amount due'), 'KWD', cardSummary.totalDue);
+    // Keep the total in the KPI, but expose the per-card contribution in the breakdown
+    // so unexpected active cards or amounts can be traced without changing any ledger data.
+    cardSummary.cards
+      .filter(card => card.active && card.due > 0.0005)
+      .forEach(card => addDetail(
+        commitmentDetails,
+        'credit-card-due:' + card.id,
+        text('مستحق بطاقة ','Card due: ') + card.bank,
+        text('المستحق المباشر بعد خصم أصل الجداول النشطة','Direct due after active scheduled principal'),
+        'KWD',
+        card.due
+      ));
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
   }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
@@ -1022,6 +1033,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
                   <td className="eos-col-basis">
                     {formatNum(entitlements.leaveBalanceAtRef, 1)} + {formatNum(entitlements.accruedSinceRef, 1)}
                     {entitlements.leaveDaysUsed > 0 ? ` − ${formatNum(entitlements.leaveDaysUsed, 1)}` : ''} = {formatNum(remainingLeave, 1)} {text('يوم','d')}
+                    <small>{text('قيمة اليوم للإجازات: ','Leave daily rate: ')}{formatNum(entitlements.dailyLeaveWage)} {text('د.ك (الأساسي ÷ 26)','KWD (basic ÷ 26)')}</small>
                   </td>
                   <td>{formatNum(leaveCash)}</td>
                 </tr>
