@@ -1119,7 +1119,9 @@ export function readCreditCardStore(): CreditCardStore {
 
 export function getActiveCardRepaymentPlanRows(cardId: string, rows: FinanceRecord[] = []): FinanceRecord[] {
   const cardPrefix = `credit-card-obligation:${cardId}:`;
-  return rows.filter(row => {
+  const uniqueRows = new Map<string, FinanceRecord>();
+  rows.forEach(row => uniqueRows.set(row.id, row));
+  return [...uniqueRows.values()].filter(row => {
     if (row.status === 'paid' || row.status === 'completed' || isCardFeeRecord(row)) return false;
     const related = String(row.related || '');
     const scheduleId = String(row.scheduleId || '');
