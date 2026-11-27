@@ -4775,7 +4775,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           planningMonth,
           itemHeader: text(c('البند','Item')),
           months: projectionMonths,
-          lines: orderedProjectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          lines: orderedProjectionTableLines.flatMap(line => {
+            const baseLine = { label: line.label, kind: line.kind, values: line.values, currency: line.currency };
+            if (line.key !== 'detail-eos-profile-payroll') return [baseLine];
+            const payrollItems = [...new Map(projectionItemsByMonth.flat()
+              .filter(item => item.sourceSalaryId === 'eos-profile' && item.plannerType === 'income')
+              .map(item => [item.id, item] as const)).values()];
+            const detailLines = payrollItems.map(item => ({
+              label: '  • ' + item.title,
+              kind: 'income-item' as const,
+              currency: line.currency,
+              values: projectionMonths.map((_, index) => {
+                const matching = projectionItemsByMonth[index].filter(candidate => candidate.id === item.id && candidate.plannerType === 'income')
+                  .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+                return matching.length ? matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0) : null;
+              }),
+            })).filter(detail => detail.values.some(value => value !== null && Math.abs(value) >= 0.0005));
+            return [baseLine, ...detailLines];
+          }),
           formatValue: plannerAmount,
           note: budgetNote,
           rtl,
