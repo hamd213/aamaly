@@ -3968,7 +3968,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             dueDay: salaryDay, priority: 'essential', sourceSalaryId: 'eos-profile',
           });
         }
-        const officialLeaveRanges = salaryLeaveEntries.filter(item => item.type === 'official' && isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate));
         const leaveMonths = new Set<string>();
         const dailyLeaveRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
         for (const leave of salaryLeaveEntries) {
@@ -4619,6 +4618,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('تاريخ إصدار الاستمارة','Form issue date')), today()] },
             { cells: [text(c('اعتماد شئون الأفراد','HR approval')), '____________________________'] }
           ],
+          filename: 'aamaly-leave-entitlement-' + selectedMonth + '.pdf',
+          shareTitle: 'Aamaly annual leave entitlement PDF',
           rtl,
         });
       } catch {
