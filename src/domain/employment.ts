@@ -31,11 +31,10 @@ export interface KuwaitOfficialHoliday {
 }
 export const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
   { date: '2026-01-01', name: 'رأس السنة الميلادية' },
-  { date: '2026-01-18', name: 'الإسراء والمعراج' },
+  { date: '2026-01-16', name: 'الإسراء والمعراج' },
   { date: '2026-02-25', name: 'العيد الوطني' },
   { date: '2026-02-26', name: 'عيد التحرير' },
-  { date: '2026-03-19', name: 'عيد الفطر' },
-  { date: '2026-03-20', name: 'عطلة عيد الفطر' },
+  { date: '2026-03-20', name: 'عيد الفطر' },
   { date: '2026-03-21', name: 'عطلة عيد الفطر' },
   { date: '2026-03-22', name: 'عطلة عيد الفطر' },
   { date: '2026-05-26', name: 'وقفة عرفة' },
@@ -44,6 +43,7 @@ export const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
   { date: '2026-05-29', name: 'عطلة عيد الأضحى' },
   { date: '2026-06-16', name: 'رأس السنة الهجرية' },
   { date: '2026-08-27', name: 'المولد النبوي' },
+  { date: '2027-01-01', name: 'رأس السنة الميلادية' },
   { date: '2027-01-06', name: 'الإسراء والمعراج', provisional: true },
   { date: '2027-02-25', name: 'العيد الوطني' },
   { date: '2027-02-26', name: 'عيد التحرير' },
