@@ -4439,12 +4439,22 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .sort((a, b) => targetType === 'commitment'
           ? (commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail)) || a.label.localeCompare(b.label, 'ar')
           : a.label.localeCompare(b.label, 'ar'));
-      const incomeDetailLines = buildDetailLines('income');
+      const incomeDetailLines = buildDetailLines('income').filter(() => false);
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
+        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map((_, index) => {
+          const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
+            item.plannerType === 'income' &&
+            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
+          );
+          const hasBasicRecord = payrollRows.some(isPayrollBasic);
+          const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
+          const fallbackBasic = !hasBasicRecord ? parseFlexibleNumber(payrollProfile.basicSalary || 0) : 0;
+          const fallbackAllowances = !hasAllowanceRecord ? parseFlexibleNumber(payrollProfile.fixedAllowances || 0) : 0;
+          return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
+        }) },
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
@@ -4915,12 +4925,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           );
                         }
                       }
+                      const month = projectionMonths[index];
+                      const hasLeavePdf = line.kind === 'income-total' && line.currency === 'KWD' && payrollLeaves.some(leave => leave.startDate.slice(0, 7) === month);
                       return (
-                        <td key={projectionMonths[index]} className={[
+                        <td key={month} className={[
                           typeof value === 'number' && value < 0 ? 'is-negative' : '',
                           isExpenseLine ? 'is-expense' : ''
                         ].filter(Boolean).join(' ')}>
-                          {formattedVal}
+                          <span>{formattedVal}</span>
+                          {hasLeavePdf && (
+                            <button type="button" className="sp-export-btn" onClick={() => void exportLeaveEntitlementPdf(month)} aria-label={text(c('فتح كشف الإجازة PDF','Open leave PDF'))}>
+                              <FileText size={12}/><span>PDF</span>
+                            </button>
+                          )}
                         </td>
                       );
                     })}
