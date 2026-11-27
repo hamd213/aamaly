@@ -96,6 +96,48 @@ describe('ota-guard', () => {
     expect(shouldRunAutoOtaCheck({ buildOrigin: 'ci', userPreference: 'off' })).toBe(false);
   });
 
+  it('allows a newer OtaKit sequence over the same native builtin version', () => {
+    const decision = evaluateOtaCandidate({
+      latestVersion: '1.6.3+otk.9f04e760ea69.42',
+      releaseId: 'rel-42',
+      embeddedVersion: '1.6.3',
+      builtinVersion: '1.6.3',
+      currentVersion: '1.6.3',
+      currentStatus: 'builtin',
+    });
+    expect(decision.allow).toBe(true);
+    expect(decision.reason).toBe('newer');
+  });
+
+  it('compares OtaKit sequence numbers when the base app version is unchanged', () => {
+    const newer = evaluateOtaCandidate({
+      latestVersion: '1.6.3+otk.hash.42',
+      embeddedVersion: '1.6.3',
+      builtinVersion: '1.6.3',
+      currentVersion: '1.6.3+otk.hash.41',
+      currentStatus: 'success',
+    });
+    expect(newer.allow).toBe(true);
+
+    const same = evaluateOtaCandidate({
+      latestVersion: '1.6.3+otk.hash.42',
+      embeddedVersion: '1.6.3',
+      builtinVersion: '1.6.3',
+      currentVersion: '1.6.3+otk.otherhash.42',
+      currentStatus: 'success',
+    });
+    expect(same.allow).toBe(false);
+
+    const older = evaluateOtaCandidate({
+      latestVersion: '1.6.3+otk.hash.41',
+      embeddedVersion: '1.6.3',
+      builtinVersion: '1.6.3',
+      currentVersion: '1.6.3+otk.otherhash.42',
+      currentStatus: 'success',
+    });
+    expect(older.allow).toBe(false);
+  });
+
   it('handles OtaKit +otk.<hash>.<seq> release strings accurately', () => {
     expect(
       evaluateOtaCandidate({
