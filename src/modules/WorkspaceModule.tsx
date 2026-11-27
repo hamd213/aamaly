@@ -284,6 +284,8 @@ type EmploymentProfile = {
   travelDate: string;
   serviceStartDate: string;
   wage: string;
+  basicSalary: string;
+  fixedAllowances: string;
   contractType: 'unlimited' | 'fixed';
   terminationReason: 'resignation' | 'expiry' | 'employer';
   noticeMonthsServed: string;
@@ -296,7 +298,7 @@ type EmploymentProfile = {
 };
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
-  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', contractType: 'unlimited',
+  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '', contractType: 'unlimited',
   terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
 });
 const readEmploymentProfile = (): EmploymentProfile => {
@@ -309,7 +311,7 @@ const readEmploymentProfile = (): EmploymentProfile => {
         ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
         : []
     );
-    return { ...defaultEmploymentProfile(), ...parsed, vacations: legacy };
+    return { ...defaultEmploymentProfile(), ...parsed, basicSalary: parsed.basicSalary || '', fixedAllowances: parsed.fixedAllowances || '', vacations: legacy };
   } catch { return defaultEmploymentProfile(); }
 };
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
@@ -604,8 +606,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     contractType: profile.contractType,
     separationType: (effectiveTerminationReason === 'employer' ? 'employer_termination' : effectiveTerminationReason === 'expiry' ? 'contract_expiry' : 'resignation') as 'resignation' | 'employer_termination' | 'contract_expiry',
     monthlyWage: profile.wage,
-    basicSalary: '',
-    fixedAllowances: '',
+    basicSalary: profile.basicSalary,
+    fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
     leaveBalanceDate: profile.leaveBalanceDate,
     vacationStart: profile.vacationStart,
@@ -813,6 +815,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <strong className="eos-num">{wage > 0 ? format(wage, 'KWD') : '—'}</strong>
           </div>
           <div className="eos-summary-item">
+            <span>{text('الراتب الأساسي','Basic salary')}</span>
+            <strong className="eos-num">{profile.basicSalary ? format(parseFlexibleNumber(profile.basicSalary), 'KWD') : '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
+            <span>{text('إجمالي البدلات','Total allowances')}</span>
+            <strong className="eos-num">{profile.fixedAllowances ? format(parseFlexibleNumber(profile.fixedAllowances), 'KWD') : '—'}</strong>
+          </div>
+          <div className="eos-summary-item">
             <span>{text('نوع العقد','Contract')}</span>
             <strong>{contractLabel}</strong>
           </div>
@@ -833,6 +843,14 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
               )}
             </span>
             <input inputMode="decimal" value={profile.wage} onChange={e => update('wage', e.target.value)} placeholder="1290.000" />
+          </label>
+          <label className="eos-field">
+            <span>{text('الراتب الأساسي (د.ك)','Basic salary (KWD)')}</span>
+            <input inputMode="decimal" value={profile.basicSalary} onChange={e => update('basicSalary', e.target.value)} placeholder="0.000" />
+          </label>
+          <label className="eos-field">
+            <span>{text('إجمالي البدلات الشهرية (د.ك)','Total monthly allowances (KWD)')}</span>
+            <input inputMode="decimal" value={profile.fixedAllowances} onChange={e => update('fixedAllowances', e.target.value)} placeholder="0.000" />
           </label>
           <label className="eos-field eos-field-full">
             <span>{text('نوع العقد','Contract type')}</span>
