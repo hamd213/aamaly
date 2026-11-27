@@ -2290,10 +2290,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const nextSectionRows = editing
         ? currentRows.map(r => r.id === editing.id ? record : r)
         : [record, ...currentRows];
-      const nextAll: Record<string, RecordItem[]> = {
+      let nextAll: Record<string, RecordItem[]> = {
         ...all,
         [section]: nextSectionRows,
       };
+      if (section === 'goals' && editing) {
+        const linkedPlan = (all.commitments ?? []).find(row => !row.isDemo && row.sourceGoalId === editing.id);
+        if (linkedPlan) {
+          const refreshedPlan = computeSmartGoalPlans(nextAll, availableBalances, readCreditCardStore(), today(), 0.25, salaryDay, egpToKwd).plans.find(plan => plan.goal.id === record.id);
+          const adoptedTier = linkedPlan.details?.includes('مريحة') || linkedPlan.details?.includes('Comfortable')
+            ? 'comfortable'
+            : linkedPlan.details?.includes('معززة') || linkedPlan.details?.includes('Cash-boosted')
+              ? 'cash_boosted'
+              : 'balanced';
+          const refreshedOption = refreshedPlan?.options.find(option => option.tier === adoptedTier);
+          const startDate = linkedPlan.startDate || linkedPlan.date || today();
+          const endMonth = refreshedOption?.months && refreshedOption.months > 0
+            ? shiftYearMonth(startDate.slice(0, 7), refreshedOption.months)
+            : '';
+          nextAll = {
+            ...nextAll,
+            commitments: (nextAll.commitments ?? []).map(row => row.id !== linkedPlan.id ? row : ({
+              ...row,
+              title: text(c('ادخار هدف: ','Goal savings: ')) + record.title,
+              related: record.title,
+              priority: record.priority || 'important',
+              ...(refreshedPlan && refreshedOption ? {
+                amount: (refreshedOption.monthlyContribution > 0 ? refreshedOption.monthlyContribution : refreshedOption.upfrontFromCash).toFixed(refreshedPlan.currency === 'KWD' ? 3 : 2),
+                currency: refreshedPlan.currency,
+                recurrence: refreshedOption.monthlyContribution > 0 ? 'monthly' : 'once',
+                endDate: refreshedOption.monthlyContribution > 0 && endMonth ? endMonth + '-' + String(Math.min(28, Number((linkedPlan.dueDay || 1))).padStart(2, '0') : '',
+              } : {}),
+            })),
+          };
+        }
+      }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAll));
         const verifyRaw = localStorage.getItem(STORAGE_KEY);
@@ -2607,6 +2638,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     if (!window.confirm(text(c('هل تريد حذف هذا السجل؟','Delete this record?')))) return;
+    if (section === 'goals') {
+      setAll(prev => {
+        const linkedPlanIds = new Set((prev.commitments ?? []).filter(row => row.sourceGoalId === record.id).map(row => row.id));
+        return {
+          ...prev,
+          goals: (prev.goals ?? []).filter(row => row.id !== record.id),
+          commitments: (prev.commitments ?? []).filter(row => row.sourceGoalId !== record.id),
+          salary: (prev.salary ?? []).filter(row => row.sourceGoalId !== record.id && !linkedPlanIds.has(row.id)),
+        };
+      });
+      setNotice(text(c('تم حذف الهدف وخطة الادخار المرتبطة به من جدول الراتب.','Goal and its linked savings plan were removed from the salary plan.')));
+      return;
+    }
     if (section === 'commitments' && record.kind === 'expense') {
       setAll(prev => ({ ...prev, money: (prev.money ?? []).filter(row => row.id !== record.id) }));
       return;
