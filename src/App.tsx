@@ -72,7 +72,11 @@ function App() {
   const [active, setActive] = useState<Section>(() => {
     const saved = readPreference<unknown>('aamaly-last-section', 'home');
     const valid: Section[] = ['home','finance','money','people','commitments','installments','salary','wealth','goals','family','life','documents','reports','islamic','assistant','settings','account'];
-    return saved === 'wealth' ? 'finance' : typeof saved === 'string' && valid.includes(saved as Section) ? saved as Section : 'home';
+    if (saved === 'wealth' || saved === 'goals') {
+      try { localStorage.setItem('aamaly-finance-last-tab', saved); } catch { /* optional */ }
+      return 'finance';
+    }
+    return typeof saved === 'string' && valid.includes(saved as Section) ? saved as Section : 'home';
   });
   useEffect(() => { writePreference('aamaly-last-section', active); }, [active]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -186,13 +190,13 @@ function App() {
   const navItems = useMemo(() => [
     { id: 'home' as Section, icon: Home }, { id: 'finance' as Section, icon: Wallet },
     { id: 'people' as Section, icon: Users }, { id: 'wealth' as Section, icon: Gem },
-    { id: 'goals' as Section, icon: Target }, { id: 'family' as Section, icon: Users },
+    { id: 'family' as Section, icon: Users },
     { id: 'life' as Section, icon: Home }, { id: 'documents' as Section, icon: FileText }, { id: 'reports' as Section, icon: Activity },
     { id: 'islamic' as Section, icon: Moon }, { id: 'assistant' as Section, icon: Sparkles }, { id: 'settings' as Section, icon: Settings2 },
   ], []);
   const navGroups = useMemo(() => [
     { id: 'overview', ar: 'الرئيسية', en: 'OVERVIEW', items: navItems.filter(item => item.id === 'home') },
-    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth','goals'].includes(item.id)) },
+    { id: 'finance', ar: 'الإدارة المالية', en: 'FINANCIAL', items: navItems.filter(item => ['finance','people','wealth'].includes(item.id)) },
     { id: 'life', ar: 'الحياة والخدمات', en: 'LIFE & SERVICES', items: navItems.filter(item => ['family','life','documents','reports','islamic','assistant'].includes(item.id)) },
     { id: 'preferences', ar: 'التفضيلات', en: 'PREFERENCES', items: navItems.filter(item => item.id === 'settings') },
   ], [navItems]);
@@ -511,7 +515,18 @@ function App() {
       setChatError(error instanceof Error ? error.message : t('حدث خطأ غير متوقع.','An unexpected error occurred.'));
     } finally { setChatSending(false); }
   };
-  const switchTo = (id: Section) => { setMenuOpen(false); if (id === 'assistant') { setAssistantOpen(true); return; } if (id === 'wealth') { try { localStorage.setItem('aamaly-finance-last-tab', 'wealth'); syncNow(); } catch { /* navigation preference is optional */ } setActive('finance'); } else setActive(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const switchTo = (id: Section) => {
+    setMenuOpen(false);
+    if (id === 'assistant') { setAssistantOpen(true); return; }
+    if (id === 'wealth' || id === 'goals') {
+      try { localStorage.setItem('aamaly-finance-last-tab', id); syncNow(); } catch { /* navigation preference is optional */ }
+      setActive('finance');
+      window.dispatchEvent(new Event('aamaly-finance-tab-request'));
+    } else {
+      setActive(id);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const navTitle = (id: Section) => id === 'wealth' ? (rtl ? 'الثروة والأصول' : 'Wealth & assets') : labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
@@ -705,7 +720,7 @@ function App() {
             {type:'association',section:'finance' as Section,ar:'جمعية',en:'Association',icon:Users},
             {type:'asset',section:'finance' as Section,ar:'أصل جديد',en:'Asset',icon:Gem},
             {type:'commitment',section:'finance' as Section,ar:'التزام',en:'Commitment',icon:CalendarClock},
-            {type:'goal',section:'goals' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
+            {type:'goal',section:'finance' as Section,ar:'هدف مالي',en:'Financial goal',icon:Target},
             {type:'person',section:'people' as Section,ar:'شخص أو جهة',en:'Person or entity',icon:Users},
             {type:'bill',section:'life' as Section,ar:'فاتورة أو مهمة',en:'Bill or task',icon:Receipt},
             {type:'document',section:'documents' as Section,ar:'مستند',en:'Document',icon:FileText},
