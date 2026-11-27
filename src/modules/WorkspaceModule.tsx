@@ -888,6 +888,22 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             <span>{text('إجمالي البدلات الشهرية (د.ك)','Total monthly allowances (KWD)')}</span>
             <input inputMode="decimal" value={profile.fixedAllowances} onChange={e => update('fixedAllowances', e.target.value)} placeholder="0.000" />
           </label>
+          <label className="eos-field">
+            <span>{text('اسم الموظف','Employee name')}</span>
+            <input value={profile.employeeName} onChange={e => update('employeeName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الشركة','Company')}</span>
+            <input value={profile.companyName} onChange={e => update('companyName', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('الإدارة / القسم','Department')}</span>
+            <input value={profile.department} onChange={e => update('department', e.target.value)} />
+          </label>
+          <label className="eos-field">
+            <span>{text('المسمى الوظيفي','Job title')}</span>
+            <input value={profile.jobTitle} onChange={e => update('jobTitle', e.target.value)} />
+          </label>
           <label className="eos-field eos-field-full">
             <span>{text('نوع العقد','Contract type')}</span>
             <select value={profile.contractType} onChange={e => update('contractType', e.target.value as EmploymentProfile['contractType'])}>
@@ -947,7 +963,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       <div className="eos-card-head">
         <div>
           <h3>{text('رصيد الإجازات السنوية','Annual leave balance')}</h3>
-          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة لا تخصم من رصيد الإجازة السنوية','Multiple annual and official leave records; Fridays are excluded from annual leave deduction')}</p>
+          <p>{text('سجل متعدد للإجازات السنوية والرسمية؛ الجمعة والعطلات الرسمية لا تخصم من الرصيد، والعطلات الرسمية مدفوعة بالكامل','Multiple annual and official leave records; Fridays and official holidays are excluded from annual leave deduction, and official holidays are fully paid')}</p>
         </div>
         <button type="button" className="eos-btn-secondary" onClick={addVacation}>{text('إضافة إجازة','Add leave')}</button>
       </div>
@@ -975,16 +991,24 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
             </select>
           </label>
           <label className="eos-field">
-            <span>{text('عدد الأيام','Days')}</span>
-            <input inputMode="numeric" value={leave.days} onChange={e => updateVacation(leave.id, { days: e.target.value })} />
+            <span>{text('عدد الأيام المحسوبة','Calculated days')}</span>
+            <input inputMode="numeric" value={leave.days} readOnly />
           </label>
           <label className="eos-field">
             <span>{text('تاريخ البداية','Start date')}</span>
             <input type="date" value={leave.startDate} onChange={e => updateVacation(leave.id, { startDate: e.target.value })} />
           </label>
           <label className="eos-field">
-            <span>{text('تاريخ النهاية / العودة','End date / return')}</span>
+            <span>{text('آخر يوم في الإجازة','Last leave day')}</span>
             <input type="date" value={leave.endDate} onChange={e => updateVacation(leave.id, { endDate: e.target.value })} />
+          </label>
+          <label className="eos-field">
+            <span>{text('سبب الإجازة','Leave reason')}</span>
+            <input value={leave.reason || ''} onChange={e => updateVacation(leave.id, { reason: e.target.value })} />
+          </label>
+          <label className="eos-field eos-field-full">
+            <span>{text('ملاحظات','Notes')}</span>
+            <input value={leave.notes || ''} onChange={e => updateVacation(leave.id, { notes: e.target.value })} />
           </label>
         </div>
       ))}
