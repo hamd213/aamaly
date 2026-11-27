@@ -4339,7 +4339,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const monthlyWorkdays = countWorkdaysInMonth(targetMonth);
             const leaveWorkdays = annualLeaveWorkdaysByMonth(targetMonth);
             const officialLeaveWorkdays = officialPaidLeaveWorkdaysByMonth(targetMonth);
-            const payableBasicDays = Math.min(26, Math.max(0, monthlyWorkdays - leaveWorkdays - officialLeaveWorkdays));
+            const payableBasicDays = Math.max(0, 26 - leaveWorkdays - officialLeaveWorkdays);
             const payableBasic = salaryDailyLeaveRate * payableBasicDays;
             const payableAllowances = leaveWorkdays >= countAnnualLeaveEligibleWorkdaysInMonth(targetMonth) ? 0 : salaryFixedAllowances;
             adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
