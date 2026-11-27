@@ -4024,6 +4024,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         date: leave.startDate,
         status: leave.paidAt ? 'received' : 'expected',
         details: leave.reason || 'مستحق إجازة يُصرف مرة واحدة عند بداية الإجازة',
+        related: '',
         plannerType: 'income' as const,
         plannerCategory: 'مستحقات إجازات',
         recurrence: 'once' as const,
