@@ -213,6 +213,28 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     expect(result.leavePay).toBeCloseTo((550 / 26) * 4, 3);
   });
 
+  it('does not deduct overlapping leave dates twice', () => {
+    const leaves = [
+      { id: 'leave-a', kind: 'annual' as const, startDate: '2026-05-25', endDate: '2026-05-30' },
+      { id: 'leave-b', kind: 'annual' as const, startDate: '2026-05-29', endDate: '2026-05-31' },
+    ];
+    const result = computeEmploymentEntitlements(makeProfile({
+      monthlyWage: '1150',
+      basicSalary: '550',
+      fixedAllowances: '600',
+      annualLeaveBalance: '20',
+      leaveBalanceDate: '2026-05-25',
+      targetEndDate: '2026-05-31',
+      leaves,
+      officialHolidayDates: ['2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29'],
+    }), '2026-05-31');
+    expect(result.leaveDaysUsed).toBe(3);
+    expect(result.leavePayDays).toBe(3);
+    expect(result.leaveFridaysExcluded).toBe(1);
+    expect(result.leaveOfficialHolidays).toBe(4);
+    expect(result.leavePay).toBeCloseTo((550 / 26) * 3, 3);
+  });
+
   it('emits structured validation warnings for reversed dates and negative inputs', () => {
     const invalid = computeEmploymentEntitlements(
       makeProfile({
