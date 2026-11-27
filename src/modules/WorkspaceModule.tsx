@@ -473,10 +473,18 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       }
     }
     // Avoid double-counting credit card repayment plans already captured in cardSummary.totalDue / totalOutstanding.
-    const isCardPrincipalPlanRow = (row: RecordItem) =>
-      /^credit-card-obligation:[^:]+:(?:kfh-card-plan:|card-repayment-plan:)/.test(String(row.related || '')) && !isCardFeeRecord(row);
+    const isCardPrincipalPlanRow = (row: RecordItem) => {
+      if (isCardFeeRecord(row)) return false;
+      const match = String(row.related || '').match(/^credit-card-obligation:([^:]+):(?:kfh-card-plan:|card-repayment-plan:)/);
+      if (!match) return false;
+      // Card principal is already represented by cardSummary when the card has a live balance.
+      // If the card ledger is empty/zero but an active repayment schedule exists, keep its
+      // scheduled principal rows so they are not silently dropped from the forecast.
+      const card = cardSummary.cards.find(item => item.id === match[1]);
+      return Boolean(card && card.outstanding > 0.0005);
+    };
     const commitmentRows = [...new Map([
-      ...(all.commitments || []),
+      ...(all.commitments || []).filter(row => row.plannerType !== 'income'),
       ...(all.salary || []).filter(row => row.plannerType === 'commitment'),
       ...(all.money || []).filter(row => row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
     ].filter(row => !row.isDemo && !isCardPrincipalPlanRow(row)).map(row => [row.id, row] as const)).values()];
@@ -509,7 +517,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay }: { all: Record<s
       }
     }
     const wealthAssets = (all.wealth || []).filter(item => !item.isDemo) as unknown as FinanceRecord[];
-    for (const row of (all.installments || []).filter(item => !item.isDemo && item.status !== 'paid' && item.status !== 'completed')) {
+    for (const row of (all.installments || []).filter(item => !item.isDemo && item.plannerType !== 'income' && item.status !== 'paid' && item.status !== 'completed')) {
       const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthAssets);
       const amount = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).ownerRemaining;
       if (amount <= 0) continue;
