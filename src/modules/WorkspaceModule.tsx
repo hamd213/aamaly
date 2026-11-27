@@ -1225,8 +1225,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const setAll = (update: Record<string, RecordItem[]> | ((previous: Record<string, RecordItem[]>) => Record<string, RecordItem[]>)) => {
     const now = new Date().toISOString();
     setAllState(previous => {
-      const next = typeof update === 'function' ? update(previous) : update;
-      if (next === previous) return previous;
+      const candidate = typeof update === 'function' ? update(previous) : update;
+      const next = Object.fromEntries(Object.entries(candidate).map(([key, rows]) => [
+        key,
+        key === 'commitments' || key === 'salary'
+          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
+          : rows,
+      ])) as Record<string, RecordItem[]>;
+      if (JSON.stringify(next) === JSON.stringify(previous)) return previous;
       if (skipMutationMetadataRef.current) {
         skipMutationMetadataRef.current = false;
         return next;
@@ -1565,7 +1571,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [all]);
   useEffect(() => {
     const refreshFromLedger = () => {
-      const latest = readAll();
+      const rawLatest = readAll();
+      const latest = Object.fromEntries(Object.entries(rawLatest).map(([key, rows]) => [
+        key,
+        key === 'commitments' || key === 'salary'
+          ? removeDuplicateCardPlannerRows(rows as unknown as FinanceRecord[]) as unknown as RecordItem[]
+          : rows,
+      ])) as Record<string, RecordItem[]>;
       setAll(current => JSON.stringify(current) === JSON.stringify(latest) ? current : latest);
     };
     const refreshFromCloud = () => {
