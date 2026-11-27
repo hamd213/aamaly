@@ -708,24 +708,14 @@ export function HouseholdExpensesTracker({
         if (fnError) {
           const errDetails = await extractSupabaseFunctionError(fnError, genericReadError);
           if (errDetails.isFetchOrNotFound) {
-            try {
-              data = await parseViaHttpApi(sessionData.session.access_token);
-            } catch (fallbackErr) {
-              const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : '';
-              const isGenericNetworkFail = /failed to fetch|load failed|networkerror|unexpected token/i.test(fallbackMsg);
-              if (fallbackMsg && !isGenericNetworkFail) {
-                throw new Error(fallbackMsg);
-              }
-              throw new Error(
-                t(
-                  'تعذر الوصول إلى خدمة قراءة الفواتير (parse-receipt). يرجى نشر الدالة parse-receipt على Supabase وتفعيل GEMINI_API_KEY.',
-                  'Receipt parser service (parse-receipt) is not reachable yet. Please deploy the parse-receipt Supabase Edge Function with GEMINI_API_KEY.',
-                ),
-              );
-            }
-          } else {
-            throw new Error(errDetails.message);
+            throw new Error(
+              t(
+                'تعذر الاتصال بخدمة قراءة الفواتير. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
+                'Could not connect to the receipt-reading service. Check your internet connection and try again.',
+              ),
+            );
           }
+          throw new Error(errDetails.message);
         } else {
           data = fnData;
         }
