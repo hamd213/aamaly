@@ -526,12 +526,18 @@ export function computeEmploymentEntitlements(
       en: 'Enter basic salary separately to calculate leave entitlement; allowances are not used as the leave-pay basis.',
     });
   }
+  const leaveEntriesForWindow = leaveEntries.map(item => ({
+    ...item,
+    startDate: isValidIsoDate(profile.leaveBalanceDate) && item.startDate < profile.leaveBalanceDate ? profile.leaveBalanceDate : item.startDate,
+    endDate: isValidIsoDate(item.endDate) && item.endDate > employmentEndDate ? employmentEndDate : item.endDate,
+  }));
+  const leaveBreakdown = computeEmploymentLeaveBreakdown(leaveEntriesForWindow, officialHolidayDates);
   const leaveDaysUsed = leaveEntries.length
     ? leaveEntries.reduce((sum, item, index) => {
-        if (item.type !== 'annual' || !isValidIsoDate(item.startDate) || !isValidIsoDate(item.endDate)) return sum;
+        const windowEntry = leaveEntriesForWindow[index];
+        if (item.type !== 'annual' || !isValidIsoDate(windowEntry.startDate) || !isValidIsoDate(windowEntry.endDate) || windowEntry.endDate < windowEntry.startDate) return sum;
         if (item.startDate > employmentEndDate || (isValidIsoDate(profile.leaveBalanceDate) && item.endDate < profile.leaveBalanceDate)) return sum;
-        const end = item.endDate > employmentEndDate ? employmentEndDate : item.endDate;
-        const effectiveDays = countEmploymentAnnualLeaveDays(item.startDate, end, officialHolidayDates);
+        const effectiveDays = leaveBreakdown[index]?.annualLeaveDays || 0;
         return sum + Math.min(Math.max(0, parseFlexibleNumber(item.days || 0)), effectiveDays);
       }, 0)
     : (() => {
