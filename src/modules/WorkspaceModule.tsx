@@ -9,7 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
-import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
+import { computeEmploymentEntitlements, computeEmploymentLeaveBreakdown, countEmploymentAnnualLeaveDays, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate, KUWAIT_OFFICIAL_HOLIDAYS } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
 import { findCustomRelationDependents } from '../domain/record-relations';
@@ -277,9 +277,14 @@ function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
 
 
 type EmploymentScenario = 'leave' | 'termination';
-type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
+type EmploymentLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official'; reason?: string; notes?: string };
 type EmploymentProfile = {
   vacations: EmploymentLeaveEntry[];
+  officialHolidayDates: string[];
+  employeeName: string;
+  companyName: string;
+  department: string;
+  jobTitle: string;
   scenario: EmploymentScenario;
   travelDate: string;
   serviceStartDate: string;
@@ -298,8 +303,11 @@ type EmploymentProfile = {
 };
 const EMPLOYMENT_PROFILE_KEY = EMPLOYMENT_PROFILE_STORAGE_KEY;
 const defaultEmploymentProfile = (): EmploymentProfile => ({
-  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '', contractType: 'unlimited',
-  terminationReason: 'resignation', noticeMonthsServed: '3', leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
+  scenario: 'termination', travelDate: today(), serviceStartDate: '', wage: '', basicSalary: '', fixedAllowances: '',
+  employeeName: 'محمد حمدي', companyName: 'بلو دولفن', department: '', jobTitle: 'مدير حسابات',
+  officialHolidayDates: KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+  contractType: 'unlimited', terminationReason: 'resignation', noticeMonthsServed: '3',
+  leaveBalance: '0', leaveBalanceDate: today(), vacationStart: '', vacationEnd: '', vacationDays: '0', vacations: []
 });
 const readEmploymentProfile = (): EmploymentProfile => {
   try {
@@ -311,7 +319,14 @@ const readEmploymentProfile = (): EmploymentProfile => {
         ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
         : []
     );
-    return { ...defaultEmploymentProfile(), ...parsed, basicSalary: parsed.basicSalary || '', fixedAllowances: parsed.fixedAllowances || '', vacations: legacy };
+    return {
+      ...defaultEmploymentProfile(),
+      ...parsed,
+      basicSalary: parsed.basicSalary || '',
+      fixedAllowances: parsed.fixedAllowances || '',
+      vacations: legacy,
+      officialHolidayDates: [...new Set([...KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date), ...(parsed.officialHolidayDates || [])])],
+    };
   } catch { return defaultEmploymentProfile(); }
 };
 const addCurrency = (target: Record<string, number>, currency: string, amount: number) => {
