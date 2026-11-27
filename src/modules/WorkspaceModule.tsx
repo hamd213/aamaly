@@ -325,7 +325,7 @@ const readEmploymentProfile = (): EmploymentProfile => {
       const valid = isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate;
       return {
         ...item,
-        days: valid ? String(item.type === 'annual' ? leaveBreakdown[index].annualLeaveDays : leaveBreakdown[index].paidDays) : (item.days || '0'),
+        days: valid ? String(item.type === 'annual' ? leaveBreakdown[index]?.annualLeaveDays || 0 : leaveBreakdown[index]?.paidDays || 0) : (item.days || '0'),
       };
     });
     return {
