@@ -11093,3 +11093,28 @@
 
 
 
+
+
+/* Multiple annual-leave records and month-specific leave PDF action */
+.eos-leave-record {
+  grid-column: 1 / -1;
+  padding: 12px;
+  border: 1px solid var(--aw-border, #e4dcd0);
+  border-radius: 14px;
+  background: var(--aw-surface-soft, rgba(250, 247, 240, 0.72));
+}
+.eos-leave-record > .eos-card-head {
+  margin-bottom: 10px;
+}
+.eos-leave-record .eos-form-grid {
+  margin-top: 0;
+}
+.sp-table td .sp-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 6px;
+  padding: 3px 7px;
+  min-height: 24px;
+  font-size: 10px;
+}
