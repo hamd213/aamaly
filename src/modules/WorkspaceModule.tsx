@@ -319,13 +319,22 @@ const readEmploymentProfile = (): EmploymentProfile => {
         ? [{ id: 'legacy-leave', startDate: parsed.vacationStart || '', endDate: parsed.vacationEnd || '', days: parsed.vacationDays || '0', type: 'annual' as const }]
         : []
     );
+    const officialHolidayDates = [...new Set([...KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date), ...(parsed.officialHolidayDates || [])])];
+    const leaveBreakdown = computeEmploymentLeaveBreakdown(legacy, officialHolidayDates);
+    const normalizedVacations = legacy.map((item, index) => {
+      const valid = isValidIsoDate(item.startDate) && isValidIsoDate(item.endDate) && item.endDate >= item.startDate;
+      return {
+        ...item,
+        days: valid ? String(item.type === 'annual' ? leaveBreakdown[index].annualLeaveDays : leaveBreakdown[index].paidDays) : (item.days || '0'),
+      };
+    });
     return {
       ...defaultEmploymentProfile(),
       ...parsed,
       basicSalary: parsed.basicSalary || '',
       fixedAllowances: parsed.fixedAllowances || '',
-      vacations: legacy,
-      officialHolidayDates: [...new Set([...KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date), ...(parsed.officialHolidayDates || [])])],
+      vacations: normalizedVacations,
+      officialHolidayDates,
     };
   } catch { return defaultEmploymentProfile(); }
 };
