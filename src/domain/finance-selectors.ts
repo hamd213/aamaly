@@ -1150,7 +1150,13 @@ export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRo
       sumMoneyValues(activePlanRows.map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0)))
     );
     // Only the portion not covered by an active repayment schedule is counted as a direct card due.
-    const due = Math.max(0, outstanding - scheduledPrincipalOutstanding);
+    const unscheduledDue = Math.max(0, outstanding - scheduledPrincipalOutstanding);
+    // Capped cards collect no more than their configured monthly repayment cap.
+    // Full-repayment cards collect the entire unscheduled balance.
+    const monthlyCap = Math.max(0, Number(card.monthlyCap) || 0);
+    const due = card.repayment === 'capped'
+      ? Math.min(unscheduledDue, monthlyCap)
+      : unscheduledDue;
     return {
       id: card.id,
       bank: card.bank,
