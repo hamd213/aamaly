@@ -4053,8 +4053,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport/.test(payrollText(item));
     const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
     const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item) && (item.recurrence || 'monthly') === 'monthly');
+    const payrollAllowanceRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollAllowance(item) && (item.recurrence || 'monthly') === 'monthly');
     const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
       sumMoneyValues(payrollBasicRows.map(item => item.amount || 0));
+    const payrollAllowancesTotal = parseFlexibleNumber(payrollProfile.fixedAllowances || 0) ||
+      sumMoneyValues(payrollAllowanceRows.map(item => item.amount || 0));
     const leavePayByMonth = (month: string) => payrollLeaves.reduce((sum, leave, index) => {
       if (leave.type !== 'annual' || leave.startDate.slice(0, 7) !== month) return sum;
       const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
@@ -4508,8 +4511,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           );
           const hasBasicRecord = payrollRows.some(isPayrollBasic);
           const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
-          const fallbackBasic = !hasBasicRecord ? parseFlexibleNumber(payrollProfile.basicSalary || 0) : 0;
-          const fallbackAllowances = !hasAllowanceRecord ? parseFlexibleNumber(payrollProfile.fixedAllowances || 0) : 0;
+          const fallbackBasic = !hasBasicRecord ? payrollBasicSalary : 0;
+          const fallbackAllowances = !hasAllowanceRecord ? payrollAllowancesTotal : 0;
           return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
         }) },
         ...commitmentDetailLines,
@@ -4647,7 +4650,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)));
         const allowancesTotal = allowanceRows.length
           ? sumMoneyValues(allowanceRows.map(item => effectiveRowAmount(item)))
-          : parseFlexibleNumber(payrollProfile.fixedAllowances || 0);
+          : payrollAllowancesTotal;
         const leaveTotal = leavePayByMonth(month);
         const deductionTotal = sumMoneyValues(deductions.map(item => effectiveRowAmount(item)));
         const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, leaveTotal]);
@@ -4686,8 +4689,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         allowanceRows.forEach(item => pdfRows.push({
           cells: [item.title, item.category || item.plannerCategory || text(c('بدل','Allowance')), effectiveRowAmount(item).toFixed(3)]
         }));
-        if (!allowanceRows.length && parseFlexibleNumber(payrollProfile.fixedAllowances || 0) > 0) {
-          pdfRows.push({ cells: [text(c('إجمالي البدلات المسجل','Recorded total allowances')), text(c('لم تُسجل البدلات كلٌ على حدة','Allowances are not itemized')), parseFlexibleNumber(payrollProfile.fixedAllowances).toFixed(3)] });
+        if (!allowanceRows.length && payrollAllowancesTotal > 0) {
+          pdfRows.push({ cells: [text(c('إجمالي البدلات المسجل','Recorded total allowances')), text(c('لم تُسجل البدلات كلٌ على حدة','Allowances are not itemized')), payrollAllowancesTotal.toFixed(3)] });
         }
         const annualDaysForMonth = leaves.reduce((sum, leave) => {
           const index = payrollLeaves.findIndex(item => item.id === leave.id);
