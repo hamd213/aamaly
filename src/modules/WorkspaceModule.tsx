@@ -4253,12 +4253,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         }
         return { ...row, status: nextStatus, occurrences };
       };
-      setAll(prev => ({
-        ...prev,
-        salary: (prev.salary || []).map(applyOccurrence),
-        commitments: (prev.commitments || []).map(applyOccurrence),
-        installments: (prev.installments || []).map(applyOccurrence),
-      }));
+      setAll(prev => {
+        const salaryRows = (prev.salary || []).map(applyOccurrence);
+        // EOS-generated salary/leave rows are rebuilt from the employment profile on every render.
+        // Persist an occurrence anchor in salary storage so their received/paid state survives.
+        const existingIds = new Set(salaryRows.map(row => row.id));
+        const eosAnchors = eligible
+          .filter(item => item.sourceSalaryId === 'eos-profile' && !existingIds.has(item.id))
+          .map(item => applyOccurrence(item));
+        return {
+          ...prev,
+          salary: [...salaryRows, ...eosAnchors],
+          commitments: (prev.commitments || []).map(applyOccurrence),
+          installments: (prev.installments || []).map(applyOccurrence),
+        };
+      });
     };
     const saveVarianceActualAmount = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment', rawInput: string) => {
       const parsed = parseFlexibleNumber(rawInput);
