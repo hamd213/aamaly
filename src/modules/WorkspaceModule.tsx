@@ -3990,7 +3990,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       payrollProfile.officialHolidayDates?.length ? payrollProfile.officialHolidayDates : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
     );
     const payrollText = (item: RecordItem) => [item.title, item.category, item.plannerCategory, item.details].filter(Boolean).join(' ').toLocaleLowerCase();
-    const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|allowance|housing|transport/.test(payrollText(item));
+    const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport|other allowance/.test(payrollText(item));
     const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
     const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item));
     const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
@@ -4580,7 +4580,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const incomeRows = monthItemsForPdf.filter(item => item.plannerType === 'income' && !String(item.id).startsWith('leave-pay:'));
         const basicRows = incomeRows.filter(isPayrollBasic);
         const allowanceRows = incomeRows.filter(isPayrollAllowance);
-        const otherIncomeRows = incomeRows.filter(item => !isPayrollBasic(item) && !isPayrollAllowance(item));
         const deductions = monthItemsForPdf.filter(item => item.plannerType === 'commitment' && /خصم|استقطاع|deduction/i.test(payrollText(item)));
         const basicTotal = basicRows.length
           ? sumMoneyValues(basicRows.map(item => effectiveRowAmount(item)))
@@ -4588,10 +4587,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const allowancesTotal = allowanceRows.length
           ? sumMoneyValues(allowanceRows.map(item => effectiveRowAmount(item)))
           : parseFlexibleNumber(payrollProfile.fixedAllowances || 0);
-        const otherIncomeTotal = sumMoneyValues(otherIncomeRows.map(item => effectiveRowAmount(item)));
         const leaveTotal = leavePayByMonth(month);
         const deductionTotal = sumMoneyValues(deductions.map(item => effectiveRowAmount(item)));
-        const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, otherIncomeTotal, leaveTotal]);
+        const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, leaveTotal]);
         const netTotal = Math.max(0, grossTotal - deductionTotal);
         const pdfRows: StyledPdfTableRow[] = [
           { kind: 'section', cells: [text(c('بيانات الموظف والشركة','Employee & company details'))] },
@@ -4619,7 +4617,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (!allowanceRows.length && parseFlexibleNumber(payrollProfile.fixedAllowances || 0) > 0) {
           pdfRows.push({ cells: [text(c('إجمالي البدلات المسجل','Recorded total allowances')), text(c('لم تُسجل البدلات كلٌ على حدة','Allowances are not itemized in records')), parseFlexibleNumber(payrollProfile.fixedAllowances).toFixed(3)] });
         }
-        otherIncomeRows.forEach(item => pdfRows.push({ cells: [item.title, item.category || item.plannerCategory || text(c('دخل إضافي','Other income')), parseFlexibleNumber(item.amount || 0).toFixed(3)] }));
         const annualDaysForMonth = leaves.reduce((sum, leave) => {
           const index = payrollLeaves.findIndex(item => item.id === leave.id);
           return sum + (leave.kind === 'annual' ? payrollLeaveBreakdown[index]?.annualLeaveDays || 0 : 0);
@@ -4627,7 +4624,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         pdfRows.push({ cells: [text(c('مستحقات الإجازة','Leave entitlement')), payrollBasicSalary > 0 ? String(annualDaysForMonth) + ' × ' + payrollBasicSalary.toFixed(3) + ' ÷ 26' : text(c('الراتب الأساسي غير مسجل','Basic salary not recorded')), leaveTotal.toFixed(3)] });
         if (deductions.length) {
           pdfRows.push({ kind: 'section', cells: [text(c('الاستقطاعات','Deductions'))] });
-          deductions.forEach(item => pdfRows.push({ cells: [item.title, item.details || item.category || '—', parseFlexibleNumber(item.amount || 0).toFixed(3)] }));
+          deductions.forEach(item => pdfRows.push({ cells: [item.title, item.details || item.category || '—', effectiveRowAmount(item).toFixed(3)] }));
         }
         pdfRows.push({ kind: 'total', cells: [text(c('الإجمالي قبل الاستقطاعات','Gross total')), '', grossTotal.toFixed(3)] });
         pdfRows.push({ kind: 'total', cells: [text(c('صافي المستحق','Net payable')), '', netTotal.toFixed(3)] });
