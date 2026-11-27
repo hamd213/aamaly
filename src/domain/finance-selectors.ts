@@ -1110,10 +1110,11 @@ export function readCreditCardStore(): CreditCardStore {
     const parsed = JSON.parse(raw) as Partial<CreditCardStore>;
     const cards = Array.isArray(parsed.cards) ? parsed.cards : [];
     const moves = Array.isArray(parsed.moves) ? parsed.moves : [];
-    return {
-      cards: [...new Map(cards.map((card, index) => [String(card.id || '').trim() || '__missing-card-id-' + index, card])).values()],
-      moves: [...new Map(moves.map((move, index) => [String(move.id || '').trim() || '__missing-move-id-' + index, move])).values()],
-    };
+    const uniqueCards = new Map<string, CreditCardAccountLite>();
+    cards.forEach((card, index) => uniqueCards.set(String(card.id || '').trim() || '__missing-card-id-' + index, card));
+    const uniqueMoves = new Map<string, CreditCardMoveLite>();
+    moves.forEach((move, index) => uniqueMoves.set(String(move.id || '').trim() || '__missing-move-id-' + index, move));
+    return { cards: [...uniqueCards.values()], moves: [...uniqueMoves.values()] };
   } catch {
     return { cards: [], moves: [] };
   }
