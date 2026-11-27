@@ -4336,7 +4336,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted && row.recurrence === 'once' ? row.accountId : undefined),
           };
           if (row.id === 'eos-profile-monthly-income' && row.sourceSalaryId === 'eos-profile' && salaryTotalWage > 0) {
-            const monthlyWorkdays = countWorkdaysInMonth(targetMonth);
             const leaveWorkdays = annualLeaveWorkdaysByMonth(targetMonth);
             const officialLeaveWorkdays = officialPaidLeaveWorkdaysByMonth(targetMonth);
             const payableBasicDays = Math.max(0, 26 - leaveWorkdays - officialLeaveWorkdays);
