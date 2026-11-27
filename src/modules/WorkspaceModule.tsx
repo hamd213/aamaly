@@ -4641,12 +4641,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const fridays = uniqueDates.filter(date => new Date(date + 'T12:00:00Z').getUTCDay() === 5);
       const officialHolidayDates = uniqueDates.filter(date => officialLeaves.some(item => date >= item.startDate && date <= item.endDate));
       const countedDates = uniqueDates.filter(date =>
-        new Date(date + 'T12:00:00Z').getUTCDay() !== 5
+        new Date(date + 'T12:00:00Z').getUTCDay() !== 5 &&
+        !officialLeaves.some(item => date >= item.startDate && date <= item.endDate)
       );
       const leaveStartMonth = annualLeaves[0]?.startDate.slice(0, 7) || selectedMonth;
       const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === leaveStartMonth).length;
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
-      const leavePayThisMonth = dailyRate * countedDates.length;
+      // Official holidays are paid days: they do not consume annual leave balance,
+      // but their pay remains included in the advance leave payment.
+      const leavePayThisMonth = dailyRate * (countedDates.length + officialHolidayDates.length);
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
       const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
       try {
@@ -4672,7 +4675,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), uniqueDates.length] },
             { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays excluded')), fridays.length] },
             { cells: [text(c('العطلات الرسمية خلال فترة الإجازة','Official holidays during leave')), officialHolidayDates.length] },
-            { cells: [text(c('أيام الإجازة المحتسبة','Counted annual leave days')), countedDates.length] },
+            { cells: [text(c('أيام الإجازة السنوية المخصومة من الرصيد','Annual leave days deducted from balance')), countedDates.length] },
             { cells: [text(c('أيام العمل المحتسبة في شهر بداية الإجازة','Counted workdays in leave start month')), monthCountedDays] },
             { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
             { cells: [text(c('الراتب الأساسي','Basic salary')), fmt(salaryBasicSalary)] },
