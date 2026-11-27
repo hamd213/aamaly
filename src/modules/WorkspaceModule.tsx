@@ -452,9 +452,11 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       if (eligibleIncomeDates.length) {
         const unit = parseFlexibleNumber(row.amount || 0);
         const currency = row.currency || 'KWD';
+        const unitKwd = detailAmountKwd(currency, unit);
+        const fxNote = currency === 'EGP' ? text(' (محوّل من جنيه مصري)',' (converted from EGP)') : '';
         const basis = recurrence === 'once'
-          ? `${eligibleIncomeDates[0]} · ${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency}`
-          : `${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency} × ${eligibleIncomeDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}`;
+          ? `${eligibleIncomeDates[0]} · ${detailNum(unitKwd)} KWD${fxNote}`
+          : `${detailNum(unitKwd)} KWD × ${eligibleIncomeDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}${fxNote}`;
         addDetail(incomeDetails, row.id, row.title, basis, currency, unit * eligibleIncomeDates.length);
       }
     }
@@ -543,9 +545,11 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       if (eligibleCommitmentDates.length) {
         const unit = parseFlexibleNumber(row.amount || 0);
         const currency = row.currency || 'KWD';
+        const unitKwd = detailAmountKwd(currency, unit);
+        const fxNote = currency === 'EGP' ? text(' (محوّل من جنيه مصري)',' (converted from EGP)') : '';
         const basis = recurrence === 'once'
-          ? `${eligibleCommitmentDates[0]} · ${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency}`
-          : `${detailNum(unit, currency === 'KWD' ? 3 : 2)} ${currency} × ${eligibleCommitmentDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}`;
+          ? `${eligibleCommitmentDates[0]} · ${detailNum(unitKwd)} KWD${fxNote}`
+          : `${detailNum(unitKwd)} KWD × ${eligibleCommitmentDates.length} ${recurrence === 'yearly' ? text('دفعة سنوية','annual payments') : text('شهر','months')}${fxNote}`;
         addDetail(commitmentDetails, row.id, row.title, basis, currency, unit * eligibleCommitmentDates.length);
       }
     }
@@ -557,7 +561,10 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       addProjectedCurrency(outstandingInstallments, row.currency || 'KWD', amount);
       if (row.date && row.date <= end) {
         addProjectedCurrency(dueInstallments, row.currency || 'KWD', amount);
-        addDetail(commitmentDetails, `installment-${row.id}`, row.title, `${row.date} · ${detailNum(amount, row.currency === 'KWD' ? 3 : 2)} ${row.currency || 'KWD'}`, row.currency || 'KWD', amount);
+        const installmentCurrency = row.currency || 'KWD';
+        const installmentKwd = detailAmountKwd(installmentCurrency, amount);
+        const installmentFxNote = installmentCurrency === 'EGP' ? text(' (محوّل من جنيه مصري)',' (converted from EGP)') : '';
+        addDetail(commitmentDetails, `installment-${row.id}`, row.title, `${row.date} · ${detailNum(installmentKwd)} KWD${installmentFxNote}`, installmentCurrency, amount);
       }
     }
     addCurrency(dueCommitments, 'KWD', cardSummary.totalDue);
