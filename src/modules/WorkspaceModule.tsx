@@ -4604,7 +4604,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const leaveTotal = leavePayByMonth(month);
         const deductionTotal = sumMoneyValues(deductions.map(item => effectiveRowAmount(item)));
         const grossTotal = sumMoneyValues([basicTotal, allowancesTotal, leaveTotal]);
-        const netTotal = Math.max(0, grossTotal - deductionTotal);
+        const netTotal = grossTotal - deductionTotal;
         const pdfRows: StyledPdfTableRow[] = [
           { kind: 'section', cells: [text(c('بيانات الموظف والشركة','Employee & company details'))] },
           { cells: [text(c('اسم الموظف','Employee')), payrollProfile.employeeName || '—', ''] },
