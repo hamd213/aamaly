@@ -388,7 +388,7 @@ export function computeEmploymentEntitlements(
 
   const dailyWage = wage / 26;
   const basicSalary = parseFlexibleNumber(profile.basicSalary || 0);
-  const leaveDailyWage = (basicSalary > 0 ? basicSalary : wage) / 26;
+  const leaveDailyWage = basicSalary > 0 ? basicSalary / 26 : 0;
   const employmentEndDate = isValidIsoDate(profile.targetEndDate) ? profile.targetEndDate : todayIso;
   const serviceStartDate = isValidIsoDate(profile.serviceStartDate) ? profile.serviceStartDate : '';
 
@@ -502,6 +502,13 @@ export function computeEmploymentEntitlements(
     ? profile.officialHolidayDates
     : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
   const leaveBreakdown = computeEmploymentLeaveBreakdown(leaveRecords, holidayDates);
+  if (leaveRecords.some(leave => isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate) && basicSalary <= 0) {
+    warnings.push({
+      code: 'missing_basic_salary_for_leave',
+      ar: 'أدخل الراتب الأساسي بشكل مستقل لحساب مستحقات الإجازة؛ لن تُستخدم البدلات ضمن أساس الحساب.',
+      en: 'Enter basic salary separately to calculate leave entitlement; allowances are not used as the leave-pay basis.',
+    });
+  }
   const hasMultipleLeaveRecords = leaveRecords.length > 0;
   const legacyLeaveFallsInWindow =
     isValidIsoDate(profile.vacationStart) &&
