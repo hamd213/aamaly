@@ -4017,7 +4017,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       .map(convertSalaryItemToKwd);
     // The employment profile is the single source of truth for salary and annual leave.
     // Legacy manually-entered salary rows remain visible until the user deletes them.
-    type SalaryLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official' };
+    type SalaryLeaveEntry = { id: string; startDate: string; endDate: string; days: string; type: 'annual' | 'official'; name?: string };
     let salaryLeaveEntries: SalaryLeaveEntry[] = [];
     let salaryBasicSalary = 0;
     let salaryFixedAllowances = 0;
@@ -4045,7 +4045,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const overriddenDate = saved.officialHolidayOverrides && typeof saved.officialHolidayOverrides === 'object'
               ? String((saved.officialHolidayOverrides as Record<string, unknown>)[item.id] || item.startDate)
               : item.startDate;
-            return { id: item.id, startDate: overriddenDate, endDate: overriddenDate, days: item.days, type: 'official' as const };
+            return { id: item.id, startDate: overriddenDate, endDate: overriddenDate, days: item.days, type: 'official' as const, name: item.name };
           }),
         ];
         if (salaryTotalWage > 0) {
@@ -4268,6 +4268,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
       return countPaidWorkdaysInRange(month + '-01', month + '-' + String(lastDay).padStart(2, '0'));
     };
+    const officialPaidLeaveWorkdaysByMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      const monthStart = month + '-01';
+      const monthEnd = month + '-' + String(lastDay).padStart(2, '0');
+      const dates = new Set<string>();
+      for (const holiday of officialHolidayRanges) {
+        const start = holiday.startDate > monthStart ? holiday.startDate : monthStart;
+        const end = holiday.endDate < monthEnd ? holiday.endDate : monthEnd;
+        if (end < start) continue;
+        for (let cursor = start; cursor <= end; cursor = addDaysToIsoDate(cursor, 1)) {
+          if (isPaidWorkday(cursor) && annualLeaveRanges.some(leave => cursor >= leave.startDate && cursor <= leave.endDate)) dates.add(cursor);
+        }
+      }
+      return dates.size;
+    };
+    const countAnnualLeaveEligibleWorkdaysInMonth = (month: string) => {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      let count = 0;
+      for (let cursor = month + '-01'; cursor <= month + '-' + String(lastDay).padStart(2, '0'); cursor = addDaysToIsoDate(cursor, 1)) {
+        if (isAnnualLeaveWorkday(cursor)) count++;
+      }
+      return count;
+    };
     const annualLeaveWorkdaysByMonth = (month: string) => {
       const [year, monthNumber] = month.split('-').map(Number);
       const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
@@ -4313,9 +4338,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           if (row.id === 'eos-profile-monthly-income' && row.sourceSalaryId === 'eos-profile' && salaryTotalWage > 0) {
             const monthlyWorkdays = countWorkdaysInMonth(targetMonth);
             const leaveWorkdays = annualLeaveWorkdaysByMonth(targetMonth);
-            const payableBasicDays = Math.min(26, Math.max(0, monthlyWorkdays - leaveWorkdays));
+            const officialLeaveWorkdays = officialPaidLeaveWorkdaysByMonth(targetMonth);
+            const payableBasicDays = Math.min(26, Math.max(0, monthlyWorkdays - leaveWorkdays - officialLeaveWorkdays));
             const payableBasic = salaryDailyLeaveRate * payableBasicDays;
-            const payableAllowances = leaveWorkdays >= monthlyWorkdays ? 0 : salaryFixedAllowances;
+            const payableAllowances = leaveWorkdays >= countAnnualLeaveEligibleWorkdaysInMonth(targetMonth) ? 0 : salaryFixedAllowances;
             adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
           }
           return adjustedRow;
@@ -4340,9 +4366,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           }
           // A full month of leave receives its fixed allowance in advance with the preceding month's salary.
           const leaveMonth = leave.startDate.slice(0, 7);
-          const [leaveYear, leaveMonthNumber] = leaveMonth.split('-').map(Number);
-          const leaveMonthLastDay = new Date(Date.UTC(leaveYear, leaveMonthNumber, 0)).getUTCDate();
-          const leaveMonthAnnualWorkdays = countWorkdaysInRange(leaveMonth + '-01', leaveMonth + '-' + String(leaveMonthLastDay).padStart(2, '0'));
+          const leaveMonthAnnualWorkdays = countAnnualLeaveEligibleWorkdaysInMonth(leaveMonth);
           if (annualLeaveWorkdaysByMonth(leaveMonth) >= leaveMonthAnnualWorkdays && salaryFixedAllowances > 0) {
             advanceItems.push({
               id: 'eos-profile-leave-month-allowance-' + leaveMonth, title: 'بدل شهر ' + String(Number(leaveMonth.slice(5, 7))),
@@ -4549,7 +4573,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             .replace(/^فائدة بنكية لفيزا بيت التمويل\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل')
             .replace(/^بيت التمويل\s*-\s*(?:أصل|رسوم)\s+\d+\/\d+$/, 'سداد فيزا بيت التمويل');
       const plannerType = item.plannerType === 'income' ? 'income' as const : 'commitment' as const;
-      return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency }] as const;
+      return [key, { key, title, plannerType, category: item.plannerCategory || (plannerType === 'income' ? text(c('دخل','Income')) : text(c('التزام','Commitment'))), currency: item.currency, isEmploymentPayroll: item.sourceSalaryId === 'eos-profile' }] as const;
     })).values()];
     const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
     const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
@@ -4585,9 +4609,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return 60;
     };
     const projectionTableLines = projectionRows.flatMap(row => {
-      const buildDetailLines = (targetType: 'income' | 'commitment') => projectionDetailGroups
-        .filter(group => group.currency === row.currency && group.plannerType === targetType)
-        .map(group => ({
+      const buildDetailLines = (targetType: 'income' | 'commitment') => {
+        const eligibleGroups = projectionDetailGroups
+          .filter(group => group.currency === row.currency && group.plannerType === targetType && !(targetType === 'income' && group.isEmploymentPayroll));
+        const ordinaryLines = eligibleGroups.map(group => ({
           key: 'detail-' + group.key,
           label: group.title,
           detail: group.category,
@@ -4604,6 +4629,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .sort((a, b) => targetType === 'commitment'
           ? (commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail)) || a.label.localeCompare(b.label, 'ar')
           : a.label.localeCompare(b.label, 'ar'));
+        if (targetType !== 'income' || !projectionDetailGroups.some(group => group.currency === row.currency && group.isEmploymentPayroll)) return ordinaryLines;
+        const payrollLine = {
+          key: 'detail-eos-profile-payroll',
+          label: text(c('الرواتب','Payroll')),
+          detail: text(c('الراتب والبدلات ومستحق الإجازة','Salary, allowances and annual leave pay')),
+          kind: 'income-item' as const,
+          values: row.months.map((_, index) => {
+            const matching = projectionItemsByMonth[index].filter(candidate =>
+              candidate.currency === row.currency && candidate.plannerType === 'income' && candidate.sourceSalaryId === 'eos-profile'
+            ).filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+            if (!matching.length) return null;
+            const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
+            return Math.abs(total) < 0.0005 ? null : total;
+          }),
+        };
+        return [...ordinaryLines, ...(payrollLine.values.some(value => value !== null) ? [payrollLine] : [])];
+      };
       const incomeDetailLines = buildDetailLines('income');
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
@@ -4696,7 +4738,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           subtitle: planningMonth + ' · ' + text(c('بالدينار الكويتي (KWD)','In Kuwaiti Dinars (KWD)')),
           itemHeader: text(c('البند','Item')),
           months: projectionMonths,
-          lines: orderedProjectionTableLines.map(line => ({ label: line.label, kind: line.kind, values: line.values, currency: line.currency })),
+          lines: orderedProjectionTableLines.flatMap(line => {
+            const baseLine = { label: line.label, kind: line.kind, values: line.values, currency: line.currency };
+            if (line.key !== 'detail-eos-profile-payroll') return [baseLine];
+            const payrollItems = [...new Map(projectionItemsByMonth.flat()
+              .filter(item => item.sourceSalaryId === 'eos-profile' && item.plannerType === 'income')
+              .map(item => [item.id, item] as const)).values()];
+            const detailLines = payrollItems.map(item => ({
+              label: '  • ' + item.title,
+              kind: 'income-item' as const,
+              currency: line.currency,
+              values: projectionMonths.map((_, index) => {
+                const matching = projectionItemsByMonth[index].filter(candidate => candidate.id === item.id && candidate.plannerType === 'income')
+                  .filter(candidate => !((candidate.status === 'received' || candidate.status === 'paid') && candidate.accountId));
+                return matching.length ? matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0) : null;
+              }),
+            })).filter(detail => detail.values.some(value => value !== null && Math.abs(value) >= 0.0005));
+            return [baseLine, ...detailLines];
+          }),
           note: budgetNote,
           rtl,
         });
@@ -4755,6 +4814,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const leavePayThisMonth = dailyRate * (countedDates.length + paidOfficialHolidayDates.length);
       const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
       const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
+      const holidayDetails = officialHolidayDates.map(date => {
+        const holiday = officialLeaves.find(item => date >= item.startDate && date <= item.endDate);
+        const weekday = new Intl.DateTimeFormat(rtl ? 'ar-KW' : 'en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
+        return { date, name: holiday?.name || text(c('عطلة رسمية','Official holiday')), weekday };
+      });
       try {
         await createAndShareTablePdf({
           title: text(c('استمارة استحقاق إجازة سنوية','Annual Leave Entitlement Form')),
@@ -4778,6 +4842,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), uniqueDates.length] },
             { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays excluded')), fridays.length] },
             { cells: [text(c('العطلات الرسمية خلال فترة الإجازة','Official holidays during leave')), officialHolidayDates.length] },
+            ...(holidayDetails.length ? [
+              { kind: 'section' as const, cells: [text(c('تفاصيل العطلات الرسمية وأيام الأسبوع','Official holidays and weekdays'))] },
+              ...holidayDetails.map(item => ({ cells: [item.date + ' · ' + item.weekday, item.name] }))
+            ] : []),
             { cells: [text(c('أيام الإجازة السنوية المخصومة من الرصيد','Annual leave days deducted from balance')), countedDates.length] },
             { cells: [text(c('أيام العمل المحتسبة في شهر بداية الإجازة','Counted workdays in leave start month')), monthCountedDays] },
             { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
@@ -5111,7 +5179,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       const isExpenseLine = line.kind === 'expense-item' || line.kind === 'expense-total';
                       const formattedVal = value === null ? '—' : plannerAmount(isExpenseLine ? -Math.abs(value) : value, line.currency);
                       if (value !== null && (line.kind === 'income-item' || line.kind === 'expense-item')) {
-                        const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, ''));
+                        const matching = line.key === 'detail-eos-profile-payroll'
+                          ? projectionItemsByMonth[index].filter(candidate => candidate.sourceSalaryId === 'eos-profile' && candidate.plannerType === 'income')
+                          : projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, ''));
                         const interactive = line.kind === 'income-item'
                           ? matching.filter(candidate => candidate.plannerType === 'income')
                           : matching.filter(candidate => candidate.plannerType === 'commitment' && candidate.kind !== 'expense');
