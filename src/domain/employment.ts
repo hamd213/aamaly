@@ -503,7 +503,7 @@ export function computeEmploymentEntitlements(
     ? profile.officialHolidayDates
     : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date);
   const leaveBreakdown = computeEmploymentLeaveBreakdown(leaveRecords, holidayDates);
-  if (leaveRecords.some(leave => isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate) && basicSalary <= 0) {
+  if ((leaveBalanceAtRef > 0 || leaveRecords.some(leave => isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate)) && basicSalary <= 0) {
     warnings.push({
       code: 'missing_basic_salary_for_leave',
       ar: 'أدخل الراتب الأساسي بشكل مستقل لحساب مستحقات الإجازة؛ لن تُستخدم البدلات ضمن أساس الحساب.',
