@@ -3944,6 +3944,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     let salaryBasicSalary = 0;
     let salaryFixedAllowances = 0;
     let salaryTotalWage = 0;
+    let salaryDailyLeaveRate = 0;
     let eosSalaryItems: RecordItem[] = [];
     try {
       const raw = localStorage.getItem(EMPLOYMENT_PROFILE_STORAGE_KEY);
@@ -3970,7 +3971,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         }
         // Annual leave is counted as working days: Friday is excluded; Saturday remains a workday.
         // Leave pay is advanced in the salary month immediately before the leave starts.
-        const dailyLeaveRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
+        salaryDailyLeaveRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
       }
     } catch { /* Keep the salary plan usable if the employment profile is unavailable. */ }
     salaryItemsRaw.push(...eosSalaryItems);
@@ -4210,11 +4211,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             paidDate: occurrence?.paidDate ?? legacyLedger?.date ?? (isPosted ? row.paidDate : undefined),
             accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted && row.recurrence === 'once' ? row.accountId : undefined),
           };
-          if (row.id === 'eos-profile-monthly-income' && row.sourceSalaryId === 'eos-profile' && salaryBasicSalary > 0) {
+          if (row.id === 'eos-profile-monthly-income' && row.sourceSalaryId === 'eos-profile' && salaryTotalWage > 0) {
             const monthlyWorkdays = countWorkdaysInMonth(targetMonth);
             const leaveWorkdays = annualLeaveWorkdaysByMonth(targetMonth);
             const payableBasicDays = Math.min(26, Math.max(0, monthlyWorkdays - leaveWorkdays));
-            const payableBasic = dailyLeaveRate * payableBasicDays;
+            const payableBasic = salaryDailyLeaveRate * payableBasicDays;
             const payableAllowances = leaveWorkdays >= monthlyWorkdays ? 0 : salaryFixedAllowances;
             adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
           }
@@ -4226,7 +4227,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const advanceMonth = previousCalendarMonth(leave.startDate.slice(0, 7));
           if (advanceMonth !== targetMonth) continue;
           const leaveDays = countWorkdaysInRange(leave.startDate, leave.endDate);
-          const leavePay = dailyLeaveRate * leaveDays;
+          const leavePay = salaryDailyLeaveRate * leaveDays;
           const salaryDate = advanceMonth + '-' + String(Math.min(salaryDay, new Date(Number(advanceMonth.slice(0, 4)), Number(advanceMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
           if (leavePay > 0) {
             advanceItems.push({
