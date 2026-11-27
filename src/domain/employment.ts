@@ -20,6 +20,7 @@ export interface EmploymentLeaveRecord {
   kind: EmploymentLeaveKind;
   startDate: string;
   endDate: string;
+  reason?: string;
   notes?: string;
   paidAt?: string;
 }
