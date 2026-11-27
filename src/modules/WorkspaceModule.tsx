@@ -343,8 +343,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     /راتب|salary|wage|basic/i.test([row.title, row.plannerCategory, row.category].filter(Boolean).join(' '))
   );
   const recurringPayrollAmount = (rows: RecordItem[]) => {
-    const recurring = rows.filter(row => (row.recurrence || 'monthly') !== 'once');
-    return sumMoneyValues((recurring.length ? recurring : rows).map(row => row.amount || 0));
+    const monthly = rows.filter(row => (row.recurrence || 'monthly') === 'monthly');
+    return sumMoneyValues(monthly.map(row => row.amount || 0));
   };
   const detectedBasicSalary = recurringPayrollAmount(basicRowsForProfile);
   const detectedAllowances = recurringPayrollAmount(allowanceRowsForProfile);
@@ -3992,7 +3992,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const payrollText = (item: RecordItem) => [item.title, item.category, item.plannerCategory, item.details].filter(Boolean).join(' ').toLocaleLowerCase();
     const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|سكن|انتقال|مواصلات|أخرى|allowance|housing|transport|other allowance/.test(payrollText(item));
     const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
-    const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item));
+    const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item) && (item.recurrence || 'monthly') === 'monthly');
     const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
       sumMoneyValues(payrollBasicRows.map(item => item.amount || 0));
     const leavePayByMonth = (month: string) => payrollLeaves.reduce((sum, leave, index) => {
