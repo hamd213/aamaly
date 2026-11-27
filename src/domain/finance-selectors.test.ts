@@ -151,7 +151,7 @@ describe('finance-selectors', () => {
     expect(cf.expenseByCategory.KWD['سكن']).toBeUndefined();
   });
 
-  it('computes credit card outstanding, available limit, and full vs capped monthly due', () => {
+  it('computes full direct credit card due after excluding active scheduled principal', () => {
     const store: CreditCardStore = {
       cards: [
         { id: 'warba', bank: 'بنك وربة', limit: 2000, repayment: 'capped', monthlyCap: 50, active: true },
@@ -169,7 +169,7 @@ describe('finance-selectors', () => {
 
     expect(warba.outstanding).toBeCloseTo(2000, 3);
     expect(warba.available).toBeCloseTo(0, 3);
-    expect(warba.due).toBeCloseTo(50, 3);
+    expect(warba.due).toBeCloseTo(2000, 3);
 
     expect(kfh.outstanding).toBeCloseTo(400, 3);
     expect(kfh.available).toBeCloseTo(0, 3);
@@ -177,7 +177,7 @@ describe('finance-selectors', () => {
 
     // totalOutstanding and totalDue include the two active cards only
     expect(summary.totalOutstanding).toBeCloseTo(2400, 3);
-    expect(summary.totalDue).toBeCloseTo(450, 3);
+    expect(summary.totalDue).toBeCloseTo(2400, 3);
     expect(summary.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
     expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2400, 3);
 
@@ -185,6 +185,26 @@ describe('finance-selectors', () => {
     const withoutPlan = computeCreditCardSummary(store, []);
     expect(withoutPlan.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
     expect(withoutPlan.cards.find(c => c.id === 'kfh')!.due).toBeCloseTo(400, 3);
+  });
+
+  it('uses the full unscheduled balance for capped cards while excluding active plan principal', () => {
+    const store: CreditCardStore = {
+      cards: [
+        { id: 'warba', bank: 'بنك وربة', limit: 1000, repayment: 'capped', monthlyCap: 50, active: true },
+        { id: 'kfh', bank: 'بيت التمويل', limit: 1000, repayment: 'capped', monthlyCap: 100, active: true },
+      ],
+      moves: [
+        { id: 'w-purchase', cardId: 'warba', kind: 'purchase', amount: 500, date: '2026-11-01' },
+        { id: 'k-purchase', cardId: 'kfh', kind: 'purchase', amount: 500, date: '2026-11-01' },
+      ],
+    };
+    const plans: FinanceRecord[] = [
+      { id: 'card-repayment-plan:warba:1:0', scheduleId: 'card-repayment-plan:warba:1', title: 'أصل قسط وربة', amount: '332.333', principalAmount: '332.333', currency: 'KWD', date: '2026-12-01', status: 'due', sourceCardId: 'warba', related: 'credit-card-obligation:warba:card-repayment-plan:warba:1' },
+      { id: 'card-repayment-plan:kfh:1:0', scheduleId: 'card-repayment-plan:kfh:1', title: 'أصل قسط بيت التمويل', amount: '100.000', principalAmount: '100.000', currency: 'KWD', date: '2026-12-01', status: 'due', sourceCardId: 'kfh', related: 'credit-card-obligation:kfh:card-repayment-plan:kfh:1' },
+    ];
+    const summary = computeCreditCardSummary(store, plans);
+    expect(summary.cards.find(card => card.id === 'warba')!.due).toBeCloseTo(167.667, 3);
+    expect(summary.cards.find(card => card.id === 'kfh')!.due).toBeCloseTo(400, 3);
   });
 
   it('uses the owner share and owner-paid amounts in AI net-worth calculations', () => {
