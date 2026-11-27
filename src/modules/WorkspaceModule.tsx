@@ -4430,7 +4430,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.income) },
+        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map((_, index) => {
+          const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
+            item.plannerType === 'income' &&
+            (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:')) &&
+            !((item.status === 'received' || item.status === 'paid') && item.accountId)
+          );
+          return sumMoneyValues(payrollRows.map(item => effectiveRowAmount(item)));
+        }) },
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
