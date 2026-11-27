@@ -423,6 +423,13 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     updatedAt: new Date().toISOString(),
   }));
   const wage = Math.max(0, parseFlexibleNumber(profile.wage || 0));
+  const primaryLeave = (profile.leaves || []).find(leave =>
+    leave.kind === 'annual' && isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate
+  ) || (profile.leaves || []).find(leave =>
+    isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate
+  );
+  const primaryLeaveStart = primaryLeave?.startDate || '';
+  const primaryLeaveEnd = primaryLeave?.endDate || '';
   const cardSummary = computeCreditCardSummary(readCreditCardStore(), [...(all.commitments || []), ...(all.salary || [])]);
   const cash = useMemo(() => {
     const result: Record<string, number> = {};
@@ -453,7 +460,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       if (amountKwd > 0) target.push({ id, label: label || id, basis, amount: amountKwd });
     };
     const todayDate = today();
-    const end = profile.scenario === 'leave' ? (profile.vacationStart || profile.travelDate) : profile.travelDate;
+    const end = profile.scenario === 'leave' ? (primaryLeaveStart || profile.travelDate) : profile.travelDate;
     // Include every planned income source, not only rows stored in the Salary section.
     // Pending income ledger entries are included; posted income is already reflected in cash balances.
     const incomeRows = [...new Map([
@@ -505,7 +512,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       }
     }
     if (wage > 0) {
-      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(profile.vacationStart) ? profile.vacationStart : end) : end;
+      const targetAnchor = profile.scenario === 'leave' ? (isValidIsoDate(primaryLeaveStart) ? primaryLeaveStart : end) : end;
       const targetMonth = targetAnchor.slice(0,7);
       if (/^\d{4}-\d{2}$/.test(targetMonth)) {
         const monthCursor = new Date(todayDate.slice(0,7) + '-01T12:00:00');
@@ -624,8 +631,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
       ));
     addCurrency(outstandingInstallments, 'KWD', cardSummary.totalOutstanding);
     return { income, dueCommitments, futureCommitments, dueInstallments, outstandingInstallments, incomeDetails, commitmentDetails };
-  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.vacationStart, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
-  const employmentEndDate = profile.scenario === 'leave' ? (profile.vacationEnd || profile.vacationStart || profile.travelDate) : profile.travelDate;
+  }, [all.money, all.salary, all.commitments, all.installments, all.wealth, salaryDay, profile.scenario, profile.travelDate, profile.leaves, profile.wage, egpToKwd, cardSummary.totalDue, cardSummary.totalOutstanding]);
+  const employmentEndDate = profile.scenario === 'leave' ? (primaryLeaveEnd || primaryLeaveStart || profile.travelDate) : profile.travelDate;
   const effectiveTerminationReason = profile.contractType === 'unlimited' && profile.terminationReason === 'expiry'
     ? 'resignation'
     : profile.terminationReason;
@@ -638,8 +645,8 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
     fixedAllowances: profile.fixedAllowances,
     annualLeaveBalance: profile.leaveBalance,
     leaveBalanceDate: profile.leaveBalanceDate,
-    vacationStart: profile.vacationStart,
-    vacationEnd: profile.vacationEnd,
+    vacationStart: primaryLeaveStart || profile.vacationStart,
+    vacationEnd: primaryLeaveEnd || profile.vacationEnd,
     vacationDays: profile.vacationDays,
     leaves: profile.leaves,
     officialHolidayDates: profile.officialHolidayDates,
@@ -746,7 +753,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         className={'eos-scenario-tab' + (profile.scenario === 'leave' ? ' is-active' : '')}
         onClick={() => update('scenario', 'leave')}
       >
-        {text('إجازة سنوية والعودة','Annual leave & return')}
+        {text('الإجازات السنوية','Annual leaves')}
       </button>
     </div>
 
