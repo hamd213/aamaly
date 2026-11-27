@@ -21,6 +21,7 @@ function makeProfile(overrides: Partial<EmploymentProfile> = {}): EmploymentProf
     serviceStartDate: '2021-11-24',
     targetEndDate: '2026-11-24',
     monthlyWage: '1300',
+    basicSalary: '1300',
     annualLeaveBalance: '20',
     leaveBalanceDate: '2026-11-24',
     vacationStart: '',
