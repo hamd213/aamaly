@@ -3965,6 +3965,43 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       seenSalarySignatures.add(sig);
       return true;
     });
+    const payrollProfile = readEmploymentProfile();
+    const payrollLeaves = (payrollProfile.leaves || []).filter(leave => isValidIsoDate(leave.startDate) && isValidIsoDate(leave.endDate) && leave.endDate >= leave.startDate);
+    const payrollLeaveBreakdown = computeEmploymentLeaveBreakdown(
+      payrollLeaves,
+      payrollProfile.officialHolidayDates?.length ? payrollProfile.officialHolidayDates : KUWAIT_OFFICIAL_HOLIDAYS.map(item => item.date),
+    );
+    const payrollText = (item: RecordItem) => [item.title, item.category, item.plannerCategory, item.details].filter(Boolean).join(' ').toLocaleLowerCase();
+    const isPayrollAllowance = (item: RecordItem) => /بدل|بدلات|allowance/.test(payrollText(item));
+    const isPayrollBasic = (item: RecordItem) => !isPayrollAllowance(item) && /راتب|salary|wage|basic/.test(payrollText(item));
+    const payrollBasicRows = salaryItems.filter(item => item.plannerType === 'income' && isPayrollBasic(item));
+    const payrollBasicSalary = parseFlexibleNumber(payrollProfile.basicSalary || 0) ||
+      sumMoneyValues(payrollBasicRows.map(item => item.amount || 0));
+    const leavePayByMonth = (month: string) => payrollLeaves.reduce((sum, leave, index) => {
+      if (leave.kind !== 'annual' || leave.startDate.slice(0, 7) !== month) return sum;
+      const days = payrollLeaveBreakdown[index]?.annualLeaveDays || 0;
+      return sum + (payrollBasicSalary > 0 ? days * payrollBasicSalary / 26 : 0);
+    }, 0);
+    const leavePayoutItemsForMonth = (month: string): RecordItem[] => payrollLeaves.flatMap((leave, index) => {
+      if (leave.kind !== 'annual' || leave.startDate.slice(0, 7) !== month) return [];
+      const breakdown = payrollLeaveBreakdown[index];
+      const amount = payrollBasicSalary > 0 ? breakdown.annualLeaveDays * payrollBasicSalary / 26 : 0;
+      if (amount <= 0) return [];
+      return [{
+        id: 'leave-pay:' + leave.id,
+        title: 'مستحقات إجازة سنوية',
+        amount: amount.toFixed(3),
+        currency: 'KWD',
+        date: leave.startDate,
+        status: leave.paidAt ? 'received' : 'expected',
+        details: leave.reason || 'مستحق إجازة يُصرف مرة واحدة عند بداية الإجازة',
+        plannerType: 'income' as const,
+        plannerCategory: 'مستحقات إجازات',
+        recurrence: 'once' as const,
+        startDate: leave.startDate,
+        dueDay: Number(leave.startDate.slice(-2)) || 1,
+      }];
+    });
     const salaryMonthForDueDate = (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
       const [year, month, day] = date.split('-').map(Number);
@@ -4151,7 +4188,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           };
         });
       const scheduled = getInstallmentSalaryItems(targetMonth).filter(row => !currencyFilter || row.currency === currencyFilter);
-      return [...manual, ...scheduled];
+      const leavePayouts = currencyFilter && currencyFilter !== 'KWD' ? [] : leavePayoutItemsForMonth(targetMonth);
+      return [...manual, ...scheduled, ...leavePayouts];
     };
     const monthItems = resolveSalaryMonthItems(planningMonth);
     const projectionMonths = Array.from({ length: 12 }, (_, index) => {
@@ -4378,12 +4416,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .sort((a, b) => targetType === 'commitment'
           ? (commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail)) || a.label.localeCompare(b.label, 'ar')
           : a.label.localeCompare(b.label, 'ar'));
-      const incomeDetailLines = buildDetailLines('income');
+      const incomeDetailLines: typeof projectionTableLines = [];
       const commitmentDetailLines = buildDetailLines('commitment');
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
         ...incomeDetailLines,
-        { key: 'income-' + row.currency, label: text(c('إجمالي الدخل','Total income')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.opening + item.income) },
+        { key: 'income-' + row.currency, label: text(c('الراتب','Salary')), detail: '', kind: 'income-total' as const, values: row.months.map(item => item.income) },
         ...commitmentDetailLines,
         { key: 'expenses-' + row.currency, label: text(c('إجمالي الالتزامات','Total commitments')), detail: '', kind: 'expense-total' as const, values: row.months.map(item => item.expenses) },
         { key: 'closing-' + row.currency, label: text(c('صافي المتبقي','Net remaining')), detail: '', kind: 'net-total' as const, values: row.months.map(item => item.closing) }
