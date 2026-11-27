@@ -11093,3 +11093,15 @@
 
 
 
+
+
+/* Compact PDF action beside the combined monthly salary total */
+.sp-table td .sp-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 6px;
+  padding: 3px 7px;
+  min-height: 24px;
+  font-size: 10px;
+}
