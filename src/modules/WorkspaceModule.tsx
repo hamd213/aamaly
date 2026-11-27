@@ -4502,21 +4502,27 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const incomeDetailLines = buildDetailLines('income').filter(() => false);
       const commitmentDetailLines = buildDetailLines('commitment');
       const salaryValues = row.months.map((_, index) => {
-        const payrollRows = (projectionItemsByMonth[index] || []).filter(item =>
+        const monthItems = row.currency === 'KWD'
+          ? (projectionItemsByMonth[index] || [])
+          : resolveSalaryMonthItems(projectionMonths[index], row.currency);
+        const payrollRows = monthItems.filter(item =>
           item.plannerType === 'income' &&
-          (isPayrollBasic(item) || isPayrollAllowance(item) || String(item.id).startsWith('leave-pay:'))
+          (isPayrollBasic(item) || isPayrollAllowance(item) || (row.currency === 'KWD' && String(item.id).startsWith('leave-pay:')))
         );
         const hasBasicRecord = payrollRows.some(isPayrollBasic);
         const hasAllowanceRecord = payrollRows.some(isPayrollAllowance);
-        const fallbackBasic = !hasBasicRecord ? payrollBasicSalary : 0;
-        const fallbackAllowances = !hasAllowanceRecord ? payrollAllowancesTotal : 0;
+        const fallbackBasic = row.currency === 'KWD' && !hasBasicRecord ? payrollBasicSalary : 0;
+        const fallbackAllowances = row.currency === 'KWD' && !hasAllowanceRecord ? payrollAllowancesTotal : 0;
         return sumMoneyValues([...payrollRows.map(item => effectiveRowAmount(item)), fallbackBasic, fallbackAllowances]);
       });
-      const otherIncomeValues = row.months.map((_, index) => sumMoneyValues(
-        (projectionItemsByMonth[index] || [])
+      const otherIncomeValues = row.months.map((_, index) => {
+        const monthItems = row.currency === 'KWD'
+          ? (projectionItemsByMonth[index] || [])
+          : resolveSalaryMonthItems(projectionMonths[index], row.currency);
+        return sumMoneyValues(monthItems
           .filter(item => item.plannerType === 'income' && !isPayrollBasic(item) && !isPayrollAllowance(item) && !String(item.id).startsWith('leave-pay:'))
-          .map(item => effectiveRowAmount(item))
-      ));
+          .map(item => effectiveRowAmount(item)));
+      });
       const hasOtherIncome = otherIncomeValues.some(value => Math.abs(value) >= 0.0005);
       return [
         { key: 'opening-' + row.currency, label: text(c('الرصيد الافتتاحي','Opening balance')), detail: '', kind: 'opening' as const, values: row.months.map(item => item.opening) },
