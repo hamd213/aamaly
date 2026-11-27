@@ -19,6 +19,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import {
   buildBudgetPlanExcelBlob,
   buildBudgetPlanPdfBlob,
+  buildLeaveEntitlementFormPdfBlob,
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
   type StyledExcelSheetSpec,
@@ -4023,6 +4024,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     let salaryFixedAllowances = 0;
     let salaryTotalWage = 0;
     let salaryDailyLeaveRate = 0;
+    let salaryServiceStartDate = '';
+    let salaryTargetEndDate = '';
     let eosSalaryItems: RecordItem[] = [];
     try {
       const raw = localStorage.getItem(EMPLOYMENT_PROFILE_STORAGE_KEY);
@@ -4031,7 +4034,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         salaryBasicSalary = Math.max(0, parseFlexibleNumber(String(saved.basicSalary ?? 0)));
         salaryFixedAllowances = Math.max(0, parseFlexibleNumber(String(saved.fixedAllowances ?? 0)));
         salaryTotalWage = sumMoneyValues([salaryBasicSalary, salaryFixedAllowances]);
-        const serviceStart = isValidIsoDate(String(saved.serviceStartDate || '')) ? String(saved.serviceStartDate) : today();
+        salaryServiceStartDate = isValidIsoDate(String(saved.serviceStartDate || '')) ? String(saved.serviceStartDate) : '';
+        salaryTargetEndDate = isValidIsoDate(String(saved.targetEndDate || '')) ? String(saved.targetEndDate) : '';
+        const serviceStart = salaryServiceStartDate || today();
         const legacyStart = String(saved.vacationStart || '');
         const legacyEnd = String(saved.vacationEnd || legacyStart);
         const userLeaveEntries: SalaryLeaveEntry[] = Array.isArray(saved.vacations) && saved.vacations.length
@@ -4818,62 +4823,90 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         !officialLeaves.some(item => date >= item.startDate && date <= item.endDate)
       );
       const leaveStartMonth = annualLeaves[0]?.startDate.slice(0, 7) || selectedMonth;
-      const monthCountedDays = countedDates.filter(date => date.slice(0, 7) === leaveStartMonth).length;
+      const paidLeaveDays = countedDates.length + paidOfficialHolidayDates.length;
       const dailyRate = (salaryBasicSalary > 0 ? salaryBasicSalary : salaryTotalWage) / 26;
       // Official holidays are paid days: they do not consume annual leave balance,
       // but their pay remains included in the advance leave payment.
-      const leavePayThisMonth = dailyRate * (countedDates.length + paidOfficialHolidayDates.length);
-      const fmt = (value: number) => new Intl.NumberFormat('en-KW', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
-      const leavePeriods = annualLeaves.map(item => item.startDate + ' إلى ' + item.endDate).join('، ');
+      const leavePayThisMonth = dailyRate * paidLeaveDays;
+      const leaveMonthAnnualWorkdays = countAnnualLeaveEligibleWorkdaysInMonth(leaveStartMonth);
+      const fullMonthAllowanceAdvance =
+        annualLeaveWorkdaysByMonth(leaveStartMonth) >= leaveMonthAnnualWorkdays && salaryFixedAllowances > 0
+          ? salaryFixedAllowances
+          : 0;
+      const leaveMonthLastDay = new Date(Number(leaveStartMonth.slice(0, 4)), Number(leaveStartMonth.slice(5, 7)), 0).getDate();
+      const leaveMonthStartIso = `${leaveStartMonth}-01`;
+      const leaveMonthEndIso = `${leaveStartMonth}-${String(leaveMonthLastDay).padStart(2, '0')}`;
+      const fmt = (value: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' د.ك';
+      const leavePeriods = annualLeaves.map(item => `${item.startDate} إلى ${item.endDate}`).join('، ');
       const holidayDetails = officialHolidayDates.map(date => {
         const holiday = officialLeaves.find(item => date >= item.startDate && date <= item.endDate);
-        const weekday = new Intl.DateTimeFormat(rtl ? 'ar-KW' : 'en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
-        return { date, name: holiday?.name || text(c('عطلة رسمية','Official holiday')), weekday };
+        const weekday = new Intl.DateTimeFormat('ar-KW', { weekday: 'long', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
+        return `${holiday?.name || 'عطلة رسمية'} (${weekday} ${date})`;
       });
+      const firstLeaveDate = uniqueDates[0] || annualLeaves[0]?.startDate || '';
+      const lastLeaveDate = uniqueDates[uniqueDates.length - 1] || annualLeaves[0]?.endDate || '';
+      const reasonLine = `استحقاق إجازة سنوية مصروفة مقدمًا لشهر ${selectedMonth} — الفترة: ${leavePeriods}`;
+      const notesLines = [
+        `معدل اليوم (الأساسي ÷ 26): ${fmt(dailyRate)} · التقويم: ${uniqueDates.length} يوم · الجمعة المستبعدة: ${fridays.length} · العطلات الرسمية: ${officialHolidayDates.length} · المخصوم من الرصيد: ${countedDates.length} يوم · المدفوع: ${paidLeaveDays} يوم`,
+        holidayDetails.length
+          ? `العطلات الرسمية خلال الإجازة (لا تُخصم من الرصيد وتُصرف مدفوعة): ${holidayDetails.join(' · ')}`
+          : 'أيام الجمعة والعطلات الرسمية لا تُخصم من رصيد الإجازة السنوية، وتبقى العطلات الرسمية مدفوعة ضمن المستحق.',
+      ];
+
+      const previewWindow = Capacitor.isNativePlatform() ? null : window.open('about:blank', '_blank');
+      if (previewWindow) previewWindow.opener = null;
       try {
-        await createAndShareTablePdf({
-          title: text(c('استمارة استحقاق إجازة سنوية','Annual Leave Entitlement Form')),
-          subtitle: text(c('شركة بلو دولفن · شئون الأفراد · ' + selectedMonth, 'Blue Dolphin · Human Resources · ' + selectedMonth)),
-          summaryMetrics: [
-            { label: text(c('أيام الإجازة المحتسبة','Leave days counted')), value: String(countedDates.length), tone: 'bronze' },
-            { label: text(c('أيام الجمعة المستبعدة','Fridays excluded')), value: String(fridays.length) },
-            { label: text(c('العطلات الرسمية خلال الإجازة','Official holidays during leave')), value: String(officialHolidayDates.length) },
-            { label: text(c('مستحق الإجازة المصروف مقدمًا','Annual leave pay advanced')), value: fmt(leavePayThisMonth), tone: 'bronze' }
+        const blob = await buildLeaveEntitlementFormPdfBlob({
+          brandLabel: 'أعمالي | AAMALY',
+          formTitle: 'استمارة استحقاق',
+          departmentSubtitle: 'شؤون الأفراد',
+          headerDepartment: 'الحسابات والمالية',
+          issueDate: today(),
+          employeeName: 'محمد حمدي',
+          jobTitle: 'مدير حسابات',
+          departmentSection: 'الحسابات والمالية · شركة بلو دولفن',
+          serviceStartDate: salaryServiceStartDate,
+          serviceEndDate: salaryTargetEndDate,
+          monthlyWage: salaryTotalWage,
+          basicSalary: salaryBasicSalary,
+          housingAllowance: null,
+          transportAllowance: null,
+          otherAllowances: salaryFixedAllowances > 0 ? salaryFixedAllowances : null,
+          reasonLine,
+          notesLines,
+          entitlementRows: [
+            { label: 'راتب عن المدة' },
+            { label: 'بدل سيارة' },
+            { label: 'بدل إضافي' },
+            fullMonthAllowanceAdvance > 0
+              ? {
+                  label: 'بدلات أخرى',
+                  fromDate: leaveMonthStartIso,
+                  toDate: leaveMonthEndIso,
+                  daysLabel: 'بدل شهر ' + String(Number(leaveStartMonth.slice(5, 7))),
+                  amountKwd: fullMonthAllowanceAdvance,
+                  highlight: true,
+                }
+              : { label: 'بدلات أخرى' },
+            {
+              label: 'بدل إجازة',
+              fromDate: firstLeaveDate,
+              toDate: lastLeaveDate,
+              daysLabel: paidOfficialHolidayDates.length > 0
+                ? `${paidLeaveDays} يوم (${countedDates.length} رصيد)`
+                : `${paidLeaveDays} يوم`,
+              amountKwd: leavePayThisMonth,
+              highlight: true,
+            },
+            { label: 'بدل إنذار' },
+            { label: 'مكافأة نهاية الخدمة' },
+            { label: 'الادخار' },
           ],
-          headers: [text(c('البيان','Description')), text(c('التفاصيل','Details'))],
-          rows: [
-            { kind: 'section', cells: [text(c('بيانات الموظف','Employee details'))] },
-            { cells: [text(c('الاسم','Name')), 'محمد حمدي'] },
-            { cells: [text(c('المسمى الوظيفي','Job title')), 'مدير حسابات'] },
-            { cells: [text(c('الشركة','Company')), 'شركة بلو دولفن – Blue Dolphin'] },
-            { cells: [text(c('الإدارة / القسم','Department')), text(c('الحسابات والمالية','Accounts & Finance'))] },
-            { kind: 'section', cells: [text(c('تفاصيل الإجازة','Leave details'))] },
-            { cells: [text(c('فترة الإجازة','Leave period')), leavePeriods] },
-            { cells: [text(c('شهر صرف المستحق مقدمًا','Advance payment month')), selectedMonth] },
-            { cells: [text(c('إجمالي أيام الفترة بالتقويم','Total calendar days')), uniqueDates.length] },
-            { cells: [text(c('أيام الجمعة – لا تخصم من الرصيد','Fridays excluded')), fridays.length] },
-            { cells: [text(c('العطلات الرسمية خلال فترة الإجازة','Official holidays during leave')), officialHolidayDates.length] },
-            ...(holidayDetails.length ? [
-              { kind: 'section' as const, cells: [text(c('تفاصيل العطلات الرسمية وأيام الأسبوع','Official holidays and weekdays'))] },
-              ...holidayDetails.map(item => ({ cells: [item.date + ' · ' + item.weekday, item.name] }))
-            ] : []),
-            { cells: [text(c('أيام الإجازة السنوية المخصومة من الرصيد','Annual leave days deducted from balance')), countedDates.length] },
-            { cells: [text(c('أيام العمل المحتسبة في شهر بداية الإجازة','Counted workdays in leave start month')), monthCountedDays] },
-            { kind: 'section', cells: [text(c('بيان الأجر','Pay details'))] },
-            { cells: [text(c('الراتب الأساسي','Basic salary')), fmt(salaryBasicSalary)] },
-            { cells: [text(c('إجمالي البدلات الشهرية','Monthly allowances')), fmt(salaryFixedAllowances)] },
-            { cells: [text(c('الراتب الشامل الشهري','Total monthly salary')), fmt(salaryTotalWage)] },
-            { cells: [text(c('معدل اليوم (الأساسي ÷ 26)','Daily rate (basic ÷ 26)')), fmt(dailyRate)] },
-            { cells: [text(c('مستحق الإجازة المصروف مقدمًا','Annual leave pay advanced')), fmt(leavePayThisMonth)] },
-            { kind: 'section', cells: [text(c('الاعتماد','Approval'))] },
-            { cells: [text(c('تاريخ إصدار الاستمارة','Form issue date')), today()] },
-            { cells: [text(c('اعتماد شئون الأفراد','HR approval')), '____________________________'] }
-          ],
-          filename: 'aamaly-leave-entitlement-' + selectedMonth + '.pdf',
-          shareTitle: 'Aamaly annual leave entitlement PDF',
-          rtl,
+          rtl: true,
         });
+        await shareOrDownloadFile(blob, 'aamaly-leave-entitlement-' + selectedMonth + '.pdf', 'Aamaly annual leave entitlement PDF', previewWindow);
       } catch {
+        if (previewWindow && !previewWindow.closed) previewWindow.close();
         setNotice(text(c('تعذر إنشاء استمارة PDF. حاول مرة أخرى.','Could not create the leave entitlement PDF. Please try again.')));
       }
     };

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sanitizeExcelCellValue } from './styled-export';
+import {
+  buildLeaveEntitlementFormHtml,
+  sanitizeExcelCellValue,
+  splitKwdDinarFils,
+} from './styled-export';
 import { parseAndValidateBackupData } from './backup-validation';
 import { STORAGE_KEYS } from './cloud-sync';
 
@@ -567,5 +571,63 @@ describe('/api/parse-receipt.js security hardening PoC verification', () => {
     expect(geminiCalled).toBe(false);
   });
 });
+
+describe('Leave Entitlement HR Form PDF builder', () => {
+  it('splits KWD amounts into dinars and 3-digit fils without floating-point overflow', () => {
+    expect(splitKwdDinarFils(0)).toEqual({ dinar: '0', fils: '000', totalFils: 0 });
+    expect(splitKwdDinarFils(-25)).toEqual({ dinar: '0', fils: '000', totalFils: 0 });
+    expect(splitKwdDinarFils(Number.NaN)).toEqual({ dinar: '0', fils: '000', totalFils: 0 });
+    expect(splitKwdDinarFils(961.462)).toEqual({ dinar: '961', fils: '462', totalFils: 961462 });
+    expect(splitKwdDinarFils(1290)).toEqual({ dinar: '1,290', fils: '000', totalFils: 1290000 });
+    expect(splitKwdDinarFils(99.9996)).toEqual({ dinar: '100', fils: '000', totalFils: 100000 });
+  });
+
+  it('renders the Arabic HR entitlement form sections, totals, and escapes untrusted text', () => {
+    const html = buildLeaveEntitlementFormHtml({
+      headerDepartment: 'الحسابات والمالية',
+      issueDate: '2026-11-27',
+      employeeName: 'محمد حمدي <script>alert(1)</script>',
+      jobTitle: 'مدير حسابات',
+      departmentSection: 'الحسابات والمالية · شركة بلو دولفن',
+      serviceStartDate: '2022-03-15',
+      monthlyWage: 1290,
+      basicSalary: 1100,
+      otherAllowances: 190,
+      reasonLine: 'استحقاق إجازة سنوية مصروفة مقدمًا لشهر 2026-07',
+      notesLines: ['ملاحظة اختبار <b>غير مسموح</b>'],
+      entitlementRows: [
+        { label: 'راتب عن المدة' },
+        { label: 'بدلات أخرى', fromDate: '2026-08-01', toDate: '2026-08-31', daysLabel: 'بدل شهر 8', amountKwd: 190, highlight: true },
+        { label: 'بدل إجازة', fromDate: '2026-08-01', toDate: '2026-08-31', daysLabel: '27 يوم', amountKwd: 961.462, highlight: true },
+      ],
+      deductionRows: [
+        { label: 'سلفيات', note: 'قسط سلفة', amountKwd: 50.25 },
+        { label: 'جزاءات', amountKwd: null },
+      ],
+    });
+
+    expect(html).toContain('أعمالي | AAMALY');
+    expect(html).toContain('استمارة استحقاق');
+    expect(html).toContain('شؤون الأفراد');
+    expect(html).toContain('بسبب / التفاصيل:');
+    expect(html).toContain('ملاحظات:');
+    expect(html).toContain('الاستحقاقات بالتفصيل');
+    expect(html).toContain('إجمالي الاستحقاق');
+    expect(html).toContain('الاستقطاعات والسلفيات');
+    expect(html).toContain('إجمالي الاستقطاعات');
+    expect(html).toContain('الصافي المستحق صرفه (فقط د.ك');
+    // Totals: 961.462 + 190.000 = 1,151.462; deductions = 50.250; net = 1,101.212
+    expect(html).toContain('1,151');
+    expect(html).toContain('462');
+    expect(html).toContain('250');
+    expect(html).toContain('1,101.212');
+    // Escaped HTML payloads
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<b>غير مسموح</b>');
+    expect(html).toContain('&lt;b&gt;غير مسموح&lt;/b&gt;');
+  });
+});
+
 
 

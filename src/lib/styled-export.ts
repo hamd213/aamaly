@@ -101,12 +101,29 @@ const statusStyleForText = (text: string) => {
   return null;
 };
 
-const renderHtmlToPdfBlob = async (html: string, rtl: boolean, widthPx: number): Promise<Blob> => {
+const renderHtmlToPdfBlob = async (
+  html: string,
+  rtl: boolean,
+  widthPx: number,
+  options?: {
+    orientation?: 'landscape' | 'portrait';
+    backgroundColor?: string;
+    paddingPx?: number;
+    marginMm?: number;
+    fitSinglePage?: boolean;
+  },
+): Promise<Blob> => {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+  const orientation = options?.orientation ?? 'landscape';
+  const backgroundColor = options?.backgroundColor ?? '#FAF7F0';
+  const paddingPx = options?.paddingPx ?? 30;
+  const marginMm = options?.marginMm ?? 7;
+  const fitSinglePage = Boolean(options?.fitSinglePage);
+
   const element = document.createElement('div');
   element.dir = rtl ? 'rtl' : 'ltr';
   element.lang = rtl ? 'ar' : 'en';
-  element.style.cssText = `position:fixed;left:-20000px;top:0;width:${widthPx}px;padding:30px;background:#FAF7F0;color:#21121B;font-family:'Cairo','Tajawal',Tahoma,Arial,sans-serif;box-sizing:border-box;`;
+  element.style.cssText = `position:fixed;left:-20000px;top:0;width:${widthPx}px;padding:${paddingPx}px;background:${backgroundColor};color:#21121B;font-family:'Cairo','Tajawal',Tahoma,Arial,sans-serif;box-sizing:border-box;`;
   element.innerHTML = html;
   document.body.appendChild(element);
   try {
@@ -116,31 +133,60 @@ const renderHtmlToPdfBlob = async (html: string, rtl: boolean, widthPx: number):
     const safeScale = Math.min(2, Math.max(1, Math.sqrt(maxCanvasPixels / (rawW * rawH))));
     const canvas = await html2canvas(element, {
       scale: safeScale,
-      backgroundColor: '#FAF7F0',
+      backgroundColor,
       logging: false,
       width: rawW,
       windowWidth: rawW,
     });
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
     if (canvas.width <= 0 || canvas.height <= 0) {
       return pdf.output('blob');
     }
-    const pageWidth = pdf.internal.pageSize.getWidth() - 14;
-    const pageHeight = pdf.internal.pageSize.getHeight() - 14;
+    const fullPageW = pdf.internal.pageSize.getWidth();
+    const fullPageH = pdf.internal.pageSize.getHeight();
+    const pageWidth = fullPageW - marginMm * 2;
+    const pageHeight = fullPageH - marginMm * 2;
+
+    const fillPdfPageBg = () => {
+      const hex = backgroundColor.replace('#', '');
+      if (hex.length === 6) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+          pdf.setFillColor(r, g, b);
+          pdf.rect(0, 0, fullPageW, fullPageH, 'F');
+        }
+      }
+    };
+
+    const naturalHeightMm = (canvas.height * pageWidth) / canvas.width;
+    if (fitSinglePage && naturalHeightMm <= pageHeight * 1.35) {
+      fillPdfPageBg();
+      const scaleToFit = naturalHeightMm > pageHeight ? pageHeight / naturalHeightMm : 1;
+      const drawW = pageWidth * scaleToFit;
+      const drawH = naturalHeightMm * scaleToFit;
+      const offsetX = marginMm + (pageWidth - drawW) / 2;
+      const image = canvas.toDataURL('image/jpeg', 0.95);
+      pdf.addImage(image, 'JPEG', offsetX, marginMm, drawW, drawH, undefined, 'FAST');
+      return pdf.output('blob');
+    }
+
     const sliceHeight = Math.max(1, Math.floor((canvas.width * pageHeight) / pageWidth));
     for (let offset = 0, page = 0; offset < canvas.height; offset += sliceHeight, page++) {
       if (page > 0) pdf.addPage();
+      fillPdfPageBg();
       const slice = document.createElement('canvas');
       slice.width = canvas.width;
       slice.height = Math.min(sliceHeight, canvas.height - offset);
       const context = slice.getContext('2d');
       if (!context) throw new Error('PDF canvas unavailable');
-      context.fillStyle = '#FAF7F0';
+      context.fillStyle = backgroundColor;
       context.fillRect(0, 0, slice.width, slice.height);
       context.drawImage(canvas, 0, offset, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
       const image = slice.toDataURL('image/jpeg', 0.95);
       const imageHeight = (slice.height * pageWidth) / slice.width;
-      pdf.addImage(image, 'JPEG', 7, 7, pageWidth, imageHeight, undefined, 'FAST');
+      pdf.addImage(image, 'JPEG', marginMm, marginMm, pageWidth, imageHeight, undefined, 'FAST');
     }
     return pdf.output('blob');
   } finally {
@@ -564,6 +610,309 @@ export const buildStyledTablePdfBlob = async (opts: {
   `;
 
   return renderHtmlToPdfBlob(html, rtl, 1220);
+};
+
+export type LeaveEntitlementRowInput = {
+  label: string;
+  fromDate?: string;
+  toDate?: string;
+  daysLabel?: string;
+  amountKwd?: number | null;
+  highlight?: boolean;
+};
+
+export type LeaveDeductionRowInput = {
+  label: string;
+  note?: string;
+  amountKwd?: number | null;
+};
+
+export type LeaveEntitlementFormOptions = {
+  brandLabel?: string;
+  formTitle?: string;
+  departmentSubtitle?: string;
+  headerDepartment: string;
+  issueDate: string;
+  employeeName: string;
+  jobTitle: string;
+  departmentSection: string;
+  serviceStartDate?: string;
+  serviceEndDate?: string;
+  monthlyWage: number;
+  basicSalary: number;
+  housingAllowance?: number | null;
+  transportAllowance?: number | null;
+  otherAllowances?: number | null;
+  reasonLine: string;
+  notesLines: string[];
+  entitlementRows: LeaveEntitlementRowInput[];
+  deductionRows?: LeaveDeductionRowInput[];
+  rtl?: boolean;
+};
+
+/**
+ * Splits a KWD monetary value into integer dinars and 3-digit fils using
+ * exact integer millesimal rounding to prevent floating-point drift.
+ */
+export const splitKwdDinarFils = (amount: number): { dinar: string; fils: string; totalFils: number } => {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { dinar: '0', fils: '000', totalFils: 0 };
+  }
+  const totalFils = Math.round(amount * 1000);
+  const dinar = Math.floor(totalFils / 1000);
+  const fils = totalFils % 1000;
+  return {
+    dinar: dinar.toLocaleString('en-US'),
+    fils: String(fils).padStart(3, '0'),
+    totalFils,
+  };
+};
+
+const formatDateSlashParts = (isoDate?: string): { d: string; m: string; y: string } => {
+  const clean = String(isoDate || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return { d: '', m: '', y: '' };
+  return { d: match[3], m: match[2], y: match[1] };
+};
+
+const formatDateCompact = (isoDate?: string): string => {
+  const clean = String(isoDate || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return clean;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+};
+
+const formatKwdInline = (value: number | null | undefined): string => {
+  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return '';
+  return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value)} د.ك`;
+};
+
+const renderDateSlotsHtml = (isoDate?: string): string => {
+  const { d, m, y } = formatDateSlashParts(isoDate);
+  return `<span style="display:inline-flex;align-items:flex-end;gap:4px;direction:ltr;font-variant-numeric:tabular-nums">
+    <span style="display:inline-block;min-width:34px;text-align:center;border-bottom:1.5px solid #2A221B;padding:0 3px 1px;font-size:14px;font-weight:700;color:#17120E;line-height:1.25">${escapeHtml(d) || '&nbsp;'}</span>
+    <span style="font-size:15px;font-weight:800;color:#2A221B">/</span>
+    <span style="display:inline-block;min-width:34px;text-align:center;border-bottom:1.5px solid #2A221B;padding:0 3px 1px;font-size:14px;font-weight:700;color:#17120E;line-height:1.25">${escapeHtml(m) || '&nbsp;'}</span>
+    <span style="font-size:15px;font-weight:800;color:#2A221B">/</span>
+    <span style="display:inline-block;min-width:48px;text-align:center;border-bottom:1.5px solid #2A221B;padding:0 3px 1px;font-size:14px;font-weight:700;color:#17120E;line-height:1.25">${escapeHtml(y) || '&nbsp;'}</span>
+  </span>`;
+};
+
+/**
+ * Builds the printable Arabic HR Entitlement Form ("استمارة استحقاق") HTML
+ * matching the warm ivory/sand/bronze Kuwaiti HR layout with split Fils & Dinar columns.
+ */
+export const buildLeaveEntitlementFormHtml = (opts: LeaveEntitlementFormOptions): string => {
+  const brandLabel = opts.brandLabel || 'أعمالي | AAMALY';
+  const formTitle = opts.formTitle || 'استمارة استحقاق';
+  const departmentSubtitle = opts.departmentSubtitle || 'شؤون الأفراد';
+
+  const defaultDeductions: LeaveDeductionRowInput[] = opts.deductionRows?.length
+    ? opts.deductionRows
+    : [
+        { label: 'سلفيات', note: '', amountKwd: null },
+        { label: 'جزاءات', note: '', amountKwd: null },
+        { label: 'سكن', note: '', amountKwd: null },
+        { label: 'استقطاعات أخرى', note: '', amountKwd: null },
+      ];
+
+  const totalEntitlementFils = opts.entitlementRows.reduce((sum, row) => {
+    if (typeof row.amountKwd === 'number' && Number.isFinite(row.amountKwd) && row.amountKwd > 0) {
+      return sum + Math.round(row.amountKwd * 1000);
+    }
+    return sum;
+  }, 0);
+
+  const totalDeductionFils = defaultDeductions.reduce((sum, row) => {
+    if (typeof row.amountKwd === 'number' && Number.isFinite(row.amountKwd) && row.amountKwd > 0) {
+      return sum + Math.round(row.amountKwd * 1000);
+    }
+    return sum;
+  }, 0);
+
+  const netFils = Math.max(0, totalEntitlementFils - totalDeductionFils);
+  const entTotalParts = splitKwdDinarFils(totalEntitlementFils / 1000);
+  const dedTotalParts = splitKwdDinarFils(totalDeductionFils / 1000);
+  const netFormatted = `${Math.floor(netFils / 1000).toLocaleString('en-US')}.${String(netFils % 1000).padStart(3, '0')}`;
+
+  const renderUnderlinedField = (label: string, valueHtml: string, isRawHtml = false) => `
+    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px">
+      <span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">${escapeHtml(label)}</span>
+      <span style="flex:1;min-height:22px;border-bottom:1.5px solid #2A221B;padding:0 6px 2px;font-size:14px;font-weight:700;color:#17120E;text-align:center">${isRawHtml ? valueHtml : (escapeHtml(valueHtml) || '&nbsp;')}</span>
+    </div>
+  `;
+
+  const entitlementRowsHtml = opts.entitlementRows.map((row, idx) => {
+    const hasAmount = typeof row.amountKwd === 'number' && Number.isFinite(row.amountKwd) && row.amountKwd > 0;
+    const split = hasAmount ? splitKwdDinarFils(row.amountKwd as number) : null;
+    const fromTxt = formatDateCompact(row.fromDate);
+    const toTxt = formatDateCompact(row.toDate);
+    const rowBg = row.highlight ? '#EFE4CF' : '#F6F1E6';
+    const connectorLabel = idx === 0 && !fromTxt && !toTxt ? 'من' : 'إلى';
+
+    return `<tr style="background:${rowBg}">
+      <td style="padding:7px 12px;font-size:14.5px;font-weight:800;color:#17120E;text-align:right;border-top:1px solid #B5A081;border-left:1px solid #B5A081;white-space:nowrap">${escapeHtml(row.label)}</td>
+      <td style="padding:7px 8px;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081">
+        <div style="min-height:19px;border-bottom:1.25px solid #3A2F24;padding:0 4px 1px;font-size:13px;font-weight:700;color:#17120E;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(fromTxt) || '&nbsp;'}</div>
+      </td>
+      <td style="padding:7px 4px;font-size:13px;font-weight:800;color:#17120E;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081;width:34px">${connectorLabel}</td>
+      <td style="padding:7px 8px;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081">
+        <div style="min-height:19px;border-bottom:1.25px solid #3A2F24;padding:0 4px 1px;font-size:13px;font-weight:700;color:#17120E;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(toTxt) || '&nbsp;'}</div>
+      </td>
+      <td style="padding:7px 8px;font-size:13.5px;font-weight:700;color:#17120E;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081;font-variant-numeric:tabular-nums">${escapeHtml(row.daysLabel || '')}</td>
+      <td style="padding:7px 6px;font-size:14px;font-weight:800;color:#17120E;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${split ? escapeHtml(split.fils) : ''}</td>
+      <td style="padding:7px 6px;font-size:14px;font-weight:800;color:#17120E;text-align:center;border-top:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${split ? escapeHtml(split.dinar) : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const deductionRowsHtml = defaultDeductions.map((row, idx) => {
+    const hasAmount = typeof row.amountKwd === 'number' && Number.isFinite(row.amountKwd) && row.amountKwd > 0;
+    const split = hasAmount ? splitKwdDinarFils(row.amountKwd as number) : null;
+    const showLine = idx === 0 || idx === defaultDeductions.length - 1 || Boolean(row.note);
+    return `<tr style="background:#F6F1E6">
+      <td style="padding:7px 12px;border-top:1px solid #B5A081;border-left:1px solid #B5A081">
+        <div style="display:flex;align-items:baseline;gap:12px">
+          <span style="font-size:14.5px;font-weight:800;color:#17120E;white-space:nowrap">${escapeHtml(row.label)}</span>
+          ${showLine ? `<span style="flex:1;min-height:18px;border-bottom:1.25px solid #3A2F24;padding:0 6px 1px;font-size:13px;font-weight:600;color:#2E241C">${escapeHtml(row.note || '') || '&nbsp;'}</span>` : ''}
+        </div>
+      </td>
+      <td style="padding:7px 6px;font-size:14px;font-weight:800;color:#17120E;text-align:center;border-top:1px solid #B5A081;border-left:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${split ? escapeHtml(split.fils) : ''}</td>
+      <td style="padding:7px 6px;font-size:14px;font-weight:800;color:#17120E;text-align:center;border-top:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${split ? escapeHtml(split.dinar) : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const cleanedNotes = opts.notesLines.map(line => line.trim()).filter(Boolean);
+  const noteLinesHtml = (cleanedNotes.length ? cleanedNotes : ['']).map((line, idx) => `
+    <div style="display:flex;align-items:baseline;gap:10px;${idx > 0 ? 'margin-top:6px;' : ''}">
+      ${idx === 0 ? '<span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">ملاحظات:</span>' : ''}
+      <div style="flex:1;min-height:22px;border-bottom:1.35px solid #3A2F24;padding:0 6px 2px;font-size:13px;font-weight:700;color:#1F1711;line-height:1.45">${escapeHtml(line) || '&nbsp;'}</div>
+    </div>
+  `).join('');
+
+  return `
+    <div style="color:#17120E;font-family:'Cairo','Tajawal',Tahoma,Arial,sans-serif">
+      <!-- Header -->
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:16px">
+        <div style="text-align:right">
+          <div style="font-size:15px;font-weight:700;color:#7D6A52;letter-spacing:0.03em;margin-bottom:2px">${escapeHtml(brandLabel)}</div>
+          <h1 style="margin:0;font-size:33px;font-weight:900;color:#17120E;line-height:1.15">${escapeHtml(formTitle)}</h1>
+          <div style="font-size:19px;font-weight:800;color:#17120E;margin-top:2px">${escapeHtml(departmentSubtitle)}</div>
+        </div>
+        <div style="min-width:240px;padding-top:16px">
+          <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px">
+            <span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">الإدارة:</span>
+            <span style="flex:1;min-height:22px;border-bottom:1.5px solid #2A221B;padding:0 6px 2px;font-size:14px;font-weight:700;color:#17120E;text-align:center">${escapeHtml(opts.headerDepartment) || '&nbsp;'}</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:8px">
+            <span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">التاريخ:</span>
+            <span style="flex:1;text-align:center">${renderDateSlotsHtml(opts.issueDate)}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Employee & Monthly Wage Card -->
+      <div style="background:#F3EFE6;border:1.5px solid #FFFFFF;border-radius:14px;box-shadow:0 4px 14px rgba(84,66,44,0.13);padding:14px 20px 8px;margin-bottom:14px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px">
+          <div>
+            ${renderUnderlinedField('الاسم:', opts.employeeName)}
+            ${renderUnderlinedField('المهنة:', opts.jobTitle)}
+            ${renderUnderlinedField('الإدارة / القسم:', opts.departmentSection)}
+            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px">
+              <span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">بدء الخدمة:</span>
+              <span style="flex:1;text-align:center">${renderDateSlotsHtml(opts.serviceStartDate)}</span>
+            </div>
+            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">
+              <span style="font-size:15px;font-weight:800;color:#17120E;white-space:nowrap">نهاية الخدمة:</span>
+              <span style="flex:1;text-align:center">${renderDateSlotsHtml(opts.serviceEndDate)}</span>
+            </div>
+          </div>
+          <div>
+            ${renderUnderlinedField('الأجر الشهري:', formatKwdInline(opts.monthlyWage))}
+            ${renderUnderlinedField('راتب أساسي:', formatKwdInline(opts.basicSalary))}
+            ${renderUnderlinedField('سكن:', formatKwdInline(opts.housingAllowance))}
+            ${renderUnderlinedField('انتقال:', formatKwdInline(opts.transportAllowance))}
+            ${renderUnderlinedField('أخرى:', formatKwdInline(opts.otherAllowances))}
+          </div>
+        </div>
+      </div>
+
+      <!-- Reason / Details & Notes Box -->
+      <div style="background:#DFCEB2;border:1px solid #9D8665;border-radius:10px;overflow:hidden;margin-bottom:14px">
+        <div style="padding:9px 16px 11px;border-bottom:1px solid #9D8665">
+          <div style="font-size:15px;font-weight:800;color:#17120E;margin-bottom:4px">بسبب / التفاصيل:</div>
+          <div style="min-height:22px;border-bottom:1.35px solid #3A2F24;padding:0 6px 3px;font-size:13.5px;font-weight:700;color:#1F1711;line-height:1.45">${escapeHtml(opts.reasonLine) || '&nbsp;'}</div>
+        </div>
+        <div style="padding:9px 16px 12px">
+          ${noteLinesHtml}
+        </div>
+      </div>
+
+      <!-- Section 1: Entitlements Breakdown -->
+      <div style="font-size:20px;font-weight:900;color:#17120E;margin:0 2px 7px;text-align:right">الاستحقاقات بالتفصيل</div>
+      <div style="border-radius:12px;border:1px solid #9D8665;overflow:hidden;margin-bottom:14px;background:#F6F1E6">
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed">
+          <thead>
+            <tr style="background:#DFCEB2">
+              <th style="width:24%;padding:9px 12px;font-size:15px;font-weight:900;color:#17120E;text-align:right;border-left:1px solid #B5A081">البيان</th>
+              <th colspan="2" style="width:22%;padding:9px 8px;font-size:15px;font-weight:900;color:#17120E;text-align:center">من</th>
+              <th style="width:18%;padding:9px 8px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-left:1px solid #B5A081">إلى</th>
+              <th style="width:16%;padding:9px 8px;font-size:14.5px;font-weight:900;color:#17120E;text-align:center;border-left:1px solid #B5A081">العدد / الأيام</th>
+              <th style="width:9.5%;padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-left:1px solid #B5A081">فلس</th>
+              <th style="width:10.5%;padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center">دينار</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${entitlementRowsHtml}
+            <tr style="background:#DFCEB2">
+              <td colspan="5" style="padding:9px 14px;font-size:15.5px;font-weight:900;color:#17120E;text-align:right;border-top:1px solid #9D8665;border-left:1px solid #B5A081">إجمالي الاستحقاق</td>
+              <td style="padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-top:1px solid #9D8665;border-left:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(entTotalParts.fils)}</td>
+              <td style="padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-top:1px solid #9D8665;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(entTotalParts.dinar)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Section 2: Deductions & Advances -->
+      <div style="font-size:20px;font-weight:900;color:#17120E;margin:0 2px 7px;text-align:right">الاستقطاعات والسلفيات</div>
+      <div style="border-radius:12px;border:1px solid #9D8665;overflow:hidden;margin-bottom:14px;background:#F6F1E6">
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed">
+          <thead>
+            <tr style="background:#DFCEB2">
+              <th style="width:80%;padding:9px 12px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-left:1px solid #B5A081">البيان</th>
+              <th style="width:9.5%;padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-left:1px solid #B5A081">فلس</th>
+              <th style="width:10.5%;padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center">دينار</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${deductionRowsHtml}
+            <tr style="background:#DFCEB2">
+              <td style="padding:9px 14px;font-size:15.5px;font-weight:900;color:#17120E;text-align:right;border-top:1px solid #9D8665;border-left:1px solid #B5A081">إجمالي الاستقطاعات</td>
+              <td style="padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-top:1px solid #9D8665;border-left:1px solid #B5A081;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(dedTotalParts.fils)}</td>
+              <td style="padding:9px 6px;font-size:15px;font-weight:900;color:#17120E;text-align:center;border-top:1px solid #9D8665;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(dedTotalParts.dinar)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Bottom Net Payable Banner -->
+      <div style="background:#A2845A;color:#FFFFFF;border-radius:10px;padding:12px 20px;text-align:center;font-size:19px;font-weight:900;display:flex;align-items:baseline;justify-content:center;gap:10px;flex-wrap:wrap">
+        <span>الصافي المستحق صرفه (فقط د.ك</span>
+        <span style="display:inline-block;min-width:190px;border-bottom:2px solid rgba(255,255,255,0.88);padding:0 12px 2px;font-size:20px;font-weight:900;letter-spacing:0.03em;direction:ltr;font-variant-numeric:tabular-nums">${escapeHtml(netFormatted)}</span>
+        <span>لا غير)</span>
+      </div>
+    </div>
+  `;
+};
+
+export const buildLeaveEntitlementFormPdfBlob = async (opts: LeaveEntitlementFormOptions): Promise<Blob> => {
+  const html = buildLeaveEntitlementFormHtml(opts);
+  return renderHtmlToPdfBlob(html, opts.rtl ?? true, 860, {
+    orientation: 'portrait',
+    backgroundColor: '#FAF5EC',
+    paddingPx: 26,
+    marginMm: 4,
+    fitSinglePage: true,
+  });
 };
 
 /**
