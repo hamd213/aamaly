@@ -400,33 +400,32 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }: { all
         const vStart = key === 'vacationStart' ? String(value) : prev.vacationStart;
         const vEnd = key === 'vacationEnd' ? String(value) : prev.vacationEnd;
         if (isValidIsoDate(vStart) && isValidIsoDate(vEnd) && vEnd >= vStart) {
-          next.vacationDays = String(dateDaysBetween(vStart, vEnd) + 1);
+          next.vacationDays = String(computeEmploymentLeaveBreakdown([
+            { id: 'legacy', startDate: vStart, endDate: vEnd, days: '0', type: 'annual' },
+          ], prev.officialHolidayDates)[0]?.annualLeaveDays || 0);
         }
       }
       return next;
     });
   const addVacation = () => {
-    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual' };
+    const entry: EmploymentLeaveEntry = { id: 'leave-' + Date.now(), startDate: '', endDate: '', days: '0', type: 'annual', reason: '', notes: '' };
     setProfile(prev => ({ ...prev, vacations: [...(prev.vacations || []), entry], updatedAt: new Date().toISOString() }));
   };
-  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => ({
-    ...prev,
-    vacations: (prev.vacations || []).map(item => {
-      if (item.id !== id) return item;
-      const next = { ...item, ...patch };
-      if (patch.startDate !== undefined || patch.endDate !== undefined) {
-        if (isValidIsoDate(next.startDate) && isValidIsoDate(next.endDate) && next.endDate >= next.startDate) {
-          let count = 0;
-          for (let cursor = next.startDate; cursor <= next.endDate; cursor = addDaysToIsoDate(cursor, 1)) {
-            if (new Date(cursor + 'T12:00:00Z').getUTCDay() !== 5) count += 1;
-          }
-          next.days = String(count);
-        }
-      }
-      return next;
-    }),
-    updatedAt: new Date().toISOString(),
-  }));
+  const updateVacation = (id: string, patch: Partial<EmploymentLeaveEntry>) => setProfile(prev => {
+    const updated = (prev.vacations || []).map(item => item.id === id ? { ...item, ...patch } : item);
+    if (patch.startDate !== undefined || patch.endDate !== undefined || patch.type !== undefined) {
+      const breakdowns = computeEmploymentLeaveBreakdown(updated, prev.officialHolidayDates);
+      return {
+        ...prev,
+        vacations: updated.map((item, index) => ({
+          ...item,
+          days: String(item.type === 'annual' ? breakdowns[index]?.annualLeaveDays || 0 : breakdowns[index]?.paidDays || 0),
+        })),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return { ...prev, vacations: updated, updatedAt: new Date().toISOString() };
+  });
   const removeVacation = (id: string) => setProfile(prev => ({
     ...prev, vacations: (prev.vacations || []).filter(item => item.id !== id), updatedAt: new Date().toISOString(),
   }));
