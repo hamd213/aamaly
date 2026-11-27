@@ -31,7 +31,7 @@ import {
   type EgyptTransferRecurrence,
   type ResolvedEgyptTransferRow,
 } from '../domain/egypt-transfer';
-import { useCloudSync } from '../lib/cloud-sync';
+import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
 import {
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
@@ -52,6 +52,7 @@ export interface EgyptTransferMonthBudget {
   transferChannel?: string;
   notes?: string;
   manualOverride?: boolean;
+  updatedAt?: string;
 }
 
 interface EgyptTransferStore {
@@ -474,6 +475,7 @@ export function EgyptTransferTracker({
           transferChannel: budgetChannelDraft.trim(),
           transferDate: budgetDateDraft || `${month}-01`,
           manualOverride: !matchesLinkedSalary,
+          updatedAt: new Date().toISOString(),
         },
       },
     }));
@@ -698,6 +700,7 @@ export function EgyptTransferTracker({
   };
 
   const deleteItem = (id: string) => {
+    recordDeletedIds([id]);
     persistStore((prev) => ({
       ...prev,
       items: prev.items.filter((item) => item.id !== id),

@@ -1,8 +1,14 @@
 import { parseFlexibleNumber } from './money';
 import {
+  computeInstallmentOwnerAmounts,
   getUpcomingPropertyCharges,
+  isCardFeeRecord,
+  isZeroDebtCardRepaymentPlanRow,
+  readCreditCardStore,
+  resolveInstallmentOwnerShare,
   salaryMonthForDueDate,
   sumMoneyValues,
+  type CreditCardStore,
   type FinanceRecord,
 } from './finance-selectors';
 
@@ -448,8 +454,9 @@ export function computeEmploymentProjection(params: {
   todayIso: string;
   salaryDay: number;
   horizonMonths?: number;
+  cardStore?: CreditCardStore;
 }): EmploymentProjection {
-  const { all, profile, entitlements, todayIso, salaryDay, horizonMonths = 4 } = params;
+  const { all, profile, entitlements, todayIso, salaryDay, horizonMonths = 4, cardStore } = params;
   const startMonth = todayIso.slice(0, 7);
   const [startYear, startMo] = startMonth.split('-').map(Number);
 
@@ -474,13 +481,29 @@ export function computeEmploymentProjection(params: {
   const recurringIncome = (all.salary ?? []).filter(
     row => !row.isDemo && row.plannerType === 'income',
   );
+  const resolvedCardStore = cardStore ?? readCreditCardStore();
+  const isExcludedZeroDebtPlan = (row: FinanceRecord) =>
+    isZeroDebtCardRepaymentPlanRow(row, resolvedCardStore);
   const recurringCommitments = [
-    ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment'),
-    ...(all.commitments ?? []).filter(row => !row.isDemo),
+    ...(all.salary ?? []).filter(
+      row => !row.isDemo && row.plannerType === 'commitment' && !isExcludedZeroDebtPlan(row),
+    ),
+    ...(all.commitments ?? []).filter(
+      row => !row.isDemo && !isExcludedZeroDebtPlan(row),
+    ),
   ];
+  const activeAssets = (all.wealth ?? []).filter(row => !row.isDemo && row.status !== 'disposed');
   const propertyCharges = getUpcomingPropertyCharges(all.installments ?? []);
   const pendingExpenses = (all.money ?? []).filter(
-    row => !row.isDemo && row.kind === 'expense' && row.status === 'pending',
+    row =>
+      !row.isDemo &&
+      row.kind === 'expense' &&
+      row.status === 'pending' &&
+      !row.sourceSalaryId &&
+      !row.sourceInstallmentId &&
+      !row.sourceDownPaymentId &&
+      !row.sourcePropertyChargeId &&
+      !row.sourceCardMoveId,
   );
 
   const monthRows: EmploymentProjectionMonth[] = months.map(month => {
@@ -523,7 +546,10 @@ export function computeEmploymentProjection(params: {
       const start = (row.startDate || row.date || '').slice(0, 7);
       const end = (row.endDate || '9999-12').slice(0, 7);
       if ((row.recurrence || 'once') === 'once') {
-        if (row.status !== 'paid' && salaryMonthForDueDate(row.date || '', salaryDay) === month) {
+        const dueMonth = isCardFeeRecord(row)
+          ? (row.date || '').slice(0, 7)
+          : salaryMonthForDueDate(row.date || '', salaryDay);
+        if (row.status !== 'paid' && dueMonth === month) {
           addCurrency(obligations, cur, amt);
         }
       } else if (month >= start && month <= end) {
@@ -537,25 +563,16 @@ export function computeEmploymentProjection(params: {
       if (row.isDemo || row.status === 'paid') continue;
       if (salaryMonthForDueDate(row.date || '', salaryDay) !== month) continue;
       const cur = row.currency || 'KWD';
-      const remaining = row.payments?.length
-        ? Math.max(
-            0,
-            sumMoneyValues([
-              row.amount || 0,
-              ...row.payments.map(p => -parseFlexibleNumber(p.amount || 0)),
-            ]),
-          )
-        : row.tranches?.length
-          ? sumMoneyValues(
-              row.tranches.filter(t => t.status !== 'collected').map(t => t.amount || 0),
-            )
-          : parseFlexibleNumber(row.amount || 0);
-      addCurrency(obligations, cur, remaining);
+      const { share: ownerShare } = resolveInstallmentOwnerShare(row, activeAssets);
+      const { ownerRemaining } = computeInstallmentOwnerAmounts(row, ownerShare);
+      if (ownerRemaining > 0) addCurrency(obligations, cur, ownerRemaining);
     }
 
     for (const charge of propertyCharges) {
       if (salaryMonthForDueDate(charge.date || '', salaryDay) === month) {
-        addCurrency(obligations, charge.currency || 'KWD', parseFlexibleNumber(charge.amount || 0));
+        const { share: ownerShare } = resolveInstallmentOwnerShare(charge, activeAssets);
+        const ownerCharge = sumMoneyValues([parseFlexibleNumber(charge.amount || 0) * ownerShare]);
+        if (ownerCharge > 0) addCurrency(obligations, charge.currency || 'KWD', ownerCharge);
       }
     }
 

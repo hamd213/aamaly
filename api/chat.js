@@ -1,3 +1,5 @@
+import { consumeDistributedRateLimit } from './_security.js';
+
 const SYSTEM_PROMPT = `أنت مساعد أعمالي، مساعد مالي شخصي يتحدث بالعربية بوضوح وهدوء، ويمكنه الرد بالإنجليزية إذا كتب المستخدم بها.
 مهمتك تحليل الملخص المالي الموثّق المرسل من التطبيق ومساعدة المستخدم في فهم أرصدته وتدفقاته النقدية وبطاقاته الائتمانية والتزاماته وأقساطه وصافي ثروته وإعداد تقارير مالية واضحة.
 قواعد إلزامية:
@@ -9,21 +11,14 @@ const SYSTEM_PROMPT = `أنت مساعد أعمالي، مساعد مالي شخ
 - لا تطلب كلمات مرور أو مفاتيح API أو أرقام بطاقات كاملة أو بيانات تعريف حساسة.
 - اجعل الإجابة عملية ومنظمة ومختصرة مع نقاط واضحة عند طلب تقرير مالي.`;
 
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 12;
 const AUTH_TIMEOUT_MS = 10_000;
 const UPSTREAM_TIMEOUT_MS = 25_000;
-const requestWindows = new Map();
 
 export function sanitizeSnapshotContext(raw) {
   return String(raw ?? '')
     .replace(/<\/?financial_snapshot>/gi, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim();
-}
-
-export function resetRateLimiterForTests() {
-  requestWindows.clear();
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -34,23 +29,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-export function allowRequest(key) {
-  const now = Date.now();
-  if (requestWindows.size > 500) {
-    for (const [entryKey, entry] of requestWindows.entries()) {
-      if (now - entry.startedAt >= WINDOW_MS) requestWindows.delete(entryKey);
-    }
-  }
-  const current = requestWindows.get(key);
-  if (!current || now - current.startedAt >= WINDOW_MS) {
-    requestWindows.set(key, { startedAt: now, count: 1 });
-    return true;
-  }
-  if (current.count >= MAX_REQUESTS_PER_WINDOW) return false;
-  current.count += 1;
-  return true;
 }
 
 export default async function handler(req, res) {
@@ -117,9 +95,19 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'تعذر التحقق من جلسة الدخول حاليًا.' });
   }
 
-  // Key rate limits strictly by authenticated user ID so spoofed X-Forwarded-For headers cannot bypass the quota.
-  if (!allowRequest(String(user.id))) {
-    return res.status(429).json({ error: 'تجاوزت عدد الطلبات المسموح مؤقتًا. انتظر دقيقة ثم حاول.' });
+  // Enforce distributed atomic rate limiting via Supabase PostgreSQL RPC (keyed by auth.uid() from the verified JWT).
+  // Fail closed (503) if the shared rate-limit store is unavailable.
+  const rateLimit = await consumeDistributedRateLimit({
+    supabaseUrl,
+    supabaseKey,
+    accessToken: tokenMatch[1],
+    action: 'assistant_chat',
+  });
+  if (!rateLimit.ok) {
+    if (rateLimit.retryAfterSeconds) {
+      res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+    }
+    return res.status(rateLimit.status).json({ error: rateLimit.error });
   }
 
   let body = req.body;

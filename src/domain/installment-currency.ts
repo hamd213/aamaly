@@ -42,26 +42,31 @@ export function isCompatibleInstallmentAccount(accountCurrency: string, schedule
 /**
  * Converts an installment payment amount from the schedule currency into the funding
  * account's currency using the live `egpToKwd` rate (1 EGP = egpToKwd KWD).
+ *
+ * Returns `null` whenever a cross-currency conversion cannot be performed safely
+ * (missing/zero/negative/non-finite FX rate or unsupported currency pair such as USD/SAR -> KWD),
+ * preventing silent 1:1 currency mixing.
  */
 export function convertInstallmentAmountForAccount(
   amount: number,
   scheduleCurrency: string,
   accountCurrency: string,
   egpToKwd: number | null,
-): number {
+): number | null {
   if (!Number.isFinite(amount) || amount <= 0) return 0;
   const from = String(scheduleCurrency || '').trim().toUpperCase();
   const to = String(accountCurrency || '').trim().toUpperCase();
+  if (!from || !to) return null;
   if (from === to) return Math.round(amount * 1000) / 1000;
   const rate = typeof egpToKwd === 'number' && Number.isFinite(egpToKwd) && egpToKwd > 0 ? egpToKwd : null;
-  if (!rate) return Math.round(amount * 1000) / 1000;
+  if (!rate) return null;
   if (from === 'EGP' && to === 'KWD') {
     return Math.round(amount * rate * 1000) / 1000;
   }
   if (from === 'KWD' && to === 'EGP') {
     return Math.round((amount / rate) * 1000) / 1000;
   }
-  return Math.round(amount * 1000) / 1000;
+  return null;
 }
 
 const VALID_HOUSEHOLD_CATS: ReadonlySet<HouseholdCategoryId> = new Set([
@@ -421,8 +426,14 @@ export function extractHouseholdBudgetFromSalaryPlan({
     salaryDay,
   });
 
-  const toKwd = (val: number, cur: string) =>
-    Math.round((cur === 'EGP' && egpToKwd && egpToKwd > 0 ? val * egpToKwd : val) * 1000) / 1000;
+  const toKwd = (val: number, cur: string) => {
+    const normalized = cur.toUpperCase();
+    if (normalized === 'KWD') return Math.round(val * 1000) / 1000;
+    if (normalized === 'EGP' && egpToKwd && egpToKwd > 0) {
+      return Math.round(val * egpToKwd * 1000) / 1000;
+    }
+    return 0;
+  };
 
   const candidates: SalaryHouseholdCandidate[] = activeRows.map((entry) => {
     const amountKwd = toKwd(entry.amount, entry.currency);
@@ -509,10 +520,18 @@ export function extractEgyptTransferFromSalaryPlan({
     salaryDay,
   });
 
-  const toKwd = (val: number, cur: string) =>
-    cur === 'EGP' ? Math.round((val / fx) * 1000) / 1000 : Math.round(val * 1000) / 1000;
-  const toEgp = (val: number, cur: string) =>
-    cur === 'EGP' ? Math.round(val) : Math.round(val * fx);
+  const toKwd = (val: number, cur: string) => {
+    const normalized = cur.toUpperCase();
+    if (normalized === 'KWD') return Math.round(val * 1000) / 1000;
+    if (normalized === 'EGP') return Math.round((val / fx) * 1000) / 1000;
+    return 0;
+  };
+  const toEgp = (val: number, cur: string) => {
+    const normalized = cur.toUpperCase();
+    if (normalized === 'EGP') return Math.round(val);
+    if (normalized === 'KWD') return Math.round(val * fx);
+    return 0;
+  };
 
   const candidates: SalaryEgyptCandidate[] = activeRows.map((entry) => {
     const amountKwd = toKwd(entry.amount, entry.currency);

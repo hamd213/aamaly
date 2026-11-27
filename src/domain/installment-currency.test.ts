@@ -19,11 +19,34 @@ describe('installment-currency helpers', () => {
     expect(isCompatibleInstallmentAccount('USD', 'USD')).toBe(true);
   });
 
-  it('converts EGP installments into KWD account deductions accurately', () => {
-    // 1 EGP = 0.00625 KWD (160 EGP = 1 KWD)
+  it('converts EGP installments into KWD account deductions accurately and refuses invalid FX or unsupported currencies', () => {
+    // Valid EGP <-> KWD conversions (1 EGP = 0.00625 KWD, 160 EGP = 1 KWD)
     expect(convertInstallmentAmountForAccount(16000, 'EGP', 'KWD', 0.00625)).toBe(100);
     expect(convertInstallmentAmountForAccount(100, 'KWD', 'EGP', 0.00625)).toBe(16000);
+
+    // Same-currency conversions work without needing an FX rate
     expect(convertInstallmentAmountForAccount(500, 'KWD', 'KWD', 0.00625)).toBe(500);
+    expect(convertInstallmentAmountForAccount(500, 'KWD', 'KWD', null)).toBe(500);
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'EGP', null)).toBe(10000);
+    expect(convertInstallmentAmountForAccount(100, 'USD', 'USD', null)).toBe(100);
+    expect(convertInstallmentAmountForAccount(500, 'SAR', 'SAR', 0)).toBe(500);
+
+    // Missing, zero, negative, or non-finite FX rate must NEVER silently treat EGP as KWD 1:1
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'KWD', null)).toBeNull();
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'KWD', 0)).toBeNull();
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'KWD', -0.00625)).toBeNull();
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'KWD', Number.NaN)).toBeNull();
+    expect(convertInstallmentAmountForAccount(10000, 'EGP', 'KWD', Number.POSITIVE_INFINITY)).toBeNull();
+    expect(convertInstallmentAmountForAccount(100, 'KWD', 'EGP', null)).toBeNull();
+    expect(convertInstallmentAmountForAccount(100, 'KWD', 'EGP', 0)).toBeNull();
+    expect(convertInstallmentAmountForAccount(100, 'KWD', 'EGP', -0.00625)).toBeNull();
+
+    // Unsupported currency pairs (USD/SAR -> KWD or EGP) must NEVER silently map 1:1
+    expect(convertInstallmentAmountForAccount(100, 'USD', 'KWD', 0.00625)).toBeNull();
+    expect(convertInstallmentAmountForAccount(500, 'SAR', 'KWD', 0.00625)).toBeNull();
+    expect(convertInstallmentAmountForAccount(100, 'USD', 'EGP', 0.00625)).toBeNull();
+    expect(convertInstallmentAmountForAccount(500, 'SAR', 'EGP', 0.00625)).toBeNull();
+    expect(convertInstallmentAmountForAccount(100, 'KWD', 'USD', 0.00625)).toBeNull();
   });
 
   it('normalizes Arabic/English receipt categories and items cleanly', () => {
@@ -255,4 +278,48 @@ describe('installment-currency helpers', () => {
     expect(isZeroDebtCardRepaymentPlanRow(monthlyFeeRow, zeroBalanceStore)).toBe(false);
     expect(isZeroDebtCardRepaymentPlanRow(planRow, activeDebtStore)).toBe(false);
   });
+
+  it('never silently mixes unconverted EGP or unsupported foreign currencies into KWD/EGP totals', () => {
+    const householdNoFx = extractHouseholdBudgetFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      egpToKwd: null,
+      salaryRecords: [
+        { id: 'h-kwd', title: 'مصروفات البيت', amount: '200', currency: 'KWD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'h-egp', title: 'بقالة البيت', amount: '10000', currency: 'EGP', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'h-usd', title: 'بنزين السيارة', amount: '100', currency: 'USD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+      ],
+      commitmentRecords: [],
+    });
+    // Without FX, EGP (10000) and USD (100) must NOT be added 1:1 into KWD!
+    expect(householdNoFx.totalBudget).toBe(200);
+
+    const householdWithFx = extractHouseholdBudgetFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      egpToKwd: 0.006, // 10000 EGP = 60 KWD
+      salaryRecords: [
+        { id: 'h-kwd', title: 'مصروفات البيت', amount: '200', currency: 'KWD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'h-egp', title: 'بقالة البيت', amount: '10000', currency: 'EGP', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'h-usd', title: 'بنزين السيارة', amount: '100', currency: 'USD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+      ],
+      commitmentRecords: [],
+    });
+    expect(householdWithFx.totalBudget).toBe(260);
+
+    const egyptWithForeign = extractEgyptTransferFromSalaryPlan({
+      month: '2026-11',
+      salaryDay: 25,
+      fxRateEgpPerKwd: 160,
+      salaryRecords: [
+        { id: 'e-kwd', title: 'تحويل مصر', amount: '300', currency: 'KWD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+        { id: 'e-usd', title: 'تحويل مصر بالدولار', amount: '500', currency: 'USD', plannerType: 'commitment', recurrence: 'monthly', startDate: '2026-01-01', dueDay: 1 },
+      ],
+      commitmentRecords: [],
+    });
+    // USD must not be treated 1:1 as KWD (which would falsely add 500 KWD / 80,000 EGP)
+    expect(egyptWithForeign.totalKwd).toBe(300);
+    expect(egyptWithForeign.totalEgp).toBe(48000);
+  });
 });
+

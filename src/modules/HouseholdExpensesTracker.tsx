@@ -36,7 +36,7 @@ import {
 } from '../domain/installment-currency';
 import { Capacitor } from '@capacitor/core';
 import { OtaKit } from '@otakit/capacitor-updater';
-import { useCloudSync } from '../lib/cloud-sync';
+import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
 import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
@@ -79,6 +79,7 @@ export interface HouseholdMonthBudget {
   carBudgetAmount?: number;
   currency: string;
   manualOverride?: boolean;
+  updatedAt?: string;
 }
 
 interface HouseholdStore {
@@ -86,6 +87,7 @@ interface HouseholdStore {
   items: HouseholdExpenseItem[];
   linkedSalaryIds?: string[];
   groupHeaders?: Record<string, string>;
+  groupHeadersUpdatedAt?: Record<string, string>;
   customCategories?: HouseholdCategoryDef[];
 }
 
@@ -148,6 +150,14 @@ const readStore = (): HouseholdStore => {
               ),
             )
           : {},
+      groupHeadersUpdatedAt:
+        parsed.groupHeadersUpdatedAt && typeof parsed.groupHeadersUpdatedAt === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.groupHeadersUpdatedAt).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0,
+              ),
+            )
+          : undefined,
       customCategories: Array.isArray(parsed.customCategories)
         ? parsed.customCategories
             .filter(
@@ -365,7 +375,7 @@ export function HouseholdExpensesTracker({
 
   const activeCurrency = monthBudget.currency || 'KWD';
 
-  // Helper to convert an item's amount to the active month's currency
+  // Helper to convert an item's amount to the active month's currency without mixing incompatible currencies
   const toActiveCurrency = (amount: number, itemCurrency: string) => {
     const from = (itemCurrency || activeCurrency).toUpperCase();
     const to = activeCurrency.toUpperCase();
@@ -374,7 +384,7 @@ export function HouseholdExpensesTracker({
       if (from === 'EGP' && to === 'KWD') return amount * egpToKwd;
       if (from === 'KWD' && to === 'EGP') return amount / egpToKwd;
     }
-    return amount;
+    return 0;
   };
 
   const monthItems = useMemo(
@@ -573,6 +583,7 @@ export function HouseholdExpensesTracker({
           carBudgetAmount,
           currency: budgetCurrencyDraft || 'KWD',
           manualOverride: true,
+          updatedAt: new Date().toISOString(),
         };
       }
       return {
@@ -671,6 +682,7 @@ export function HouseholdExpensesTracker({
   };
 
   const deleteItem = (id: string) => {
+    recordDeletedIds([id]);
     persistStore((prev) => ({
       ...prev,
       items: prev.items.filter((item) => item.id !== id),
@@ -947,6 +959,7 @@ export function HouseholdExpensesTracker({
 
     let resolvedNewKey = editingGroup.key;
     persistStore((prev) => {
+      const nowIso = new Date().toISOString();
       const result = renameHouseholdGroup({
         allItems: prev.items,
         groupItemIds: editingGroup.itemIds,
@@ -956,12 +969,18 @@ export function HouseholdExpensesTracker({
         groupHeaders: prev.groupHeaders,
       });
       resolvedNewKey = result.newGroupKey;
+      const nextGroupHeadersUpdatedAt: Record<string, string> = { ...(prev.groupHeadersUpdatedAt ?? {}) };
+      if (resolvedNewKey !== editingGroup.key) {
+        delete nextGroupHeadersUpdatedAt[editingGroup.key];
+      }
+      nextGroupHeadersUpdatedAt[resolvedNewKey] = nowIso;
       return {
         ...prev,
         items: result.items.map((item) =>
-          editingGroup.itemIds.includes(item.id) ? { ...item, updatedAt: new Date().toISOString() } : item,
+          editingGroup.itemIds.includes(item.id) ? { ...item, updatedAt: nowIso } : item,
         ),
         groupHeaders: result.groupHeaders,
+        groupHeadersUpdatedAt: nextGroupHeadersUpdatedAt,
       };
     });
 

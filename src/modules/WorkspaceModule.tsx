@@ -1100,12 +1100,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   });
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
     const refresh = async () => {
       try {
         const raw = localStorage.getItem('aamaly-fx-egp-kwd-v1');
         const cached = raw ? JSON.parse(raw) as { rate?: number; nextUpdateUnix?: number } : null;
         if (cached?.rate && cached.nextUpdateUnix && Date.now() / 1000 < cached.nextUpdateUnix) return;
-        const response = await fetch('https://open.er-api.com/v6/latest/USD');
+        const response = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
         if (!response.ok) throw new Error('Exchange rate request failed');
         const data = await response.json() as { result?: string; rates?: Record<string, number>; time_last_update_utc?: string; time_next_update_unix?: number };
         const egp = data.rates?.EGP;
@@ -1117,9 +1119,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         syncNow();
         if (active) { setEgpToKwd(rate); setFxUpdatedAt(updatedAt); }
       } catch { /* retain the last successfully cached rate */ }
+      finally { window.clearTimeout(timer); }
     };
     void refresh();
-    return () => { active = false; };
+    return () => { active = false; window.clearTimeout(timer); controller.abort(); };
   }, []);
   const dualCurrencyFormat = (amount: string | number, currency: string, historicalKwdAmount?: string) => {
     const primary = currencyFormat(String(amount), currency, language);
@@ -2238,20 +2241,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const initialLedgerEntries: RecordItem[] = !scheduleAccount ? [] : rows.filter(row => row.status === 'paid').flatMap(row => {
       const paymentDate = row.paidDate || row.date;
       const isCrossCurrency = scheduleAccount.currency !== row.currency;
-      if (row.tranches?.length) return row.tranches.map(tranche => {
+      if (row.tranches?.length) return row.tranches.flatMap(tranche => {
         const ownerTrancheAmt = sumMoneyValues([parseFlexibleNumber(tranche.amount || 0) * linkedOwnerShare]);
-        const postedAmt = convertInstallmentAmountForAccount(ownerTrancheAmt, row.currency, scheduleAccount.currency, egpToKwd).toFixed(3);
-        return {
+        const converted = convertInstallmentAmountForAccount(ownerTrancheAmt, row.currency, scheduleAccount.currency, egpToKwd);
+        if (converted === null) return [];
+        const postedAmt = converted.toFixed(3);
+        return [{
           id: 'installment-tranche-ledger-' + tranche.id, sourceInstallmentId: row.id, sourceInstallmentTrancheId: tranche.id,
           title: row.title + ' · ' + ownerTrancheAmt.toFixed(3), amount: postedAmt, currency: scheduleAccount.currency,
           ...(isCrossCurrency ? { originalAmount: ownerTrancheAmt.toFixed(3), originalCurrency: row.currency } : {}),
           date: tranche.actualDate || paymentDate, status: 'completed',
           details: isCrossCurrency ? `Historical cross-currency payment (${ownerTrancheAmt.toFixed(3)} ${row.currency})` : 'Historical payment posted from installment schedule',
           related: row.title, kind: 'expense', category: row.scheduleType === 'association' ? 'جمعية' : 'قسط', accountId: scheduleAccount.id, accountName: scheduleAccount.title
-        };
+        }];
       });
       const ownerRowAmt = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * linkedOwnerShare]);
-      const postedRowAmt = convertInstallmentAmountForAccount(ownerRowAmt, row.currency, scheduleAccount.currency, egpToKwd).toFixed(3);
+      const convertedRow = convertInstallmentAmountForAccount(ownerRowAmt, row.currency, scheduleAccount.currency, egpToKwd);
+      if (convertedRow === null) return [];
+      const postedRowAmt = convertedRow.toFixed(3);
       return [{
         id: 'installment-ledger-' + row.id, sourceInstallmentId: row.id, title: row.title, amount: postedRowAmt, currency: scheduleAccount.currency,
         ...(isCrossCurrency ? { originalAmount: ownerRowAmt.toFixed(3), originalCurrency: row.currency } : {}),
@@ -2265,10 +2272,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       { type: 'adminFees' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.adminFees || 0) * linkedOwnerShare]), date: schedule.adminFeesDate || draft.date, status: schedule.adminFeesStatus, label: 'المصاريف الإدارية', category: 'مصاريف إدارية للعقار' },
       { type: 'insurance' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.insuranceFee || 0) * linkedOwnerShare]), date: schedule.insuranceDate || draft.date, status: schedule.insuranceStatus, label: 'تأمين العقار', category: 'تأمين عقار' },
       { type: 'maintenanceDeposit' as const, amount: sumMoneyValues([parseFlexibleNumber(schedule.maintenanceDeposit || 0) * linkedOwnerShare]), date: schedule.maintenanceDate || draft.date, status: schedule.maintenanceDepositStatus, label: 'وديعة الصيانة', category: 'وديعة صيانة' },
-    ].filter(charge => charge.status === 'paid' && charge.amount > 0).map(charge => {
+    ].filter(charge => charge.status === 'paid' && charge.amount > 0).flatMap(charge => {
       const isCrossCurrency = scheduleAccount.currency !== draft.currency;
-      const postedAmt = convertInstallmentAmountForAccount(charge.amount, draft.currency, scheduleAccount.currency, egpToKwd).toFixed(3);
-      return {
+      const convertedCharge = convertInstallmentAmountForAccount(charge.amount, draft.currency, scheduleAccount.currency, egpToKwd);
+      if (convertedCharge === null) return [];
+      const postedAmt = convertedCharge.toFixed(3);
+      return [{
         id: 'property-charge-ledger-' + charge.type + '-' + scheduleId,
         sourcePropertyChargeId: scheduleId,
         sourcePropertyChargeType: charge.type,
@@ -2285,7 +2294,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         accountId: scheduleAccount.id,
         accountName: scheduleAccount.title,
         paymentMethod: scheduleAccount.title,
-      };
+      }];
     }) : [];
     // Persist and verify the complete schedule before closing the form. React state
     // updates are asynchronous, so relying only on the persistence effect can report
@@ -2999,16 +3008,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       );
       const propertyLedgerRows: RecordItem[] = paidPropertyCharges
         .filter(charge => existingPropertyLedger.has(charge.type) || Boolean(linkedAcc))
-        .map(charge => {
+        .flatMap(charge => {
           const existing = existingPropertyLedger.get(charge.type);
           const existingAccount = existing?.accountId ? (prev.money ?? []).find(row => row.id === existing.accountId) : undefined;
           const targetCurrency = existing?.currency || linkedAcc?.currency || editingSchedule.currency;
           const rawChargeAmt = parseFlexibleNumber(charge.amount || 0);
           const isCrossCur = targetCurrency !== editingSchedule.currency;
-          const postedAmt = isCrossCur
-            ? convertInstallmentAmountForAccount(rawChargeAmt, editingSchedule.currency, targetCurrency, egpToKwd).toFixed(3)
-            : rawChargeAmt.toFixed(3);
-          return {
+          const converted = isCrossCur
+            ? convertInstallmentAmountForAccount(rawChargeAmt, editingSchedule.currency, targetCurrency, egpToKwd)
+            : rawChargeAmt;
+          const postedAmt = converted !== null
+            ? converted.toFixed(3)
+            : (existing?.amount || '');
+          if (!postedAmt) return [];
+          return [{
             id: existing?.id || 'property-charge-ledger-' + charge.type + '-' + editingSchedule.id,
             sourcePropertyChargeId: editingSchedule.id,
             sourcePropertyChargeType: charge.type,
@@ -3026,7 +3039,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             accountName: existing?.accountName || existingAccount?.title || linkedAcc?.title || '',
             paymentMethod: existing?.paymentMethod || existingAccount?.title || existing?.accountName || linkedAcc?.title || '',
             updatedAt: new Date().toISOString(),
-          };
+          }];
         });
       const nextMoney = [
         ...(prev.money ?? []).filter(row => row.sourcePropertyChargeId !== editingSchedule.id && (!dpRowId || row.sourceInstallmentId !== dpRowId)),
@@ -3148,9 +3161,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     }
     const isCrossCurrencyAccount = Boolean(account && account.currency !== current.currency);
     const manualConverted = installmentPaymentConvertedAmount.trim() ? parseFlexibleNumber(installmentPaymentConvertedAmount) : 0;
-    const deductedAmount = isCrossCurrencyAccount && account
-      ? (manualConverted > 0 ? manualConverted : convertInstallmentAmountForAccount(amount, current.currency, account.currency, egpToKwd))
+    const autoConverted = isCrossCurrencyAccount && account
+      ? convertInstallmentAmountForAccount(amount, current.currency, account.currency, egpToKwd)
       : amount;
+    const deductedAmount = isCrossCurrencyAccount && account
+      ? (manualConverted > 0 ? manualConverted : autoConverted)
+      : amount;
+    if (deductedAmount === null || !Number.isFinite(deductedAmount) || deductedAmount <= 0) {
+      setNotice(text(c(
+        'تعذر تحويل المبلغ بين العملتين لعدم توفر سعر صرف صالح. أدخل المبلغ المخصوم يدويًا أو حدّث سعر الصرف أولًا.',
+        'Cannot convert between these currencies without a valid exchange rate. Enter the deducted amount manually or refresh the exchange rate first.'
+      )));
+      return;
+    }
     const paymentMethod = payer === 'partner' ? (asset?.partnerName || 'Partner') : (account?.title || current.paymentMethod || '');
     const payment = { id: 'payment-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), amount: amount.toFixed(3), payer, date: installmentPaymentDate, accountId: account?.id, paymentMethod } as const;
     const nextPayments = [...payments, payment];
@@ -5897,7 +5920,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     {installmentPaymentTarget && (() => {
       const selectedFundingAcc = (all.money ?? []).find(row => row.id === installmentPaymentAccountId);
       const isCrossCur = Boolean(selectedFundingAcc && selectedFundingAcc.currency !== installmentPaymentTarget.currency);
-      return <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setInstallmentPaymentTarget(null);}}><section className="aw-modal" role="dialog" aria-modal="true" dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تسجيل سداد القسط','RECORD INSTALLMENT PAYMENT'))}</span><h2>{installmentPaymentTarget.title}</h2></div><button type="button" onClick={()=>setInstallmentPaymentTarget(null)}><X size={20}/></button></header><p>{text(c('سجّل السداد الفعلي بالتاريخ المطلوب، أو غيّر تاريخ استحقاق القسط إذا تم تأجيله.','Record the actual payment date, or reschedule the installment due date if postponed.'))}</p><label>{text(c(`مبلغ الدفعة (${installmentPaymentTarget.currency})`, `Payment amount (${installmentPaymentTarget.currency})`))}<input type="text" inputMode="decimal" required value={installmentPaymentAmount} onChange={e=>{const nextVal=e.target.value;setInstallmentPaymentAmount(nextVal);if(selectedFundingAcc&&selectedFundingAcc.currency!==installmentPaymentTarget.currency){const num=parseFlexibleNumber(nextVal);const conv=num>0?convertInstallmentAmountForAccount(num,installmentPaymentTarget.currency,selectedFundingAcc.currency,egpToKwd):0;setInstallmentPaymentConvertedAmount(conv>0?String(conv):'');}}}/></label><label>{text(c('تاريخ السداد الفعلي','Actual payment date'))}<input type="date" required value={installmentPaymentDate} onChange={e=>setInstallmentPaymentDate(e.target.value)}/></label>{installmentPaymentTarget.assetId && (() => { const asset = (all.wealth ?? []).find(row => row.id === installmentPaymentTarget.assetId); const share = parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'); return asset && share < 100 ? <label>{text(c('من يسدد هذه الدفعة؟','Who is paying this amount?'))}<select value={installmentPaymentPayer} onChange={e=>{const nextPayer=e.target.value as 'owner'|'partner';setInstallmentPaymentPayer(nextPayer);const total=parseFlexibleNumber(installmentPaymentTarget.amount||0);const ownerShare=Math.max(0,Math.min(100,parseFlexibleNumber(asset.ownershipSharePercent??'100')))/100;const paid=(installmentPaymentTarget.payments??[]).filter(payment=>payment.payer===nextPayer).reduce((sum,payment)=>sum+parseFlexibleNumber(payment.amount||0),0);setInstallmentPaymentAmount(String(Math.max(0,total*(nextPayer==='owner'?ownerShare:1-ownerShare)-paid)));}}> <option value="owner">{text(c('حصتي أنا','My share'))}</option><option value="partner">{asset.partnerName || text(c('حصة الشريك','Partner share'))}</option></select></label> : null; })()}{installmentPaymentPayer === 'owner' && <label>{text(c('السداد من حساب / كاش (مصري أو كويتي — اختياري)','Pay from bank / cash (EGP or KWD — optional)'))}<select value={installmentPaymentAccountId} onChange={e=>{const nextId=e.target.value;setInstallmentPaymentAccountId(nextId);const acc=(all.money??[]).find(r=>r.id===nextId);if(acc&&acc.currency!==installmentPaymentTarget.currency){const num=parseFlexibleNumber(installmentPaymentAmount);const conv=num>0?convertInstallmentAmountForAccount(num,installmentPaymentTarget.currency,acc.currency,egpToKwd):0;setInstallmentPaymentConvertedAmount(conv>0?String(conv):'');}else{setInstallmentPaymentConvertedAmount('');}}}><option value="">{text(c('بدون ربط بحساب (تسجيل السداد فقط)','No linked account (record payment only)'))}</option>{(all.money??[]).filter(row=>!row.isDemo&&(row.kind==='bank'||row.kind==='cash')&&isCompatibleInstallmentAccount(row.currency,installmentPaymentTarget.currency)).map(row=><option key={row.id} value={row.id}>{row.title} · {row.currency}{row.country==='KW'?' · الكويت':row.country==='EG'?' · مصر':''}</option>)}</select></label>}{installmentPaymentPayer === 'owner' && isCrossCur && selectedFundingAcc && <label>{text(c(`المبلغ المخصوم من الحساب (${selectedFundingAcc.currency})`,`Amount deducted from account (${selectedFundingAcc.currency})`))}<input type="text" inputMode="decimal" value={installmentPaymentConvertedAmount} onChange={e=>setInstallmentPaymentConvertedAmount(e.target.value)}/><small className="aw-footnote">{text(c(`سداد بعملة مختلفة: سيتم خصم هذا المبلغ من «${selectedFundingAcc.title}» (${selectedFundingAcc.currency}) مع حفظ قيمة القسط الأصلية (${installmentPaymentTarget.currency}).`,`Cross-currency payment: this amount will be deducted from "${selectedFundingAcc.title}" (${selectedFundingAcc.currency}) while keeping the installment in ${installmentPaymentTarget.currency}.`))}</small></label>}<footer><button type="button" className="aw-secondary" onClick={()=>{const targetRow=installmentPaymentTarget;setInstallmentPaymentTarget(null);if(section==='installments')openEdit(targetRow);else setEditingLinkedInstallment(targetRow);}}><CalendarDays size={15}/><span>{text(c('تغيير تاريخ القسط','Change due date'))}</span></button><button type="button" className="aw-secondary" onClick={()=>setInstallmentPaymentTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmInstallmentPayment}><Check size={16}/>{text(c('تأكيد السداد','Confirm payment'))}</button></footer></section></div>;
+      return <div className="aw-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setInstallmentPaymentTarget(null);}}><section className="aw-modal" role="dialog" aria-modal="true" dir={rtl?'rtl':'ltr'}><header><div><span className="aw-eyebrow">{text(c('تسجيل سداد القسط','RECORD INSTALLMENT PAYMENT'))}</span><h2>{installmentPaymentTarget.title}</h2></div><button type="button" onClick={()=>setInstallmentPaymentTarget(null)}><X size={20}/></button></header><p>{text(c('سجّل السداد الفعلي بالتاريخ المطلوب، أو غيّر تاريخ استحقاق القسط إذا تم تأجيله.','Record the actual payment date, or reschedule the installment due date if postponed.'))}</p><label>{text(c(`مبلغ الدفعة (${installmentPaymentTarget.currency})`, `Payment amount (${installmentPaymentTarget.currency})`))}<input type="text" inputMode="decimal" required value={installmentPaymentAmount} onChange={e=>{const nextVal=e.target.value;setInstallmentPaymentAmount(nextVal);if(selectedFundingAcc&&selectedFundingAcc.currency!==installmentPaymentTarget.currency){const num=parseFlexibleNumber(nextVal);const conv=num>0?convertInstallmentAmountForAccount(num,installmentPaymentTarget.currency,selectedFundingAcc.currency,egpToKwd):null;setInstallmentPaymentConvertedAmount(conv!==null&&conv>0?String(conv):'');}}}/></label><label>{text(c('تاريخ السداد الفعلي','Actual payment date'))}<input type="date" required value={installmentPaymentDate} onChange={e=>setInstallmentPaymentDate(e.target.value)}/></label>{installmentPaymentTarget.assetId && (() => { const asset = (all.wealth ?? []).find(row => row.id === installmentPaymentTarget.assetId); const share = parseFlexibleNumber(asset?.ownershipSharePercent ?? '100'); return asset && share < 100 ? <label>{text(c('من يسدد هذه الدفعة؟','Who is paying this amount?'))}<select value={installmentPaymentPayer} onChange={e=>{const nextPayer=e.target.value as 'owner'|'partner';setInstallmentPaymentPayer(nextPayer);const total=parseFlexibleNumber(installmentPaymentTarget.amount||0);const ownerShare=Math.max(0,Math.min(100,parseFlexibleNumber(asset.ownershipSharePercent??'100')))/100;const paid=(installmentPaymentTarget.payments??[]).filter(payment=>payment.payer===nextPayer).reduce((sum,payment)=>sum+parseFlexibleNumber(payment.amount||0),0);setInstallmentPaymentAmount(String(Math.max(0,total*(nextPayer==='owner'?ownerShare:1-ownerShare)-paid)));}}> <option value="owner">{text(c('حصتي أنا','My share'))}</option><option value="partner">{asset.partnerName || text(c('حصة الشريك','Partner share'))}</option></select></label> : null; })()}{installmentPaymentPayer === 'owner' && <label>{text(c('السداد من حساب / كاش (مصري أو كويتي — اختياري)','Pay from bank / cash (EGP or KWD — optional)'))}<select value={installmentPaymentAccountId} onChange={e=>{const nextId=e.target.value;setInstallmentPaymentAccountId(nextId);const acc=(all.money??[]).find(r=>r.id===nextId);if(acc&&acc.currency!==installmentPaymentTarget.currency){const num=parseFlexibleNumber(installmentPaymentAmount);const conv=num>0?convertInstallmentAmountForAccount(num,installmentPaymentTarget.currency,acc.currency,egpToKwd):null;setInstallmentPaymentConvertedAmount(conv!==null&&conv>0?String(conv):'');}else{setInstallmentPaymentConvertedAmount('');}}}><option value="">{text(c('بدون ربط بحساب (تسجيل السداد فقط)','No linked account (record payment only)'))}</option>{(all.money??[]).filter(row=>!row.isDemo&&(row.kind==='bank'||row.kind==='cash')&&isCompatibleInstallmentAccount(row.currency,installmentPaymentTarget.currency)).map(row=><option key={row.id} value={row.id}>{row.title} · {row.currency}{row.country==='KW'?' · الكويت':row.country==='EG'?' · مصر':''}</option>)}</select></label>}{installmentPaymentPayer === 'owner' && isCrossCur && selectedFundingAcc && <label>{text(c(`المبلغ المخصوم من الحساب (${selectedFundingAcc.currency})`,`Amount deducted from account (${selectedFundingAcc.currency})`))}<input type="text" inputMode="decimal" value={installmentPaymentConvertedAmount} onChange={e=>setInstallmentPaymentConvertedAmount(e.target.value)}/><small className="aw-footnote">{text(c(`سداد بعملة مختلفة: سيتم خصم هذا المبلغ من «${selectedFundingAcc.title}» (${selectedFundingAcc.currency}) مع حفظ قيمة القسط الأصلية (${installmentPaymentTarget.currency}).`,`Cross-currency payment: this amount will be deducted from "${selectedFundingAcc.title}" (${selectedFundingAcc.currency}) while keeping the installment in ${installmentPaymentTarget.currency}.`))}</small></label>}<footer><button type="button" className="aw-secondary" onClick={()=>{const targetRow=installmentPaymentTarget;setInstallmentPaymentTarget(null);if(section==='installments')openEdit(targetRow);else setEditingLinkedInstallment(targetRow);}}><CalendarDays size={15}/><span>{text(c('تغيير تاريخ القسط','Change due date'))}</span></button><button type="button" className="aw-secondary" onClick={()=>setInstallmentPaymentTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmInstallmentPayment}><Check size={16}/>{text(c('تأكيد السداد','Confirm payment'))}</button></footer></section></div>;
     })()}
     {installmentDeleteTarget && <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !deletingInstallment) setInstallmentDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
       <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(c('حذف من جدول الأقساط؟','Delete installment schedule data?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} disabled={deletingInstallment} onClick={() => setInstallmentDeleteTarget(null)}><X size={20}/></button></header>

@@ -401,17 +401,252 @@ export function mergeCreditCardStores(
   };
 }
 
+function parseIsoMs(value: unknown): number {
+  return typeof value === 'string' && value.trim() ? Date.parse(value) : NaN;
+}
+
+function mergeTimestampedRecordMap(
+  localMap: Record<string, unknown>,
+  cloudMap: Record<string, unknown>,
+  preferCloudOnTie: boolean,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(cloudMap), ...Object.keys(localMap)])) {
+    const hasLocal = Object.prototype.hasOwnProperty.call(localMap, key);
+    const hasCloud = Object.prototype.hasOwnProperty.call(cloudMap, key);
+    if (hasCloud && !hasLocal) {
+      result[key] = cloudMap[key];
+      continue;
+    }
+    if (hasLocal && !hasCloud) {
+      result[key] = localMap[key];
+      continue;
+    }
+    const localEntry = localMap[key];
+    const cloudEntry = cloudMap[key];
+    const localTs = localEntry && typeof localEntry === 'object' && !Array.isArray(localEntry)
+      ? parseIsoMs((localEntry as Record<string, unknown>).updatedAt)
+      : NaN;
+    const cloudTs = cloudEntry && typeof cloudEntry === 'object' && !Array.isArray(cloudEntry)
+      ? parseIsoMs((cloudEntry as Record<string, unknown>).updatedAt)
+      : NaN;
+    if (Number.isFinite(localTs) && Number.isFinite(cloudTs)) {
+      if (localTs > cloudTs) result[key] = localEntry;
+      else if (cloudTs > localTs) result[key] = cloudEntry;
+      else result[key] = preferCloudOnTie ? cloudEntry : localEntry;
+    } else if (Number.isFinite(cloudTs)) {
+      result[key] = cloudEntry;
+    } else if (Number.isFinite(localTs)) {
+      result[key] = localEntry;
+    } else {
+      result[key] = preferCloudOnTie ? cloudEntry : localEntry;
+    }
+  }
+  return result;
+}
+
+function mergeTimestampedStringMap(
+  localValues: Record<string, unknown>,
+  cloudValues: Record<string, unknown>,
+  localTimes: Record<string, unknown>,
+  cloudTimes: Record<string, unknown>,
+  preferCloudOnTie: boolean,
+): { values: Record<string, string>; updatedAt: Record<string, string> } {
+  const values: Record<string, string> = {};
+  const updatedAt: Record<string, string> = {};
+  for (const key of new Set([...Object.keys(cloudValues), ...Object.keys(localValues)])) {
+    const rawLocal = localValues[key];
+    const rawCloud = cloudValues[key];
+    const hasLocal = typeof rawLocal === 'string' && rawLocal.trim().length > 0;
+    const hasCloud = typeof rawCloud === 'string' && rawCloud.trim().length > 0;
+    if (hasCloud && !hasLocal) {
+      values[key] = rawCloud;
+      if (typeof cloudTimes[key] === 'string') updatedAt[key] = cloudTimes[key] as string;
+      continue;
+    }
+    if (hasLocal && !hasCloud) {
+      values[key] = rawLocal;
+      if (typeof localTimes[key] === 'string') updatedAt[key] = localTimes[key] as string;
+      continue;
+    }
+    if (!hasLocal || !hasCloud) continue;
+    const localTs = parseIsoMs(localTimes[key]);
+    const cloudTs = parseIsoMs(cloudTimes[key]);
+    let pickCloud: boolean;
+    if (Number.isFinite(localTs) && Number.isFinite(cloudTs)) {
+      pickCloud = cloudTs > localTs || (cloudTs === localTs && preferCloudOnTie);
+    } else if (Number.isFinite(cloudTs)) {
+      pickCloud = true;
+    } else if (Number.isFinite(localTs)) {
+      pickCloud = false;
+    } else {
+      pickCloud = preferCloudOnTie;
+    }
+    values[key] = pickCloud ? rawCloud : rawLocal;
+    const chosenTs = pickCloud ? cloudTimes[key] : localTimes[key];
+    if (typeof chosenTs === 'string') updatedAt[key] = chosenTs;
+  }
+  return { values, updatedAt };
+}
+
+export interface TrackerStoreMergeOptions {
+  preferCloudOnTie?: boolean;
+}
+
+export function mergeEgyptTransferStore(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {},
+  options: TrackerStoreMergeOptions = {},
+): Record<string, unknown> {
+  const preferCloudOnTie = Boolean(options.preferCloudOnTie);
+  const asObj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const local = asObj(localValue);
+  const cloud = asObj(cloudValue);
+
+  const byId = new Map<string, unknown>();
+  const mergeItems = (list: unknown[], allowOverrideOnTie: boolean) => {
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const row = item as Record<string, unknown>;
+      const id = row.id !== undefined ? String(row.id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      const existing = byId.get(id);
+      if (!existing) {
+        byId.set(id, item);
+        continue;
+      }
+      const itemTs = parseIsoMs(row.updatedAt);
+      const existingTs = parseIsoMs((existing as Record<string, unknown>).updatedAt);
+      if (Number.isFinite(itemTs) && Number.isFinite(existingTs)) {
+        if (itemTs > existingTs || (itemTs === existingTs && allowOverrideOnTie)) {
+          byId.set(id, item);
+        }
+      } else if (Number.isFinite(itemTs)) {
+        byId.set(id, item);
+      } else if (!Number.isFinite(existingTs) && allowOverrideOnTie) {
+        byId.set(id, item);
+      }
+    }
+  };
+  mergeItems(Array.isArray(cloud.items) ? (cloud.items as unknown[]) : [], false);
+  mergeItems(Array.isArray(local.items) ? (local.items as unknown[]) : [], !preferCloudOnTie);
+
+  const customCats = new Map<string, unknown>();
+  const catOrder = preferCloudOnTie
+    ? [
+        ...(Array.isArray(local.customCategories) ? (local.customCategories as unknown[]) : []),
+        ...(Array.isArray(cloud.customCategories) ? (cloud.customCategories as unknown[]) : []),
+      ]
+    : [
+        ...(Array.isArray(cloud.customCategories) ? (cloud.customCategories as unknown[]) : []),
+        ...(Array.isArray(local.customCategories) ? (local.customCategories as unknown[]) : []),
+      ];
+  for (const cat of catOrder) {
+    if (!cat || typeof cat !== 'object' || Array.isArray(cat)) continue;
+    const id = String((cat as Record<string, unknown>).id ?? '');
+    if (id && !deletedTombstones[id]) customCats.set(id, cat);
+  }
+
+  const base = preferCloudOnTie ? { ...local, ...cloud } : { ...cloud, ...local };
+  const months = mergeTimestampedRecordMap(asObj(local.months), asObj(cloud.months), preferCloudOnTie);
+
+  return {
+    ...base,
+    months,
+    items: [...byId.values()],
+    ...(customCats.size > 0 ? { customCategories: [...customCats.values()] } : {}),
+  };
+}
+
+export function mergeHouseholdExpensesStore(
+  localValue: unknown,
+  cloudValue: unknown,
+  deletedTombstones: Record<string, string> = {},
+  options: TrackerStoreMergeOptions = {},
+): Record<string, unknown> {
+  const preferCloudOnTie = Boolean(options.preferCloudOnTie);
+  const asObj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const local = asObj(localValue);
+  const cloud = asObj(cloudValue);
+
+  const byId = new Map<string, unknown>();
+  const mergeItems = (list: unknown[], allowOverrideOnTie: boolean) => {
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const row = item as Record<string, unknown>;
+      const id = row.id !== undefined ? String(row.id) : '';
+      if (!id || deletedTombstones[id]) continue;
+      const existing = byId.get(id);
+      if (!existing) {
+        byId.set(id, item);
+        continue;
+      }
+      const itemTs = parseIsoMs(row.updatedAt);
+      const existingTs = parseIsoMs((existing as Record<string, unknown>).updatedAt);
+      if (Number.isFinite(itemTs) && Number.isFinite(existingTs)) {
+        if (itemTs > existingTs || (itemTs === existingTs && allowOverrideOnTie)) {
+          byId.set(id, item);
+        }
+      } else if (Number.isFinite(itemTs)) {
+        byId.set(id, item);
+      } else if (!Number.isFinite(existingTs) && allowOverrideOnTie) {
+        byId.set(id, item);
+      }
+    }
+  };
+  mergeItems(Array.isArray(cloud.items) ? (cloud.items as unknown[]) : [], false);
+  mergeItems(Array.isArray(local.items) ? (local.items as unknown[]) : [], !preferCloudOnTie);
+
+  const customCats = new Map<string, unknown>();
+  const catOrder = preferCloudOnTie
+    ? [
+        ...(Array.isArray(local.customCategories) ? (local.customCategories as unknown[]) : []),
+        ...(Array.isArray(cloud.customCategories) ? (cloud.customCategories as unknown[]) : []),
+      ]
+    : [
+        ...(Array.isArray(cloud.customCategories) ? (cloud.customCategories as unknown[]) : []),
+        ...(Array.isArray(local.customCategories) ? (local.customCategories as unknown[]) : []),
+      ];
+  for (const cat of catOrder) {
+    if (!cat || typeof cat !== 'object' || Array.isArray(cat)) continue;
+    const id = String((cat as Record<string, unknown>).id ?? '');
+    if (id && !deletedTombstones[id]) customCats.set(id, cat);
+  }
+
+  const base = preferCloudOnTie ? { ...local, ...cloud } : { ...cloud, ...local };
+  const months = mergeTimestampedRecordMap(asObj(local.months), asObj(cloud.months), preferCloudOnTie);
+  const mergedGroupHeaders = mergeTimestampedStringMap(
+    asObj(local.groupHeaders),
+    asObj(cloud.groupHeaders),
+    asObj(local.groupHeadersUpdatedAt),
+    asObj(cloud.groupHeadersUpdatedAt),
+    preferCloudOnTie,
+  );
+
+  return {
+    ...base,
+    months,
+    items: [...byId.values()],
+    ...(Object.keys(mergedGroupHeaders.values).length > 0 ? { groupHeaders: mergedGroupHeaders.values } : {}),
+    ...(Object.keys(mergedGroupHeaders.updatedAt).length > 0 ? { groupHeadersUpdatedAt: mergedGroupHeaders.updatedAt } : {}),
+    ...(customCats.size > 0 ? { customCategories: [...customCats.values()] } : {}),
+  };
+}
+
 /**
  * Resolve an incoming realtime snapshot without losing edits from another device.
  * Even after a successful local upload, retain local entity rows for timestamp-based
  * conflict resolution: two devices can upload snapshots before receiving each
- * other's realtime event. Cloud remains authoritative for ordinary preferences.
+ * other's realtime event. Cloud remains authoritative for ordinary preferences
+ * and for un-timestamped / tied tracker keys when the local device is idle.
  */
 export function resolveRealtimeData(
   local: Record<string, unknown>,
   cloud: Record<string, unknown>,
   hasPendingLocalChanges: boolean
 ): Record<string, unknown> {
+  const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
   const localSource = hasPendingLocalChanges ? local : {
     [DELETED_IDS_KEY]: local[DELETED_IDS_KEY],
     'aamaly-audit-log-v1': local['aamaly-audit-log-v1'],
@@ -422,9 +657,24 @@ export function resolveRealtimeData(
   };
   const resolved = mergeLocalAndCloudData(localSource, cloud);
   if (!hasPendingLocalChanges && ('aamaly-workspace-v1' in local || 'aamaly-workspace-v1' in cloud)) {
-    const tombstones = mergeTombstones(local[DELETED_IDS_KEY], cloud[DELETED_IDS_KEY]);
     resolved['aamaly-workspace-v1'] = mergeConcurrentWorkspaceEdits(
       local['aamaly-workspace-v1'], cloud['aamaly-workspace-v1'], tombstones,
+    );
+  }
+  if (!hasPendingLocalChanges && ('aamaly-egypt-transfer-v1' in local || 'aamaly-egypt-transfer-v1' in cloud)) {
+    resolved['aamaly-egypt-transfer-v1'] = mergeEgyptTransferStore(
+      local['aamaly-egypt-transfer-v1'],
+      cloud['aamaly-egypt-transfer-v1'],
+      tombstones,
+      { preferCloudOnTie: true },
+    );
+  }
+  if (!hasPendingLocalChanges && ('aamaly-household-expenses-v1' in local || 'aamaly-household-expenses-v1' in cloud)) {
+    resolved['aamaly-household-expenses-v1'] = mergeHouseholdExpensesStore(
+      local['aamaly-household-expenses-v1'],
+      cloud['aamaly-household-expenses-v1'],
+      tombstones,
+      { preferCloudOnTie: true },
     );
   }
   return resolved;
@@ -533,6 +783,12 @@ export function mergeLocalAndCloudData(
 
   if ('aamaly-credit-cards-v1' in local || 'aamaly-credit-cards-v1' in cloud) {
     merged['aamaly-credit-cards-v1'] = mergeCreditCardStores(local['aamaly-credit-cards-v1'], cloud['aamaly-credit-cards-v1'], tombstones);
+  }
+  if ('aamaly-egypt-transfer-v1' in local || 'aamaly-egypt-transfer-v1' in cloud) {
+    merged['aamaly-egypt-transfer-v1'] = mergeEgyptTransferStore(local['aamaly-egypt-transfer-v1'], cloud['aamaly-egypt-transfer-v1'], tombstones);
+  }
+  if ('aamaly-household-expenses-v1' in local || 'aamaly-household-expenses-v1' in cloud) {
+    merged['aamaly-household-expenses-v1'] = mergeHouseholdExpensesStore(local['aamaly-household-expenses-v1'], cloud['aamaly-household-expenses-v1'], tombstones);
   }
   if ('aamaly-chat-messages' in local || 'aamaly-chat-messages' in cloud) {
     merged['aamaly-chat-messages'] = mergeChatMessages(local['aamaly-chat-messages'], cloud['aamaly-chat-messages']);

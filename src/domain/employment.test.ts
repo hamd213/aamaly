@@ -254,4 +254,155 @@ describe('Kuwait Labor Law No. 6 of 2010 employment engine', () => {
     const employerEnt = computeEmploymentEntitlements(employerProfile, '2026-06-01');
     expect(computeNextResignationMilestone(employerProfile, employerEnt, '2026-06-01')).toBeNull();
   });
+
+  it('scales co-owned installments by ownership share, excludes linked pending expenses, and keeps card fees in calendar month', () => {
+    const profile = makeProfile({
+      monthlyWage: '1300',
+      serviceStartDate: '2021-01-01',
+      targetEndDate: '2027-02-28',
+    });
+    const entitlements = computeEmploymentEntitlements(profile, '2026-11-24');
+    const workspace: Record<string, FinanceRecord[]> = {
+      salary: [
+        { id: 's1', title: 'Salary', plannerType: 'income', recurrence: 'monthly', amount: '1300', currency: 'KWD', date: '2026-01-25', startDate: '2026-01-25' },
+      ],
+      wealth: [
+        { id: 'prop-1', title: 'Shared Villa', assetType: 'property', amount: '2000000', currency: 'EGP', date: '2026-01-01', status: 'owned', ownershipSharePercent: '50' },
+      ],
+      installments: [
+        { id: 'inst-1', title: 'Q1', amount: '100000', currency: 'EGP', date: '2026-11-28', status: 'upcoming', scheduleId: 'sched-1', scheduleType: 'property', assetId: 'prop-1' },
+      ],
+      commitments: [
+        { id: 'card-fee:warba:2026-12', title: 'مصروفات بطاقة وربة', amount: '10', currency: 'KWD', date: '2026-12-01', status: 'due', recurrence: 'once', sourceCardFeeType: 'monthly+annual' },
+      ],
+      money: [
+        // Linked pending expense must NOT double-count with installment
+        { id: 'e-linked', title: 'Linked pending', kind: 'expense', status: 'pending', amount: '50000', currency: 'EGP', date: '2026-11-28', sourceInstallmentId: 'inst-1' },
+        // Standalone pending expense MUST count
+        { id: 'e-standalone', title: 'Standalone bill', kind: 'expense', status: 'pending', amount: '40', currency: 'KWD', date: '2026-11-28' },
+      ],
+    };
+
+    const proj = computeEmploymentProjection({
+      all: workspace,
+      profile,
+      entitlements,
+      todayIso: '2026-11-24',
+      salaryDay: 25,
+      horizonMonths: 2,
+    });
+
+    const nov = proj.months.find(m => m.month === '2026-11')!;
+    const dec = proj.months.find(m => m.month === '2026-12')!;
+    // Co-owned 50% of 100,000 EGP = 50,000 EGP (and linked pending 50,000 EGP is NOT double-counted)
+    expect(nov.obligations.EGP).toBeCloseTo(50000, 2);
+    // Standalone 40 KWD counts in Nov, while 2026-12-01 card fee stays in Dec (not shifted to Nov)
+    expect(nov.obligations.KWD).toBeCloseTo(40, 3);
+    expect(dec.obligations.KWD).toBeCloseTo(10, 3);
+  });
+
+  it('excludes zero-debt credit card repayment plans across all months while keeping active-debt card plans and card fees', () => {
+    const profile: EmploymentProfile = {
+      serviceStartDate: '2022-01-01',
+      contractType: 'unlimited',
+      separationType: 'resignation',
+      monthlyWage: '1000',
+      basicSalary: '1000',
+      fixedAllowances: '0',
+      annualLeaveBalance: '30',
+      leaveBalanceDate: '2026-11-26',
+      vacationStart: '',
+      vacationEnd: '',
+      vacationDays: '0',
+      noticeMonths: '3',
+      noticeWorkedMonths: '3',
+      targetEndDate: '2027-06-30',
+    };
+    const entitlements = computeEmploymentEntitlements(profile, '2026-11-26');
+
+    const zeroDebtCardPlan: FinanceRecord = {
+      id: 'cc-plan-zero',
+      title: 'أصل قسط فيزا NBK',
+      amount: '124.996',
+      currency: 'KWD',
+      date: '2026-12-10',
+      startDate: '2026-11-01',
+      status: 'open',
+      recurrence: 'monthly',
+      plannerType: 'commitment',
+      sourceCardId: 'card-nbk-zero',
+      scheduleId: 'card-repayment-plan:card-nbk-zero',
+      related: 'credit-card-obligation:card-nbk-zero:card-repayment-plan:2026-12',
+    };
+    const activeDebtCardPlan: FinanceRecord = {
+      id: 'cc-plan-active',
+      title: 'أصل قسط فيزا KFH',
+      amount: '85.500',
+      currency: 'KWD',
+      date: '2026-12-15',
+      startDate: '2026-11-01',
+      status: 'open',
+      recurrence: 'monthly',
+      plannerType: 'commitment',
+      sourceCardId: 'card-kfh-active',
+      scheduleId: 'card-repayment-plan:card-kfh-active',
+      related: 'credit-card-obligation:card-kfh-active:card-repayment-plan:2026-12',
+    };
+    const annualFee: FinanceRecord = {
+      id: 'card-fee:card-nbk-zero:2026-12',
+      title: 'رسوم بطاقة NBK السنوية',
+      amount: '60',
+      currency: 'KWD',
+      date: '2026-12-01',
+      status: 'open',
+      recurrence: 'once',
+      plannerType: 'commitment',
+      sourceCardId: 'card-nbk-zero',
+      sourceCardFeeType: 'monthly+annual',
+      category: 'رسوم بطاقات ائتمانية',
+    };
+
+    const workspace: Record<string, FinanceRecord[]> = {
+      salary: [
+        { id: 'sal-1', title: 'الراتب', plannerType: 'income', amount: '1000', currency: 'KWD', recurrence: 'monthly', startDate: '2026-01-01', status: 'open', date: '2026-11-25' },
+        zeroDebtCardPlan,
+      ],
+      commitments: [zeroDebtCardPlan, activeDebtCardPlan, annualFee],
+      installments: [],
+      money: [],
+      wealth: [],
+    };
+
+    const cardStore = {
+      cards: [
+        { id: 'card-nbk-zero', bank: 'NBK Visa', limit: 1500, repayment: 'full' as const, monthlyCap: 0, active: true },
+        { id: 'card-kfh-active', bank: 'KFH Visa', limit: 1000, repayment: 'capped' as const, monthlyCap: 85.5, active: true },
+      ],
+      moves: [
+        // Active card has 400 KWD real outstanding balance; NBK has 0 outstanding balance
+        { id: 'mv-1', cardId: 'card-kfh-active', kind: 'purchase' as const, amount: 400, date: '2026-11-10', note: 'Electronics' },
+      ],
+    };
+
+    const proj = computeEmploymentProjection({
+      all: workspace,
+      profile,
+      entitlements,
+      todayIso: '2026-11-26',
+      salaryDay: 25,
+      horizonMonths: 4,
+      cardStore,
+    });
+
+    expect(proj.months).toHaveLength(4);
+    const byMonth = Object.fromEntries(proj.months.map(m => [m.month, m.obligations.KWD ?? 0]));
+    // Every month includes ONLY the 85.500 active-debt card plan (124.996 zero-debt plan is excluded),
+    // plus the 60 KWD annual fee strictly in 2026-12.
+    expect(byMonth['2026-11']).toBeCloseTo(85.5, 3);
+    expect(byMonth['2026-12']).toBeCloseTo(145.5, 3);
+    expect(byMonth['2027-01']).toBeCloseTo(85.5, 3);
+    expect(byMonth['2027-02']).toBeCloseTo(85.5, 3);
+  });
 });
+
+

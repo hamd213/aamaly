@@ -4,19 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  consumeDistributedRateLimit,
+  validateReceiptUpload,
+} from './api/_security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-const ALLOWED_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-  'application/pdf',
-]);
 
 const VALID_CATEGORIES = new Set([
   'groceries',
@@ -122,9 +116,108 @@ function loadDotEnvIfPresent() {
   }
 }
 
+const DEV_RECEIPT_WINDOW_MS = 60_000;
+const DEV_RECEIPT_MAX_REQUESTS = 10;
+const RECEIPT_AUTH_TIMEOUT_MS = 10_000;
+const RECEIPT_GEMINI_TIMEOUT_MS = 25_000;
+const devOnlyReceiptWindows = new Map<string, { startedAt: number; count: number }>();
+
+function allowLocalDevReceiptRequest(key: string): boolean {
+  const now = Date.now();
+  if (devOnlyReceiptWindows.size > 500) {
+    for (const [entryKey, entry] of devOnlyReceiptWindows.entries()) {
+      if (now - entry.startedAt >= DEV_RECEIPT_WINDOW_MS) devOnlyReceiptWindows.delete(entryKey);
+    }
+  }
+  const current = devOnlyReceiptWindows.get(key);
+  if (!current || now - current.startedAt >= DEV_RECEIPT_WINDOW_MS) {
+    devOnlyReceiptWindows.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= DEV_RECEIPT_MAX_REQUESTS) return false;
+  current.count += 1;
+  return true;
+}
+
 async function handleParseReceipt(req: Request, res: Response) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+
+  const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set([
+    'https://aamaly.vercel.app',
+    'capacitor://localhost',
+    'https://localhost',
+    'http://localhost',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    ...extraOrigins,
+  ]);
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  const isSameOriginDev =
+    process.env.NODE_ENV !== 'production' &&
+    typeof origin === 'string' &&
+    typeof host === 'string' &&
+    (origin === `http://${host}` || origin === `https://${host}`);
+  if (origin && !allowedOrigins.has(origin) && !isSameOriginDev) {
+    return res.status(403).json({ error: 'مصدر الطلب غير مسموح.' });
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const requireSupabaseAuth = process.env.NODE_ENV === 'production' || Boolean(supabaseUrl && supabaseKey);
+
+  if (requireSupabaseAuth) {
+    if (!supabaseUrl || !supabaseKey) {
+      return res.status(503).json({ error: 'إعداد التحقق من الحساب غير مكتمل على الخادم.' });
+    }
+    const authorization = req.headers.authorization || '';
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!tokenMatch) {
+      return res.status(401).json({ error: 'سجّل الدخول لاستخدام خدمة قراءة الفواتير.' });
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), RECEIPT_AUTH_TIMEOUT_MS);
+    try {
+      const authResponse = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
+        method: 'GET',
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${tokenMatch[1]}` },
+        signal: controller.signal,
+      });
+      if (!authResponse.ok) {
+        return res.status(401).json({ error: 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى.' });
+      }
+      const user = (await authResponse.json()) as { id?: string };
+      if (!user?.id) {
+        return res.status(401).json({ error: 'تعذر التحقق من حسابك.' });
+      }
+    } catch {
+      return res.status(503).json({ error: 'تعذر التحقق من جلسة الدخول حالياً.' });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // Enforce distributed atomic rate limiting via Supabase PostgreSQL RPC (Fail Closed on store error).
+    const rateLimit = await consumeDistributedRateLimit({
+      supabaseUrl,
+      supabaseKey,
+      accessToken: tokenMatch[1],
+      action: 'parse_receipt',
+    });
+    if (!rateLimit.ok) {
+      if (rateLimit.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+      }
+      return res.status(rateLimit.status).json({ error: rateLimit.error });
+    }
+  } else if (!allowLocalDevReceiptRequest(req.socket?.remoteAddress || 'local')) {
+    return res.status(429).json({ error: 'تم تجاوز حد الطلبات مؤقتاً. انتظر دقيقة ثم أعد المحاولة.' });
+  }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -134,28 +227,18 @@ async function handleParseReceipt(req: Request, res: Response) {
   }
 
   const body = req.body as Record<string, unknown> | undefined;
-  const rawMime = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
-  const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
-  const rawBase64 = typeof body?.dataBase64 === 'string' ? body.dataBase64.trim() : '';
   const defaultCurrency = sanitizeCurrency(body?.defaultCurrency, 'KWD');
-
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return res.status(400).json({
-      error: 'نوع الملف غير مدعوم. ارفع صورة (JPG/PNG/WEBP) أو ملف PDF.',
-    });
+  const validatedUpload = validateReceiptUpload(body?.dataBase64, body?.mimeType);
+  if (!validatedUpload.ok) {
+    return res.status(validatedUpload.status).json({ error: validatedUpload.error });
   }
-  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/, '');
-  if (!cleanBase64 || cleanBase64.length < 32) {
-    return res.status(400).json({ error: 'الملف المرفق فارغ أو غير صالح.' });
-  }
-  if (cleanBase64.length > 14_000_000) {
-    return res.status(413).json({ error: 'حجم الفاتورة كبير جداً. يرجى تقليل حجم الملف أو الصورة.' });
-  }
+  const { mimeType, cleanBase64 } = validatedUpload;
 
   try {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        timeout: RECEIPT_GEMINI_TIMEOUT_MS,
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -163,7 +246,7 @@ async function handleParseReceipt(req: Request, res: Response) {
     });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
       contents: [
         {
           role: 'user',

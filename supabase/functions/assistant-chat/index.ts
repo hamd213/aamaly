@@ -23,11 +23,9 @@ const SYSTEM_PROMPT = `أنت "مساعد أعمالي"، شريك مالي شخ
 - لا تطلب كلمات مرور أو مفاتيح API أو أرقام بطاقات كاملة أو بيانات تعريف حساسة.
 - إذا لم تكن متأكداً من معلومة، قل ذلك بوضوح ولا تقدم التخمين كحقيقة.`;
 
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 12;
 const AUTH_TIMEOUT_MS = 10_000;
+const RATE_LIMIT_TIMEOUT_MS = 5_000;
 const UPSTREAM_TIMEOUT_MS = 25_000;
-const requestWindows = new Map<string, { startedAt: number; count: number }>();
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -51,7 +49,12 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: nu
   }
 }
 
-function json(body: Record<string, unknown>, status = 200, origin?: string | null) {
+function json(
+  body: Record<string, unknown>,
+  status = 200,
+  origin?: string | null,
+  extraHeaders?: Record<string, string>,
+) {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "X-Content-Type-Options": "nosniff",
@@ -59,6 +62,9 @@ function json(body: Record<string, unknown>, status = 200, origin?: string | nul
     "Referrer-Policy": "no-referrer",
   });
   for (const [key, value] of Object.entries(corsHeaders)) headers.set(key, value);
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+  }
   if (origin) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
@@ -66,21 +72,47 @@ function json(body: Record<string, unknown>, status = 200, origin?: string | nul
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-function allowRequest(key: string) {
-  const now = Date.now();
-  if (requestWindows.size > 500) {
-    for (const [entryKey, entry] of requestWindows.entries()) {
-      if (now - entry.startedAt >= WINDOW_MS) requestWindows.delete(entryKey);
+async function consumeDistributedRateLimit(
+  supabaseUrl: string,
+  supabaseApiKey: string,
+  accessToken: string,
+  action: "assistant_chat",
+): Promise<{ ok: true } | { ok: false; status: number; error: string; retryAfterSeconds?: number }> {
+  try {
+    const response = await fetchWithTimeout(
+      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/consume_rate_limit`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseApiKey,
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ p_action: action }),
+      },
+      RATE_LIMIT_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return { ok: false, status: 503, error: "تعذر التحقق من حد الاستخدام حاليًا. حاول لاحقًا." };
     }
+    const payload = await response.json();
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    if (!row || typeof row.allowed !== "boolean") {
+      return { ok: false, status: 503, error: "استجابة خدمة حد الاستخدام غير صالحة." };
+    }
+    if (!row.allowed) {
+      const retryAfterSeconds = Math.max(1, Math.min(3600, Math.ceil(Number(row.retry_after_seconds) || 60)));
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds,
+        error: "تجاوزت عدد الطلبات المسموح مؤقتًا. انتظر دقيقة ثم حاول.",
+      };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, status: 503, error: "خدمة التحقق من حد الاستخدام غير متاحة مؤقتًا." };
   }
-  const current = requestWindows.get(key);
-  if (!current || now - current.startedAt >= WINDOW_MS) {
-    requestWindows.set(key, { startedAt: now, count: 1 });
-    return true;
-  }
-  if (current.count >= MAX_REQUESTS_PER_WINDOW) return false;
-  current.count += 1;
-  return true;
 }
 
 function getSupabaseApiKey() {
@@ -152,8 +184,19 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر التحقق من جلسة الدخول حاليًا." }, 503, origin);
   }
 
-  if (!allowRequest(user.id)) {
-    return json({ error: "تجاوزت عدد الطلبات المسموح مؤقتًا. انتظر دقيقة ثم حاول." }, 429, origin);
+  const rateLimit = await consumeDistributedRateLimit(
+    supabaseUrl,
+    supabaseApiKey,
+    tokenMatch[1],
+    "assistant_chat",
+  );
+  if (!rateLimit.ok) {
+    return json(
+      { error: rateLimit.error },
+      rateLimit.status,
+      origin,
+      rateLimit.retryAfterSeconds ? { "Retry-After": String(rateLimit.retryAfterSeconds) } : undefined,
+    );
   }
 
   let body: { messages?: unknown; context?: unknown } | null = null;

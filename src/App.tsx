@@ -23,7 +23,7 @@ type Language = 'ar' | 'en';
 type ChatMessage = { id?: string; createdAt?: string; role: 'user' | 'assistant'; content: string };
 type Section = 'home' | 'finance' | 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'islamic' | 'assistant' | 'settings' | 'account';
 type Entry = { id: number; title: string; amount: string; date: string; category: string };
-const APP_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.2';
+const APP_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.3';
 const APP_BUILD = '2026.11.25-02';
 const OTA_BUILD_ORIGIN = typeof __OTA_BUILD_ORIGIN__ === 'string' ? __OTA_BUILD_ORIGIN__ : 'local';
 const modules: { id: Section; ar: string; en: string; desc: string; icon: typeof Home; tone: string }[] = [
@@ -452,8 +452,10 @@ function App() {
   };
   const refreshExchangeRate = async () => {
     setBackupBusy(true); setSettingsNotice('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch('https://open.er-api.com/v6/latest/USD');
+      const response = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
       if (!response.ok) throw new Error('Exchange rate request failed');
       const result = await response.json() as { rates?: Record<string, number>; time_last_update_utc?: string; time_next_update_unix?: number };
       const rate = (result.rates?.KWD ?? 0) / (result.rates?.EGP ?? 0);
@@ -463,7 +465,7 @@ function App() {
       localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify(info)); setFxInfo(info); syncNow();
       setSettingsNotice(t('تم تحديث سعر الصرف بنجاح.','Exchange rate updated successfully.'));
     } catch { setSettingsNotice(t('تعذر تحديث سعر الصرف. سيظل آخر سعر محفوظ مستخدماً.','Could not refresh the exchange rate. The last saved rate remains in use.')); }
-    finally { setBackupBusy(false); }
+    finally { window.clearTimeout(timer); setBackupBusy(false); }
   };
   const sendChat = async () => {
     const message = chatDraft.trim();

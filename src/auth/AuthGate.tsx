@@ -22,6 +22,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [enableBiometric, setEnableBiometric] = useState(false);
   const [hasSavedBiometric, setHasSavedBiometric] = useState(false);
+  const [biometricChecked, setBiometricChecked] = useState(() => !Capacitor.isNativePlatform());
   const [appLocked, setAppLocked] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [lockError, setLockError] = useState('');
@@ -63,8 +64,24 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    NativeBiometric.isCredentialsSaved({ server: biometricServer }).then(({ isSaved }) => setHasSavedBiometric(isSaved)).catch(() => setHasSavedBiometric(false));
+    if (!Capacitor.isNativePlatform()) {
+      setBiometricChecked(true);
+      return;
+    }
+    let active = true;
+    NativeBiometric.isCredentialsSaved({ server: biometricServer })
+      .then(({ isSaved }) => {
+        if (!active) return;
+        setHasSavedBiometric(isSaved);
+        if (isSaved) setLocked(true);
+        setBiometricChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHasSavedBiometric(false);
+        setBiometricChecked(true);
+      });
+    return () => { active = false; };
   }, [biometricServer]);
 
 
@@ -88,7 +105,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         useFallback: true,
         fallbackTitle: t('استخدام رمز دخول الجهاز','Use Device Passcode'),
       });
-      if (biometricVerifiedKey) window.localStorage.setItem(biometricVerifiedKey, String(Date.now()));
+      if (biometricVerifiedKey) {
+        try { window.localStorage.setItem(biometricVerifiedKey, String(Date.now())); } catch { /* ignore unavailable storage */ }
+      }
       setLocked(false);
       setLockError('');
     } catch {
@@ -155,7 +174,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       const credentials = await NativeBiometric.getSecureCredentials({ server: biometricServer, reason: t('تأكيد هويتك للدخول إلى أعمالي','Confirm your identity to sign in to Aamaly'), title: t('الدخول إلى أعمالي','Sign in to Aamaly'), subtitle: t('استخدم Face ID أو البصمة','Use Face ID or fingerprint') });
       // getSecureCredentials has already completed Face ID verification for this sign-in.
       skipNextAppLockRef.current = true;
-      const { error: authError } = await supabase.auth.signInWithPassword({ email: credentials.username, password: credentials.password });
+      const { data: signInData, error: authError } = await supabase.auth.signInWithPassword({ email: credentials.username, password: credentials.password });
       if (authError) {
         skipNextAppLockRef.current = false;
         if ((authError as { code?: string }).code === 'invalid_credentials' || /invalid login credentials/i.test(authError.message)) {
@@ -164,6 +183,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           setHasSavedBiometric(false);
         }
         throw authError;
+      }
+      const signedInUserId = signInData.user?.id ?? signInData.session?.user.id;
+      if (signedInUserId) {
+        try { window.localStorage.setItem(`aamaly-biometric-verified:${signedInUserId}`, String(Date.now())); } catch { /* ignore unavailable storage */ }
       }
       setLocked(false);
       setLockError('');
@@ -186,7 +209,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             else {
               await NativeBiometric.setCredentials({ username: email.trim(), password, server: biometricServer, accessControl: AccessControl.BIOMETRY_ANY });
               const signedInUserId = signInData.user?.id ?? signInData.session?.user.id;
-              if (signedInUserId) window.localStorage.setItem(`aamaly-biometric-verified:${signedInUserId}`, String(Date.now()));
+              if (signedInUserId) {
+                try { window.localStorage.setItem(`aamaly-biometric-verified:${signedInUserId}`, String(Date.now())); } catch { /* ignore unavailable storage */ }
+              }
               setHasSavedBiometric(true);
               setNotice(t('تم حفظ بيانات الدخول بأمان على هذا الجهاز.','Your sign-in credentials are now protected on this device.'));
             }
@@ -211,7 +236,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const { error: authError } = await supabase.auth.updateUser({ password });
         if (authError) throw authError;
         const localDataPreserved = !clearUserLocalStorage();
-        if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
+        if (biometricVerifiedKey) {
+          try { localStorage.removeItem(biometricVerifiedKey); } catch { /* ignore unavailable storage */ }
+        }
         if (Capacitor.isNativePlatform()) await NativeBiometric.deleteCredentials({ server: biometricServer }).catch(() => undefined);
         setHasSavedBiometric(false);
         await supabase.auth.signOut();
@@ -229,7 +256,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleSignOut = () => {
       const localDataPreserved = !clearUserLocalStorage();
-      if (biometricVerifiedKey) localStorage.removeItem(biometricVerifiedKey);
+      if (biometricVerifiedKey) {
+        try { localStorage.removeItem(biometricVerifiedKey); } catch { /* ignore unavailable storage */ }
+      }
       if (localDataPreserved) {
         setNotice(t('توجد تغييرات غير متزامنة محفوظة على هذا الجهاز. سجّل الدخول بالحساب نفسه عند توفر الإنترنت لمزامنتها.','Unsynced changes were kept on this device. Sign in with the same account when online to sync them.'));
       }
@@ -241,7 +270,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('aamaly:signout', handleSignOut);
   }, [biometricServer, biometricVerifiedKey, language]);
 
-  if (checking) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
+  if (checking || !biometricChecked) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
 
   if (!isSupabaseConfigured && import.meta.env.PROD) return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
     <section className="auth-layout">

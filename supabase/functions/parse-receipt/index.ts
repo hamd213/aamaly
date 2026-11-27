@@ -92,10 +92,7 @@ const RECEIPT_SCHEMA = {
   required: ["merchant", "currency", "total", "items"],
 };
 
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 10;
 const AUTH_TIMEOUT_MS = 10_000;
-const requestWindows = new Map<string, { startedAt: number; count: number }>();
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -137,7 +134,133 @@ async function fetchWithTimeout(
   }
 }
 
-function json(body: Record<string, unknown>, status = 200, origin?: string | null) {
+const RATE_LIMIT_TIMEOUT_MS = 5_000;
+const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heim", "heis"]);
+
+function detectMagicBytesMime(bytes: Uint8Array): string | null {
+  if (!bytes || bytes.length < 12) return null;
+  // PDF: "%PDF-1." or "%PDF-2."
+  if (
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d &&
+    (bytes[5] === 0x31 || bytes[5] === 0x32) &&
+    bytes[6] === 0x2e
+  ) {
+    return "application/pdf";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF followed by valid marker
+  if (
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff &&
+    ((bytes[3] >= 0xe0 && bytes[3] <= 0xef) ||
+      bytes[3] === 0xdb ||
+      bytes[3] === 0xc0 ||
+      bytes[3] === 0xc2 ||
+      bytes[3] === 0xfe ||
+      bytes[3] === 0xdd)
+  ) {
+    return "image/jpeg";
+  }
+  // WEBP: "RIFF" .... "WEBP"
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  // HEIC / HEIF ISO BMFF: .... "ftyp" <brand>
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    if (HEIF_BRANDS.has(brand)) {
+      return brand.startsWith("hei") || brand.startsWith("hev") ? "image/heic" : "image/heif";
+    }
+  }
+  return null;
+}
+
+function validateReceiptUpload(
+  rawBase64Input: unknown,
+  rawMimeInput: unknown,
+): { ok: true; mimeType: string; cleanBase64: string } | { ok: false; status: number; error: string } {
+  const rawMime = typeof rawMimeInput === "string" ? rawMimeInput.trim().toLowerCase() : "";
+  const declaredMime = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  if (!ALLOWED_MIME_TYPES.has(declaredMime)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "نوع الملف غير مدعوم. ارفع صورة (JPG/PNG/WEBP/HEIC) أو ملف PDF.",
+    };
+  }
+  if (typeof rawBase64Input !== "string") {
+    return { ok: false, status: 400, error: "الملف المرفق فارغ أو غير صالح." };
+  }
+  const cleanBase64 = rawBase64Input
+    .trim()
+    .replace(/^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,/i, "")
+    .replace(/[\r\n]+/g, "");
+  // Validate size BEFORE decoding
+  if (!cleanBase64 || cleanBase64.length < 32) {
+    return { ok: false, status: 400, error: "الملف المرفق فارغ أو غير صالح." };
+  }
+  if (cleanBase64.length > 14_000_000) {
+    return { ok: false, status: 413, error: "حجم الفاتورة كبير جداً. يرجى تقليل حجم الملف أو الصورة." };
+  }
+  if (cleanBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    return { ok: false, status: 400, error: "تنسيق الملف المرفق (Base64) غير صالح أو تالف." };
+  }
+  let headerBytes: Uint8Array;
+  try {
+    const binary = atob(cleanBase64.slice(0, 64));
+    headerBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      headerBytes[i] = binary.charCodeAt(i);
+    }
+  } catch {
+    return { ok: false, status: 400, error: "تعذر فك ترميز الملف المرفق." };
+  }
+  const detectedMime = detectMagicBytesMime(headerBytes);
+  if (!detectedMime || !ALLOWED_MIME_TYPES.has(detectedMime)) {
+    return { ok: false, status: 400, error: "محتوى الملف لا يطابق صورة أو ملف PDF صالحاً." };
+  }
+  const compatible =
+    declaredMime === detectedMime ||
+    ((declaredMime === "image/heic" || declaredMime === "image/heif") &&
+      (detectedMime === "image/heic" || detectedMime === "image/heif"));
+  if (!compatible) {
+    return { ok: false, status: 400, error: "نوع الملف المرسل لا يطابق توقيع المحتوى الفعلي." };
+  }
+  return { ok: true, mimeType: detectedMime, cleanBase64 };
+}
+
+function json(
+  body: Record<string, unknown>,
+  status = 200,
+  origin?: string | null,
+  extraHeaders?: Record<string, string>,
+) {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "X-Content-Type-Options": "nosniff",
@@ -145,6 +268,9 @@ function json(body: Record<string, unknown>, status = 200, origin?: string | nul
     "Referrer-Policy": "no-referrer",
   });
   for (const [key, value] of Object.entries(corsHeaders)) headers.set(key, value);
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+  }
   if (origin) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
@@ -152,21 +278,47 @@ function json(body: Record<string, unknown>, status = 200, origin?: string | nul
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-function allowRequest(key: string) {
-  const now = Date.now();
-  if (requestWindows.size > 500) {
-    for (const [entryKey, entry] of requestWindows.entries()) {
-      if (now - entry.startedAt >= WINDOW_MS) requestWindows.delete(entryKey);
+async function consumeDistributedRateLimit(
+  supabaseUrl: string,
+  supabaseApiKey: string,
+  accessToken: string,
+  action: "parse_receipt",
+): Promise<{ ok: true } | { ok: false; status: number; error: string; retryAfterSeconds?: number }> {
+  try {
+    const response = await fetchWithTimeout(
+      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/consume_rate_limit`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseApiKey,
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ p_action: action }),
+      },
+      RATE_LIMIT_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return { ok: false, status: 503, error: "تعذر التحقق من حد الاستخدام حاليًا. حاول لاحقًا." };
     }
+    const payload = await response.json();
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    if (!row || typeof row.allowed !== "boolean") {
+      return { ok: false, status: 503, error: "استجابة خدمة حد الاستخدام غير صالحة." };
+    }
+    if (!row.allowed) {
+      const retryAfterSeconds = Math.max(1, Math.min(3600, Math.ceil(Number(row.retry_after_seconds) || 60)));
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds,
+        error: "تجاوزت عدد محاولات قراءة الفواتير مؤقتًا. انتظر دقيقة ثم حاول.",
+      };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, status: 503, error: "خدمة التحقق من حد الاستخدام غير متاحة مؤقتًا." };
   }
-  const current = requestWindows.get(key);
-  if (!current || now - current.startedAt >= WINDOW_MS) {
-    requestWindows.set(key, { startedAt: now, count: 1 });
-    return true;
-  }
-  if (current.count >= MAX_REQUESTS_PER_WINDOW) return false;
-  current.count += 1;
-  return true;
 }
 
 const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
@@ -332,11 +484,18 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر التحقق من جلسة الدخول حاليًا." }, 503, origin);
   }
 
-  if (!allowRequest(user.id)) {
+  const rateLimit = await consumeDistributedRateLimit(
+    supabaseUrl,
+    supabaseApiKey,
+    tokenMatch[1],
+    "parse_receipt",
+  );
+  if (!rateLimit.ok) {
     return json(
-      { error: "تجاوزت عدد محاولات قراءة الفواتير مؤقتًا. انتظر دقيقة ثم حاول." },
-      429,
+      { error: rateLimit.error },
+      rateLimit.status,
       origin,
+      rateLimit.retryAfterSeconds ? { "Retry-After": String(rateLimit.retryAfterSeconds) } : undefined,
     );
   }
 
@@ -347,30 +506,12 @@ Deno.serve(async (req: Request) => {
     return json({ error: "تعذر قراءة بيانات الفاتورة المرسلة." }, 400, origin);
   }
 
-  const rawMime = typeof body?.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
-  const mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
-  const rawBase64 = typeof body?.dataBase64 === "string" ? body.dataBase64.trim() : "";
   const defaultCurrency = sanitizeCurrency(body?.defaultCurrency, "KWD");
-
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return json(
-      { error: "نوع الملف غير مدعوم. ارفع صورة (JPG/PNG/WEBP/HEIC) أو ملف PDF." },
-      400,
-      origin,
-    );
+  const validatedUpload = validateReceiptUpload(body?.dataBase64, body?.mimeType);
+  if (!validatedUpload.ok) {
+    return json({ error: validatedUpload.error }, validatedUpload.status, origin);
   }
-
-  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/, "");
-  if (!cleanBase64 || cleanBase64.length < 32) {
-    return json({ error: "الملف المرفق فارغ أو غير صالح." }, 400, origin);
-  }
-  if (cleanBase64.length > 14_000_000) {
-    return json(
-      { error: "حجم الفاتورة كبير جداً. يرجى تقليل حجم الملف أو الصورة." },
-      413,
-      origin,
-    );
-  }
+  const { mimeType, cleanBase64 } = validatedUpload;
 
   try {
     const ai = new GoogleGenAI({

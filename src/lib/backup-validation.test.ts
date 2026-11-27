@@ -54,4 +54,23 @@ describe('backup validation', () => {
       'aamaly-control-center-history-v1': JSON.stringify({ id: 'not-an-array' }),
     }, allowed)).toThrow(/list data/i);
   });
+
+  it('validates Egypt Transfer and Household Expenses backup stores', () => {
+    const trackerKeys = [...allowed, 'aamaly-egypt-transfer-v1', 'aamaly-household-expenses-v1'];
+    const valid = parseAndValidateBackupData({
+      'aamaly-egypt-transfer-v1': JSON.stringify({ months: {}, items: [] }),
+      'aamaly-household-expenses-v1': JSON.stringify({ months: {}, items: [] }),
+    }, trackerKeys);
+    expect(valid.parsedData['aamaly-egypt-transfer-v1']).toEqual({ months: {}, items: [] });
+    expect(valid.parsedData['aamaly-household-expenses-v1']).toEqual({ months: {}, items: [] });
+
+    expect(() => parseAndValidateBackupData({
+      'aamaly-egypt-transfer-v1': JSON.stringify({ items: 'bad' }),
+    }, trackerKeys)).toThrow(/malformed for aamaly-egypt-transfer-v1/i);
+
+    expect(() => parseAndValidateBackupData({
+      'aamaly-household-expenses-v1': JSON.stringify(['not-an-object']),
+    }, trackerKeys)).toThrow(/malformed for aamaly-household-expenses-v1/i);
+  });
 });
+

@@ -13,7 +13,7 @@ import {
 
 type UpdateState = 'checking' | 'none' | 'up_to_date' | 'available' | 'staged' | 'error';
 
-const EMBEDDED_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.2';
+const EMBEDDED_VERSION = typeof __APP_PKG_VERSION__ === 'string' ? __APP_PKG_VERSION__ : '1.6.3';
 const BUILD_ORIGIN: OtaBuildOrigin = typeof __OTA_BUILD_ORIGIN__ === 'string' ? __OTA_BUILD_ORIGIN__ : 'local';
 
 export default function OtaReady({ children }: { children: ReactNode }) {

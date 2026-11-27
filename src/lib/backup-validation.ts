@@ -71,6 +71,10 @@ export function parseAndValidateBackupData(
                key === 'aamaly-manual-commitment-categories-v1' ||
                key === 'aamaly-demo-entries') {
       if (!Array.isArray(parsed)) throw new Error('Backup list data is malformed for ' + key + '.');
+    } else if (key === 'aamaly-egypt-transfer-v1' || key === 'aamaly-household-expenses-v1') {
+      if (!isRecord(parsed) || (parsed.items !== undefined && !Array.isArray(parsed.items))) {
+        throw new Error('Backup object data is malformed for ' + key + '.');
+      }
     } else if (key === 'aamaly-deleted-ids-v1' || key === 'aamaly-prayer-data-v1' || key === 'aamaly-employment-decision-profile-v1') {
       if (!isRecord(parsed)) throw new Error('Backup object data is malformed for ' + key + '.');
     } else if (key === 'aamaly-salary-day-v1') {

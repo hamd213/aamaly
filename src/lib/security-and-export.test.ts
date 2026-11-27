@@ -6,8 +6,19 @@ import { STORAGE_KEYS } from './cloud-sync';
 interface ChatHandlerModule {
   default: (req: MockReq, res: MockRes) => Promise<MockRes | void>;
   sanitizeSnapshotContext: (raw: unknown) => string;
-  allowRequest: (key: string) => boolean;
-  resetRateLimiterForTests: () => void;
+}
+
+interface SecurityModule {
+  validateReceiptUpload: (rawBase64: unknown, rawMime: unknown) =>
+    | { ok: true; mimeType: string; cleanBase64: string }
+    | { ok: false; status: number; error: string };
+  consumeDistributedRateLimit: (params: {
+    supabaseUrl: string;
+    supabaseKey: string;
+    accessToken: string;
+    action: string;
+    timeoutMs?: number;
+  }) => Promise<{ ok: true } | { ok: false; status: number; error: string; retryAfterSeconds?: number }>;
 }
 
 interface MockReq {
@@ -59,6 +70,39 @@ async function loadChatModule(): Promise<ChatHandlerModule> {
   return (await import(/* @vite-ignore */ url)) as ChatHandlerModule;
 }
 
+async function loadSecurityModule(): Promise<SecurityModule> {
+  const url = new URL('../../api/_security.js', import.meta.url).href;
+  return (await import(/* @vite-ignore */ url)) as SecurityModule;
+}
+
+/** Simulates the atomic Postgres `consume_rate_limit(p_action)` RPC keyed strictly by JWT-derived user ID. */
+function createAtomicRpcStore(limits: Record<string, number>) {
+  const counts = new Map<string, number>();
+  return (token: string, action: string) => {
+    const key = `${token}:${action}`;
+    const max = limits[action] ?? 10;
+    const next = (counts.get(key) ?? 0) + 1;
+    counts.set(key, next);
+    if (next > max) {
+      return { allowed: false, retry_after_seconds: 42 };
+    }
+    return { allowed: true, retry_after_seconds: 0 };
+  };
+}
+
+// Valid binary fixtures (>= 24 bytes so Base64 length >= 32)
+const VALID_PDF_BASE64 = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF').toString('base64');
+const VALID_PNG_BASE64 = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+]).toString('base64');
+const VALID_JPEG_BASE64 = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
+  0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+  0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43,
+]).toString('base64');
+
 describe('Excel formula injection protection', () => {
   it('neutralizes leading formula triggers while preserving safe values and finite numbers', () => {
     expect(sanitizeExcelCellValue('=SUM(A1:A10)')).toBe("'=SUM(A1:A10)");
@@ -103,7 +147,7 @@ describe('Backup validation for employment decision profile', () => {
   });
 });
 
-describe('/api/chat.js security hardening PoC verification', () => {
+describe('/api/chat.js security hardening & distributed Fail-Closed rate limit verification', () => {
   const savedEnv = { ...process.env };
 
   beforeEach(() => {
@@ -119,7 +163,6 @@ describe('/api/chat.js security hardening PoC verification', () => {
 
   it('rejects disallowed origins with 403 and attaches defensive security headers', async () => {
     const mod = await loadChatModule();
-    mod.resetRateLimiterForTests();
 
     const res = createMockRes();
     await mod.default(
@@ -139,7 +182,6 @@ describe('/api/chat.js security hardening PoC verification', () => {
 
   it('rejects missing or invalid Bearer tokens with 401', async () => {
     const mod = await loadChatModule();
-    mod.resetRateLimiterForTests();
 
     const resNoAuth = createMockRes();
     await mod.default(
@@ -168,13 +210,22 @@ describe('/api/chat.js security hardening PoC verification', () => {
     expect(resInvalid.statusCode).toBe(401);
   });
 
-  it('prevents X-Forwarded-For spoofing from bypassing per-user rate limits (429 on 13th request)', async () => {
+  it('enforces distributed Supabase RPC rate limits across rotating X-Forwarded-For headers (429 + Retry-After on 13th request)', async () => {
     const mod = await loadChatModule();
-    mod.resetRateLimiterForTests();
+    const rpcConsume = createAtomicRpcStore({ assistant_chat: 12 });
+    const rpcBodies: string[] = [];
 
-    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
-      if (String(url).includes('/auth/v1/user')) {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const target = String(url);
+      if (target.includes('/auth/v1/user')) {
         return new Response(JSON.stringify({ id: 'user-spoof-test' }), { status: 200 });
+      }
+      if (target.includes('/rest/v1/rpc/consume_rate_limit')) {
+        const bodyText = String(init?.body ?? '');
+        rpcBodies.push(bodyText);
+        const parsed = JSON.parse(bodyText) as { p_action: string };
+        const auth = (init?.headers as Record<string, string>)?.Authorization ?? '';
+        return new Response(JSON.stringify([rpcConsume(auth, parsed.p_action)]), { status: 200 });
       }
       return new Response(
         JSON.stringify({ choices: [{ message: { content: 'OK reply' } }] }),
@@ -200,7 +251,7 @@ describe('/api/chat.js security hardening PoC verification', () => {
       expect(res.statusCode).toBe(200);
     }
 
-    // 13th request rotates X-Forwarded-For again — must STILL be blocked with 429
+    // 13th request rotates X-Forwarded-For again — blocked by shared RPC with 429 + Retry-After
     const blocked = createMockRes();
     await mod.default(
       {
@@ -215,16 +266,54 @@ describe('/api/chat.js security hardening PoC verification', () => {
       blocked,
     );
     expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers['retry-after']).toBe('42');
+    // RPC payload sends ONLY p_action (no client-controlled user_id or quota)
+    expect(rpcBodies.every(b => b === '{"p_action":"assistant_chat"}')).toBe(true);
+  });
+
+  it('fails CLOSED with 503 and never calls Groq if the distributed rate-limit RPC fails', async () => {
+    const mod = await loadChatModule();
+    let groqCalled = false;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const target = String(url);
+        if (target.includes('/auth/v1/user')) {
+          return new Response(JSON.stringify({ id: 'user-fail-closed' }), { status: 200 });
+        }
+        if (target.includes('/rest/v1/rpc/consume_rate_limit')) {
+          return new Response(JSON.stringify({ message: 'DB unavailable' }), { status: 500 });
+        }
+        groqCalled = true;
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Should never happen' } }] }), { status: 200 });
+      }),
+    );
+
+    const res = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: { origin: 'https://aamaly.vercel.app', authorization: 'Bearer valid-jwt' },
+        body: { messages: [{ role: 'user', content: 'hi' }] },
+      },
+      res,
+    );
+    expect(res.statusCode).toBe(503);
+    expect(groqCalled).toBe(false);
   });
 
   it('strips financial_snapshot delimiter breakout attempts before forwarding context to Groq', async () => {
     const mod = await loadChatModule();
-    mod.resetRateLimiterForTests();
 
     let capturedGroqBody = '';
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
-      if (String(url).includes('/auth/v1/user')) {
+      const target = String(url);
+      if (target.includes('/auth/v1/user')) {
         return new Response(JSON.stringify({ id: 'user-prompt-test' }), { status: 200 });
+      }
+      if (target.includes('/rest/v1/rpc/consume_rate_limit')) {
+        return new Response(JSON.stringify([{ allowed: true, retry_after_seconds: 0 }]), { status: 200 });
       }
       capturedGroqBody = String(init?.body ?? '');
       return new Response(
@@ -251,9 +340,232 @@ describe('/api/chat.js security hardening PoC verification', () => {
     expect(res.statusCode).toBe(200);
     const parsed = JSON.parse(capturedGroqBody) as { messages: Array<{ role: string; content: string }> };
     const systemContent = parsed.messages[0].content;
-    // Exactly one opening and one closing <financial_snapshot> delimiter must exist
     expect(systemContent.match(/<financial_snapshot>/g)?.length).toBe(1);
     expect(systemContent.match(/<\/financial_snapshot>/g)?.length).toBe(1);
     expect(systemContent).not.toContain('\x00');
   });
 });
+
+interface ParseReceiptHandlerModule {
+  default: (req: MockReq, res: MockRes) => Promise<MockRes | void>;
+}
+
+async function loadParseReceiptModule(): Promise<ParseReceiptHandlerModule> {
+  const url = new URL('../../api/parse-receipt.js', import.meta.url).href;
+  return (await import(/* @vite-ignore */ url)) as ParseReceiptHandlerModule;
+}
+
+describe('Receipt upload strict Base64 & Magic Bytes validation', () => {
+  it('accepts valid PDF, JPEG, and PNG files and rejects spoofed HTML, corrupt Base64, forged signatures, and oversized files', async () => {
+    const sec = await loadSecurityModule();
+
+    // Valid files
+    const pdfOk = sec.validateReceiptUpload(VALID_PDF_BASE64, 'application/pdf');
+    expect(pdfOk.ok).toBe(true);
+    if (pdfOk.ok) expect(pdfOk.mimeType).toBe('application/pdf');
+
+    const jpegOk = sec.validateReceiptUpload(`data:image/jpeg;base64,${VALID_JPEG_BASE64}`, 'image/jpg');
+    expect(jpegOk.ok).toBe(true);
+    if (jpegOk.ok) expect(jpegOk.mimeType).toBe('image/jpeg');
+
+    const pngOk = sec.validateReceiptUpload(VALID_PNG_BASE64, 'image/png');
+    expect(pngOk.ok).toBe(true);
+    if (pngOk.ok) expect(pngOk.mimeType).toBe('image/png');
+
+    // Spoofed HTML/Script pretending to be application/pdf
+    const htmlBase64 = Buffer.from('<html><script>alert(1)</script> NOT A PDF RECEIPT</html>').toString('base64');
+    const htmlReject = sec.validateReceiptUpload(htmlBase64, 'application/pdf');
+    expect(htmlReject.ok).toBe(false);
+    if (!htmlReject.ok) expect(htmlReject.status).toBe(400);
+
+    // Corrupted Base64 (invalid characters & bad length)
+    const badChars = sec.validateReceiptUpload('%%%NOT-BASE64***!!!@@@###$$$1234567890', 'application/pdf');
+    expect(badChars.ok).toBe(false);
+    if (!badChars.ok) expect(badChars.status).toBe(400);
+
+    const badLen = sec.validateReceiptUpload(VALID_PDF_BASE64.slice(0, -1), 'application/pdf');
+    expect(badLen.ok).toBe(false);
+    if (!badLen.ok) expect(badLen.status).toBe(400);
+
+    // Forged signature: real PNG bytes claiming to be application/pdf
+    const mismatch = sec.validateReceiptUpload(VALID_PNG_BASE64, 'application/pdf');
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.status).toBe(400);
+
+    // Fake partial PDF prefix without valid version number
+    const fakePdf = Buffer.from('%PDF-FAKE-SCRIPT-CONTENT-PADDING-1234567890').toString('base64');
+    const fakePdfReject = sec.validateReceiptUpload(fakePdf, 'application/pdf');
+    expect(fakePdfReject.ok).toBe(false);
+    if (!fakePdfReject.ok) expect(fakePdfReject.status).toBe(400);
+
+    // Oversized (> 14MB Base64) rejected BEFORE decoding with 413
+    const huge = sec.validateReceiptUpload('A'.repeat(14_000_004), 'application/pdf');
+    expect(huge.ok).toBe(false);
+    if (!huge.ok) expect(huge.status).toBe(413);
+
+    // Empty / too small rejected with 400
+    const tiny = sec.validateReceiptUpload('AAAA', 'image/png');
+    expect(tiny.ok).toBe(false);
+    if (!tiny.ok) expect(tiny.status).toBe(400);
+  });
+});
+
+describe('/api/parse-receipt.js security hardening PoC verification', () => {
+  const savedEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co';
+    process.env.SUPABASE_ANON_KEY = 'anon-key-test';
+    process.env.GEMINI_API_KEY = 'gemini-key-test';
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
+    vi.restoreAllMocks();
+  });
+
+  it('rejects disallowed origins with 403 and attaches defensive security headers', async () => {
+    const mod = await loadParseReceiptModule();
+
+    const res = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: { origin: 'https://attacker.example', authorization: 'Bearer tok' },
+        body: { mimeType: 'image/jpeg', dataBase64: VALID_JPEG_BASE64 },
+      },
+      res,
+    );
+
+    expect(res.statusCode).toBe(403);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
+
+  it('rejects unauthenticated or invalid-JWT receipt scan requests with 401', async () => {
+    const mod = await loadParseReceiptModule();
+
+    const resNoAuth = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: { origin: 'https://aamaly.vercel.app' },
+        body: { mimeType: 'image/jpeg', dataBase64: VALID_JPEG_BASE64 },
+      },
+      resNoAuth,
+    );
+    expect(resNoAuth.statusCode).toBe(401);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: 'Invalid JWT' }), { status: 401 })),
+    );
+    const resInvalid = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: { origin: 'https://aamaly.vercel.app', authorization: 'Bearer forged-token' },
+        body: { mimeType: 'image/jpeg', dataBase64: VALID_JPEG_BASE64 },
+      },
+      resInvalid,
+    );
+    expect(resInvalid.statusCode).toBe(401);
+  });
+
+  it('blocks spoofed HTML claiming application/pdf BEFORE calling Gemini and enforces distributed RPC rate limits', async () => {
+    const mod = await loadParseReceiptModule();
+    const rpcConsume = createAtomicRpcStore({ parse_receipt: 10 });
+    let geminiCalled = false;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+        const target = String(url);
+        if (target.includes('/auth/v1/user')) {
+          return new Response(JSON.stringify({ id: 'receipt-user-1' }), { status: 200 });
+        }
+        if (target.includes('/rest/v1/rpc/consume_rate_limit')) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as { p_action: string };
+          const auth = (init?.headers as Record<string, string>)?.Authorization ?? '';
+          return new Response(JSON.stringify([rpcConsume(auth, parsed.p_action)]), { status: 200 });
+        }
+        geminiCalled = true;
+        return new Response(JSON.stringify({ error: { message: 'should not reach gemini' } }), { status: 500 });
+      }),
+    );
+
+    const htmlBase64 = Buffer.from('<html><script>alert(1)</script> spoofed pdf</html>').toString('base64');
+
+    // 10 requests with spoofed HTML as application/pdf MUST return 400 and NEVER reach Gemini
+    for (let i = 1; i <= 10; i += 1) {
+      const res = createMockRes();
+      await mod.default(
+        {
+          method: 'POST',
+          headers: {
+            origin: 'https://aamaly.vercel.app',
+            authorization: 'Bearer valid-jwt',
+            'x-forwarded-for': `203.0.113.${i}`,
+          },
+          body: { mimeType: 'application/pdf', dataBase64: htmlBase64 },
+        },
+        res,
+      );
+      expect(res.statusCode).toBe(400);
+    }
+    expect(geminiCalled).toBe(false);
+
+    // 11th request from same authenticated user is blocked with 429 + Retry-After even with rotated IP
+    const blocked = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: {
+          origin: 'https://aamaly.vercel.app',
+          authorization: 'Bearer valid-jwt',
+          'x-forwarded-for': '198.51.100.77',
+        },
+        body: { mimeType: 'application/pdf', dataBase64: VALID_PDF_BASE64 },
+      },
+      blocked,
+    );
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers['retry-after']).toBe('42');
+    expect(geminiCalled).toBe(false);
+  });
+
+  it('fails CLOSED with 503 if the distributed rate-limit RPC is unavailable', async () => {
+    const mod = await loadParseReceiptModule();
+    let geminiCalled = false;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const target = String(url);
+        if (target.includes('/auth/v1/user')) {
+          return new Response(JSON.stringify({ id: 'receipt-fail-closed' }), { status: 200 });
+        }
+        if (target.includes('/rest/v1/rpc/consume_rate_limit')) {
+          throw Object.assign(new Error('timeout'), { name: 'AbortError' });
+        }
+        geminiCalled = true;
+        return new Response('{}', { status: 200 });
+      }),
+    );
+
+    const res = createMockRes();
+    await mod.default(
+      {
+        method: 'POST',
+        headers: { origin: 'https://aamaly.vercel.app', authorization: 'Bearer valid-jwt' },
+        body: { mimeType: 'application/pdf', dataBase64: VALID_PDF_BASE64 },
+      },
+      res,
+    );
+    expect(res.statusCode).toBe(503);
+    expect(geminiCalled).toBe(false);
+  });
+});
+
+

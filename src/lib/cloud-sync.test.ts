@@ -410,5 +410,196 @@ describe('cloud-sync helpers', () => {
     expect(bounded['rec-0']).toBeUndefined();
   });
 
+  it('merges Egypt Transfer and Household Expenses across devices using updatedAt and enforces deletion tombstones', () => {
+    const deletedAt = '2026-11-27T10:00:00.000Z';
+    const local = {
+      'aamaly-egypt-transfer-v1': {
+        months: { '2026-11': { transferAmountKwd: 300 } },
+        items: [
+          { id: 'egy-shared', title: 'Local newer', amountEgp: 5000, updatedAt: '2026-11-27T12:00:00.000Z' },
+          { id: 'egy-local-only', title: 'Added on iPhone', amountEgp: 2000, updatedAt: '2026-11-27T11:00:00.000Z' },
+        ],
+        customCategories: [{ id: 'cat-local', ar: 'تعليم', en: 'Education' }],
+      },
+      'aamaly-household-expenses-v1': {
+        months: { '2026-11': { budgetAmount: 350 } },
+        items: [
+          { id: 'hh-shared', name: 'Older local', amount: 12, updatedAt: '2026-11-27T08:00:00.000Z' },
+          { id: 'hh-local-only', name: 'Bread', amount: 1.5, updatedAt: '2026-11-27T11:00:00.000Z' },
+        ],
+        groupHeaders: { 'store:local': 'بقالة محلية' },
+      },
+      'aamaly-deleted-ids-v1': { 'egy-deleted': deletedAt, 'hh-deleted': deletedAt },
+    };
+    const cloud = {
+      'aamaly-egypt-transfer-v1': {
+        months: { '2026-10': { transferAmountKwd: 250 } },
+        items: [
+          { id: 'egy-shared', title: 'Cloud older', amountEgp: 4000, updatedAt: '2026-11-27T09:00:00.000Z' },
+          { id: 'egy-cloud-only', title: 'Added on Web', amountEgp: 3000, updatedAt: '2026-11-27T10:30:00.000Z' },
+          { id: 'egy-deleted', title: 'Deleted item', amountEgp: 999, updatedAt: '2026-11-27T07:00:00.000Z' },
+        ],
+        customCategories: [{ id: 'cat-cloud', ar: 'صدقة', en: 'Charity' }],
+      },
+      'aamaly-household-expenses-v1': {
+        months: { '2026-10': { budgetAmount: 300 } },
+        items: [
+          { id: 'hh-shared', name: 'Newer cloud', amount: 18, updatedAt: '2026-11-27T13:00:00.000Z' },
+          { id: 'hh-deleted', name: 'Deleted receipt item', amount: 50, updatedAt: '2026-11-27T07:00:00.000Z' },
+        ],
+        groupHeaders: { 'store:cloud': 'سوبر ماركت' },
+      },
+    };
+
+    const resolved = resolveRealtimeData(local, cloud, false);
+    const egypt = resolved['aamaly-egypt-transfer-v1'] as {
+      months: Record<string, unknown>;
+      items: Array<{ id: string; title: string }>;
+      customCategories: Array<{ id: string }>;
+    };
+    expect(egypt.items.map(i => i.id).sort()).toEqual(['egy-cloud-only', 'egy-local-only', 'egy-shared']);
+    expect(egypt.items.find(i => i.id === 'egy-shared')?.title).toBe('Local newer');
+    expect(egypt.customCategories.map(c => c.id).sort()).toEqual(['cat-cloud', 'cat-local']);
+    expect(Object.keys(egypt.months).sort()).toEqual(['2026-10', '2026-11']);
+
+    const household = resolved['aamaly-household-expenses-v1'] as {
+      months: Record<string, unknown>;
+      items: Array<{ id: string; name: string }>;
+      groupHeaders: Record<string, string>;
+    };
+    expect(household.items.map(i => i.id).sort()).toEqual(['hh-local-only', 'hh-shared']);
+    expect(household.items.find(i => i.id === 'hh-shared')?.name).toBe('Newer cloud');
+    expect(household.groupHeaders).toEqual({ 'store:cloud': 'سوبر ماركت', 'store:local': 'بقالة محلية' });
+  });
+
+  it('resolves months and groupHeaders across all 7 two-device Realtime scenarios without losing any valid edit', () => {
+    const baseHousehold = {
+      months: { '2026-11': { budgetAmount: 300, currency: 'KWD' } },
+      groupHeaders: { groceries: 'البقالة' },
+      items: [
+        { id: 'hh-1', name: 'حليب', amount: 5, updatedAt: '2026-11-27T08:00:00.000Z' },
+        { id: 'hh-del', name: 'بند للحذف', amount: 10, updatedAt: '2026-11-27T08:00:00.000Z' },
+      ],
+    };
+    const baseEgypt = {
+      months: { '2026-11': { budgetKwd: 150, budgetEgp: 25000, fxRateEgpPerKwd: 166 } },
+      items: [{ id: 'eg-1', title: 'إيجار', amountEgp: 4000, updatedAt: '2026-11-27T08:00:00.000Z' }],
+    };
+
+    // Scenarios 1, 2, 3: Device 2 edits budget & groupHeaders -> Realtime arrives on IDLE Device 1 (hasPendingLocalChanges = false)
+    // Even with legacy un-timestamped entries, idle Device 1 must accept cloud updates instead of clobbering them!
+    const cloudFromD2Legacy = {
+      'aamaly-household-expenses-v1': {
+        ...baseHousehold,
+        months: { '2026-11': { budgetAmount: 450, currency: 'KWD' } },
+        groupHeaders: { groceries: 'مشتريات البقالة المعدلة من D2' },
+      },
+      'aamaly-egypt-transfer-v1': {
+        ...baseEgypt,
+        months: { '2026-11': { budgetKwd: 180, budgetEgp: 30000, fxRateEgpPerKwd: 166 } },
+      },
+    };
+    const idleD1 = {
+      'aamaly-household-expenses-v1': baseHousehold,
+      'aamaly-egypt-transfer-v1': baseEgypt,
+    };
+
+    const rtIdle = resolveRealtimeData(idleD1, cloudFromD2Legacy, false);
+    const rtIdleHh = rtIdle['aamaly-household-expenses-v1'] as {
+      months: Record<string, { budgetAmount: number }>;
+      groupHeaders: Record<string, string>;
+    };
+    const rtIdleEg = rtIdle['aamaly-egypt-transfer-v1'] as {
+      months: Record<string, { budgetEgp: number }>;
+    };
+    expect(rtIdleHh.months['2026-11'].budgetAmount).toBe(450);
+    expect(rtIdleHh.groupHeaders.groceries).toBe('مشتريات البقالة المعدلة من D2');
+    expect(rtIdleEg.months['2026-11'].budgetEgp).toBe(30000);
+
+    // Scenario 4: Device 1 has UNSYNCED local edits (hasPendingLocalChanges = true) on a different month/header while D2 updated 2026-11 & groceries
+    const pendingD1 = {
+      'aamaly-household-expenses-v1': {
+        months: {
+          '2026-11': { budgetAmount: 300, currency: 'KWD', updatedAt: '2026-11-27T08:00:00.000Z' },
+          '2026-12': { budgetAmount: 520, currency: 'KWD', updatedAt: '2026-11-27T10:30:00.000Z' },
+        },
+        groupHeaders: { groceries: 'البقالة', car: 'مصاريف السيارة D1' },
+        groupHeadersUpdatedAt: { groceries: '2026-11-27T08:00:00.000Z', car: '2026-11-27T10:30:00.000Z' },
+        items: baseHousehold.items,
+      },
+    };
+    const cloudFromD2Stamped = {
+      'aamaly-household-expenses-v1': {
+        months: {
+          '2026-11': { budgetAmount: 450, currency: 'KWD', updatedAt: '2026-11-27T10:00:00.000Z' },
+        },
+        groupHeaders: { groceries: 'البقالة D2' },
+        groupHeadersUpdatedAt: { groceries: '2026-11-27T10:00:00.000Z' },
+        items: baseHousehold.items,
+      },
+    };
+    const rtPending = resolveRealtimeData(pendingD1, cloudFromD2Stamped, true);
+    const rtPendingHh = rtPending['aamaly-household-expenses-v1'] as {
+      months: Record<string, { budgetAmount: number }>;
+      groupHeaders: Record<string, string>;
+    };
+    expect(rtPendingHh.months['2026-11'].budgetAmount).toBe(450); // D2's newer timestamp wins
+    expect(rtPendingHh.months['2026-12'].budgetAmount).toBe(520); // D1's unsynced local month preserved
+    expect(rtPendingHh.groupHeaders.groceries).toBe('البقالة D2'); // D2's newer header wins
+    expect(rtPendingHh.groupHeaders.car).toBe('مصاريف السيارة D1'); // D1's unsynced local header preserved
+
+    // Scenario 5: Concurrent edit of the SAME month and SAME groupHeader from both devices -> newer timestamp wins
+    const d1Concurrent = {
+      'aamaly-household-expenses-v1': {
+        months: { '2026-11': { budgetAmount: 600, currency: 'KWD', updatedAt: '2026-11-27T11:00:00.000Z' } },
+        groupHeaders: { groceries: 'تعديل D1 الأحدث' },
+        groupHeadersUpdatedAt: { groceries: '2026-11-27T11:00:00.000Z' },
+        items: [],
+      },
+    };
+    const rtConcurrent = resolveRealtimeData(d1Concurrent, cloudFromD2Stamped, false);
+    const rtConcurrentHh = rtConcurrent['aamaly-household-expenses-v1'] as {
+      months: Record<string, { budgetAmount: number }>;
+      groupHeaders: Record<string, string>;
+    };
+    expect(rtConcurrentHh.months['2026-11'].budgetAmount).toBe(600);
+    expect(rtConcurrentHh.groupHeaders.groceries).toBe('تعديل D1 الأحدث');
+
+    // Scenario 6: Offline disconnect -> D1 deletes hh-del offline & updates 2026-12, then reconnects and merges
+    const offlineD1 = {
+      'aamaly-household-expenses-v1': {
+        months: {
+          '2026-11': { budgetAmount: 300, currency: 'KWD', updatedAt: '2026-11-27T08:00:00.000Z' },
+          '2026-12': { budgetAmount: 550, currency: 'KWD', updatedAt: '2026-11-27T11:15:00.000Z' },
+        },
+        groupHeaders: { groceries: 'البقالة' },
+        groupHeadersUpdatedAt: { groceries: '2026-11-27T08:00:00.000Z' },
+        items: [
+          { id: 'hh-1', name: 'حليب', amount: 5, updatedAt: '2026-11-27T08:00:00.000Z' },
+          { id: 'hh-offline-new', name: 'خبز Offline', amount: 2, updatedAt: '2026-11-27T11:15:00.000Z' },
+        ],
+      },
+      'aamaly-deleted-ids-v1': { 'hh-del': '2026-11-27T11:10:00.000Z' },
+    };
+    const reconnected = mergeLocalAndCloudData(offlineD1, cloudFromD2Stamped);
+    const reconHh = reconnected['aamaly-household-expenses-v1'] as {
+      months: Record<string, { budgetAmount: number }>;
+      groupHeaders: Record<string, string>;
+      items: Array<{ id: string }>;
+    };
+    expect(reconHh.months['2026-11'].budgetAmount).toBe(450);
+    expect(reconHh.months['2026-12'].budgetAmount).toBe(550);
+    expect(reconHh.groupHeaders.groceries).toBe('البقالة D2');
+    expect(reconHh.items.map(i => i.id).sort()).toEqual(['hh-1', 'hh-offline-new']); // hh-del never resurrects!
+
+    // Scenario 7: Repeated Realtime event is strictly idempotent
+    const rtRepeat1 = resolveRealtimeData(rtIdle, cloudFromD2Legacy, false);
+    const rtRepeat2 = resolveRealtimeData(rtRepeat1, cloudFromD2Legacy, false);
+    expect(rtRepeat1).toEqual(rtIdle);
+    expect(rtRepeat2).toEqual(rtRepeat1);
+  });
+
 });
+
+
 

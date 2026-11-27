@@ -1,14 +1,8 @@
 import { GoogleGenAI, Type } from '@google/genai';
-
-const ALLOWED_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-  'application/pdf',
-]);
+import {
+  consumeDistributedRateLimit,
+  validateReceiptUpload,
+} from './_security.js';
 
 const VALID_CATEGORIES = new Set([
   'groceries',
@@ -76,6 +70,19 @@ function sanitizeCurrency(raw, fallback = 'KWD') {
   return fallback;
 }
 
+const AUTH_TIMEOUT_MS = 10_000;
+const GEMINI_TIMEOUT_MS = 25_000;
+
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
@@ -110,6 +117,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    return res.status(503).json({ error: 'إعداد التحقق من الحساب غير مكتمل على الخادم.' });
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(503).json({
@@ -117,31 +130,67 @@ export default async function handler(req, res) {
     });
   }
 
+  const authorization = req.headers.authorization || '';
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!tokenMatch) {
+    return res.status(401).json({ error: 'سجّل الدخول لاستخدام خدمة قراءة الفواتير.' });
+  }
+
+  let user;
+  try {
+    const authResponse = await fetchWithTimeout(
+      `${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`,
+      {
+        method: 'GET',
+        headers: { apikey: supabaseKey, Authorization: `Bearer ${tokenMatch[1]}` },
+      },
+      AUTH_TIMEOUT_MS,
+    );
+    if (!authResponse.ok) {
+      return res.status(401).json({ error: 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى.' });
+    }
+    user = await authResponse.json();
+    if (!user?.id) {
+      return res.status(401).json({ error: 'تعذر التحقق من حسابك.' });
+    }
+  } catch {
+    return res.status(503).json({ error: 'تعذر التحقق من جلسة الدخول حالياً.' });
+  }
+
+  // Enforce distributed atomic rate limiting via Supabase PostgreSQL RPC (keyed by auth.uid() from the verified JWT).
+  // Fail closed (503) if the shared rate-limit store is unavailable.
+  const rateLimit = await consumeDistributedRateLimit({
+    supabaseUrl,
+    supabaseKey,
+    accessToken: tokenMatch[1],
+    action: 'parse_receipt',
+  });
+  if (!rateLimit.ok) {
+    if (rateLimit.retryAfterSeconds) {
+      res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+    }
+    return res.status(rateLimit.status).json({ error: rateLimit.error });
+  }
+
   let body = req.body;
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = null; }
   }
 
-  const rawMime = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
-  const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
-  const rawBase64 = typeof body?.dataBase64 === 'string' ? body.dataBase64.trim() : '';
   const defaultCurrency = sanitizeCurrency(body?.defaultCurrency, 'KWD');
-
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return res.status(400).json({ error: 'نوع الملف غير مدعوم. ارفع صورة أو ملف PDF.' });
+  const validatedUpload = validateReceiptUpload(body?.dataBase64, body?.mimeType);
+  if (!validatedUpload.ok) {
+    return res.status(validatedUpload.status).json({ error: validatedUpload.error });
   }
-  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/, '');
-  if (!cleanBase64 || cleanBase64.length < 32) {
-    return res.status(400).json({ error: 'الملف المرفق فارغ أو غير صالح.' });
-  }
-  if (cleanBase64.length > 14_000_000) {
-    return res.status(413).json({ error: 'حجم الفاتورة كبير جداً. يرجى تقليل حجم الملف أو الصورة.' });
-  }
+  const { mimeType, cleanBase64 } = validatedUpload;
 
   try {
     const ai = new GoogleGenAI({
       apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      httpOptions: {
+        timeout: GEMINI_TIMEOUT_MS,
+        headers: { 'User-Agent': 'aistudio-build' },
+      },
     });
 
     const response = await ai.models.generateContent({

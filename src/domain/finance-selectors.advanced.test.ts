@@ -806,6 +806,67 @@ describe('selected financial regression coverage', () => {
     expect(plans.deployableCash.EGP).toBeCloseTo(100000, 2);
   });
 
+  it('excludes zero-debt card repayment plans and uses owner remaining amounts in buildFinancialContextForAI', () => {
+    const sharedAsset: FinanceRecord = {
+      id: 'shared-unit',
+      title: 'شقة مشتركة',
+      assetType: 'property',
+      amount: '1000000',
+      currency: 'EGP',
+      date: '2026-01-01',
+      status: 'owned',
+      ownershipSharePercent: '50',
+    };
+    const ctx = buildFinancialContextForAI(
+      {
+        money: [{ id: 'b1', title: 'بنك', kind: 'bank', openingBalance: '1000', amount: '1000', currency: 'KWD', date: '2026-11-01', status: 'active' }],
+        wealth: [sharedAsset],
+        commitments: [
+          {
+            id: 'card-repayment-plan:warba:1:0',
+            scheduleId: 'card-repayment-plan:warba:1',
+            title: 'أصل قسط فيزا وربة',
+            amount: '124.996',
+            currency: 'KWD',
+            date: '2026-11-28',
+            status: 'due',
+            sourceCardId: 'warba',
+            related: 'credit-card-obligation:warba:card-repayment-plan:warba:1',
+          },
+        ],
+        installments: [
+          {
+            id: 'inst-shared-1',
+            title: 'قسط الشقة المشتركة',
+            amount: '100000',
+            currency: 'EGP',
+            date: '2026-11-28',
+            status: 'upcoming',
+            scheduleId: 'sched-unit',
+            scheduleType: 'property',
+            assetId: 'shared-unit',
+            payments: [{ id: 'pay-1', amount: '20000', payer: 'owner', date: '2026-11-10' }],
+          },
+        ],
+      },
+      {
+        cards: [{ id: 'warba', bank: 'وربة', limit: 2000, repayment: 'full', monthlyCap: 0, active: true }],
+        moves: [],
+      },
+      'ar',
+      '2026-11-25',
+      25,
+    );
+
+    // Zero-debt card plan row (124.996 KWD) must be completely excluded from AI context
+    expect(ctx).not.toContain('124.996');
+    // Shared installment: 50% of 100,000 = 50,000, minus 20,000 already paid by owner = 30,000 EGP remaining
+    expect(ctx).toContain('30000.00 EGP');
+    expect(ctx).toContain('ownerRemaining=30000.00 EGP');
+    expect(ctx).toContain('2026-11: +0.00 / -30000.00 (-30000.00)');
+  });
+
 });
+
 
 
