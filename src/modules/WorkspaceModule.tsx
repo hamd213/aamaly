@@ -4671,6 +4671,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           pdfRows.push({ cells: [text(c('العطلات الرسمية المدفوعة','Paid official holidays')), String(breakdown.officialHolidays), ''] });
           if (breakdown.officialHolidayNames.length) {
             pdfRows.push({ cells: [text(c('بيان العطلات الرسمية','Official holiday names')), breakdown.officialHolidayNames.join('، '), ''] });
+            pdfRows.push({ cells: [
+              text(c('معالجة العطلات الرسمية','Official holiday treatment')),
+              text(c('مدفوعة بالكامل ضمن الراتب الشهري ولا تخصم من رصيد الإجازة السنوية','Paid in full within monthly salary and not deducted from annual leave balance')),
+              '',
+            ] });
           }
           pdfRows.push({ cells: [text(c('أيام الإجازة السنوية المحتسبة','Annual leave days deducted')), String(breakdown.annualLeaveDays), ''] });
           if (leave.reason) pdfRows.push({ cells: [text(c('سبب الإجازة','Leave reason')), leave.reason, ''] });
