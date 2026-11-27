@@ -177,11 +177,11 @@ describe('finance-selectors', () => {
     expect(kfh.available).toBeCloseTo(0, 3);
     expect(kfh.due).toBeCloseTo(400, 3);
 
-    // totalOutstanding includes all cards, totalDue only active cards
-    expect(summary.totalOutstanding).toBeCloseTo(2400, 3);
+    // totalOutstanding includes debt on inactive cards too; totalDue only includes active cards
+    expect(summary.totalOutstanding).toBeCloseTo(2490, 3);
     expect(summary.totalDue).toBeCloseTo(450, 3);
     expect(summary.totalScheduledPrincipalOutstanding).toBeCloseTo(0, 3);
-    expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2400, 3);
+    expect(summary.totalUnscheduledOutstanding).toBeCloseTo(2490, 3);
 
     // The repayment schedule was deleted, so no scheduled principal is deducted from either card.
     const withoutPlan = computeCreditCardSummary(store, []);
