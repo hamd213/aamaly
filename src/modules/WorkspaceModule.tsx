@@ -4479,8 +4479,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const date = new Date(year, month - 1 + index, 1);
       return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
     });
-    const projectionCurrencies = ['KWD'];
-    const projectionItemsByMonth = projectionMonths.map(month => resolveSalaryMonthItems(month, 'KWD'));
+    const projectionCurrencies = [...new Set([
+      'KWD',
+      ...salaryItems.filter(row => !row.isDemo && row.currency).map(row => row.currency),
+      ...(all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency).map(row => row.currency),
+    ])].sort((a, b) => a === 'KWD' ? -1 : b === 'KWD' ? 1 : a.localeCompare(b));
+    // Keep each month's full multi-currency item set for detail grouping; totals are
+    // calculated separately inside each currency row below.
+    const projectionItemsByMonth = projectionMonths.map(month => resolveSalaryMonthItems(month));
     const occurrenceKeyForItem = (item: RecordItem, month: string) => {
       if (item.sourceDownPaymentId) return 'dp:' + month;
       if (item.sourcePropertyChargeId && item.sourcePropertyChargeType) return 'charge:' + item.sourcePropertyChargeType + ':' + month;
@@ -4698,7 +4704,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
         .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
       const months = projectionMonths.map((month, idx) => {
-        const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
+        const items = resolveSalaryMonthItems(month, currency);
         const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const closing = opening + income - expenses;
