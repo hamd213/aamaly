@@ -86,9 +86,12 @@ export function parseWarbaStatementPages(pages: string[]): WarbaStatement | null
   }
   flush();
   const difference = Number((openingBalance + totalCredit - totalDebit - closingBalance).toFixed(3));
+  const extractedDebit = Number(transactions.reduce((sum, row) => sum + row.debit, 0).toFixed(3));
+  const extractedCredit = Number(transactions.reduce((sum, row) => sum + row.credit, 0).toFixed(3));
+  const allRowsMatchTotals = Math.abs(extractedDebit - totalDebit) <= 0.001 && Math.abs(extractedCredit - totalCredit) <= 0.001;
   return {
     accountNumber, currency: currencyMatch ? currencyMatch[1].toUpperCase() : 'KWD',
     fromDate, toDate, openingBalance, closingBalance, totalDebit, totalCredit,
-    transactions, reconciled: Math.abs(difference) <= 0.001 && transactions.length > 0, difference,
+    transactions, reconciled: Math.abs(difference) <= 0.001 && allRowsMatchTotals && transactions.length > 0, difference,
   };
 }
