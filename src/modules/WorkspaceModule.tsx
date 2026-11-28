@@ -85,6 +85,7 @@ type RecordItem = {
   sourceCardFeeType?: 'monthly+annual' | 'one-time';
   customFields?: Record<string, unknown>;
   bankSmsFingerprint?: string;
+  bankSmsImported?: boolean;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -2656,6 +2657,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم حفظ جدول الأقساط على الجهاز. جارٍ مزامنته سحابياً.','Installment schedule saved on this device. Cloud sync is in progress.')));
   };
   const remove = (record: RecordItem) => {
+    if (section === 'money' && record.bankSmsFingerprint) {
+      if (record.bankSmsImported) {
+        if (!window.confirm(text(c('هل تريد حذف الحركة المستوردة من رسالة البنك؟','Delete this transaction imported from the bank message?')))) return;
+        setAll(prev => ({ ...prev, money: (prev.money ?? []).filter(row => row.id !== record.id) }));
+        setNotice(text(c('تم حذف الحركة المستوردة.','Imported transaction deleted.')));
+      } else {
+        if (!window.confirm(text(c('هذه حركة مالية مسجلة مسبقاً وتم ربطها برسالة البنك. هل تريد إلغاء الربط فقط مع الاحتفاظ بالحركة؟','This is an existing financial entry matched to a bank message. Remove the link but keep the entry?')))) return;
+        setAll(prev => ({ ...prev, money: (prev.money ?? []).map(row => row.id === record.id ? { ...row, bankSmsFingerprint: undefined } : row) }));
+        setNotice(text(c('تم إلغاء ربط رسالة البنك مع الاحتفاظ بالحركة الأصلية.','Bank message link removed; the original transaction was kept.')));
+      }
+      return;
+    }
     if (record.sourcePropertyChargeId) {
       setNotice(text(c('عدّل أو ألغِ سداد رسوم العقار من تفاصيل جدول العقار حتى يظل الرصيد متزامناً.','Edit or reverse this property payment from its property schedule so the ledger and property status stay synchronized.')));
       return;
@@ -7381,6 +7394,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 : {}),
             bankName: 'وربة',
             bankSmsFingerprint: transaction.fingerprint,
+            bankSmsImported: true,
           });
         }
         if (additions.length || Object.keys(matchedManualIds).length) {
@@ -7543,7 +7557,27 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   aria-label={text(c('رسائل البنك','Bank messages'))}
                   style={{ width: '100%', minHeight: 112, resize: 'vertical', boxSizing: 'border-box', padding: 12, borderRadius: 12, border: '1px solid var(--aw-border, #d8d0d5)', background: 'var(--aw-surface, #fff)', color: 'inherit', font: 'inherit', marginTop: 10 }}
                 />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  <button
+                    type="button"
+                    className="aw-commitment-btn"
+                    onClick={async () => {
+                      try {
+                        if (!navigator.clipboard?.readText) throw new Error('clipboard-unavailable');
+                        const pasted = await navigator.clipboard.readText();
+                        if (!pasted.trim()) {
+                          setBankSmsFeedback(text(c('الحافظة فارغة. انسخ رسالة البنك أولاً.','Clipboard is empty. Copy the bank message first.')));
+                          return;
+                        }
+                        setBankSmsText(previous => previous.trim() ? previous + '\n\n' + pasted.trim() : pasted.trim());
+                        setBankSmsFeedback(text(c('تم لصق نص الحافظة. راجعه ثم اضغط تحليل وإضافة الحركات.','Clipboard text pasted. Review it, then tap Analyze & import transactions.')));
+                      } catch {
+                        setBankSmsFeedback(text(c('لم تسمح iOS بقراءة الحافظة تلقائياً. اضغط داخل مربع الرسائل ثم اختر لصق.','iOS did not allow automatic clipboard access. Tap the message box and choose Paste.')));
+                      }
+                    }}
+                  >
+                    {text(c('لصق من الحافظة','Paste from clipboard'))}
+                  </button>
                   <button type="button" className="aw-primary" onClick={importWarbaMessages}>
                     <Upload size={16}/>{text(c('تحليل وإضافة الحركات','Analyze & import transactions'))}
                   </button>
