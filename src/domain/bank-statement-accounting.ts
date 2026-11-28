@@ -13,6 +13,10 @@ export type StatementAccountingType =
   | 'person'
   | 'company'
   | 'custody'
+  | 'person_receivable'
+  | 'person_payable'
+  | 'company_receivable'
+  | 'company_advance'
   | 'internal_transfer';
 
 export type StatementRowMatchStatus =
@@ -694,24 +698,24 @@ export function applyStatementImport(input: StatementImportInput): StatementImpo
         movementDirection: 'in',
         category: cat,
       });
-    } else if (acctType === 'person') {
+    } else if (acctType === 'person' || acctType === 'person_receivable' || acctType === 'person_payable') {
       const entity = ensureEntity('person', classification.counterpartyId, classification.counterpartyName);
       additions.push({
         ...baseRecord,
         kind: 'person_ledger',
-        accountingType: 'person',
+        accountingType: acctType,
         counterpartyId: entity?.id,
         counterpartyName: entity?.title || classification.counterpartyName,
         counterpartyType: 'person',
         category: 'حركات الأشخاص',
         related: entity?.title || transaction.description,
       });
-    } else if (acctType === 'company') {
+    } else if (acctType === 'company' || acctType === 'company_receivable' || acctType === 'company_advance') {
       const entity = ensureEntity('company', classification.counterpartyId, classification.counterpartyName);
       additions.push({
         ...baseRecord,
         kind: 'company_funds',
-        accountingType: 'company',
+        accountingType: acctType,
         counterpartyId: entity?.id,
         counterpartyName: entity?.title || classification.counterpartyName,
         counterpartyType: 'company',
@@ -807,6 +811,8 @@ export interface CompanyLedgerSummary {
   inflows: number;
   outflows: number;
   balance: number;
+  receivableBalance: number;
+  advanceBalance: number;
   transactions: FinanceRecord[];
 }
 
@@ -817,6 +823,8 @@ export interface PersonLedgerSummary {
   received: number;
   paid: number;
   netBalance: number;
+  receivableBalance: number;
+  payableBalance: number;
   transactions: FinanceRecord[];
 }
 
@@ -826,7 +834,11 @@ export interface AccountingLedgersSnapshot {
   custodyLiabilityByCurrency: Record<string, number>;
   companyLedgers: CompanyLedgerSummary[];
   companyHeldByCurrency: Record<string, number>;
+  companyReceivablesByCurrency: Record<string, number>;
+  companyAdvancesByCurrency: Record<string, number>;
   personLedgers: PersonLedgerSummary[];
+  personReceivablesByCurrency: Record<string, number>;
+  personPayablesByCurrency: Record<string, number>;
   nonPersonalCashByCurrency: Record<string, number>;
   unclassifiedCount: number;
 }
@@ -904,7 +916,7 @@ export function computeAccountingLedgers(
       continue;
     }
 
-    if (row.accountingType === 'company' || row.kind === 'company_funds') {
+    if (row.accountingType === 'company' || row.accountingType === 'company_receivable' || row.accountingType === 'company_advance' || row.kind === 'company_funds') {
       const bucket = companyMap.get(key) ?? {
         counterpartyId,
         counterpartyName,
@@ -912,6 +924,8 @@ export function computeAccountingLedgers(
         inflows: 0,
         outflows: 0,
         balance: 0,
+        receivableBalance: 0,
+        advanceBalance: 0,
         transactions: [],
       };
       if (direction === 'in') {
@@ -919,13 +933,15 @@ export function computeAccountingLedgers(
       } else {
         bucket.outflows = sumMoneyValues([bucket.outflows, amount]);
       }
+      if (row.accountingType === 'company_receivable') bucket.receivableBalance = sumMoneyValues([bucket.receivableBalance, direction === 'out' ? amount : -amount]);
+      if (row.accountingType === 'company_advance') bucket.advanceBalance = sumMoneyValues([bucket.advanceBalance, direction === 'in' ? amount : -amount]);
       bucket.balance = sumMoneyValues([bucket.inflows, -bucket.outflows]);
       bucket.transactions.push(row);
       companyMap.set(key, bucket);
       continue;
     }
 
-    if (row.accountingType === 'person' || row.kind === 'person_ledger') {
+    if (row.accountingType === 'person' || row.accountingType === 'person_receivable' || row.accountingType === 'person_payable' || row.kind === 'person_ledger') {
       const bucket = personMap.get(key) ?? {
         counterpartyId,
         counterpartyName,
@@ -933,6 +949,8 @@ export function computeAccountingLedgers(
         received: 0,
         paid: 0,
         netBalance: 0,
+        receivableBalance: 0,
+        payableBalance: 0,
         transactions: [],
       };
       if (direction === 'in') {
@@ -940,6 +958,8 @@ export function computeAccountingLedgers(
       } else {
         bucket.paid = sumMoneyValues([bucket.paid, amount]);
       }
+      if (row.accountingType === 'person_receivable') bucket.receivableBalance = sumMoneyValues([bucket.receivableBalance, direction === 'out' ? amount : -amount]);
+      if (row.accountingType === 'person_payable') bucket.payableBalance = sumMoneyValues([bucket.payableBalance, direction === 'in' ? amount : -amount]);
       bucket.netBalance = sumMoneyValues([bucket.received, -bucket.paid]);
       bucket.transactions.push(row);
       personMap.set(key, bucket);
@@ -979,6 +999,19 @@ export function computeAccountingLedgers(
     }
   }
 
+  const companyReceivablesByCurrency: Record<string, number> = {};
+  const companyAdvancesByCurrency: Record<string, number> = {};
+  for (const item of companyLedgers) {
+    if (item.receivableBalance > 0.0005) companyReceivablesByCurrency[item.currency] = sumMoneyValues([companyReceivablesByCurrency[item.currency] ?? 0, item.receivableBalance]);
+    if (item.advanceBalance > 0.0005) companyAdvancesByCurrency[item.currency] = sumMoneyValues([companyAdvancesByCurrency[item.currency] ?? 0, item.advanceBalance]);
+  }
+  const personReceivablesByCurrency: Record<string, number> = {};
+  const personPayablesByCurrency: Record<string, number> = {};
+  for (const item of personLedgers) {
+    if (item.receivableBalance > 0.0005) personReceivablesByCurrency[item.currency] = sumMoneyValues([personReceivablesByCurrency[item.currency] ?? 0, item.receivableBalance]);
+    if (item.payableBalance > 0.0005) personPayablesByCurrency[item.currency] = sumMoneyValues([personPayablesByCurrency[item.currency] ?? 0, item.payableBalance]);
+  }
+
   const nonPersonalCashByCurrency: Record<string, number> = {};
   const allNonPersonalCurrencies = new Set([
     ...Object.keys(custodyLiabilityByCurrency),
@@ -997,7 +1030,11 @@ export function computeAccountingLedgers(
     custodyLiabilityByCurrency,
     companyLedgers,
     companyHeldByCurrency,
+    companyReceivablesByCurrency,
+    companyAdvancesByCurrency,
     personLedgers,
+    personReceivablesByCurrency,
+    personPayablesByCurrency,
     nonPersonalCashByCurrency,
     unclassifiedCount,
   };
