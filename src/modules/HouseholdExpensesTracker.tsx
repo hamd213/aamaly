@@ -336,6 +336,7 @@ export function HouseholdExpensesTracker({
       const next = updater(prev);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event('aamaly-household-expenses-updated'));
         syncNow();
       } catch {
         // Ignore quota errors
