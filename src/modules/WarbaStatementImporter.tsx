@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { FileUp, LoaderCircle, ShieldCheck, Upload } from 'lucide-react';
-import { parseWarbaStatementPages, type WarbaStatement, type WarbaStatementTransaction } from '../domain/warba-statement';
+import { parseWarbaStatementPages, type WarbaStatement } from '../domain/warba-statement';
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 type Props = { language: 'ar' | 'en'; accounts: Array<{ id: string; title: string; accountNumber?: string }>; onImport: (statement: WarbaStatement, selectedAccountId?: string) => { added: number; accountCreated: boolean; accountUpdated: boolean; message?: string } };
 function extractPageLines(items: unknown[]): string {
