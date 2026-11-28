@@ -7587,7 +7587,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 {bankSmsFeedback && <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>{bankSmsFeedback}</p>}
               </div>
             )}
-            <WarbaStatementImporter
+            {activeAccount.kind === 'bank' && activeAccount.currency === 'KWD' && <WarbaStatementImporter
               language={language}
               accountNumber={activeAccount.accountNumber}
               onImport={transactions => {
@@ -7650,7 +7650,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 }));
                 return additions.length;
               }}
-            />
+            />}
             {activeAccountStats.movements.length === 0 ? (
               <p className="fc-empty-copy">{text(c('لا توجد حركات مالية مرتبطة بهذا الحساب حتى الآن. تظهر هنا الإيرادات والمصروفات والتحويلات المرتبطة تلقائياً.','No linked financial transactions for this account yet. Linked income, expenses, and transfers will appear here automatically.'))}</p>
             ) : (
