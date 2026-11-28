@@ -5392,7 +5392,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                               >
                                 <span className="sp-cell-val">{formattedVal}</span>
                                 {matching.some(candidate => candidate.originalCurrency === 'USD') && (
-                                  <span className="sp-fx-caption">{currencyFormat(String(matching.reduce((sum, candidate) => sum + parseFlexibleNumber(candidate.originalActualAmount || candidate.originalAmount || '0'), 0)), 'USD', language)} {text(c('ما يعادل','≈'))}</span>
+                                  <span className="sp-fx-caption">{currencyFormat(String(matching.reduce((sum, candidate) => sum + parseFlexibleNumber(candidate.originalActualAmount || candidate.originalAmount || '0'), 0)), 'USD', language)} {'≈'}</span>
                                 )}
                                 <span className="sp-cell-state">
                                   {isDone
