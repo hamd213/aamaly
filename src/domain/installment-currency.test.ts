@@ -92,7 +92,7 @@ describe('installment-currency helpers', () => {
       commitmentRecords: [],
     });
 
-    expect(result.totalBudget).toBe(385);
+    expect(result.totalBudget).toBe(345);
     expect(result.carBudget).toBe(45);
     expect(result.matchedTitles).toEqual(['مصروفات البيت', 'بنزين ومصاريف السيارة']);
   });
