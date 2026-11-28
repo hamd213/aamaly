@@ -1448,6 +1448,27 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [bankSmsText, setBankSmsText] = useState('');
   const [bankSmsFeedback, setBankSmsFeedback] = useState('');
+  useEffect(() => {
+    const receive = (message: string) => {
+      if (!message.trim()) return;
+      setBankSmsText(previous => previous.trim() ? previous + '\n\n' + message.trim() : message.trim());
+      setBankSmsFeedback(text(c('وصلت رسالة الاختصار. راجع الحساب والرسالة ثم اضغط «استيراد الرسائل».','Shortcut message received. Review the account and message, then tap Import messages.')));
+    };
+    try {
+      const pending = localStorage.getItem('aamaly-pending-bank-sms-import');
+      if (pending) {
+        localStorage.removeItem('aamaly-pending-bank-sms-import');
+        receive(pending);
+      }
+    } catch { /* Pending shortcut data is optional. */ }
+    const onShortcut = (event: Event) => {
+      const message = (event as CustomEvent<{text?: string}>).detail?.text;
+      if (typeof message === 'string') receive(message);
+    };
+    window.addEventListener('aamaly:bank-sms-import', onShortcut);
+    return () => window.removeEventListener('aamaly:bank-sms-import', onShortcut);
+  }, []);
+
   const [moneySearchOpen, setMoneySearchOpen] = useState(false);
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
@@ -7545,8 +7566,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               <div className="fc-panel" style={{ marginBottom: 16 }}>
                 <div className="fc-panel-head">
                   <div>
-                    <h2>{text(c('قراءة رسائل البنك','Import bank messages'))}</h2>
-                    <p className="fc-panel-sub">{text(c('الصق رسالة أو أكثر من وربة. افصل بين الرسائل بسطر فارغ؛ ستتم إضافة الحركات الجديدة وربطها بالحساب تلقائياً.','Paste one or more Warba messages. Separate messages with a blank line; new transactions will be added and linked to this account.'))}</p>
+                    <h2>{text(c('استيراد الرسائل','Import messages'))}</h2>
+                    <p className="fc-panel-sub">{text(c('شارك رسالة وربة من تطبيق الرسائل باستخدام اختصار «استيراد إلى أعمالي»، أو الصقها هنا. ستتم مراجعة الرسالة وربط الحركة بالحساب تلقائياً.','Share a Warba message from Messages using the “Import to Aamaly” shortcut, or paste it here. The transaction will be matched to this account.'))}</p>
                   </div>
                 </div>
                 <textarea
@@ -7579,7 +7600,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     {text(c('لصق من الحافظة','Paste from clipboard'))}
                   </button>
                   <button type="button" className="aw-primary" onClick={importWarbaMessages}>
-                    <Upload size={16}/>{text(c('تحليل وإضافة الحركات','Analyze & import transactions'))}
+                    <Upload size={16}/>{text(c('استيراد الرسائل','Import messages'))}
                   </button>
                 </div>
                 {bankSmsFeedback && <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>{bankSmsFeedback}</p>}
