@@ -1,4 +1,5 @@
 import UIKit
+import AVFoundation
 import Capacitor
 import CryptoKit
 import WebKit
@@ -10,7 +11,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Self.resetStaleOtaCacheIfNativeAssetsChanged()
+        Self.configurePlaybackAudioSession()
         return true
+    }
+
+    static func configurePlaybackAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
+            try session.setActive(true)
+        } catch {
+            // Keep app launch resilient if another audio route temporarily holds the session.
+        }
     }
 
     /// Clears previously downloaded OtaKit bundles whenever a freshly built native

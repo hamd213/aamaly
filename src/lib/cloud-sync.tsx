@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { mergeAuditLogs } from './audit-log';
 import { mergeUndoHistory } from './workspace-undo';
+import { mergePrayerSuiteData, PRAYER_SUITE_KEY } from '../domain/prayer/prayer-suite-store';
 
 export const STORAGE_KEYS = [
   'aamaly-language',
@@ -18,6 +19,7 @@ export const STORAGE_KEYS = [
   'aamaly-workspace-v1',
   'aamaly-audit-log-v1',
   'aamaly-prayer-data-v1',
+  'aamaly-prayer-suite-v1',
   'aamaly-undo-history-v1',
   'aamaly-credit-cards-v1',
   'aamaly-salary-row-order-v1',
@@ -778,6 +780,9 @@ export function mergeLocalAndCloudData(
   }
   if ('aamaly-prayer-data-v1' in local || 'aamaly-prayer-data-v1' in cloud) {
     merged['aamaly-prayer-data-v1'] = mergePrayerProgress(local['aamaly-prayer-data-v1'], cloud['aamaly-prayer-data-v1']);
+  }
+  if (PRAYER_SUITE_KEY in local || PRAYER_SUITE_KEY in cloud) {
+    merged[PRAYER_SUITE_KEY] = mergePrayerSuiteData(local[PRAYER_SUITE_KEY], cloud[PRAYER_SUITE_KEY]);
   }
   if ('aamaly-undo-history-v1' in local || 'aamaly-undo-history-v1' in cloud) {
     merged['aamaly-undo-history-v1'] = mergeUndoHistory(local['aamaly-undo-history-v1'], cloud['aamaly-undo-history-v1']);

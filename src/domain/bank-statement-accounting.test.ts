@@ -10,6 +10,7 @@ import {
   getBankAccountStatementRows,
   namesReferToSameEntity,
   type StatementReviewRow,
+  type StatementRowClassification,
 } from './bank-statement-accounting';
 import {
   computeAccountBalances,

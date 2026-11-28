@@ -34,6 +34,12 @@
   <string>نستخدم مكتبة الصور لاختيار صور الفواتير وقراءتها تلقائياً في أعمالي.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>نستخدم مكتبة الصور لحفظ صور الفواتير والمستندات عند رغبتك في ذلك.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>نستخدم الميكروفون لتسجيل الأذكار والأدعية بصوتك وحفظها محليًا على جهازك داخل قسم الصلاة والعبادات في أعمالي.</string>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>audio</string>
+  </array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

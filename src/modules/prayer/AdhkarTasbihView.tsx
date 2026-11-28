@@ -1,0 +1,436 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Mic, Play, Plus, RotateCcw, Square, Trash2 } from 'lucide-react';
+import type { AdhkarCategoryId, DhikrItem, VoiceRecordingMeta } from '../../domain/prayer/types';
+import { ADHKAR_CATEGORIES, BUILTIN_ADHKAR } from '../../domain/prayer/adhkar-data';
+import {
+  deleteVoiceRecordingBlob,
+  loadVoiceRecordingUrl,
+  saveVoiceRecordingBlob,
+} from '../../domain/prayer/media-storage';
+
+const TASBIH_PRESETS = [
+  'سبحان الله',
+  'الحمد لله',
+  'الله أكبر',
+  'أستغفر الله العظيم',
+  'لا إله إلا الله وحده لا شريك له',
+  'اللهم صلِّ وسلم على نبينا محمد',
+  'لا حول ولا قوة إلا بالله',
+];
+
+export type AdhkarTasbihViewProps = {
+  dayKey: string;
+  adhkarCountsToday: Record<string, number>;
+  customAdhkar: DhikrItem[];
+  voiceRecordings: VoiceRecordingMeta[];
+  tasbihCount: number;
+  onUpdateDhikrRemaining: (dhikrId: string, remaining: number) => void;
+  onResetCategoryCounts: (items: DhikrItem[]) => void;
+  onAddCustomDhikr: (item: DhikrItem) => void;
+  onDeleteCustomDhikr: (id: string) => void;
+  onAddVoiceRecording: (meta: VoiceRecordingMeta) => void;
+  onDeleteVoiceRecording: (id: string) => void;
+  onUpdateTasbihCount: (next: number | ((current: number) => number)) => void;
+};
+
+export default function AdhkarTasbihView({
+  adhkarCountsToday,
+  customAdhkar,
+  voiceRecordings,
+  tasbihCount,
+  onUpdateDhikrRemaining,
+  onResetCategoryCounts,
+  onAddCustomDhikr,
+  onDeleteCustomDhikr,
+  onAddVoiceRecording,
+  onDeleteVoiceRecording,
+  onUpdateTasbihCount,
+}: AdhkarTasbihViewProps) {
+  const [category, setCategory] = useState<AdhkarCategoryId>('morning');
+  const [newDhikrText, setNewDhikrText] = useState('');
+  const [newDhikrCount, setNewDhikrCount] = useState(3);
+  const [newDhikrSource, setNewDhikrSource] = useState('');
+
+  // Tasbih state
+  const [tasbihType, setTasbihType] = useState(TASBIH_PRESETS[0]);
+  const [customTasbihText, setCustomTasbihText] = useState('');
+  const [tasbihTarget, setTasbihTarget] = useState(33);
+
+  // Voice recording state
+  const [recordingForId, setRecordingForId] = useState<string | null>(null);
+  const [recordError, setRecordError] = useState('');
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordStartedAtRef = useRef<number>(0);
+  const chunksRef = useRef<Blob[]>([]);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(t => t.stop());
+      }
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+      }
+    };
+  }, []);
+
+  const visibleItems = useMemo(() => {
+    if (category === 'custom') return customAdhkar;
+    return BUILTIN_ADHKAR.filter(i => i.category === category);
+  }, [category, customAdhkar]);
+
+  const completedInCategory = useMemo(
+    () =>
+      visibleItems.filter(item => {
+        const rem = adhkarCountsToday[item.id] ?? item.count;
+        return rem === 0;
+      }).length,
+    [visibleItems, adhkarCountsToday],
+  );
+
+  const handleAddCustom = () => {
+    const trimmed = newDhikrText.trim();
+    if (!trimmed) return;
+    onAddCustomDhikr({
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: 'custom',
+      text: trimmed,
+      count: Math.max(1, Math.min(1000, newDhikrCount || 1)),
+      source: newDhikrSource.trim() || 'ذكر خاص',
+      isCustom: true,
+    });
+    setNewDhikrText('');
+    setNewDhikrCount(3);
+    setNewDhikrSource('');
+  };
+
+  const startRecording = async (dhikr: DhikrItem) => {
+    setRecordError('');
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setRecordError('التسجيل الصوتي غير مدعوم في هذا المتصفح.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
+        ? 'audio/mp4'
+        : MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : 'audio/webm';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      chunksRef.current = [];
+      recordStartedAtRef.current = Date.now();
+
+      recorder.ondataavailable = ev => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        mediaStreamRef.current = null;
+        const durationSec = Math.max(1, Math.round((Date.now() - recordStartedAtRef.current) / 1000));
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeType || 'audio/webm' });
+        const id = `rec-${Date.now()}`;
+        try {
+          await saveVoiceRecordingBlob(id, blob, blob.type);
+          onAddVoiceRecording({
+            id,
+            dhikrId: dhikr.id,
+            label: dhikr.text.slice(0, 42) + (dhikr.text.length > 42 ? '…' : ''),
+            createdAt: new Date().toISOString(),
+            durationSec,
+            mimeType: blob.type,
+          });
+        } catch {
+          setRecordError('تعذر حفظ التسجيل الصوتي على الجهاز.');
+        }
+        setRecordingForId(null);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingForId(dhikr.id);
+    } catch {
+      setRecordError('لم يُمنح إذن الميكروفون. فعّل إذن الميكروفون من إعدادات الجهاز للتسجيل بصوتك.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const playRecording = async (meta: VoiceRecordingMeta) => {
+    setRecordError('');
+    if (playingId === meta.id && audioElRef.current) {
+      audioElRef.current.pause();
+      setPlayingId(null);
+      return;
+    }
+    const url = await loadVoiceRecordingUrl(meta.id, meta.mimeType);
+    if (!url) {
+      setRecordError('الملف الصوتي غير موجود محليًا على هذا الجهاز (التسجيلات تُحفظ على الجهاز فقط).');
+      return;
+    }
+    if (activeObjectUrlRef.current) URL.revokeObjectURL(activeObjectUrlRef.current);
+    activeObjectUrlRef.current = url;
+
+    const audio = new Audio(url);
+    audioElRef.current = audio;
+    setPlayingId(meta.id);
+    audio.onended = () => setPlayingId(null);
+    audio.onerror = () => {
+      setPlayingId(null);
+      setRecordError('تعذر تشغيل هذا التسجيل الصوتي.');
+    };
+    await audio.play().catch(() => setPlayingId(null));
+  };
+
+  const removeRecording = async (id: string) => {
+    if (playingId === id && audioElRef.current) {
+      audioElRef.current.pause();
+      setPlayingId(null);
+    }
+    await deleteVoiceRecordingBlob(id);
+    onDeleteVoiceRecording(id);
+  };
+
+  const tapTasbih = () => {
+    onUpdateTasbihCount(value => (value >= tasbihTarget ? 1 : value + 1));
+    if (typeof navigator !== 'undefined') navigator.vibrate?.(15);
+  };
+
+  const displayedTasbih = customTasbihText.trim() || tasbihType;
+
+  return (
+    <div className="prayer-stack">
+      {/* Adhkar Library */}
+      <section className="prayer-panel">
+        <div className="prayer-panel-head">
+          <div>
+            <h4>الأذكار والأدعية المأثورة</h4>
+            <p className="prayer-meta-inline">
+              تُحفظ عدادات الأذكار تلقائيًا لليوم وتُزامن مع حسابك · المنجز في القسم: {completedInCategory}/{visibleItems.length}
+            </p>
+          </div>
+          {visibleItems.length > 0 && (
+            <button type="button" className="prayer-soft-btn" onClick={() => onResetCategoryCounts(visibleItems)}>
+              <RotateCcw size={14} />
+              إعادة العدادات
+            </button>
+          )}
+        </div>
+
+        <div className="prayer-cat-strip" role="tablist" aria-label="أقسام الأذكار">
+          {ADHKAR_CATEGORIES.map(cat => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={category === cat.id}
+              className={`prayer-seg-btn ${category === cat.id ? 'is-active' : ''}`}
+              onClick={() => setCategory(cat.id)}
+            >
+              {cat.labelAr}
+            </button>
+          ))}
+        </div>
+
+        {recordError && <div className="prayer-error">{recordError}</div>}
+
+        {category === 'custom' && (
+          <div className="prayer-custom-form">
+            <textarea
+              rows={2}
+              placeholder="اكتب الذكر أو الدعاء الذي تريد إضافته..."
+              value={newDhikrText}
+              onChange={e => setNewDhikrText(e.target.value)}
+            />
+            <div className="prayer-custom-form-row">
+              <input
+                type="text"
+                placeholder="المصدر أو الملاحظة (اختياري)"
+                value={newDhikrSource}
+                onChange={e => setNewDhikrSource(e.target.value)}
+              />
+              <label className="prayer-inline-num">
+                <span>التكرار</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={newDhikrCount}
+                  onChange={e => setNewDhikrCount(Math.max(1, Number(e.target.value) || 1))}
+                />
+              </label>
+              <button type="button" className="prayer-primary-btn" onClick={handleAddCustom}>
+                <Plus size={15} />
+                إضافة
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="prayer-dhikr-list">
+          {visibleItems.length === 0 ? (
+            <p className="prayer-empty-note">لا توجد أذكار مخصصة بعد. يمكنك إضافة أذكارك الخاصة من النموذج أعلاه.</p>
+          ) : (
+            visibleItems.map(item => {
+              const remaining = adhkarCountsToday[item.id] ?? item.count;
+              const done = remaining === 0;
+              const isRecordingThis = recordingForId === item.id;
+              const itemRecordings = voiceRecordings.filter(r => r.dhikrId === item.id);
+
+              return (
+                <article key={item.id} className={`prayer-dhikr-card ${done ? 'is-done' : ''}`}>
+                  <button
+                    type="button"
+                    className="prayer-dhikr-tap"
+                    disabled={done}
+                    onClick={() => {
+                      onUpdateDhikrRemaining(item.id, Math.max(0, remaining - 1));
+                      if (typeof navigator !== 'undefined') navigator.vibrate?.(10);
+                    }}
+                  >
+                    <p className="prayer-dhikr-text">{item.text}</p>
+                    <div className="prayer-dhikr-foot">
+                      <span className="prayer-dhikr-source">
+                        {item.source || 'ذكر مأثور'}
+                        {item.benefit ? ` · ${item.benefit}` : ''}
+                      </span>
+                      <strong className="prayer-dhikr-counter">
+                        {done ? 'اكتمل ✓' : `${remaining} / ${item.count}`}
+                      </strong>
+                    </div>
+                  </button>
+
+                  <div className="prayer-dhikr-tools">
+                    {done && (
+                      <button
+                        type="button"
+                        className="prayer-mini-btn"
+                        onClick={() => onUpdateDhikrRemaining(item.id, item.count)}
+                      >
+                        <RotateCcw size={13} />
+                        إعادة
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className={`prayer-mini-btn ${isRecordingThis ? 'is-recording' : ''}`}
+                      onClick={() => (isRecordingThis ? stopRecording() : startRecording(item))}
+                    >
+                      {isRecordingThis ? <Square size={13} /> : <Mic size={13} />}
+                      <span>{isRecordingThis ? 'إيقاف التسجيل' : 'تسجيل بصوتي'}</span>
+                    </button>
+
+                    {itemRecordings.map(rec => (
+                      <span key={rec.id} className="prayer-voice-chip">
+                        <button type="button" className="prayer-mini-btn" onClick={() => playRecording(rec)}>
+                          <Play size={12} />
+                          <span>{playingId === rec.id ? 'إيقاف' : `تشغيل (${rec.durationSec}ث)`}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="prayer-mini-btn danger"
+                          aria-label="حذف التسجيل الصوتي"
+                          onClick={() => removeRecording(rec.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </span>
+                    ))}
+
+                    {item.isCustom && (
+                      <button
+                        type="button"
+                        className="prayer-mini-btn danger"
+                        onClick={() => onDeleteCustomDhikr(item.id)}
+                      >
+                        <Trash2 size={13} />
+                        حذف
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* Digital Tasbih (100% synced with aamaly-prayer-data-v1) */}
+      <section className="prayer-tool-section tasbih-box">
+        <div className="prayer-section-heading">
+          <div>
+            <span>ذكر وتسبيح</span>
+            <h3>المسبحة الإلكترونية</h3>
+          </div>
+          <span className="prayer-meta-inline">محفوظة ومزامَنة يوميًا</span>
+        </div>
+
+        <div className="prayer-form-grid">
+          <label className="prayer-field">
+            <span>اختر الذكر</span>
+            <select
+              value={tasbihType}
+              onChange={e => {
+                setTasbihType(e.target.value);
+                setCustomTasbihText('');
+              }}
+            >
+              {TASBIH_PRESETS.map(p => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="prayer-field">
+            <span>أو اكتب ذكرًا خاصًا</span>
+            <input
+              type="text"
+              placeholder="مثال: سبحان الله وبحمده"
+              value={customTasbihText}
+              onChange={e => setCustomTasbihText(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="tasbih-count">
+          {tasbihCount}
+          <small> / {tasbihTarget}</small>
+        </div>
+        <button type="button" className="tasbih-tap-btn" onClick={tapTasbih} aria-label="زيادة عداد التسبيح">
+          ＋
+        </button>
+
+        <div className="tasbih-controls">
+          <label>
+            الهدف{' '}
+            <select value={tasbihTarget} onChange={e => setTasbihTarget(Number(e.target.value))}>
+              <option value={33}>33</option>
+              <option value={99}>99</option>
+              <option value={100}>100</option>
+              <option value={300}>300</option>
+            </select>
+          </label>
+          <button type="button" onClick={() => onUpdateTasbihCount(0)}>
+            تصفير
+          </button>
+        </div>
+
+        <div className="prayer-check-progress">
+          <span style={{ width: `${Math.min(100, (tasbihCount / tasbihTarget) * 100)}%` }} />
+        </div>
+        <strong className="tasbih-selected">{displayedTasbih}</strong>
+      </section>
+    </div>
+  );
+}
