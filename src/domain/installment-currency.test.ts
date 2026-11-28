@@ -152,7 +152,7 @@ describe('installment-currency helpers', () => {
     expect(withTransfer.matchedTitles).toEqual(['تحويل مصر الشهري']);
   });
 
-  it('uses Expected amount by default and automatically switches to Actual when posted (via occurrence or money ledger) for both Egypt Transfer and Household', () => {
+  it('keeps the Household budget at the planned amount when actual payments are recorded, while Egypt Transfer still switches to Actual', () => {
     const baseSalaryRows = [
       {
         id: 'egy-row',
@@ -240,9 +240,9 @@ describe('installment-currency helpers', () => {
     expect(egyptActual.expectedTotalKwd).toBe(350);
     expect(egyptActual.usingActual).toBe(true);
 
-    expect(homeActual.totalBudget).toBe(275);
+    expect(homeActual.totalBudget).toBe(300);
     expect(homeActual.expectedTotalBudget).toBe(300);
-    expect(homeActual.usingActual).toBe(true);
+    expect(homeActual.usingActual).toBe(false);
   });
 
   it('excludes unpaid credit-card repayment plan rows when the card has zero used balance, while keeping card fees and active-debt plans', () => {
