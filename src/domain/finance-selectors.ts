@@ -14,6 +14,10 @@ export interface FinanceRecord {
   currency: string;
   date: string;
   openingBalance?: string;
+  bankName?: string;
+  accountNumber?: string;
+  country?: 'EG' | 'KW';
+  paymentMethod?: string;
   status?: string;
   details?: string;
   related?: string;
@@ -79,6 +83,15 @@ export interface FinanceRecord {
   bankSmsImported?: boolean;
   bankStatementFingerprint?: string;
   bankStatementImported?: boolean;
+  accountingType?: 'personal_expense' | 'personal_income' | 'person' | 'company' | 'custody' | 'internal_transfer' | 'unclassified';
+  movementDirection?: 'in' | 'out';
+  counterpartyId?: string;
+  counterpartyName?: string;
+  counterpartyType?: 'person' | 'company' | 'custody';
+  entityType?: 'person' | 'company';
+  bankStatementBalance?: number;
+  bankStatementId?: string;
+  balanceEffect?: 'live' | 'statement_only';
 }
 
 export interface CreditCardAccountLite {
@@ -407,6 +420,25 @@ export function isDirectBankImportedRow(row: {
   return false;
 }
 
+/**
+ * Single source of truth for whether a `money` ledger row represents personal
+ * income or a personal expense. Explicitly excludes company funds, custody
+ * (third-party trusts), person ledger dealings, internal transfers, and
+ * unclassified statement rows so they never pollute personal reports.
+ */
+export function isPersonalIncomeOrExpense(row: {
+  isDemo?: boolean;
+  status?: string;
+  kind?: string;
+  accountingType?: FinanceRecord['accountingType'];
+}): boolean {
+  if (row.isDemo || row.status === 'pending') return false;
+  if (row.accountingType) {
+    return row.accountingType === 'personal_income' || row.accountingType === 'personal_expense';
+  }
+  return row.kind === 'income' || row.kind === 'expense';
+}
+
 export function buildSyncedCardFeeCommitments<T extends FinanceRecord>(
   rows: T[],
   cards: CreditCardAccountLite[],
@@ -629,14 +661,20 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
     let delta = 0n;
 
     for (const row of rows) {
-      if (row.kind === 'income' || row.kind === 'expense') {
+      if (row.balanceEffect === 'statement_only') continue;
+      if (row.kind === 'income' || row.kind === 'expense' || row.kind === 'person_ledger' || row.kind === 'company_funds' || row.kind === 'custody' || row.kind === 'unclassified') {
         if (row.status === 'pending' || row.currency !== account.currency) continue;
         const matches = row.accountId
           ? row.accountId === account.id
           : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
         if (!matches) continue;
         const amount = toMilliUnits(row.amount || 0);
-        delta += row.kind === 'income' ? amount : -amount;
+        const isInflow = row.kind === 'income'
+          ? true
+          : row.kind === 'expense'
+            ? false
+            : row.movementDirection === 'in';
+        delta += isInflow ? amount : -amount;
       } else if (row.kind === 'transfer') {
         if (row.status === 'pending' || (row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount)) continue;
         const isSource = row.fromAccountId
@@ -687,14 +725,14 @@ export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?:
   const expenseByCategory: Record<string, Record<string, number>> = {};
 
   for (const row of moneyRows ?? []) {
-    if (row.isDemo || row.status === 'pending') continue;
-    if (row.kind !== 'income' && row.kind !== 'expense') continue;
+    if (!isPersonalIncomeOrExpense(row)) continue;
     if ((row.date ?? '').slice(0, 7) !== month) continue;
     const amt = row.amount || '0';
     if (parseFlexibleNumber(amt) <= 0) continue;
     const cur = row.currency || 'KWD';
     if (!byCurrency[cur]) byCurrency[cur] = { income: 0, expense: 0, net: 0 };
-    if (row.kind === 'income') {
+    const isPersonalIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+    if (isPersonalIncome) {
       byCurrency[cur].income = sumMoneyValues([byCurrency[cur].income, amt]);
     } else {
       byCurrency[cur].expense = sumMoneyValues([byCurrency[cur].expense, amt]);
@@ -1928,9 +1966,40 @@ export function buildFinancialContextForAI(
     lines.push(ar ? '- لا توجد حركات دخل أو مصروف مسجلة في الشهر الحالي أو السابق.' : '- No income or expense transactions recorded for current or previous month.');
   }
 
+  // 2B. Non-personal Custody (Third-Party Trusts) & Company Funds held in accounts
+  const custodyTotalsByCur: Record<string, number> = {};
+  const companyTotalsByCur: Record<string, number> = {};
+  for (const row of moneyRows) {
+    const amt = parseFlexibleNumber(row.amount || 0);
+    if (!Number.isFinite(amt) || amt <= 0) continue;
+    const cur = (row.currency || 'KWD').toUpperCase();
+    const dir = row.movementDirection ?? (row.kind === 'income' ? 'in' : 'out');
+    const signed = dir === 'in' ? amt : -amt;
+    if (row.accountingType === 'custody' || row.kind === 'custody') {
+      custodyTotalsByCur[cur] = sumMoneyValues([custodyTotalsByCur[cur] ?? 0, signed]);
+    } else if (row.accountingType === 'company' || row.kind === 'company_funds') {
+      companyTotalsByCur[cur] = sumMoneyValues([companyTotalsByCur[cur] ?? 0, signed]);
+    }
+  }
+  const custodyEntries = Object.entries(custodyTotalsByCur).filter(([, v]) => Math.abs(v) > 0.0005);
+  const companyEntries = Object.entries(companyTotalsByCur).filter(([, v]) => Math.abs(v) > 0.0005);
+  if (custodyEntries.length || companyEntries.length) {
+    lines.push(ar
+      ? '\n[2ب] أرصدة غير شخصية (مستبعدة من الدخل والمصروف وصافي الثروة الشخصية):'
+      : '\n[2B] Non-Personal Balances (excluded from personal income, expenses & net worth):');
+    if (custodyEntries.length) {
+      lines.push((ar ? '- أمانات وأموال للغير (التزام للغير): ' : '- Third-party custody liabilities: ') +
+        custodyEntries.map(([cur, v]) => fmtNum(v, cur)).join(' · '));
+    }
+    if (companyEntries.length) {
+      lines.push((ar ? '- أموال شركات وجهات مستقلة: ' : '- Independent company/entity funds: ') +
+        companyEntries.map(([cur, v]) => fmtNum(v, cur)).join(' · '));
+    }
+  }
+
   // 3. Recent Transactions & Transfers
   const recentMoves = allMoneyRows
-    .filter(r => r.kind === 'income' || r.kind === 'expense' || r.kind === 'transfer')
+    .filter(r => r.kind !== 'bank' && r.kind !== 'cash')
     .slice()
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
     .slice(0, 7);
@@ -1940,7 +2009,9 @@ export function buildFinancialContextForAI(
       const amt = parseFlexibleNumber(m.amount || 0);
       const label = m.kind === 'transfer'
         ? `${m.fromAccount || ''} -> ${m.toAccount || ''}`.trim() || m.title
-        : m.title;
+        : m.counterpartyName
+          ? `${m.title} (${m.counterpartyName})`
+          : m.title;
       const incompleteCrossCurrencyTransfer = m.kind === 'transfer' && Boolean(m.toCurrency && m.toCurrency !== m.currency && !m.convertedAmount);
       const amountLabel = m.kind === 'transfer' && m.toCurrency && m.toCurrency !== m.currency && m.convertedAmount
         ? `${fmtNum(amt, m.currency || 'KWD')} -> ${fmtNum(parseFlexibleNumber(m.convertedAmount), m.toCurrency)}`
@@ -1950,6 +2021,7 @@ export function buildFinancialContextForAI(
       const statusNotes = [
         m.status === 'pending' ? (ar ? 'معلّق - غير مرحّل' : 'pending - not posted') : '',
         incompleteCrossCurrencyTransfer ? (ar ? 'تحويل غير مكتمل' : 'incomplete transfer') : '',
+        m.accountingType && m.accountingType !== 'personal_expense' && m.accountingType !== 'personal_income' ? m.accountingType : '',
       ].filter(Boolean);
       const statusLabel = statusNotes.length ? ` (${statusNotes.join('؛ ')})` : '';
       lines.push(`- ${m.date} | ${m.kind}${statusLabel} | ${label}: ${amountLabel}`);

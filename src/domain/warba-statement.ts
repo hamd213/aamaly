@@ -14,10 +14,10 @@ const amountValue = (value: string) => {
   const parsed = Number(value.replace(/,/g, ''));
   return Number.isFinite(parsed) ? parsed : 0;
 };
-const moneyToken = /(?:^|\s)(-|[\d,]+\.\d{3})(?=\s|$)/g;
+const moneyToken = /(?:^|\s)(-|[\d,]+\.\d{2,3})(?=\s|$)/g;
 const datePattern = /^(\d{2})[-/](\d{2})[-/](\d{4})\b/;
 function readLabelNumber(text: string, label: string): number | null {
-  const match = text.match(new RegExp(label + '\\s*:?\\s*([\\d,]+\\.\\d{3})', 'i'));
+  const match = text.match(new RegExp(label + '\\s*:?\\s*([\\d,]+\\.\\d{2,3})', 'i'));
   return match ? amountValue(match[1]) : null;
 }
 function readLabelText(text: string, label: string): string {
@@ -67,7 +67,7 @@ export function parseWarbaStatementPages(pages: string[]): WarbaStatement | null
         const tokens = [...rest.matchAll(moneyToken)].map(match => match[1]);
         if (tokens.length >= 3) {
           flush();
-          const firstToken = rest.search(/(?:^|\s)(?:-|[\d,]+\.\d{3})(?=\s|$)/);
+          const firstToken = rest.search(/(?:^|\s)(?:-|[\d,]+\.\d{2,3})(?=\s|$)/);
           const prefix = firstToken >= 0 ? rest.slice(0, firstToken).trim() : '';
           current = {
             date: dateMatch[3] + '-' + dateMatch[2] + '-' + dateMatch[1],

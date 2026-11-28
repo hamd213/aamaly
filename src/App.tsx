@@ -3,7 +3,7 @@ import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { parseFlexibleNumber } from './domain/money';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
@@ -228,10 +228,11 @@ function App() {
     }
     const cashFlowByCurrency: Record<string, { income: string[]; expense: string[] }> = {};
     for (const row of moneyRows) {
-      if (row.status === 'pending' || (row.kind !== 'income' && row.kind !== 'expense')) continue;
+      if (row.status === 'pending' || !isPersonalIncomeOrExpense(row)) continue;
       const currency = row.currency || 'KWD';
       if (!cashFlowByCurrency[currency]) cashFlowByCurrency[currency] = { income: [], expense: [] };
-      cashFlowByCurrency[currency][row.kind].push(row.amount || '0');
+      const isIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+      cashFlowByCurrency[currency][isIncome ? 'income' : 'expense'].push(row.amount || '0');
     }
     const cashFlowAlerts = Object.entries(cashFlowByCurrency)
       .map(([currency, totals]) => ({ currency, income: sumMoneyValues(totals.income), expense: sumMoneyValues(totals.expense) }))
