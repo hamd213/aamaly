@@ -6060,6 +6060,90 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </div>
         </header>
 
+        <WarbaStatementImporter
+          language={language}
+          onImport={statement => {
+            const digits = statement.accountNumber.replace(/\D/g, '');
+            if (digits.length < 4) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('رقم الحساب غير واضح في الكشف؛ لم يتم إنشاء حساب أو استيراد حركات.','The account number is unclear in the PDF. No account or transactions were created.')) };
+            const suffix = digits.slice(-4);
+            const bankAccounts = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD');
+            const matches = bankAccounts.filter(row => (row.accountNumber ?? '').replace(/\D/g, '').endsWith(suffix));
+            if (matches.length > 1) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('وجدت أكثر من حساب بنفس آخر 4 أرقام. وحّد بيانات الحسابات أولاً لتجنب ربط الكشف بالحساب الخطأ.','More than one account has these last four digits. Resolve the duplicate account records before importing.')) };
+            const existing = matches[0];
+            const accountId = existing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-account-' + Date.now());
+            const accountTitle = existing?.title?.trim() || ('بنك وربة •••• ' + suffix);
+            const accountCreated = !existing;
+            const accountNeedsUpdate = Boolean(existing && (!existing.bankName || !existing.country || !existing.accountNumber || !existing.openingBalance));
+            const account: RecordItem = existing ? {
+              ...existing,
+              title: existing.title?.trim() || accountTitle,
+              bankName: existing.bankName || 'وربة',
+              country: existing.country || 'KW',
+              accountNumber: existing.accountNumber || suffix,
+              openingBalance: existing.openingBalance || statement.openingBalance.toFixed(3),
+              amount: existing.amount || statement.openingBalance.toFixed(3),
+            } : {
+              id: accountId, title: accountTitle, amount: statement.openingBalance.toFixed(3),
+              openingBalance: statement.openingBalance.toFixed(3), currency: 'KWD', date: statement.fromDate || today(),
+              bankName: 'وربة', accountNumber: suffix, country: 'KW', kind: 'bank', status: 'active',
+              details: 'Created from Warba bank statement PDF', related: '', category: 'حساب بنكي',
+            };
+            const normalized = (value: string) => value.toLocaleLowerCase().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+            const classify = (description: string, direction: 'debit' | 'credit') => {
+              const value = normalized(description);
+              if (/تحويل|ومض|transfer|حوالة/.test(value)) return { kind: 'transfer', category: direction === 'debit' ? 'تحويل صادر' : 'تحويل وارد' };
+              if (direction === 'credit') return { kind: 'income', category: /راتب|salary|payroll/.test(value) ? 'راتب' : /استرداد|refund|مرتجع/.test(value) ? 'استرداد' : 'إيرادات أخرى' };
+              if (/قسط|قرض|تمويل|بطاقه|بطاقة|سداد|loan|installment|credit card/.test(value)) return { kind: 'transfer', category: 'سداد التزامات' };
+              if (/بنزين|وقود|fuel|petrol|gas station/.test(value)) return { kind: 'expense', category: 'وقود ومواصلات' };
+              if (/مطعم|مطاعم|كافيه|قهوه|مقهى|restaurant|cafe|coffee/.test(value)) return { kind: 'expense', category: 'مطاعم ومقاهي' };
+              if (/جمعيه|سوبرماركت|بقاله|تموين|grocery|supermarket|market/.test(value)) return { kind: 'expense', category: 'مشتريات منزلية' };
+              if (/كهرباء|ماء|مياه|انترنت|اتصالات|هاتف|electricity|water|telecom|internet/.test(value)) return { kind: 'expense', category: 'فواتير وخدمات' };
+              if (/صيدليه|دواء|مستشفى|عياده|pharmacy|hospital|clinic/.test(value)) return { kind: 'expense', category: 'صحة ودواء' };
+              if (/ملابس|تسوق|shopping|clothing/.test(value)) return { kind: 'expense', category: 'تسوق وملابس' };
+              return { kind: 'expense', category: 'مصروفات أخرى' };
+            };
+            const additions: RecordItem[] = [];
+            const matchedManualIds: Record<string, string> = {};
+            const usedManualIds = new Set<string>();
+            for (const transaction of statement.transactions) {
+              if ((all.money ?? []).some(row => row.bankStatementFingerprint === transaction.fingerprint) || additions.some(row => row.bankStatementFingerprint === transaction.fingerprint)) continue;
+              const classification = classify(transaction.description, transaction.direction);
+              const amount = transaction.amount.toFixed(3);
+              const descriptionKey = normalized(transaction.description);
+              const existingManual = (all.money ?? []).find(row => {
+                if (row.isDemo || row.bankStatementFingerprint || usedManualIds.has(row.id)) return false;
+                if (row.accountId !== accountId || row.currency !== 'KWD' || row.date !== transaction.date) return false;
+                if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
+                const existingText = normalized([row.title, row.details, row.related].filter(Boolean).join(' '));
+                return descriptionKey.length >= 3 && existingText.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
+              });
+              if (existingManual) { matchedManualIds[existingManual.id] = transaction.fingerprint; usedManualIds.add(existingManual.id); continue; }
+              additions.push({
+                id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-' + Date.now() + '-' + additions.length,
+                title: transaction.description, amount: transaction.amount.toFixed(3), currency: 'KWD',
+                date: transaction.date, status: 'completed', details: 'Imported from Warba bank statement PDF',
+                related: transaction.description, kind: classification.kind, category: classification.category,
+                paymentMethod: 'bank', accountId, accountName: account.title,
+                ...(classification.kind === 'transfer' && transaction.direction === 'debit'
+                  ? { fromAccount: account.title, fromAccountId: accountId, toAccount: transaction.description }
+                  : classification.kind === 'transfer'
+                    ? { toAccount: account.title, toAccountId: accountId, fromAccount: transaction.description }
+                    : {}),
+                bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint,
+              });
+            }
+            setAll(previous => ({
+              ...previous,
+              money: [
+                ...additions,
+                ...((previous.money ?? []).some(row => row.id === accountId)
+                  ? (previous.money ?? []).map(row => row.id === accountId ? account : matchedManualIds[row.id] ? { ...row, bankStatementFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' } : row)
+                  : [account, ...(previous.money ?? []).map(row => matchedManualIds[row.id] ? { ...row, bankStatementFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' } : row)]),
+              ],
+            }));
+            return { added: additions.length, accountCreated, accountUpdated: accountNeedsUpdate };
+          }}
+        />
         {activeAccounts.length > 0 && (
           <section className="fc-summary-strip" aria-label={text(c('ملخص السيولة حسب العملة','Liquidity summary by currency'))}>
             <div className="fc-summary-count">
@@ -7587,70 +7671,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 {bankSmsFeedback && <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>{bankSmsFeedback}</p>}
               </div>
             )}
-            {activeAccount.kind === 'bank' && activeAccount.currency === 'KWD' && <WarbaStatementImporter
-              language={language}
-              accountNumber={activeAccount.accountNumber}
-              onImport={transactions => {
-                const normalized = (value: string) => value.toLocaleLowerCase().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-                const classify = (description: string, direction: 'debit' | 'credit') => {
-                  const value = normalized(description);
-                  if (/تحويل|ومض|transfer|حوالة/.test(value)) return { kind: 'transfer', category: direction === 'debit' ? 'تحويل صادر' : 'تحويل وارد' };
-                  if (direction === 'credit') return { kind: 'income', category: /راتب|salary|payroll/.test(value) ? 'راتب' : /استرداد|refund|مرتجع/.test(value) ? 'استرداد' : 'إيرادات أخرى' };
-                  if (/قسط|قرض|تمويل|بطاقه|بطاقة|سداد|loan|installment|credit card/.test(value)) return { kind: 'transfer', category: 'سداد التزامات' };
-                  if (/بنزين|وقود|fuel|petrol|gas station/.test(value)) return { kind: 'expense', category: 'وقود ومواصلات' };
-                  if (/مطعم|مطاعم|كافيه|قهوه|مقهى|restaurant|cafe|coffee/.test(value)) return { kind: 'expense', category: 'مطاعم ومقاهي' };
-                  if (/جمعيه|سوبرماركت|بقاله|تموين|grocery|supermarket|market/.test(value)) return { kind: 'expense', category: 'مشتريات منزلية' };
-                  if (/كهرباء|ماء|مياه|انترنت|اتصالات|هاتف|electricity|water|telecom|internet/.test(value)) return { kind: 'expense', category: 'فواتير وخدمات' };
-                  if (/صيدليه|دواء|مستشفى|عياده|pharmacy|hospital|clinic/.test(value)) return { kind: 'expense', category: 'صحة ودواء' };
-                  if (/ملابس|تسوق|shopping|clothing/.test(value)) return { kind: 'expense', category: 'تسوق وملابس' };
-                  return { kind: 'expense', category: 'مصروفات أخرى' };
-                };
-                const additions: RecordItem[] = [];
-                const matchedManualIds: Record<string, string> = {};
-                const usedManualIds = new Set<string>();
-                for (const transaction of transactions) {
-                  if ((all.money ?? []).some(row => row.bankStatementFingerprint === transaction.fingerprint) || additions.some(row => row.bankStatementFingerprint === transaction.fingerprint)) continue;
-                  const classification = classify(transaction.description, transaction.direction);
-                  const amount = transaction.amount.toFixed(3);
-                  const descriptionKey = normalized(transaction.description);
-                  const existingManual = (all.money ?? []).find(row => {
-                    if (row.isDemo || row.bankStatementFingerprint || usedManualIds.has(row.id)) return false;
-                    if (row.accountId !== activeAccount.id || row.currency !== 'KWD' || row.date !== transaction.date) return false;
-                    if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
-                    const existingText = normalized([row.title, row.details, row.related].filter(Boolean).join(' '));
-                    return descriptionKey.length >= 3 && existingText.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
-                  });
-                  if (existingManual) {
-                    matchedManualIds[existingManual.id] = transaction.fingerprint;
-                    usedManualIds.add(existingManual.id);
-                    continue;
-                  }
-                  additions.push({
-                    id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-' + Date.now() + '-' + additions.length,
-                    title: transaction.description, amount: transaction.amount.toFixed(3), currency: 'KWD',
-                    date: transaction.date, status: 'completed', details: 'Imported from Warba bank statement PDF',
-                    related: transaction.description, kind: classification.kind, category: classification.category,
-                    paymentMethod: 'bank', accountId: activeAccount.id, accountName: activeAccount.title,
-                    ...(classification.kind === 'transfer' && transaction.direction === 'debit'
-                      ? { fromAccount: activeAccount.title, fromAccountId: activeAccount.id, toAccount: transaction.description }
-                      : classification.kind === 'transfer'
-                        ? { toAccount: activeAccount.title, toAccountId: activeAccount.id, fromAccount: transaction.description }
-                        : {}),
-                    bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint,
-                  });
-                }
-                if (additions.length || Object.keys(matchedManualIds).length) setAll(previous => ({
-                  ...previous,
-                  money: [
-                    ...additions,
-                    ...(previous.money ?? []).map(row => matchedManualIds[row.id]
-                      ? { ...row, bankStatementFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' }
-                      : row),
-                  ],
-                }));
-                return additions.length;
-              }}
-            />}
             {activeAccountStats.movements.length === 0 ? (
               <p className="fc-empty-copy">{text(c('لا توجد حركات مالية مرتبطة بهذا الحساب حتى الآن. تظهر هنا الإيرادات والمصروفات والتحويلات المرتبطة تلقائياً.','No linked financial transactions for this account yet. Linked income, expenses, and transfers will appear here automatically.'))}</p>
             ) : (
