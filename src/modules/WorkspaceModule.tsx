@@ -9,6 +9,7 @@ import {
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { parseWarbaSms } from '../domain/warba-sms';
+import WarbaStatementImporter from './WarbaStatementImporter';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
@@ -86,6 +87,7 @@ type RecordItem = {
   customFields?: Record<string, unknown>;
   bankSmsFingerprint?: string;
   bankSmsImported?: boolean;
+  bankStatementFingerprint?: string;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -1448,28 +1450,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [bankSmsText, setBankSmsText] = useState('');
   const [bankSmsFeedback, setBankSmsFeedback] = useState('');
-  useEffect(() => {
-    const receive = (message: string) => {
-      if (!message.trim()) return;
-      setBankSmsText(previous => previous.trim() ? previous + '\n\n' + message.trim() : message.trim());
-      setBankSmsFeedback(text(c('وصلت رسالة الاختصار. راجع الحساب والرسالة ثم اضغط «استيراد الرسائل».','Shortcut message received. Review the account and message, then tap Import messages.')));
-    };
-    try {
-      const pending = localStorage.getItem('aamaly-pending-bank-sms-import');
-      if (pending) {
-        localStorage.removeItem('aamaly-pending-bank-sms-import');
-        receive(pending);
-      }
-    } catch { /* Pending shortcut data is optional. */ }
-    const onShortcut = (event: Event) => {
-      try { localStorage.removeItem('aamaly-pending-bank-sms-import'); } catch { /* Ignore storage errors. */ }
-      const message = (event as CustomEvent<{text?: string}>).detail?.text;
-      if (typeof message === 'string') receive(message);
-    };
-    window.addEventListener('aamaly:bank-sms-import', onShortcut);
-    return () => window.removeEventListener('aamaly:bank-sms-import', onShortcut);
-  }, []);
-
   const [moneySearchOpen, setMoneySearchOpen] = useState(false);
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
@@ -7568,7 +7548,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 <div className="fc-panel-head">
                   <div>
                     <h2>{text(c('استيراد الرسائل','Import messages'))}</h2>
-                    <p className="fc-panel-sub">{text(c('شارك رسالة وربة من تطبيق الرسائل باستخدام اختصار «استيراد إلى أعمالي»، أو الصقها هنا. ستتم مراجعة الرسالة وربط الحركة بالحساب تلقائياً.','Share a Warba message from Messages using the “Import to Aamaly” shortcut, or paste it here. The transaction will be matched to this account.'))}</p>
+                    <p className="fc-panel-sub">{text(c('الصق رسائل وربة النصية هنا. راجعها قبل استيراد الحركات.','Paste your Warba bank SMS messages here. Review them before importing.'))}</p>
                   </div>
                 </div>
                 <textarea
@@ -7607,6 +7587,46 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 {bankSmsFeedback && <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>{bankSmsFeedback}</p>}
               </div>
             )}
+            <WarbaStatementImporter
+              language={language}
+              accountNumber={activeAccount.accountNumber}
+              onImport={transactions => {
+                const normalized = (value: string) => value.toLocaleLowerCase().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+                const classify = (description: string, direction: 'debit' | 'credit') => {
+                  const value = normalized(description);
+                  if (/تحويل|ومض|transfer|حوالة/.test(value)) return { kind: 'transfer', category: direction === 'debit' ? 'تحويل صادر' : 'تحويل وارد' };
+                  if (direction === 'credit') return { kind: 'income', category: /راتب|salary|payroll/.test(value) ? 'راتب' : /استرداد|refund|مرتجع/.test(value) ? 'استرداد' : 'إيرادات أخرى' };
+                  if (/قسط|قرض|تمويل|بطاقه|بطاقة|سداد|loan|installment|credit card/.test(value)) return { kind: 'transfer', category: 'سداد التزامات' };
+                  if (/بنزين|وقود|fuel|petrol|gas station/.test(value)) return { kind: 'expense', category: 'وقود ومواصلات' };
+                  if (/مطعم|مطاعم|كافيه|قهوه|مقهى|restaurant|cafe|coffee/.test(value)) return { kind: 'expense', category: 'مطاعم ومقاهي' };
+                  if (/جمعيه|سوبرماركت|بقاله|تموين|grocery|supermarket|market/.test(value)) return { kind: 'expense', category: 'مشتريات منزلية' };
+                  if (/كهرباء|ماء|مياه|انترنت|اتصالات|هاتف|electricity|water|telecom|internet/.test(value)) return { kind: 'expense', category: 'فواتير وخدمات' };
+                  if (/صيدليه|دواء|مستشفى|عياده|pharmacy|hospital|clinic/.test(value)) return { kind: 'expense', category: 'صحة ودواء' };
+                  if (/ملابس|تسوق|shopping|clothing/.test(value)) return { kind: 'expense', category: 'تسوق وملابس' };
+                  return { kind: 'expense', category: 'مصروفات أخرى' };
+                };
+                const additions: RecordItem[] = [];
+                for (const transaction of transactions) {
+                  if ((all.money ?? []).some(row => row.bankStatementFingerprint === transaction.fingerprint) || additions.some(row => row.bankStatementFingerprint === transaction.fingerprint)) continue;
+                  const classification = classify(transaction.description, transaction.direction);
+                  additions.push({
+                    id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-' + Date.now() + '-' + additions.length,
+                    title: transaction.description, amount: transaction.amount.toFixed(3), currency: 'KWD',
+                    date: transaction.date, status: 'completed', details: 'Imported from Warba bank statement PDF',
+                    related: transaction.description, kind: classification.kind, category: classification.category,
+                    paymentMethod: 'bank', accountId: activeAccount.id, accountName: activeAccount.title,
+                    ...(classification.kind === 'transfer' && transaction.direction === 'debit'
+                      ? { fromAccount: activeAccount.title, fromAccountId: activeAccount.id, toAccount: transaction.description }
+                      : classification.kind === 'transfer'
+                        ? { toAccount: activeAccount.title, toAccountId: activeAccount.id, fromAccount: transaction.description }
+                        : {}),
+                    bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint,
+                  });
+                }
+                if (additions.length) setAll(previous => ({ ...previous, money: [...additions, ...(previous.money ?? [])] }));
+                return additions.length;
+              }}
+            />
             {activeAccountStats.movements.length === 0 ? (
               <p className="fc-empty-copy">{text(c('لا توجد حركات مالية مرتبطة بهذا الحساب حتى الآن. تظهر هنا الإيرادات والمصروفات والتحويلات المرتبطة تلقائياً.','No linked financial transactions for this account yet. Linked income, expenses, and transfers will appear here automatically.'))}</p>
             ) : (
