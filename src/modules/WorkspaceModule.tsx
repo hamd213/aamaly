@@ -2666,7 +2666,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     recordDeletedIds([target.id]);
     setAll(prev => ({ ...prev, money: (prev.money ?? []).filter(row => row.id !== target.id) }));
     setBankMoveDeleteTarget(null);
-    const feedback = text(c('تم حذف الحركة المستوردة من الحساب بنجاح.','Imported bank transaction deleted successfully.'));
+    const feedback = text(c('تم حذف الحركة من الحساب وإعادة احتساب الرصيد بنجاح.','Transaction deleted and account balance recalculated.'));
     setBankSmsFeedback(feedback);
     setNotice(feedback);
   };
@@ -7065,16 +7065,18 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <footer><button type="button" className="aw-secondary" onClick={() => setCommitmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmCommitmentDelete}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete commitment'))}</button></footer>
     </section></div>}
     {bankMoveDeleteTarget && (() => {
+      const isBankLinked = isBankImportedMoneyMovement(bankMoveDeleteTarget);
       const isDirectImport = isDirectBankImportedRow(bankMoveDeleteTarget);
+      const isMatchedManual = isBankLinked && !isDirectImport;
       return <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setBankMoveDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
-        <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(isDirectImport ? c('حذف الحركة المستوردة؟','Delete imported transaction?') : c('إدارة الحركة المرتبطة برسالة البنك','Manage bank-linked transaction'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={() => setBankMoveDeleteTarget(null)}><X size={20}/></button></header>
-        <p>{text(isDirectImport
-          ? c('سيتم حذف هذه الحركة المستوردة نهائياً وإعادة احتساب رصيد الحساب فوراً.','This imported transaction will be permanently deleted and your account balance will recalculate immediately.')
-          : c('هذه حركة مسجلة مسبقاً وتم ربطها برسالة البنك. يمكنك إلغاء الربط فقط مع الاحتفاظ بالحركة، أو حذف الحركة نهائياً.','This transaction was previously recorded and matched to a bank message. You can unlink it while keeping the entry, or delete the transaction permanently.'))}</p>
+        <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(isMatchedManual ? c('إدارة الحركة المرتبطة برسالة البنك','Manage bank-linked transaction') : isDirectImport ? c('حذف الحركة المستوردة؟','Delete imported transaction?') : c('حذف الحركة المالية؟','Delete transaction?'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={() => setBankMoveDeleteTarget(null)}><X size={20}/></button></header>
+        <p>{text(isMatchedManual
+          ? c('هذه حركة مسجلة مسبقاً وتم ربطها برسالة البنك. يمكنك إلغاء الربط فقط مع الاحتفاظ بالحركة، أو حذف الحركة نهائياً.','This transaction was previously recorded and matched to a bank message. You can unlink it while keeping the entry, or delete the transaction permanently.')
+          : c('سيتم حذف هذه الحركة نهائياً وإعادة احتساب رصيد الحساب فوراً.','This transaction will be permanently deleted and your account balance will recalculate immediately.'))}</p>
         <strong>{bankMoveDeleteTarget.title || bankMoveDeleteTarget.category || '—'} · <bdi dir="ltr">{currencyFormat(String(bankMoveDeleteTarget.amount || 0), bankMoveDeleteTarget.currency || 'KWD', language)}</bdi></strong>
         <footer>
           <button type="button" className="aw-secondary" onClick={() => setBankMoveDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button>
-          {!isDirectImport && <button type="button" className="aw-secondary" onClick={confirmUnlinkBankMove}>{text(c('إلغاء الربط فقط','Unlink only'))}</button>}
+          {isMatchedManual && <button type="button" className="aw-secondary" onClick={confirmUnlinkBankMove}>{text(c('إلغاء الربط فقط','Unlink only'))}</button>}
           <button type="button" className="aw-primary" onClick={confirmDeleteBankMove}><Trash2 size={16}/>{text(c('حذف الحركة','Delete transaction'))}</button>
         </footer>
       </section></div>;
@@ -7738,6 +7740,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           : isOutgoingTransfer
                             ? text(c('تحويل صادر','Transfer out'))
                             : text(c('تحويل وارد','Transfer in'));
+                      const isSystemLinkedMove = Boolean(
+                        move.sourceSalaryId ||
+                        move.sourceInstallmentId ||
+                        move.sourceDownPaymentId ||
+                        move.sourceCardMoveId ||
+                        move.sourcePropertyChargeId
+                      );
                       return (
                         <tr key={move.id}>
                           <td>{move.date || '—'}</td>
@@ -7746,7 +7755,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
                             {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
-                          <td>{isBankImportedMoneyMovement(move) ? <button type="button" className="aw-commitment-btn is-danger" aria-label={text(c('حذف الحركة المستوردة','Delete imported transaction'))} title={text(c('حذف الحركة','Delete transaction'))} onClick={() => setBankMoveDeleteTarget(move)}><Trash2 size={14}/></button> : '—'}</td>
+                          <td>{!isSystemLinkedMove ? <button type="button" className="aw-commitment-btn is-danger" aria-label={text(c('حذف الحركة','Delete transaction'))} title={text(c('حذف الحركة','Delete transaction'))} onClick={() => setBankMoveDeleteTarget(move)}><Trash2 size={14}/></button> : '—'}</td>
                         </tr>
                       );
                     })}
