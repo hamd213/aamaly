@@ -4718,7 +4718,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       let opening = (all.money ?? [])
         .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
         .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
-      const months = projectionMonths.map((month, idx) => {
+      const months = projectionMonths.map(month => {
         const items = resolveSalaryMonthItems(month, currency);
         const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
