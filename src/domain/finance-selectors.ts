@@ -1032,7 +1032,10 @@ export function computeSalaryVarianceReport(
     .filter(r => r.plannerType === 'commitment' && !(r.status === 'paid' && r.accountId))
     .map(r => r.amount || 0));
   const plannedNetRemaining = sumMoneyValues([openingBalance, unpostedPlannedIncome, -unpostedPlannedCommitments]);
-  const actualNetRemaining = kpis.actualRemaining;
+  // The salary projection opening balance is normalized by reversing posted salary-linked
+  // movements from live account balances. Re-apply all posted salary income and commitments
+  // here so the comparison includes the opening balance exactly once without dropping them.
+  const actualNetRemaining = sumMoneyValues([openingBalance, actualIncome, -actualPaidCommitments]);
   const netVariance = sumMoneyValues([actualNetRemaining, -plannedNetRemaining]);
 
   return {
