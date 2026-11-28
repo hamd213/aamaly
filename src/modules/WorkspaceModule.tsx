@@ -7509,6 +7509,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       <th>{text(c('البيان','Description'))}</th>
                       <th>{text(c('النوع','Type'))}</th>
                       <th>{text(c('المبلغ','Amount'))}</th>
+                      <th>{text(c('إجراء','Action'))}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -7535,6 +7536,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
                             {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
+                          <td>{move.bankSmsFingerprint ? <button type="button" className="aw-commitment-btn is-danger" aria-label={text(c('حذف الحركة المستوردة','Delete imported transaction'))} title={text(c('حذف الحركة','Delete transaction'))} onClick={() => remove(move)}><Trash2 size={14}/></button> : '—'}</td>
                         </tr>
                       );
                     })}
