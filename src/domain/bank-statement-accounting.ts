@@ -839,6 +839,8 @@ export interface AccountingLedgersSnapshot {
   personLedgers: PersonLedgerSummary[];
   personReceivablesByCurrency: Record<string, number>;
   personPayablesByCurrency: Record<string, number>;
+  personalReceivablesByCurrency: Record<string, number>;
+  personalPayablesByCurrency: Record<string, number>;
   nonPersonalCashByCurrency: Record<string, number>;
   unclassifiedCount: number;
 }
@@ -935,7 +937,7 @@ export function computeAccountingLedgers(
       }
       if (row.accountingType === 'company_receivable') bucket.receivableBalance = sumMoneyValues([bucket.receivableBalance, direction === 'out' ? amount : -amount]);
       if (row.accountingType === 'company_advance') bucket.advanceBalance = sumMoneyValues([bucket.advanceBalance, direction === 'in' ? amount : -amount]);
-      bucket.balance = sumMoneyValues([bucket.inflows, -bucket.outflows]);
+      if (row.accountingType !== 'company_receivable') bucket.balance = sumMoneyValues([bucket.balance, direction === 'in' ? amount : -amount]);
       bucket.transactions.push(row);
       companyMap.set(key, bucket);
       continue;
@@ -1012,6 +1014,13 @@ export function computeAccountingLedgers(
     if (item.payableBalance > 0.0005) personPayablesByCurrency[item.currency] = sumMoneyValues([personPayablesByCurrency[item.currency] ?? 0, item.payableBalance]);
   }
 
+  const personalReceivablesByCurrency: Record<string, number> = {};
+  const personalPayablesByCurrency: Record<string, number> = {};
+  for (const cur of new Set([...Object.keys(companyReceivablesByCurrency), ...Object.keys(personReceivablesByCurrency)])) {
+    personalReceivablesByCurrency[cur] = sumMoneyValues([companyReceivablesByCurrency[cur] ?? 0, personReceivablesByCurrency[cur] ?? 0]);
+  }
+  for (const cur of Object.keys(personPayablesByCurrency)) personalPayablesByCurrency[cur] = personPayablesByCurrency[cur];
+
   const nonPersonalCashByCurrency: Record<string, number> = {};
   const allNonPersonalCurrencies = new Set([
     ...Object.keys(custodyLiabilityByCurrency),
@@ -1035,6 +1044,8 @@ export function computeAccountingLedgers(
     personLedgers,
     personReceivablesByCurrency,
     personPayablesByCurrency,
+    personalReceivablesByCurrency,
+    personalPayablesByCurrency,
     nonPersonalCashByCurrency,
     unclassifiedCount,
   };
