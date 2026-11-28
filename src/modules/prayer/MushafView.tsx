@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
+  ArrowUpDown,
   Bookmark,
   BookOpen,
   CheckCircle2,
   Columns2,
+  Contrast,
   Headphones,
-  Moon,
   Pause,
   Play,
   Plus,
   Search,
   Share2,
-  Sun,
   Trash2,
+  Type,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -63,6 +65,7 @@ export default function MushafView({
   const [activeSurah, setActiveSurah] = useState<SurahDetail | null>(null);
   const [loadingSurah, setLoadingSurah] = useState(false);
   const [error, setError] = useState('');
+  const [showAppearance, setShowAppearance] = useState(false);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,7 +77,7 @@ export default function MushafView({
 
   // Auto-scroll state
   const [autoScroll, setAutoScroll] = useState(false);
-  const [scrollSpeed, setScrollSpeed] = useState(1); // 1..4
+  const [scrollSpeed, setScrollSpeed] = useState(1);
   const readerBoxRef = useRef<HTMLDivElement | null>(null);
 
   // Pinch-to-zoom refs
@@ -123,7 +126,6 @@ export default function MushafView({
     };
   }, [quranState.lastSurah]);
 
-  // Auto-scroll loop
   useEffect(() => {
     if (!autoScroll) return;
     const interval = window.setInterval(() => {
@@ -165,14 +167,10 @@ export default function MushafView({
     const q = searchQuery.trim().toLowerCase();
     if (!q) return surahs;
     return surahs.filter(
-      s =>
-        s.name.includes(q) ||
-        s.englishName.toLowerCase().includes(q) ||
-        String(s.number) === q,
+      s => s.name.includes(q) || s.englishName.toLowerCase().includes(q) || String(s.number) === q,
     );
   }, [surahs, searchQuery]);
 
-  // Group current surah's ayahs by Mushaf page number (enables real 2-page spread on iPad & horizontal pagination!)
   const groupedPages = useMemo(() => {
     if (!activeSurah) return [];
     const map = new Map<number, typeof activeSurah.ayahs>();
@@ -247,7 +245,6 @@ export default function MushafView({
     pinchStartDistRef.current = null;
   };
 
-  // Memorization metrics (daily & last 7 days)
   const memStats = useMemo(() => {
     const todayCount = quranState.memorizationDailyLog[dayKey] || 0;
     const nowDate = new Date();
@@ -334,88 +331,62 @@ export default function MushafView({
 
   return (
     <div className="prayer-stack">
-      {/* Sub-navigation inside Mushaf */}
-      <div className="prayer-cat-strip">
-        <button type="button" className={`prayer-seg-btn ${subPanel === 'reader' ? 'is-active' : ''}`} onClick={() => setSubPanel('reader')}>
+      {/* Clean Underline Sub-Tabs (IMG_2414) */}
+      <div className="mushaf-underline-tabs" role="tablist" aria-label="أقسام المصحف">
+        <button type="button" role="tab" aria-selected={subPanel === 'reader'} className={`mushaf-underline-tab ${subPanel === 'reader' ? 'is-active' : ''}`} onClick={() => setSubPanel('reader')}>
           المصحف
         </button>
-        <button type="button" className={`prayer-seg-btn ${subPanel === 'index' ? 'is-active' : ''}`} onClick={() => setSubPanel('index')}>
-          الفهرس والبحث
+        <button type="button" role="tab" aria-selected={subPanel === 'index'} className={`mushaf-underline-tab ${subPanel === 'index' ? 'is-active' : ''}`} onClick={() => setSubPanel('index')}>
+          الفهرس
         </button>
-        <button type="button" className={`prayer-seg-btn ${subPanel === 'bookmarks' ? 'is-active' : ''}`} onClick={() => setSubPanel('bookmarks')}>
+        <button type="button" role="tab" aria-selected={subPanel === 'bookmarks'} className={`mushaf-underline-tab ${subPanel === 'bookmarks' ? 'is-active' : ''}`} onClick={() => setSubPanel('bookmarks')}>
           العلامات ({quranState.bookmarks.length})
         </button>
-        <button type="button" className={`prayer-seg-btn ${subPanel === 'memorization' ? 'is-active' : ''}`} onClick={() => setSubPanel('memorization')}>
-          الحفظ والمراجعة
+        <button type="button" role="tab" aria-selected={subPanel === 'memorization'} className={`mushaf-underline-tab ${subPanel === 'memorization' ? 'is-active' : ''}`} onClick={() => setSubPanel('memorization')}>
+          الحفظ
         </button>
-        <button type="button" className={`prayer-seg-btn ${subPanel === 'khatma' ? 'is-active' : ''}`} onClick={() => setSubPanel('khatma')}>
-          الختمة الشخصية
+        <button type="button" role="tab" aria-selected={subPanel === 'khatma'} className={`mushaf-underline-tab ${subPanel === 'khatma' ? 'is-active' : ''}`} onClick={() => setSubPanel('khatma')}>
+          الختمة
         </button>
       </div>
 
-      {/* READER PANEL */}
+      {/* READER PANEL (IMG_2414) */}
       {subPanel === 'reader' && (
-        <section className="prayer-panel">
-          <div className="mushaf-toolbar">
-            <div className="mushaf-toolbar-group">
-              <select
-                aria-label="اختيار السورة"
-                value={quranState.lastSurah}
-                onChange={e => openSurahAt(Number(e.target.value), 1)}
-              >
-                {(surahs.length > 0 ? surahs : [{ number: quranState.lastSurah, name: activeSurah?.name || `سورة ${quranState.lastSurah}`, numberOfAyahs: 7, englishName: '', revelationType: 'Meccan' as const }]).map(s => (
-                  <option key={s.number} value={s.number}>
-                    {s.number}. {s.name} ({s.numberOfAyahs})
-                  </option>
-                ))}
-              </select>
+        <div className="prayer-stack-sm">
+          {/* Compact Single-Row Toolbar */}
+          <div className="mushaf-compact-toolbar">
+            <select
+              className="mushaf-surah-select"
+              aria-label="اختيار السورة"
+              value={quranState.lastSurah}
+              onChange={e => openSurahAt(Number(e.target.value), 1)}
+            >
+              {(surahs.length > 0
+                ? surahs
+                : [{ number: quranState.lastSurah, name: activeSurah?.name || `سورة ${quranState.lastSurah}`, numberOfAyahs: 7, englishName: '', revelationType: 'Meccan' as const }]
+              ).map(s => (
+                <option key={s.number} value={s.number}>
+                  {s.number}. {s.name} ({s.numberOfAyahs})
+                </option>
+              ))}
+            </select>
 
-              <select
-                aria-label="شكل المصحف"
-                value={quranState.theme}
-                onChange={e => onUpdateQuran(prev => ({ ...prev, theme: e.target.value as MushafThemeId }))}
-              >
-                {MUSHAF_THEMES.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.labelAr}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mushaf-toolbar-group">
+            <div className="mushaf-tool-icons">
               <button
                 type="button"
-                className="prayer-icon-btn"
-                aria-label="تصغير الخط"
-                onClick={() => onUpdateQuran(prev => ({ ...prev, fontSize: Math.max(18, prev.fontSize - 2) }))}
+                className={`prayer-icon-btn ${autoScroll ? 'is-active' : ''}`}
+                aria-label={autoScroll ? 'إيقاف التمرير التلقائي' : 'تمرير تلقائي'}
+                title={autoScroll ? 'إيقاف التمرير التلقائي' : 'تمرير تلقائي'}
+                onClick={() => setAutoScroll(v => !v)}
               >
-                <ZoomOut size={16} />
-              </button>
-              <span className="mushaf-font-badge">{quranState.fontSize}</span>
-              <button
-                type="button"
-                className="prayer-icon-btn"
-                aria-label="تكبير الخط"
-                onClick={() => onUpdateQuran(prev => ({ ...prev, fontSize: Math.min(42, prev.fontSize + 2) }))}
-              >
-                <ZoomIn size={16} />
-              </button>
-
-              <button
-                type="button"
-                className={`prayer-icon-btn ${quranState.nightMode ? 'is-active' : ''}`}
-                aria-label="الوضع الليلي للمصحف"
-                onClick={() => onUpdateQuran(prev => ({ ...prev, nightMode: !prev.nightMode }))}
-              >
-                {quranState.nightMode ? <Sun size={16} /> : <Moon size={16} />}
+                {autoScroll ? <Pause size={16} /> : <Play size={16} />}
               </button>
 
               <button
                 type="button"
                 className={`prayer-icon-btn ${quranState.twoPageSpread ? 'is-active' : ''}`}
                 aria-label="عرض صفحتين جنبًا إلى جنب"
-                title="صفحتان جنبًا إلى جنب (iPad / أفقي)"
+                title="صفحتان جنبًا إلى جنب (iPad)"
                 onClick={() => onUpdateQuran(prev => ({ ...prev, twoPageSpread: !prev.twoPageSpread }))}
               >
                 <Columns2 size={16} />
@@ -423,7 +394,9 @@ export default function MushafView({
 
               <button
                 type="button"
-                className={`prayer-soft-btn ${quranState.scrollMode === 'horizontal' ? 'is-active' : ''}`}
+                className={`prayer-icon-btn ${quranState.scrollMode === 'horizontal' ? 'is-active' : ''}`}
+                aria-label="تبديل التمرير الرأسي والأفقي"
+                title={quranState.scrollMode === 'vertical' ? 'تمرير رأسي' : 'تمرير أفقي'}
                 onClick={() =>
                   onUpdateQuran(prev => ({
                     ...prev,
@@ -431,152 +404,202 @@ export default function MushafView({
                   }))
                 }
               >
-                {quranState.scrollMode === 'vertical' ? 'تمرير رأسي' : 'تمرير أفقي'}
+                {quranState.scrollMode === 'vertical' ? <ArrowUpDown size={16} /> : <ArrowLeftRight size={16} />}
               </button>
 
               <button
                 type="button"
-                className={`prayer-soft-btn ${autoScroll ? 'is-active' : ''}`}
-                onClick={() => setAutoScroll(v => !v)}
+                className={`prayer-icon-btn ${quranState.nightMode ? 'is-active' : ''}`}
+                aria-label="الوضع الليلي للمصحف"
+                title="الوضع الليلي"
+                onClick={() => onUpdateQuran(prev => ({ ...prev, nightMode: !prev.nightMode }))}
               >
-                {autoScroll ? <Pause size={14} /> : <Play size={14} />}
-                <span>{autoScroll ? 'إيقاف التمرير' : 'تمرير تلقائي'}</span>
+                <Contrast size={16} />
               </button>
-              {autoScroll && (
-                <select
-                  aria-label="سرعة التمرير التلقائي"
-                  value={scrollSpeed}
-                  onChange={e => setScrollSpeed(Number(e.target.value))}
-                >
-                  <option value={1}>بطيء</option>
-                  <option value={2}>متوسط</option>
-                  <option value={3}>سريع</option>
-                </select>
-              )}
+
+              <button
+                type="button"
+                className={`prayer-icon-btn ${showAppearance ? 'is-active' : ''}`}
+                aria-label="حجم الخط وشكل المصحف"
+                title="حجم الخط وشكل المصحف"
+                onClick={() => setShowAppearance(v => !v)}
+              >
+                <Type size={16} />
+              </button>
             </div>
           </div>
 
-          {/* Active Ayah Action Bar (inline — zero floating buttons) */}
-          {activeSurah && selectedAyahObj && (
-            <div className="mushaf-ayah-actions">
-              <span>
-                الآية المحددة: {activeSurah.name} ({selectedAyahObj.numberInSurah}) · صفحة {selectedAyahObj.page} · الجزء {selectedAyahObj.juz}
-              </span>
-              <div className="mushaf-ayah-btns">
-                <button type="button" className="prayer-mini-btn" onClick={toggleBookmark}>
-                  <Bookmark size={13} />
-                  <span>{isSelectedBookmarked ? 'إزالة العلامة' : 'حفظ علامة'}</span>
-                </button>
+          {/* Inline Appearance & Speed Drawer */}
+          {(showAppearance || autoScroll) && (
+            <div className="mushaf-font-drawer">
+              <div className="mushaf-font-controls">
                 <button
                   type="button"
                   className="prayer-mini-btn"
-                  onClick={() => onOpenTafsir(activeSurah.number, selectedAyahObj.numberInSurah)}
+                  aria-label="تصغير الخط"
+                  onClick={() => onUpdateQuran(prev => ({ ...prev, fontSize: Math.max(18, prev.fontSize - 2) }))}
                 >
-                  <BookOpen size={13} />
-                  <span>التفسير</span>
+                  <ZoomOut size={14} />
                 </button>
-                <button type="button" className="prayer-mini-btn" onClick={() => onOpenAudioSurah(activeSurah.number)}>
-                  <Headphones size={13} />
-                  <span>استماع</span>
-                </button>
+                <span className="mushaf-font-badge">{quranState.fontSize}</span>
                 <button
                   type="button"
                   className="prayer-mini-btn"
-                  onClick={() =>
-                    onOpenReelForAyah(
-                      activeSurah.number,
-                      activeSurah.name,
-                      selectedAyahObj.numberInSurah,
-                      selectedAyahObj.text,
-                    )
-                  }
+                  aria-label="تكبير الخط"
+                  onClick={() => onUpdateQuran(prev => ({ ...prev, fontSize: Math.min(42, prev.fontSize + 2) }))}
                 >
-                  <Share2 size={13} />
-                  <span>بطاقة قرآنية</span>
+                  <ZoomIn size={14} />
                 </button>
               </div>
+
+              <div className="prayer-cat-strip">
+                {MUSHAF_THEMES.map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`prayer-mini-btn ${quranState.theme === t.id ? 'is-active' : ''}`}
+                    onClick={() => onUpdateQuran(prev => ({ ...prev, theme: t.id }))}
+                  >
+                    {t.labelAr}
+                  </button>
+                ))}
+              </div>
+
+              {autoScroll && (
+                <select
+                  aria-label="سرعة التمرير التلقائي"
+                  className="mushaf-surah-select"
+                  style={{ maxWidth: 140 }}
+                  value={scrollSpeed}
+                  onChange={e => setScrollSpeed(Number(e.target.value))}
+                >
+                  <option value={1}>سرعة بطيئة</option>
+                  <option value={2}>سرعة متوسطة</option>
+                  <option value={3}>سرعة عالية</option>
+                </select>
+              )}
             </div>
           )}
 
           {error && <div className="prayer-error">{error}</div>}
 
-          {loadingSurah ? (
-            <div className="prayer-loading">جارٍ تحميل آيات السورة…</div>
-          ) : activeSurah ? (
-            <div
-              ref={readerBoxRef}
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-              className={`mushaf-surface theme-${quranState.theme} ${quranState.nightMode ? 'is-night' : ''} scroll-${quranState.scrollMode} ${quranState.twoPageSpread ? 'is-two-page' : ''}`}
-            >
-              {groupedPages.map(group => (
-                <div key={group.pageNumber} className="mushaf-page-frame">
-                  <div className="mushaf-page-header">
-                    <span>{activeSurah.name}</span>
-                    <span>الجزء {group.ayahs[0]?.juz} · صفحة {group.pageNumber}</span>
-                  </div>
+          {/* Double-Framed Luxury Mushaf Page Container (IMG_2414) */}
+          <section className="mushaf-outer-shell">
+            {loadingSurah ? (
+              <div className="prayer-loading">جارٍ تحميل آيات السورة…</div>
+            ) : activeSurah ? (
+              <div
+                ref={readerBoxRef}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
+                className={`mushaf-surface theme-${quranState.theme} ${quranState.nightMode ? 'is-night' : ''} scroll-${quranState.scrollMode} ${quranState.twoPageSpread ? 'is-two-page' : ''}`}
+              >
+                {groupedPages.map((group, gIdx) => (
+                  <div key={group.pageNumber} className="mushaf-page-frame">
+                    <div className="mushaf-page-header">
+                      <strong>{activeSurah.name}</strong>
+                      <span>الجزء {group.ayahs[0]?.juz} · صفحة {group.pageNumber}</span>
+                    </div>
 
-                  {group.ayahs[0]?.numberInSurah === 1 && activeSurah.number !== 1 && activeSurah.number !== 9 && (
-                    <div className="mushaf-basmala">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-                  )}
+                    {group.ayahs[0]?.numberInSurah === 1 && activeSurah.number !== 1 && activeSurah.number !== 9 && (
+                      <div className="mushaf-basmala">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+                    )}
 
-                  <div className="mushaf-verses-flow" style={{ fontSize: `${quranState.fontSize}px` }}>
-                    {group.ayahs.map(ayah => {
-                      const isSelected = ayah.numberInSurah === selectedAyahNum;
-                      return (
-                        <span
-                          key={ayah.number}
-                          role="button"
-                          tabIndex={0}
-                          className={`mushaf-ayah-span ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() => {
-                            setSelectedAyahNum(ayah.numberInSurah);
-                            onUpdateQuran(prev => ({
-                              ...prev,
-                              lastSurah: activeSurah.number,
-                              lastAyah: ayah.numberInSurah,
-                              lastPage: ayah.page,
-                            }));
-                          }}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
+                    <div className="mushaf-verses-flow" style={{ fontSize: `${quranState.fontSize}px` }}>
+                      {group.ayahs.map(ayah => {
+                        const isSelected = ayah.numberInSurah === selectedAyahNum;
+                        return (
+                          <span
+                            key={ayah.number}
+                            role="button"
+                            tabIndex={0}
+                            className={`mushaf-ayah-span ${isSelected ? 'is-selected' : ''}`}
+                            onClick={() => {
                               setSelectedAyahNum(ayah.numberInSurah);
-                            }
-                          }}
-                        >
-                          {ayah.text}{' '}
-                          <span className="mushaf-ayah-num">﴿{ayah.numberInSurah}﴾</span>{' '}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                              onUpdateQuran(prev => ({
+                                ...prev,
+                                lastSurah: activeSurah.number,
+                                lastAyah: ayah.numberInSurah,
+                                lastPage: ayah.page,
+                              }));
+                            }}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setSelectedAyahNum(ayah.numberInSurah);
+                              }
+                            }}
+                          >
+                            {ayah.text}{' '}
+                            <span className="mushaf-ayah-num">﴿{ayah.numberInSurah}﴾</span>{' '}
+                          </span>
+                        );
+                      })}
+                    </div>
 
-          <div className="mushaf-nav-footer">
+                    {/* Inline 4-Button Ayah Action Strip inside Page Footer (IMG_2414) */}
+                    {gIdx === groupedPages.length - 1 && selectedAyahObj && (
+                      <div className="mushaf-ayah-strip">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenReelForAyah(
+                              activeSurah.number,
+                              activeSurah.name,
+                              selectedAyahObj.numberInSurah,
+                              selectedAyahObj.text,
+                            )
+                          }
+                        >
+                          <Share2 size={14} />
+                          <span>بطاقة</span>
+                        </button>
+                        <button type="button" onClick={() => onOpenAudioSurah(activeSurah.number)}>
+                          <Headphones size={14} />
+                          <span>استماع</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenTafsir(activeSurah.number, selectedAyahObj.numberInSurah)}
+                        >
+                          <BookOpen size={14} />
+                          <span>التفسير</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={isSelectedBookmarked ? 'is-active' : ''}
+                          onClick={toggleBookmark}
+                        >
+                          <Bookmark size={14} />
+                          <span>{isSelectedBookmarked ? 'محفوظة' : 'حفظ علامة'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          {/* Two Clean Bottom Surah Navigation Buttons (IMG_2414) */}
+          <div className="mushaf-nav-pair">
             <button
               type="button"
-              className="prayer-soft-btn"
               disabled={quranState.lastSurah <= 1}
               onClick={() => openSurahAt(Math.max(1, quranState.lastSurah - 1), 1)}
             >
               السورة السابقة
             </button>
-            <span className="prayer-meta-inline">يدعم التكبير باللمس (Pinch to Zoom) وحفظ آخر موضع تلقائيًا</span>
             <button
               type="button"
-              className="prayer-soft-btn"
               disabled={quranState.lastSurah >= 114}
               onClick={() => openSurahAt(Math.min(114, quranState.lastSurah + 1), 1)}
             >
               السورة التالية
             </button>
           </div>
-        </section>
+        </div>
       )}
 
       {/* INDEX & SEARCH PANEL */}
@@ -701,7 +724,7 @@ export default function MushafView({
           <div className="prayer-panel-head">
             <h4>العلامات المرجعية للآيات والصفحات</h4>
             <button type="button" className="prayer-soft-btn" onClick={() => setSubPanel('reader')}>
-              العودة لآخر موضع ({activeSurah?.name || `سورة ${quranState.lastSurah}`})
+              العودة لآخر موضع
             </button>
           </div>
           {quranState.bookmarks.length === 0 ? (
@@ -747,7 +770,7 @@ export default function MushafView({
 
           <div className="prayer-form-grid">
             <label className="prayer-field">
-              <span>السورة الحالية</span>
+              <span>السورة</span>
               <select
                 value={quranState.lastSurah}
                 onChange={e => onUpdateQuran(prev => ({ ...prev, lastSurah: Number(e.target.value) }))}

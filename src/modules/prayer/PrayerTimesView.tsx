@@ -5,12 +5,11 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
-  Clock3,
   MapPin,
   MoonStar,
   Navigation,
   RefreshCw,
-  Settings2,
+  SlidersHorizontal,
   Sun,
   Sunrise,
   Sunset,
@@ -86,7 +85,9 @@ export default function PrayerTimesView({
   const [notifBusy, setNotifBusy] = useState(false);
 
   const nextPrayer = useMemo(() => resolveNextPrayer(today, tomorrow, now), [today, tomorrow, now]);
-  const remaining = nextPrayer ? formatCountdownParts(nextPrayer.target, now) : (['--', '--', '--'] as [string, string, string]);
+  const remaining = nextPrayer
+    ? formatCountdownParts(nextPrayer.target, now)
+    : (['--', '--', '--'] as [string, string, string]);
   const currentMethodLabel = CALCULATION_METHODS.find(m => m.id === settings.method)?.labelAr || 'الكويت';
 
   const applyNotificationSync = async (nextSettings: PrayerSettings) => {
@@ -120,75 +121,70 @@ export default function PrayerTimesView({
 
   return (
     <div className="prayer-stack">
-      <header className="prayer-welcome">
-        <div className="prayer-welcome-copy">
-          <span className="prayer-kicker">مساحة للسكينة والطمأنينة</span>
-          <h2>الصلاة والعبادات</h2>
-          <p>مواقيت يومك، والمصحف، والأذكار، والتفسير، والمتابعة في مكان واحد بهوية أعمالي.</p>
-          <div className="prayer-location">
-            <MapPin size={14} />
-            <span>{settings.cityNameAr}</span>
-            <span aria-hidden="true">·</span>
-            <span>{today?.source === 'offline-adhan' ? 'حساب فلكي محلي' : 'محدّث'}</span>
-            <button type="button" onClick={onLocateGps} disabled={locating} aria-label="تحديد موقعي الحالي">
+      {/* Unified Luxury Dark Espresso Hero Card (IMG_2413) */}
+      <section className="prayer-hero-unified">
+        <svg className="prayer-hero-star" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <rect x="26" y="26" width="68" height="68" stroke="currentColor" strokeWidth="2" />
+          <rect x="26" y="26" width="68" height="68" transform="rotate(45 60 60)" stroke="currentColor" strokeWidth="2" />
+          <rect x="38" y="38" width="44" height="44" stroke="currentColor" strokeWidth="1.5" />
+          <rect x="38" y="38" width="44" height="44" transform="rotate(45 60 60)" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+
+        <div className="prayer-hero-grid">
+          <div className="prayer-hero-right">
+            <h2>الصلاة والعبادات</h2>
+            <div className="prayer-hero-meta-line">
+              <CalendarDays size={14} />
+              <span>{today?.hijriDate || 'التاريخ الهجري'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{currentMethodLabel}</span>
+            </div>
+            <div className="prayer-hero-meta-line">
+              <MapPin size={14} />
+              <span>{settings.cityNameAr}</span>
+              <span aria-hidden="true">·</span>
+              <span>{today?.source === 'offline-adhan' ? 'حساب محلي' : 'محدّث'}</span>
+            </div>
+            <button
+              type="button"
+              className="prayer-hero-locate-btn"
+              onClick={onLocateGps}
+              disabled={locating}
+              aria-label="تحديث الموقع الجغرافي"
+            >
               <Navigation size={14} />
-              {locating ? 'جارٍ التحديد...' : 'تحديث الموقع'}
+              <span>{locating ? 'جارٍ التحديد...' : 'تحديث الموقع'}</span>
             </button>
           </div>
-        </div>
-        <div className="prayer-welcome-meta">
-          <span className="prayer-ornament" aria-hidden="true">
-            <span>۞</span>
-          </span>
-          <div className="prayer-hijri-date">
-            <CalendarDays size={15} />
-            <span>{today?.hijriDate || 'التاريخ الهجري'}</span>
+
+          <div className="prayer-hero-left">
+            <span className="prayer-hero-upnext">موعد الصلاة القادمة</span>
+            {loading && !today ? (
+              <strong className="prayer-hero-prayer-name">…</strong>
+            ) : nextPrayer ? (
+              <>
+                <strong className="prayer-hero-prayer-name">{nextPrayer.entry.ar}</strong>
+                <span className="prayer-hero-prayer-sub">
+                  {nextPrayer.isTomorrow ? 'غدًا' : 'اليوم'} · {nextPrayer.entry.time}
+                </span>
+                <span className="prayer-hero-rem-label">الوقت المتبقي للأذان</span>
+                <strong className="prayer-hero-countdown-str">
+                  {remaining[0]} : {remaining[1]} : {remaining[2]}
+                </strong>
+                <span className="prayer-hero-countdown-units">(ساعة، دقيقة، ثانية)</span>
+              </>
+            ) : (
+              <span className="prayer-hero-prayer-sub">لا تتوفر بيانات</span>
+            )}
           </div>
         </div>
-      </header>
 
-      <section className="prayer-next-card">
-        <div className="prayer-next-head">
-          <span>
-            <Clock3 size={15} />
-            موعد الصلاة القادمة
-          </span>
-          <span className="prayer-live-dot">
-            الوقت الآن · {now.toLocaleTimeString('ar-KW', { hour: '2-digit', minute: '2-digit' })}
-          </span>
+        <div
+          className="prayer-hero-progress"
+          aria-label={`نسبة انقضاء الوقت بين الصلاتين ${nextPrayer?.progressPercent ?? 0}%`}
+        >
+          <span style={{ width: `${nextPrayer?.progressPercent ?? 0}%` }} />
         </div>
-
-        {loading && !today ? (
-          <div className="prayer-loading">جارٍ تحميل مواقيت الصلاة…</div>
-        ) : nextPrayer ? (
-          <>
-            <div className="prayer-next-main">
-              <div className="prayer-next-prayer">
-                <span className="prayer-next-label">استعد للقاء</span>
-                <strong>{nextPrayer.entry.ar}</strong>
-                <small>
-                  {nextPrayer.isTomorrow ? 'غدًا' : 'اليوم'} · {nextPrayer.entry.time}
-                </small>
-              </div>
-              <div className="prayer-countdown">
-                <span>الوقت المتبقي للأذان</span>
-                <div>
-                  {remaining.map((part, idx) => (
-                    <div className="prayer-count-unit" key={idx}>
-                      <strong>{part}</strong>
-                      <small>{['ساعة', 'دقيقة', 'ثانية'][idx]}</small>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="prayer-progress" aria-label={`نسبة انقضاء الوقت بين الصلاتين ${nextPrayer.progressPercent}%`}>
-              <span style={{ width: `${nextPrayer.progressPercent}%` }} />
-            </div>
-          </>
-        ) : (
-          <div className="prayer-loading">لا تتوفر بيانات الصلاة حاليًا.</div>
-        )}
       </section>
 
       {error && (
@@ -201,16 +197,15 @@ export default function PrayerTimesView({
         </div>
       )}
 
-      {/* Action Strip: Settings, Notifications, Monthly Schedule */}
-      <div className="prayer-inline-actions">
+      {/* 3-Button Compact Action Strip (IMG_2413) */}
+      <div className="prayer-inline-actions is-three-up">
         <button
           type="button"
           className={`prayer-action-btn ${showSettings ? 'is-active' : ''}`}
           onClick={() => setShowSettings(v => !v)}
         >
-          <Settings2 size={15} />
+          <SlidersHorizontal size={14} />
           <span>المدينة وطريقة الحساب</span>
-          {showSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
 
         <button
@@ -218,9 +213,9 @@ export default function PrayerTimesView({
           className={`prayer-action-btn ${showNotifications ? 'is-active' : ''}`}
           onClick={() => setShowNotifications(v => !v)}
         >
-          {settings.notifications.enabled ? <Bell size={15} /> : <BellOff size={15} />}
-          <span>{settings.notifications.enabled ? 'تنبيهات الأذان (مفعّلة)' : 'تنبيهات الأذان'}</span>
-          {showNotifications ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {settings.notifications.enabled ? <Bell size={14} /> : <BellOff size={14} />}
+          <span>تنبيهات الأذان</span>
+          {showNotifications ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>
 
         <button
@@ -228,13 +223,13 @@ export default function PrayerTimesView({
           className={`prayer-action-btn ${showMonthlyTable ? 'is-active' : ''}`}
           onClick={() => setShowMonthlyTable(v => !v)}
         >
-          <CalendarDays size={15} />
+          <CalendarDays size={14} />
           <span>الجدول الشهري</span>
-          {showMonthlyTable ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {showMonthlyTable ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>
       </div>
 
-      {/* Location & Method Settings Panel */}
+      {/* Collapsible Settings Panel */}
       {showSettings && (
         <section className="prayer-panel">
           <div className="prayer-panel-head">
@@ -313,7 +308,7 @@ export default function PrayerTimesView({
             </label>
           </div>
 
-          <div className="prayer-adjustments">
+          <div>
             <span className="prayer-sub-label">التعديل اليدوي بالدقائق (±60 دقيقة)</span>
             <div className="prayer-adjustments-grid">
               {(['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as ExtendedPrayerKey[]).map(key => (
@@ -339,7 +334,7 @@ export default function PrayerTimesView({
         </section>
       )}
 
-      {/* Notifications Settings Panel */}
+      {/* Collapsible Notifications Panel */}
       {showNotifications && (
         <section className="prayer-panel">
           <div className="prayer-panel-head">
@@ -434,78 +429,72 @@ export default function PrayerTimesView({
           </div>
 
           <p className="prayer-honest-note">
-            ملاحظة نظام iOS: يحدّ نظام iOS صوت الإشعار المحلي بـ 30 ثانية كحد أقصى ويلتزم بمفتاح الوضع الصامت ومستوى صوت الجهاز؛
-            وتجاوز الوضع الصامت يتطلب صلاحية «التنبيهات الحرجة» التي تشترط موافقة خاصة من Apple.
+            ملاحظة نظام iOS: يحدّ نظام iOS صوت الإشعار المحلي بـ 30 ثانية كحد أقصى ويلتزم بمفتاح الوضع الصامت ومستوى صوت
+            الجهاز؛ وتجاوز الوضع الصامت يتطلب صلاحية «التنبيهات الحرجة» بموافقة خاصة من Apple.
           </p>
         </section>
       )}
 
-      {/* Daily Prayer Times Grid (including Sunrise + Night Thirds) */}
-      <div className="prayer-section-heading">
-        <div>
-          <span>مواعيد اليوم</span>
-          <h3>الصلوات الخمس والشروق</h3>
-        </div>
-        <span className="prayer-date">{today?.gregorianLabel || now.toLocaleDateString('ar-KW', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-      </div>
-
-      <div className="prayer-times-list prayer-times-six">
-        {(today?.entries || []).map(entry => {
-          const Icon = ICON_BY_PRAYER[entry.key];
-          const isNext = nextPrayer?.entry.key === entry.key && !nextPrayer.isTomorrow;
-          const isPassed = entry.time !== '--:--' && atTime(now, entry.time).getTime() < now.getTime();
-          return (
-            <article
-              key={entry.key}
-              className={`prayer-time-row ${isNext ? 'is-next' : ''} ${isPassed ? 'is-passed' : ''} ${!entry.isFardh ? 'is-sunnah-marker' : ''}`}
-            >
-              <span className="prayer-time-icon">
-                <Icon size={20} />
-              </span>
-              <span className="prayer-time-copy">
-                <strong>{entry.ar}</strong>
-                <small>
-                  {isNext
-                    ? 'الصلاة التالية'
-                    : !entry.isFardh
-                      ? 'وقت شروق الشمس'
-                      : isPassed
-                        ? 'مضى وقت الأذان'
-                        : 'ضمن مواقيت اليوم'}
-                </small>
-              </span>
-              <b>{entry.time}</b>
-              {isNext && <span className="prayer-current-mark">القادمة</span>}
-            </article>
-          );
-        })}
-      </div>
-
-      {today && (
-        <div className="prayer-night-strip">
-          <div>
-            <span>منتصف الليل الشرعي</span>
-            <strong>{today.midnight}</strong>
+      {/* Unified Today's Prayer Schedule Card + Integrated Night Thirds Band (IMG_2413) */}
+      <section className="prayer-panel prayer-panel-flush">
+        <div className="prayer-panel-body">
+          <div className="prayer-panel-head">
+            <h3>مواعيد اليوم</h3>
+            <span className="prayer-meta-inline">
+              {today?.gregorianLabel || now.toLocaleDateString('ar-KW', { weekday: 'long', day: 'numeric', month: 'long' })}
+            </span>
           </div>
-          <div>
-            <span>بداية الثلث الأخير من الليل</span>
-            <strong>{today.lastThird}</strong>
-          </div>
-          <div>
-            <span>طريقة الحساب</span>
-            <strong>{currentMethodLabel}</strong>
+
+          <div className="prayer-times-grid-v2">
+            {(today?.entries || []).map(entry => {
+              const Icon = ICON_BY_PRAYER[entry.key];
+              const isNext = nextPrayer?.entry.key === entry.key && !nextPrayer.isTomorrow;
+              const isPassed = entry.time !== '--:--' && atTime(now, entry.time).getTime() < now.getTime();
+              return (
+                <article
+                  key={entry.key}
+                  className={`prayer-slot-card ${isNext ? 'is-next' : ''} ${isPassed ? 'is-passed' : ''} ${!entry.isFardh ? 'is-sunrise' : ''}`}
+                >
+                  <div className="prayer-slot-right">
+                    <strong>{entry.ar}</strong>
+                    <small>
+                      {isNext
+                        ? 'الصلاة القادمة'
+                        : !entry.isFardh
+                          ? 'وقت الشروق'
+                          : isPassed
+                            ? 'مضى وقت الأذان'
+                            : 'ضمن مواقيت اليوم'}
+                    </small>
+                  </div>
+                  <div className="prayer-slot-left">
+                    <span className="prayer-slot-icon" aria-hidden="true">
+                      <Icon size={17} />
+                    </span>
+                    <b className="prayer-slot-time">{entry.time}</b>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
-      )}
 
-      {/* Daily Fardh Completion Checklist (100% backward compatible with aamaly-prayer-data-v1) */}
-      <section className="prayer-tool-section">
-        <div className="prayer-section-heading">
-          <div>
-            <span>متابعة يومية</span>
-            <h3>إنجاز الصلوات الخمس</h3>
+        {today && (
+          <div className="prayer-night-band">
+            <span>
+              منتصف الليل الشرعي · <strong>{today.midnight}</strong> · بداية الثلث الأخير من الليل ·{' '}
+              <strong>{today.lastThird}</strong>
+            </span>
+            <span className="prayer-night-band-method">{currentMethodLabel}</span>
           </div>
-          <strong className="prayer-completion-count">{completedPrayers.length}/5</strong>
+        )}
+      </section>
+
+      {/* Daily 5-Prayer Completion Card (IMG_2413) */}
+      <section className="prayer-panel">
+        <div className="prayer-panel-head">
+          <h3>إنجاز الصلوات الخمس</h3>
+          <span className="prayer-count-chip">{completedPrayers.length}/5</span>
         </div>
         <div className="prayer-checklist-bar">
           {FARDH_KEYS.map(key => {
@@ -529,7 +518,7 @@ export default function PrayerTimesView({
         </div>
       </section>
 
-      {/* Monthly Schedule Table */}
+      {/* Collapsible Monthly Schedule Table */}
       {showMonthlyTable && monthSchedule.length > 0 && (
         <section className="prayer-panel">
           <div className="prayer-panel-head">

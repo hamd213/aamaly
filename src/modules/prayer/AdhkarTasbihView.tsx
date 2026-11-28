@@ -226,14 +226,14 @@ export default function AdhkarTasbihView({
           )}
         </div>
 
-        <div className="prayer-cat-strip" role="tablist" aria-label="أقسام الأذكار">
+        <div className="mushaf-underline-tabs" role="tablist" aria-label="أقسام الأذكار">
           {ADHKAR_CATEGORIES.map(cat => (
             <button
               key={cat.id}
               type="button"
               role="tab"
               aria-selected={category === cat.id}
-              className={`prayer-seg-btn ${category === cat.id ? 'is-active' : ''}`}
+              className={`mushaf-utab ${category === cat.id ? 'is-active' : ''}`}
               onClick={() => setCategory(cat.id)}
             >
               {cat.labelAr}

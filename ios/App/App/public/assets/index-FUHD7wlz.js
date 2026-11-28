@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-DpaWB--F.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-CXV36SBF.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-DnfQNPrF.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-CXV36SBF.css"])))=>i.map(i=>d[i]);
 import { i as __toESM, t as __commonJSMin } from "./rolldown-runtime-BtDSRbSq.js";
 // \0vite/modulepreload-polyfill.js
 (function polyfill() {
@@ -37508,7 +37508,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // node_modules/@capacitor/geolocation/dist/esm/index.js
-var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-yhUOh2IP.js").then((m) => new m.GeolocationWeb()), []) });
+var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-DCDktsRH.js").then((m) => new m.GeolocationWeb()), []) });
 f();
 // node_modules/lucide-react/dist/esm/shared/src/utils.js
 /**
@@ -37586,6 +37586,41 @@ var Activity = createLucideIcon("Activity", [["path", {
 	d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
 	key: "169zse"
 }]]);
+// node_modules/lucide-react/dist/esm/icons/alarm-clock.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var AlarmClock = createLucideIcon("AlarmClock", [
+	["circle", {
+		cx: "12",
+		cy: "13",
+		r: "8",
+		key: "3y4lt7"
+	}],
+	["path", {
+		d: "M12 9v4l2 2",
+		key: "1c63tq"
+	}],
+	["path", {
+		d: "M5 3 2 6",
+		key: "18tl5t"
+	}],
+	["path", {
+		d: "m22 6-3-3",
+		key: "1opdir"
+	}],
+	["path", {
+		d: "M6.38 18.7 4 21",
+		key: "17xu3x"
+	}],
+	["path", {
+		d: "M17.64 18.67 20 21",
+		key: "kv2oe2"
+	}]
+]);
 // node_modules/lucide-react/dist/esm/icons/arrow-down-left.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -37625,6 +37660,31 @@ var ArrowLeftRight = createLucideIcon("ArrowLeftRight", [
 		key: "h6l3hr"
 	}]
 ]);
+// node_modules/lucide-react/dist/esm/icons/arrow-up-down.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ArrowUpDown = createLucideIcon("ArrowUpDown", [
+	["path", {
+		d: "m21 16-4 4-4-4",
+		key: "f6ql7i"
+	}],
+	["path", {
+		d: "M17 20V4",
+		key: "1ejh1v"
+	}],
+	["path", {
+		d: "m3 8 4-4 4 4",
+		key: "11wl7u"
+	}],
+	["path", {
+		d: "M7 4v16",
+		key: "1glfcx"
+	}]
+]);
 // node_modules/lucide-react/dist/esm/icons/arrow-up-left.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -37639,6 +37699,39 @@ var ArrowUpLeft = createLucideIcon("ArrowUpLeft", [["path", {
 	d: "M17 17 7 7",
 	key: "2786uv"
 }]]);
+// node_modules/lucide-react/dist/esm/icons/audio-lines.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var AudioLines = createLucideIcon("AudioLines", [
+	["path", {
+		d: "M2 10v3",
+		key: "1fnikh"
+	}],
+	["path", {
+		d: "M6 6v11",
+		key: "11sgs0"
+	}],
+	["path", {
+		d: "M10 3v18",
+		key: "yhl04a"
+	}],
+	["path", {
+		d: "M14 8v7",
+		key: "3a1oy3"
+	}],
+	["path", {
+		d: "M18 5v13",
+		key: "123xd1"
+	}],
+	["path", {
+		d: "M22 10v3",
+		key: "154ddg"
+	}]
+]);
 // node_modules/lucide-react/dist/esm/icons/banknote.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -38061,6 +38154,22 @@ var Compass = createLucideIcon("Compass", [["path", {
 	cy: "12",
 	r: "10",
 	key: "1mglay"
+}]]);
+// node_modules/lucide-react/dist/esm/icons/contrast.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Contrast = createLucideIcon("Contrast", [["circle", {
+	cx: "12",
+	cy: "12",
+	r: "10",
+	key: "1mglay"
+}], ["path", {
+	d: "M12 18a6 6 0 0 0 0-12v12z",
+	key: "j4l70d"
 }]]);
 // node_modules/lucide-react/dist/esm/icons/copy.js
 /**
@@ -38772,20 +38881,6 @@ var RotateCcw = createLucideIcon("RotateCcw", [["path", {
 	d: "M3 3v5h5",
 	key: "1xhq8a"
 }]]);
-// node_modules/lucide-react/dist/esm/icons/rotate-cw.js
-/**
-* @license lucide-react v0.468.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var RotateCw = createLucideIcon("RotateCw", [["path", {
-	d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
-	key: "1p45f6"
-}], ["path", {
-	d: "M21 3v5h-5",
-	key: "1q7to0"
-}]]);
 // node_modules/lucide-react/dist/esm/icons/save.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -38920,6 +39015,40 @@ var ShieldCheck = createLucideIcon("ShieldCheck", [["path", {
 }], ["path", {
 	d: "m9 12 2 2 4-4",
 	key: "dzmm74"
+}]]);
+// node_modules/lucide-react/dist/esm/icons/skip-back.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var SkipBack = createLucideIcon("SkipBack", [["polygon", {
+	points: "19 20 9 12 19 4 19 20",
+	key: "o2sva"
+}], ["line", {
+	x1: "5",
+	x2: "5",
+	y1: "19",
+	y2: "5",
+	key: "1ocqjk"
+}]]);
+// node_modules/lucide-react/dist/esm/icons/skip-forward.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var SkipForward = createLucideIcon("SkipForward", [["polygon", {
+	points: "5 4 15 12 5 20 5 4",
+	key: "16p6eg"
+}], ["line", {
+	x1: "19",
+	x2: "19",
+	y1: "5",
+	y2: "19",
+	key: "futhcm"
 }]]);
 // node_modules/lucide-react/dist/esm/icons/sliders-horizontal.js
 /**
@@ -39245,6 +39374,33 @@ var Trash2 = createLucideIcon("Trash2", [
 		y1: "11",
 		y2: "17",
 		key: "xtxkd"
+	}]
+]);
+// node_modules/lucide-react/dist/esm/icons/type.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Type = createLucideIcon("Type", [
+	["polyline", {
+		points: "4 7 4 4 20 4 20 7",
+		key: "1nosan"
+	}],
+	["line", {
+		x1: "9",
+		x2: "15",
+		y1: "20",
+		y2: "20",
+		key: "swin9y"
+	}],
+	["line", {
+		x1: "12",
+		x2: "12",
+		y1: "4",
+		y2: "20",
+		key: "1tx1rr"
 	}]
 ]);
 // node_modules/lucide-react/dist/esm/icons/user-plus.js
@@ -40773,7 +40929,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-uLMoVRIu.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-CbEoAoZu.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/domain/prayer/notifications-service.ts
 var PRAYER_NOTIF_ID_BASE = 71e3;
 var PRAYER_NOTIF_ID_MAX = 71999;
@@ -41006,98 +41162,141 @@ function PrayerTimesView({ now, settings, today, tomorrow, monthSchedule, loadin
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "prayer-stack",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "prayer-welcome",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prayer-welcome-copy",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "prayer-kicker",
-							children: "مساحة للسكينة والطمأنينة"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "الصلاة والعبادات" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "مواقيت يومك، والمصحف، والأذكار، والتفسير، والمتابعة في مكان واحد بهوية أعمالي." }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prayer-location",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "prayer-hero-unified",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+						className: "prayer-hero-star",
+						viewBox: "0 0 120 120",
+						fill: "none",
+						"aria-hidden": "true",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								x: "26",
+								y: "26",
+								width: "68",
+								height: "68",
+								stroke: "currentColor",
+								strokeWidth: "2"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								x: "26",
+								y: "26",
+								width: "68",
+								height: "68",
+								transform: "rotate(45 60 60)",
+								stroke: "currentColor",
+								strokeWidth: "2"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								x: "38",
+								y: "38",
+								width: "44",
+								height: "44",
+								stroke: "currentColor",
+								strokeWidth: "1.5"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+								x: "38",
+								y: "38",
+								width: "44",
+								height: "44",
+								transform: "rotate(45 60 60)",
+								stroke: "currentColor",
+								strokeWidth: "1.5"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "prayer-hero-grid",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "prayer-hero-right",
 							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, { size: 14 }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: settings.cityNameAr }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									"aria-hidden": "true",
-									children: "·"
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "الصلاة والعبادات" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "prayer-hero-meta-line",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarDays, { size: 14 }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: today?.hijriDate || "التاريخ الهجري" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											"aria-hidden": "true",
+											children: "·"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: currentMethodLabel })
+									]
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: today?.source === "offline-adhan" ? "حساب فلكي محلي" : "محدّث" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "prayer-hero-meta-line",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, { size: 14 }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: settings.cityNameAr }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											"aria-hidden": "true",
+											children: "·"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: today?.source === "offline-adhan" ? "حساب محلي" : "محدّث" })
+									]
+								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
+									className: "prayer-hero-locate-btn",
 									onClick: onLocateGps,
 									disabled: locating,
-									"aria-label": "تحديد موقعي الحالي",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { size: 14 }), locating ? "جارٍ التحديد..." : "تحديث الموقع"]
+									"aria-label": "تحديث الموقع الجغرافي",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: locating ? "جارٍ التحديد..." : "تحديث الموقع" })]
 								})
 							]
-						})
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prayer-welcome-meta",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "prayer-ornament",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "۞" })
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-hijri-date",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarDays, { size: 15 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: today?.hijriDate || "التاريخ الهجري" })]
-					})]
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "prayer-next-card",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prayer-next-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock3, { size: 15 }), "موعد الصلاة القادمة"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "prayer-live-dot",
-						children: ["الوقت الآن · ", now.toLocaleTimeString("ar-KW", {
-							hour: "2-digit",
-							minute: "2-digit"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "prayer-hero-left",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "prayer-hero-upnext",
+								children: "موعد الصلاة القادمة"
+							}), loading && !today ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+								className: "prayer-hero-prayer-name",
+								children: "…"
+							}) : nextPrayer ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+									className: "prayer-hero-prayer-name",
+									children: nextPrayer.entry.ar
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "prayer-hero-prayer-sub",
+									children: [
+										nextPrayer.isTomorrow ? "غدًا" : "اليوم",
+										" · ",
+										nextPrayer.entry.time
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "prayer-hero-rem-label",
+									children: "الوقت المتبقي للأذان"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
+									className: "prayer-hero-countdown-str",
+									children: [
+										remaining[0],
+										" : ",
+										remaining[1],
+										" : ",
+										remaining[2]
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "prayer-hero-countdown-units",
+									children: "(ساعة، دقيقة، ثانية)"
+								})
+							] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "prayer-hero-prayer-sub",
+								children: "لا تتوفر بيانات"
+							})]
 						})]
-					})]
-				}), loading && !today ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prayer-loading",
-					children: "جارٍ تحميل مواقيت الصلاة…"
-				}) : nextPrayer ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prayer-next-main",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-next-prayer",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prayer-next-label",
-								children: "استعد للقاء"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: nextPrayer.entry.ar }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
-								nextPrayer.isTomorrow ? "غدًا" : "اليوم",
-								" · ",
-								nextPrayer.entry.time
-							] })
-						]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-countdown",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "الوقت المتبقي للأذان" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: remaining.map((part, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prayer-count-unit",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: part }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: [
-								"ساعة",
-								"دقيقة",
-								"ثانية"
-							][idx] })]
-						}, idx)) })]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prayer-progress",
-					"aria-label": `نسبة انقضاء الوقت بين الصلاتين ${nextPrayer.progressPercent}%`,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: `${nextPrayer.progressPercent}%` } })
-				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prayer-loading",
-					children: "لا تتوفر بيانات الصلاة حاليًا."
-				})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "prayer-hero-progress",
+						"aria-label": `نسبة انقضاء الوقت بين الصلاتين ${nextPrayer?.progressPercent ?? 0}%`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: `${nextPrayer?.progressPercent ?? 0}%` } })
+					})
+				]
 			}),
 			error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "prayer-error",
@@ -41109,26 +41308,22 @@ function PrayerTimesView({ now, settings, today, tomorrow, monthSchedule, loadin
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prayer-inline-actions",
+				className: "prayer-inline-actions is-three-up",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: `prayer-action-btn ${showSettings ? "is-active" : ""}`,
 						onClick: () => setShowSettings((v) => !v),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Settings2, { size: 15 }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "المدينة وطريقة الحساب" }),
-							showSettings ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { size: 14 })
-						]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "المدينة وطريقة الحساب" })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: `prayer-action-btn ${showNotifications ? "is-active" : ""}`,
 						onClick: () => setShowNotifications((v) => !v),
 						children: [
-							settings.notifications.enabled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { size: 15 }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: settings.notifications.enabled ? "تنبيهات الأذان (مفعّلة)" : "تنبيهات الأذان" }),
-							showNotifications ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { size: 14 })
+							settings.notifications.enabled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { size: 14 }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تنبيهات الأذان" }),
+							showNotifications ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { size: 13 })
 						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -41136,9 +41331,9 @@ function PrayerTimesView({ now, settings, today, tomorrow, monthSchedule, loadin
 						className: `prayer-action-btn ${showMonthlyTable ? "is-active" : ""}`,
 						onClick: () => setShowMonthlyTable((v) => !v),
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarDays, { size: 15 }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarDays, { size: 14 }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "الجدول الشهري" }),
-							showMonthlyTable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { size: 14 })
+							showMonthlyTable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { size: 13 })
 						]
 					})
 				]
@@ -41226,41 +41421,38 @@ function PrayerTimesView({ now, settings, today, tomorrow, monthSchedule, loadin
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-adjustments",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "prayer-sub-label",
-							children: "التعديل اليدوي بالدقائق (±60 دقيقة)"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "prayer-adjustments-grid",
-							children: [
-								"Fajr",
-								"Sunrise",
-								"Dhuhr",
-								"Asr",
-								"Maghrib",
-								"Isha"
-							].map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-								className: "prayer-adj-item",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: PRAYER_LABELS_AR[key] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "number",
-									min: -60,
-									max: 60,
-									value: settings.adjustments[key] || 0,
-									onChange: (e) => {
-										const val = Math.max(-60, Math.min(60, Number(e.target.value) || 0));
-										onUpdateSettings((prev) => ({
-											...prev,
-											adjustments: {
-												...prev.adjustments,
-												[key]: val
-											}
-										}));
-									}
-								})]
-							}, key))
-						})]
-					})
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "prayer-sub-label",
+						children: "التعديل اليدوي بالدقائق (±60 دقيقة)"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "prayer-adjustments-grid",
+						children: [
+							"Fajr",
+							"Sunrise",
+							"Dhuhr",
+							"Asr",
+							"Maghrib",
+							"Isha"
+						].map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "prayer-adj-item",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: PRAYER_LABELS_AR[key] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "number",
+								min: -60,
+								max: 60,
+								value: settings.adjustments[key] || 0,
+								onChange: (e) => {
+									const val = Math.max(-60, Math.min(60, Number(e.target.value) || 0));
+									onUpdateSettings((prev) => ({
+										...prev,
+										adjustments: {
+											...prev.adjustments,
+											[key]: val
+										}
+									}));
+								}
+							})]
+						}, key))
+					})] })
 				]
 			}),
 			showNotifications && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -41399,62 +41591,70 @@ function PrayerTimesView({ now, settings, today, tomorrow, monthSchedule, loadin
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "prayer-honest-note",
-						children: "ملاحظة نظام iOS: يحدّ نظام iOS صوت الإشعار المحلي بـ 30 ثانية كحد أقصى ويلتزم بمفتاح الوضع الصامت ومستوى صوت الجهاز؛ وتجاوز الوضع الصامت يتطلب صلاحية «التنبيهات الحرجة» التي تشترط موافقة خاصة من Apple."
+						children: "ملاحظة نظام iOS: يحدّ نظام iOS صوت الإشعار المحلي بـ 30 ثانية كحد أقصى ويلتزم بمفتاح الوضع الصامت ومستوى صوت الجهاز؛ وتجاوز الوضع الصامت يتطلب صلاحية «التنبيهات الحرجة» بموافقة خاصة من Apple."
 					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prayer-section-heading",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مواعيد اليوم" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "الصلوات الخمس والشروق" })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "prayer-date",
-					children: today?.gregorianLabel || now.toLocaleDateString("ar-KW", {
-						weekday: "long",
-						day: "numeric",
-						month: "long"
-					})
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "prayer-times-list prayer-times-six",
-				children: (today?.entries || []).map((entry) => {
-					const Icon = ICON_BY_PRAYER[entry.key];
-					const isNext = nextPrayer?.entry.key === entry.key && !nextPrayer.isTomorrow;
-					const isPassed = entry.time !== "--:--" && atTime(now, entry.time).getTime() < now.getTime();
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-						className: `prayer-time-row ${isNext ? "is-next" : ""} ${isPassed ? "is-passed" : ""} ${!entry.isFardh ? "is-sunnah-marker" : ""}`,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prayer-time-icon",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { size: 20 })
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "prayer-time-copy",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: entry.ar }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: isNext ? "الصلاة التالية" : !entry.isFardh ? "وقت شروق الشمس" : isPassed ? "مضى وقت الأذان" : "ضمن مواقيت اليوم" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: entry.time }),
-							isNext && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prayer-current-mark",
-								children: "القادمة"
-							})
-						]
-					}, entry.key);
-				})
-			}),
-			today && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prayer-night-strip",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "منتصف الليل الشرعي" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: today.midnight })] }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "بداية الثلث الأخير من الليل" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: today.lastThird })] }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "طريقة الحساب" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: currentMethodLabel })] })
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "prayer-tool-section",
+				className: "prayer-panel prayer-panel-flush",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "prayer-panel-body",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "prayer-panel-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "مواعيد اليوم" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "prayer-meta-inline",
+							children: today?.gregorianLabel || now.toLocaleDateString("ar-KW", {
+								weekday: "long",
+								day: "numeric",
+								month: "long"
+							})
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "prayer-times-grid-v2",
+						children: (today?.entries || []).map((entry) => {
+							const Icon = ICON_BY_PRAYER[entry.key];
+							const isNext = nextPrayer?.entry.key === entry.key && !nextPrayer.isTomorrow;
+							const isPassed = entry.time !== "--:--" && atTime(now, entry.time).getTime() < now.getTime();
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+								className: `prayer-slot-card ${isNext ? "is-next" : ""} ${isPassed ? "is-passed" : ""} ${!entry.isFardh ? "is-sunrise" : ""}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "prayer-slot-right",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: entry.ar }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: isNext ? "الصلاة القادمة" : !entry.isFardh ? "وقت الشروق" : isPassed ? "مضى وقت الأذان" : "ضمن مواقيت اليوم" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "prayer-slot-left",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "prayer-slot-icon",
+										"aria-hidden": "true",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { size: 17 })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+										className: "prayer-slot-time",
+										children: entry.time
+									})]
+								})]
+							}, entry.key);
+						})
+					})]
+				}), today && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "prayer-night-band",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						"منتصف الليل الشرعي · ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: today.midnight }),
+						" · بداية الثلث الأخير من الليل ·",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: today.lastThird })
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "prayer-night-band-method",
+						children: currentMethodLabel
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "prayer-panel",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-section-heading",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "متابعة يومية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "إنجاز الصلوات الخمس" })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
-							className: "prayer-completion-count",
+						className: "prayer-panel-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "إنجاز الصلوات الخمس" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "prayer-count-chip",
 							children: [completedPrayers.length, "/5"]
 						})]
 					}),
@@ -41640,7 +41840,7 @@ var Encoding;
 	Encoding["UTF16"] = "utf16";
 })(Encoding || (Encoding = {}));
 // node_modules/@capacitor/filesystem/dist/esm/index.js
-var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-Bc6q9N1u.js").then((m) => new m.FilesystemWeb()), []) });
+var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-C4oOyXdW.js").then((m) => new m.FilesystemWeb()), []) });
 f();
 // src/domain/prayer/media-storage.ts
 var DB_NAME = "aamaly-prayer-media-db";
@@ -42314,6 +42514,7 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 	const [activeSurah, setActiveSurah] = (0, import_react.useState)(null);
 	const [loadingSurah, setLoadingSurah] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)("");
+	const [showAppearance, setShowAppearance] = (0, import_react.useState)(false);
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
 	const [verseMatches, setVerseMatches] = (0, import_react.useState)([]);
 	const [searchingVerses, setSearchingVerses] = (0, import_react.useState)(false);
@@ -42546,23 +42747,31 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 		className: "prayer-stack",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prayer-cat-strip",
+				className: "mushaf-underline-tabs",
+				role: "tablist",
+				"aria-label": "أقسام المصحف",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: `prayer-seg-btn ${subPanel === "reader" ? "is-active" : ""}`,
+						role: "tab",
+						"aria-selected": subPanel === "reader",
+						className: `mushaf-underline-tab ${subPanel === "reader" ? "is-active" : ""}`,
 						onClick: () => setSubPanel("reader"),
 						children: "المصحف"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: `prayer-seg-btn ${subPanel === "index" ? "is-active" : ""}`,
+						role: "tab",
+						"aria-selected": subPanel === "index",
+						className: `mushaf-underline-tab ${subPanel === "index" ? "is-active" : ""}`,
 						onClick: () => setSubPanel("index"),
-						children: "الفهرس والبحث"
+						children: "الفهرس"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: `prayer-seg-btn ${subPanel === "bookmarks" ? "is-active" : ""}`,
+						role: "tab",
+						"aria-selected": subPanel === "bookmarks",
+						className: `mushaf-underline-tab ${subPanel === "bookmarks" ? "is-active" : ""}`,
 						onClick: () => setSubPanel("bookmarks"),
 						children: [
 							"العلامات (",
@@ -42572,100 +42781,65 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: `prayer-seg-btn ${subPanel === "memorization" ? "is-active" : ""}`,
+						role: "tab",
+						"aria-selected": subPanel === "memorization",
+						className: `mushaf-underline-tab ${subPanel === "memorization" ? "is-active" : ""}`,
 						onClick: () => setSubPanel("memorization"),
-						children: "الحفظ والمراجعة"
+						children: "الحفظ"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: `prayer-seg-btn ${subPanel === "khatma" ? "is-active" : ""}`,
+						role: "tab",
+						"aria-selected": subPanel === "khatma",
+						className: `mushaf-underline-tab ${subPanel === "khatma" ? "is-active" : ""}`,
 						onClick: () => setSubPanel("khatma"),
-						children: "الختمة الشخصية"
+						children: "الختمة"
 					})
 				]
 			}),
-			subPanel === "reader" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "prayer-panel",
+			subPanel === "reader" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "prayer-stack-sm",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mushaf-toolbar",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mushaf-toolbar-group",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-								"aria-label": "اختيار السورة",
-								value: quranState.lastSurah,
-								onChange: (e) => openSurahAt(Number(e.target.value), 1),
-								children: (surahs.length > 0 ? surahs : [{
-									number: quranState.lastSurah,
-									name: activeSurah?.name || `سورة ${quranState.lastSurah}`,
-									numberOfAyahs: 7,
-									englishName: "",
-									revelationType: "Meccan"
-								}]).map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-									value: s.number,
-									children: [
-										s.number,
-										". ",
-										s.name,
-										" (",
-										s.numberOfAyahs,
-										")"
-									]
-								}, s.number))
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-								"aria-label": "شكل المصحف",
-								value: quranState.theme,
-								onChange: (e) => onUpdateQuran((prev) => ({
-									...prev,
-									theme: e.target.value
-								})),
-								children: MUSHAF_THEMES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: t.id,
-									children: t.labelAr
-								}, t.id))
-							})]
+						className: "mushaf-compact-toolbar",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+							className: "mushaf-surah-select",
+							"aria-label": "اختيار السورة",
+							value: quranState.lastSurah,
+							onChange: (e) => openSurahAt(Number(e.target.value), 1),
+							children: (surahs.length > 0 ? surahs : [{
+								number: quranState.lastSurah,
+								name: activeSurah?.name || `سورة ${quranState.lastSurah}`,
+								numberOfAyahs: 7,
+								englishName: "",
+								revelationType: "Meccan"
+							}]).map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+								value: s.number,
+								children: [
+									s.number,
+									". ",
+									s.name,
+									" (",
+									s.numberOfAyahs,
+									")"
+								]
+							}, s.number))
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mushaf-toolbar-group",
+							className: "mushaf-tool-icons",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "prayer-icon-btn",
-									"aria-label": "تصغير الخط",
-									onClick: () => onUpdateQuran((prev) => ({
-										...prev,
-										fontSize: Math.max(18, prev.fontSize - 2)
-									})),
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomOut, { size: 16 })
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mushaf-font-badge",
-									children: quranState.fontSize
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "prayer-icon-btn",
-									"aria-label": "تكبير الخط",
-									onClick: () => onUpdateQuran((prev) => ({
-										...prev,
-										fontSize: Math.min(42, prev.fontSize + 2)
-									})),
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomIn, { size: 16 })
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: `prayer-icon-btn ${quranState.nightMode ? "is-active" : ""}`,
-									"aria-label": "الوضع الليلي للمصحف",
-									onClick: () => onUpdateQuran((prev) => ({
-										...prev,
-										nightMode: !prev.nightMode
-									})),
-									children: quranState.nightMode ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sun, { size: 16 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Moon, { size: 16 })
+									className: `prayer-icon-btn ${autoScroll ? "is-active" : ""}`,
+									"aria-label": autoScroll ? "إيقاف التمرير التلقائي" : "تمرير تلقائي",
+									title: autoScroll ? "إيقاف التمرير التلقائي" : "تمرير تلقائي",
+									onClick: () => setAutoScroll((v) => !v),
+									children: autoScroll ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { size: 16 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { size: 16 })
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: `prayer-icon-btn ${quranState.twoPageSpread ? "is-active" : ""}`,
 									"aria-label": "عرض صفحتين جنبًا إلى جنب",
-									title: "صفحتان جنبًا إلى جنب (iPad / أفقي)",
+									title: "صفحتان جنبًا إلى جنب (iPad)",
 									onClick: () => onUpdateQuran((prev) => ({
 										...prev,
 										twoPageSpread: !prev.twoPageSpread
@@ -42674,176 +42848,218 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: `prayer-soft-btn ${quranState.scrollMode === "horizontal" ? "is-active" : ""}`,
+									className: `prayer-icon-btn ${quranState.scrollMode === "horizontal" ? "is-active" : ""}`,
+									"aria-label": "تبديل التمرير الرأسي والأفقي",
+									title: quranState.scrollMode === "vertical" ? "تمرير رأسي" : "تمرير أفقي",
 									onClick: () => onUpdateQuran((prev) => ({
 										...prev,
 										scrollMode: prev.scrollMode === "vertical" ? "horizontal" : "vertical"
 									})),
-									children: quranState.scrollMode === "vertical" ? "تمرير رأسي" : "تمرير أفقي"
+									children: quranState.scrollMode === "vertical" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowUpDown, { size: 16 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeftRight, { size: 16 })
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: `prayer-soft-btn ${autoScroll ? "is-active" : ""}`,
-									onClick: () => setAutoScroll((v) => !v),
-									children: [autoScroll ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: autoScroll ? "إيقاف التمرير" : "تمرير تلقائي" })]
+									className: `prayer-icon-btn ${quranState.nightMode ? "is-active" : ""}`,
+									"aria-label": "الوضع الليلي للمصحف",
+									title: "الوضع الليلي",
+									onClick: () => onUpdateQuran((prev) => ({
+										...prev,
+										nightMode: !prev.nightMode
+									})),
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Contrast, { size: 16 })
 								}),
-								autoScroll && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									"aria-label": "سرعة التمرير التلقائي",
-									value: scrollSpeed,
-									onChange: (e) => setScrollSpeed(Number(e.target.value)),
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: 1,
-											children: "بطيء"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: 2,
-											children: "متوسط"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: 3,
-											children: "سريع"
-										})
-									]
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: `prayer-icon-btn ${showAppearance ? "is-active" : ""}`,
+									"aria-label": "حجم الخط وشكل المصحف",
+									title: "حجم الخط وشكل المصحف",
+									onClick: () => setShowAppearance((v) => !v),
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Type, { size: 16 })
 								})
 							]
 						})]
 					}),
-					activeSurah && selectedAyahObj && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mushaf-ayah-actions",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-							"الآية المحددة: ",
-							activeSurah.name,
-							" (",
-							selectedAyahObj.numberInSurah,
-							") · صفحة ",
-							selectedAyahObj.page,
-							" · الجزء ",
-							selectedAyahObj.juz
-						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mushaf-ayah-btns",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					(showAppearance || autoScroll) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mushaf-font-drawer",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "mushaf-font-controls",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "prayer-mini-btn",
+										"aria-label": "تصغير الخط",
+										onClick: () => onUpdateQuran((prev) => ({
+											...prev,
+											fontSize: Math.max(18, prev.fontSize - 2)
+										})),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomOut, { size: 14 })
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "mushaf-font-badge",
+										children: quranState.fontSize
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "prayer-mini-btn",
+										"aria-label": "تكبير الخط",
+										onClick: () => onUpdateQuran((prev) => ({
+											...prev,
+											fontSize: Math.min(42, prev.fontSize + 2)
+										})),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomIn, { size: 14 })
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "prayer-cat-strip",
+								children: MUSHAF_THEMES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "prayer-mini-btn",
-									onClick: toggleBookmark,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isSelectedBookmarked ? "إزالة العلامة" : "حفظ علامة" })]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									className: "prayer-mini-btn",
-									onClick: () => onOpenTafsir(activeSurah.number, selectedAyahObj.numberInSurah),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التفسير" })]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									className: "prayer-mini-btn",
-									onClick: () => onOpenAudioSurah(activeSurah.number),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استماع" })]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									className: "prayer-mini-btn",
-									onClick: () => onOpenReelForAyah(activeSurah.number, activeSurah.name, selectedAyahObj.numberInSurah, selectedAyahObj.text),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "بطاقة قرآنية" })]
-								})
-							]
-						})]
+									className: `prayer-mini-btn ${quranState.theme === t.id ? "is-active" : ""}`,
+									onClick: () => onUpdateQuran((prev) => ({
+										...prev,
+										theme: t.id
+									})),
+									children: t.labelAr
+								}, t.id))
+							}),
+							autoScroll && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								"aria-label": "سرعة التمرير التلقائي",
+								className: "mushaf-surah-select",
+								style: { maxWidth: 140 },
+								value: scrollSpeed,
+								onChange: (e) => setScrollSpeed(Number(e.target.value)),
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: 1,
+										children: "سرعة بطيئة"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: 2,
+										children: "سرعة متوسطة"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: 3,
+										children: "سرعة عالية"
+									})
+								]
+							})
+						]
 					}),
 					error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "prayer-error",
 						children: error
 					}),
-					loadingSurah ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "prayer-loading",
-						children: "جارٍ تحميل آيات السورة…"
-					}) : activeSurah ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						ref: readerBoxRef,
-						onTouchStart: handleTouchStart,
-						onTouchMove: handleTouchMove,
-						onTouchEnd: handleTouchEnd,
-						className: `mushaf-surface theme-${quranState.theme} ${quranState.nightMode ? "is-night" : ""} scroll-${quranState.scrollMode} ${quranState.twoPageSpread ? "is-two-page" : ""}`,
-						children: groupedPages.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mushaf-page-frame",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "mushaf-page-header",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeSurah.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-										"الجزء ",
-										group.ayahs[0]?.juz,
-										" · صفحة ",
-										group.pageNumber
-									] })]
-								}),
-								group.ayahs[0]?.numberInSurah === 1 && activeSurah.number !== 1 && activeSurah.number !== 9 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mushaf-basmala",
-									children: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "mushaf-verses-flow",
-									style: { fontSize: `${quranState.fontSize}px` },
-									children: group.ayahs.map((ayah) => {
-										const isSelected = ayah.numberInSurah === selectedAyahNum;
-										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											role: "button",
-											tabIndex: 0,
-											className: `mushaf-ayah-span ${isSelected ? "is-selected" : ""}`,
-											onClick: () => {
-												setSelectedAyahNum(ayah.numberInSurah);
-												onUpdateQuran((prev) => ({
-													...prev,
-													lastSurah: activeSurah.number,
-													lastAyah: ayah.numberInSurah,
-													lastPage: ayah.page
-												}));
-											},
-											onKeyDown: (e) => {
-												if (e.key === "Enter" || e.key === " ") {
-													e.preventDefault();
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+						className: "mushaf-outer-shell",
+						children: loadingSurah ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "prayer-loading",
+							children: "جارٍ تحميل آيات السورة…"
+						}) : activeSurah ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							ref: readerBoxRef,
+							onTouchStart: handleTouchStart,
+							onTouchMove: handleTouchMove,
+							onTouchEnd: handleTouchEnd,
+							className: `mushaf-surface theme-${quranState.theme} ${quranState.nightMode ? "is-night" : ""} scroll-${quranState.scrollMode} ${quranState.twoPageSpread ? "is-two-page" : ""}`,
+							children: groupedPages.map((group, gIdx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "mushaf-page-frame",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "mushaf-page-header",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: activeSurah.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+											"الجزء ",
+											group.ayahs[0]?.juz,
+											" · صفحة ",
+											group.pageNumber
+										] })]
+									}),
+									group.ayahs[0]?.numberInSurah === 1 && activeSurah.number !== 1 && activeSurah.number !== 9 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "mushaf-basmala",
+										children: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "mushaf-verses-flow",
+										style: { fontSize: `${quranState.fontSize}px` },
+										children: group.ayahs.map((ayah) => {
+											const isSelected = ayah.numberInSurah === selectedAyahNum;
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												role: "button",
+												tabIndex: 0,
+												className: `mushaf-ayah-span ${isSelected ? "is-selected" : ""}`,
+												onClick: () => {
 													setSelectedAyahNum(ayah.numberInSurah);
-												}
-											},
-											children: [
-												ayah.text,
-												" ",
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "mushaf-ayah-num",
-													children: [
-														"﴿",
-														ayah.numberInSurah,
-														"﴾"
-													]
-												}),
-												" "
-											]
-										}, ayah.number);
+													onUpdateQuran((prev) => ({
+														...prev,
+														lastSurah: activeSurah.number,
+														lastAyah: ayah.numberInSurah,
+														lastPage: ayah.page
+													}));
+												},
+												onKeyDown: (e) => {
+													if (e.key === "Enter" || e.key === " ") {
+														e.preventDefault();
+														setSelectedAyahNum(ayah.numberInSurah);
+													}
+												},
+												children: [
+													ayah.text,
+													" ",
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+														className: "mushaf-ayah-num",
+														children: [
+															"﴿",
+															ayah.numberInSurah,
+															"﴾"
+														]
+													}),
+													" "
+												]
+											}, ayah.number);
+										})
+									}),
+									gIdx === groupedPages.length - 1 && selectedAyahObj && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "mushaf-ayah-strip",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => onOpenReelForAyah(activeSurah.number, activeSurah.name, selectedAyahObj.numberInSurah, selectedAyahObj.text),
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "بطاقة" })]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => onOpenAudioSurah(activeSurah.number),
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استماع" })]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												onClick: () => onOpenTafsir(activeSurah.number, selectedAyahObj.numberInSurah),
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التفسير" })]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												className: isSelectedBookmarked ? "is-active" : "",
+												onClick: toggleBookmark,
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isSelectedBookmarked ? "محفوظة" : "حفظ علامة" })]
+											})
+										]
 									})
-								})
-							]
-						}, group.pageNumber))
-					}) : null,
+								]
+							}, group.pageNumber))
+						}) : null
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mushaf-nav-footer",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "prayer-soft-btn",
-								disabled: quranState.lastSurah <= 1,
-								onClick: () => openSurahAt(Math.max(1, quranState.lastSurah - 1), 1),
-								children: "السورة السابقة"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prayer-meta-inline",
-								children: "يدعم التكبير باللمس (Pinch to Zoom) وحفظ آخر موضع تلقائيًا"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "prayer-soft-btn",
-								disabled: quranState.lastSurah >= 114,
-								onClick: () => openSurahAt(Math.min(114, quranState.lastSurah + 1), 1),
-								children: "السورة التالية"
-							})
-						]
+						className: "mushaf-nav-pair",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: quranState.lastSurah <= 1,
+							onClick: () => openSurahAt(Math.max(1, quranState.lastSurah - 1), 1),
+							children: "السورة السابقة"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: quranState.lastSurah >= 114,
+							onClick: () => openSurahAt(Math.min(114, quranState.lastSurah + 1), 1),
+							children: "السورة التالية"
+						})]
 					})
 				]
 			}),
@@ -42967,15 +43183,11 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 				className: "prayer-panel",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "prayer-panel-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "العلامات المرجعية للآيات والصفحات" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "العلامات المرجعية للآيات والصفحات" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "prayer-soft-btn",
 						onClick: () => setSubPanel("reader"),
-						children: [
-							"العودة لآخر موضع (",
-							activeSurah?.name || `سورة ${quranState.lastSurah}`,
-							")"
-						]
+						children: "العودة لآخر موضع"
 					})]
 				}), quranState.bookmarks.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "prayer-empty-note",
@@ -43026,7 +43238,7 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 								className: "prayer-field",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "السورة الحالية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "السورة" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 									value: quranState.lastSurah,
 									onChange: (e) => onUpdateQuran((prev) => ({
 										...prev,
@@ -43223,6 +43435,20 @@ function MushafView({ dayKey, quranState, onUpdateQuran, onOpenTafsir, onOpenAud
 	});
 }
 // src/modules/prayer/AudioQuranView.tsx
+var SPEED_STEPS = [
+	.75,
+	1,
+	1.25,
+	1.5,
+	2
+];
+var SLEEP_STEPS = [
+	0,
+	10,
+	15,
+	30,
+	60
+];
 function formatTimeSec(sec) {
 	if (!Number.isFinite(sec) || sec < 0) return "00:00";
 	const m = Math.floor(sec / 60);
@@ -43271,7 +43497,7 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 			setTimingReads(tReads);
 			setDownloads(dls);
 			if (!audioPrefs.selectedReciterId && recs.length > 0) {
-				const preferred = recs.find((r) => /مشاري|العفاسي|الحصري|المنشاوي/.test(r.name)) || recs[0];
+				const preferred = recs.find((r) => /مشاري|العفاسي|البراك|الحصري|المنشاوي/.test(r.name)) || recs[0];
 				onUpdateAudioPrefs((prev) => ({
 					...prev,
 					selectedReciterId: preferred.id,
@@ -43471,12 +43697,26 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 				surahName: activeSurahMeta?.name || `سورة ${activeSurahNum}`
 			}, blob);
 			setDownloads((prev) => [rec, ...prev.filter((d) => d.key !== rec.key)]);
-			setStatusNote(`تم تحميل ${rec.surahName} (${(rec.sizeBytes / 1048576).toFixed(1)} ميجابايت) للاستماع دون إنترنت.`);
+			setStatusNote(`تم تحميل ${rec.surahName} (${(rec.sizeBytes / 1048576).toFixed(1)} ميجابايت) للاستماع أوفلاين.`);
 		} catch {
-			setStatusNote("تعذر تحميل الملف الصوتي حاليًا. تحقق من الاتصال ومساحة الجهاز.");
+			setStatusNote("تعذر تحميل الملف الصوتي حاليًا.");
 		} finally {
 			setDownloadingKey(null);
 		}
+	};
+	const cycleSpeed = () => {
+		const nextRate = SPEED_STEPS[(SPEED_STEPS.indexOf(audioPrefs.playbackRate) + 1) % SPEED_STEPS.length];
+		if (audioRef.current) audioRef.current.playbackRate = nextRate;
+		onUpdateAudioPrefs((prev) => ({
+			...prev,
+			playbackRate: nextRate
+		}));
+	};
+	const cycleSleepTimer = () => {
+		const nextMins = SLEEP_STEPS[(SLEEP_STEPS.indexOf(sleepMinutes) + 1) % SLEEP_STEPS.length];
+		setSleepMinutes(nextMins);
+		setSleepRemainingSec(nextMins * 60);
+		setStatusNote(nextMins > 0 ? `تم ضبط مؤقت النوم على ${nextMins} دقيقة.` : "تم إيقاف مؤقت النوم.");
 	};
 	const handleRemoveDownload = async (key) => {
 		await deleteDownloadedSurah(key);
@@ -43501,6 +43741,7 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 		if (!activeAyahNum || !surahDetail) return null;
 		return surahDetail.ayahs.find((a) => a.numberInSurah === activeAyahNum)?.text || null;
 	}, [activeAyahNum, surahDetail]);
+	const isSelectedReciterFav = Boolean(selectedReciter && audioPrefs.favoriteReciterIds.includes(selectedReciter.id));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "prayer-stack",
 		children: [
@@ -43514,39 +43755,46 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 				onPlay: () => setIsPlaying(true)
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "prayer-panel audio-player-panel",
+				className: "audio-espresso-player",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prayer-panel-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: activeSurahMeta?.name || `سورة ${activeSurahNum}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "prayer-meta-inline",
-							children: [
+						className: "audio-player-top",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "audio-player-title",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: activeSurahMeta?.name || `سورة ${activeSurahNum}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 								selectedReciter?.name || "اختر قارئًا",
 								selectedMoshaf ? ` · ${selectedMoshaf.name}` : "",
-								isCurrentDownloaded ? " · محفوظة أوفلاين" : ""
-							]
-						})] }), selectedReciter && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: `prayer-icon-btn ${audioPrefs.favoriteReciterIds.includes(selectedReciter.id) ? "is-active" : ""}`,
-							"aria-label": "إضافة القارئ للمفضلة",
-							onClick: () => onUpdateAudioPrefs((prev) => ({
-								...prev,
-								favoriteReciterIds: prev.favoriteReciterIds.includes(selectedReciter.id) ? prev.favoriteReciterIds.filter((id) => id !== selectedReciter.id) : [...prev.favoriteReciterIds, selectedReciter.id]
-							})),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 16 })
+								isCurrentDownloaded ? " · أوفلاين" : ""
+							] })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "audio-player-top-actions",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: `audio-dark-icon-btn ${isCurrentDownloaded ? "is-active" : ""}`,
+								"aria-label": "تحميل السورة للاستماع دون إنترنت",
+								disabled: downloadingKey === downloadKey || isCurrentDownloaded,
+								onClick: handleDownloadCurrent,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { size: 17 })
+							}), selectedReciter && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: `audio-dark-icon-btn ${isSelectedReciterFav ? "is-active" : ""}`,
+								"aria-label": "إضافة القارئ للمفضلة",
+								onClick: () => onUpdateAudioPrefs((prev) => ({
+									...prev,
+									favoriteReciterIds: isSelectedReciterFav ? prev.favoriteReciterIds.filter((id) => id !== selectedReciter.id) : [...prev.favoriteReciterIds, selectedReciter.id]
+								})),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 17 })
+							})]
 						})]
 					}),
 					activeAyahText && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "audio-ayah-sync-box",
 						"aria-live": "polite",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "prayer-sub-label",
-							children: [
-								"الآية المتلوة الآن (",
-								activeAyahNum,
-								")"
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: activeAyahText })]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+							"الآية المتلوة الآن (",
+							activeAyahNum,
+							")"
+						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: activeAyahText })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "audio-scrubber",
@@ -43568,123 +43816,62 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "audio-controls-row",
+						className: "audio-transport-row",
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "prayer-icon-btn",
-								"aria-label": "تأخير 10 ثوانٍ",
-								onClick: () => {
-									if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
-								},
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { size: 16 })
-							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
-								className: "prayer-primary-btn audio-play-btn",
-								onClick: togglePlay,
-								children: [isPlaying ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { size: 18 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { size: 18 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isPlaying ? "إيقاف مؤقت" : "تشغيل التلاوة" })]
+								className: `audio-transport-btn ${audioPrefs.playbackRate !== 1 ? "is-active" : ""}`,
+								"aria-label": "تغيير سرعة التشغيل",
+								onClick: cycleSpeed,
+								children: [audioPrefs.playbackRate.toFixed(audioPrefs.playbackRate % 1 === 0 ? 1 : 2), "x"]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "prayer-icon-btn",
+								className: "audio-transport-btn",
 								"aria-label": "تقديم 10 ثوانٍ",
 								onClick: () => {
 									if (audioRef.current) audioRef.current.currentTime = Math.min(duration || 0, audioRef.current.currentTime + 10);
 								},
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { size: 16 })
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkipForward, { size: 20 })
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: `prayer-soft-btn ${repeatMode !== "none" ? "is-active" : ""}`,
+								className: "audio-play-circle",
+								"aria-label": isPlaying ? "إيقاف مؤقت" : "تشغيل التلاوة",
+								onClick: togglePlay,
+								children: isPlaying ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { size: 24 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { size: 24 })
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "audio-transport-btn",
+								"aria-label": "تأخير 10 ثوانٍ",
+								onClick: () => {
+									if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
+								},
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkipBack, { size: 20 })
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: `audio-transport-btn ${repeatMode !== "none" ? "is-active" : ""}`,
+								"aria-label": "وضع التكرار",
+								title: repeatMode === "surah" ? "تكرار السورة" : repeatMode === "ayah" ? "تكرار الآية" : "بدون تكرار",
 								onClick: () => setRepeatMode((m) => m === "none" ? "surah" : m === "surah" && ayahTimings.length > 0 ? "ayah" : "none"),
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Repeat, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: repeatMode === "surah" ? "تكرار السورة" : repeatMode === "ayah" ? "تكرار الآية" : "بدون تكرار" })]
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Repeat, { size: 18 })
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"aria-label": "سرعة التشغيل",
-								value: audioPrefs.playbackRate,
-								onChange: (e) => {
-									const rate = Number(e.target.value);
-									if (audioRef.current) audioRef.current.playbackRate = rate;
-									onUpdateAudioPrefs((prev) => ({
-										...prev,
-										playbackRate: rate
-									}));
-								},
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: .75,
-										children: "0.75x"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 1,
-										children: "1.0x"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 1.25,
-										children: "1.25x"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 1.5,
-										children: "1.5x"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 2,
-										children: "2.0x"
-									})
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"aria-label": "مؤقت النوم",
-								value: sleepMinutes,
-								onChange: (e) => {
-									const mins = Number(e.target.value);
-									setSleepMinutes(mins);
-									setSleepRemainingSec(mins * 60);
-								},
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 0,
-										children: "مؤقت النوم: إيقاف"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 10,
-										children: "10 دقائق"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 15,
-										children: "15 دقيقة"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 30,
-										children: "30 دقيقة"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: 60,
-										children: "60 دقيقة"
-									})
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "prayer-soft-btn",
-								disabled: downloadingKey === downloadKey || isCurrentDownloaded,
-								onClick: handleDownloadCurrent,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isCurrentDownloaded ? "محفوظة" : downloadingKey === downloadKey ? "جارٍ التحميل..." : "تحميل أوفلاين" })]
+								className: `audio-transport-btn ${sleepRemainingSec > 0 ? "is-active" : ""}`,
+								"aria-label": "مؤقت النوم",
+								title: sleepRemainingSec > 0 ? `يتوقف بعد ${formatTimeSec(sleepRemainingSec)}` : "مؤقت النوم",
+								onClick: cycleSleepTimer,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlarmClock, { size: 18 })
 							})
 						]
 					}),
-					sleepRemainingSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					(sleepRemainingSec > 0 || statusNote) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "prayer-meta-inline",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { size: 13 }),
-							" سيتوقف الصوت تلقائيًا بعد ",
-							formatTimeSec(sleepRemainingSec)
-						]
-					}),
-					statusNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "prayer-status-text",
-						children: statusNote
+						style: { color: "#d9cec2" },
+						children: sleepRemainingSec > 0 ? `مؤقت النوم: ${formatTimeSec(sleepRemainingSec)}` : statusNote
 					})
 				]
 			}),
@@ -43692,50 +43879,36 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 				className: "prayer-error",
 				children: error
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-				className: "prayer-panel",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prayer-form-grid",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "prayer-field",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "اختيار السورة" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-							value: activeSurahNum,
-							onChange: (e) => setActiveSurahNum(Number(e.target.value)),
-							children: surahs.map((s) => {
-								const available = !selectedMoshaf || selectedMoshaf.surah_list.includes(s.number);
-								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-									value: s.number,
-									disabled: !available,
-									children: [
-										s.number,
-										". ",
-										s.name,
-										" ",
-										!available ? "(غير متوفرة لهذه الرواية)" : ""
-									]
-								}, s.number);
-							})
-						})]
-					}), selectedReciter && selectedReciter.moshaf.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "prayer-field",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "المصحف والرواية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-							value: selectedMoshaf?.id || "",
-							onChange: (e) => onUpdateAudioPrefs((prev) => ({
-								...prev,
-								selectedMoshafId: Number(e.target.value)
-							})),
-							children: selectedReciter.moshaf.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-								value: m.id,
-								children: [
-									m.name,
-									" (",
-									m.surah_total,
-									" سورة)"
-								]
-							}, m.id))
-						})]
-					})]
-				})
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "audio-selectors-pair",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					"aria-label": "اختيار السورة",
+					value: activeSurahNum,
+					onChange: (e) => setActiveSurahNum(Number(e.target.value)),
+					children: surahs.map((s) => {
+						const available = !selectedMoshaf || selectedMoshaf.surah_list.includes(s.number);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							value: s.number,
+							disabled: !available,
+							children: [
+								s.number,
+								". ",
+								s.name
+							]
+						}, s.number);
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					"aria-label": "اختيار الرواية والمصحف",
+					value: selectedMoshaf?.id || "",
+					onChange: (e) => onUpdateAudioPrefs((prev) => ({
+						...prev,
+						selectedMoshafId: Number(e.target.value)
+					})),
+					children: (selectedReciter?.moshaf || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: m.id,
+						children: m.name
+					}, m.id))
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "prayer-panel",
@@ -43748,9 +43921,9 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 							" قارئًا)"
 						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							className: `prayer-soft-btn ${showFavoritesOnly ? "is-active" : ""}`,
+							className: `prayer-mini-btn ${showFavoritesOnly ? "is-active" : ""}`,
 							onClick: () => setShowFavoritesOnly((v) => !v),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 13 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 								"المفضلة (",
 								audioPrefs.favoriteReciterIds.length,
 								")"
@@ -43761,7 +43934,7 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 						className: "prayer-search-row",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							type: "search",
-							placeholder: "ابحث باسم القارئ (مثال: الحصري، المنشاوي، العفاسي، السديس)...",
+							placeholder: "ابحث باسم القارئ... مثال الحصري، العفاسي",
 							value: reciterSearch,
 							onChange: (e) => setReciterSearch(e.target.value)
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
@@ -43804,12 +43977,12 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 						className: "prayer-loading",
 						children: "جارٍ تحميل قائمة القراء…"
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "prayer-reciter-grid",
+						className: "prayer-reciter-list",
 						children: filteredReciters.map((reciter) => {
 							const isSelected = selectedReciter?.id === reciter.id;
 							const isFav = audioPrefs.favoriteReciterIds.includes(reciter.id);
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: `prayer-reciter-card ${isSelected ? "is-active" : ""}`,
+								className: `prayer-reciter-row ${isSelected ? "is-active" : ""}`,
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									className: "prayer-reciter-pick",
@@ -43818,23 +43991,29 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 										selectedReciterId: reciter.id,
 										selectedMoshafId: reciter.moshaf[0]?.id ?? null
 									})),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { size: 16 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: reciter.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: reciter.moshaf[0]?.name || "" })] })]
+									children: [isSelected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AudioLines, { size: 18 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { size: 17 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: reciter.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: reciter.moshaf[0]?.name || "" })] })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: `prayer-mini-btn ${isFav ? "is-fav" : ""}`,
+									className: `prayer-icon-btn ${isFav ? "is-active" : ""}`,
+									style: {
+										width: 38,
+										height: 38,
+										minWidth: 38,
+										minHeight: 38
+									},
 									"aria-label": "تفضيل القارئ",
 									onClick: () => onUpdateAudioPrefs((prev) => ({
 										...prev,
 										favoriteReciterIds: isFav ? prev.favoriteReciterIds.filter((id) => id !== reciter.id) : [...prev.favoriteReciterIds, reciter.id]
 									})),
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 13 })
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Heart, { size: 15 })
 								})]
 							}, reciter.id);
 						})
 					})
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			downloads.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "prayer-panel",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "prayer-panel-head",
@@ -43843,10 +44022,7 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 						downloads.length,
 						")"
 					] })
-				}), downloads.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "prayer-empty-note",
-					children: "لم تحمّل أي سورة بعد. اختر أي قارئ وسورة ثم اضغط «تحميل أوفلاين»."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "prayer-simple-list",
 					children: downloads.map((dl) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "prayer-list-row",
@@ -43865,7 +44041,7 @@ function AudioQuranView({ audioPrefs, initialSurahNumber, onUpdateAudioPrefs }) 
 								dl.surahName,
 								" — ",
 								dl.reciterName
-							] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [(dl.sizeBytes / 1048576).toFixed(1), " ميجابايت · متاح دون إنترنت"] })]
+							] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [(dl.sizeBytes / 1048576).toFixed(1), " ميجابايت · أوفلاين"] })]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "prayer-mini-btn danger",
@@ -44627,14 +44803,14 @@ function AdhkarTasbihView({ adhkarCountsToday, customAdhkar, voiceRecordings, ta
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prayer-cat-strip",
+					className: "mushaf-underline-tabs",
 					role: "tablist",
 					"aria-label": "أقسام الأذكار",
 					children: ADHKAR_CATEGORIES.map((cat) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						role: "tab",
 						"aria-selected": category === cat.id,
-						className: `prayer-seg-btn ${category === cat.id ? "is-active" : ""}`,
+						className: `mushaf-utab ${category === cat.id ? "is-active" : ""}`,
 						onClick: () => setCategory(cat.id),
 						children: cat.labelAr
 					}, cat.id))
@@ -44846,37 +45022,37 @@ function AdhkarTasbihView({ adhkarCountsToday, customAdhkar, voiceRecordings, ta
 }
 // src/modules/prayer/RadiosReelsView.tsx
 var REEL_TEMPLATES = {
-	emerald: {
-		labelAr: "زمردي أعمالي",
-		bgTop: "#0F3329",
-		bgBottom: "#086353",
+	espresso: {
+		labelAr: "أعمالي الداكن",
+		bgTop: "#2D2622",
+		bgBottom: "#1C1714",
 		text: "#FFFFFF",
-		accent: "#F4D28B",
-		frame: "rgba(244, 210, 139, 0.35)"
+		accent: "#C8AB86",
+		frame: "rgba(200, 171, 134, 0.35)"
+	},
+	parchment: {
+		labelAr: "رقّ عاجي دافئ",
+		bgTop: "#FBF7EE",
+		bgBottom: "#EFE6D8",
+		text: "#2A2421",
+		accent: "#7D644B",
+		frame: "rgba(125, 100, 75, 0.28)"
 	},
 	midnight_gold: {
 		labelAr: "ليلي ذهبي",
-		bgTop: "#131720",
-		bgBottom: "#1F2937",
-		text: "#F9FAFB",
-		accent: "#E2B45C",
-		frame: "rgba(226, 180, 92, 0.35)"
-	},
-	parchment: {
-		labelAr: "رقّ كلاسيكي",
-		bgTop: "#FAF5E8",
-		bgBottom: "#EFE4CA",
-		text: "#221E18",
-		accent: "#0A6E5C",
-		frame: "rgba(10, 110, 92, 0.25)"
+		bgTop: "#161413",
+		bgBottom: "#26211E",
+		text: "#FAF7F2",
+		accent: "#DFC199",
+		frame: "rgba(223, 193, 153, 0.35)"
 	},
 	dawn: {
 		labelAr: "فجر هادئ",
-		bgTop: "#1E3A5F",
-		bgBottom: "#2B5876",
+		bgTop: "#243140",
+		bgBottom: "#35495E",
 		text: "#FFFFFF",
-		accent: "#F7D794",
-		frame: "rgba(247, 215, 148, 0.35)"
+		accent: "#E8D1AD",
+		frame: "rgba(232, 209, 173, 0.35)"
 	}
 };
 var RATIO_DIMS = {
@@ -44928,7 +45104,7 @@ function RadiosReelsView({ audioPrefs, reelSeed, onUpdateAudioPrefs }) {
 	const [reelText, setReelText] = (0, import_react.useState)(reelSeed?.ayahText || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ");
 	const [includeTafsir, setIncludeTafsir] = (0, import_react.useState)(false);
 	const [shortTafsir, setShortTafsir] = (0, import_react.useState)("");
-	const [template, setTemplate] = (0, import_react.useState)("emerald");
+	const [template, setTemplate] = (0, import_react.useState)("espresso");
 	const [ratio, setRatio] = (0, import_react.useState)("9:16");
 	const [fontSize, setFontSize] = (0, import_react.useState)(52);
 	const [exportStatus, setExportStatus] = (0, import_react.useState)("");
@@ -45166,10 +45342,14 @@ function RadiosReelsView({ audioPrefs, reelSeed, onUpdateAudioPrefs }) {
 				}
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prayer-cat-strip",
+				className: "mushaf-underline-tabs",
+				role: "tablist",
+				"aria-label": "الإذاعات والبطاقات",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
-					className: `prayer-seg-btn ${section === "radios" ? "is-active" : ""}`,
+					role: "tab",
+					"aria-selected": section === "radios",
+					className: `mushaf-utab ${section === "radios" ? "is-active" : ""}`,
 					onClick: () => setSection("radios"),
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { size: 14 }),
@@ -45179,17 +45359,47 @@ function RadiosReelsView({ audioPrefs, reelSeed, onUpdateAudioPrefs }) {
 					]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
-					className: `prayer-seg-btn ${section === "reels" ? "is-active" : ""}`,
+					role: "tab",
+					"aria-selected": section === "reels",
+					className: `mushaf-utab ${section === "reels" ? "is-active" : ""}`,
 					onClick: () => setSection("reels"),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Film, { size: 14 }), " استوديو البطاقات والريلز"]
 				})]
 			}),
-			section === "radios" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			section === "radios" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [activeRadio && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "audio-espresso-player",
+				"aria-label": "الإذاعة قيد البث",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "audio-espresso-top",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "audio-espresso-meta",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: activeRadio.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: radioPlaying ? "بث مباشر يعمل الآن · MP3Quran" : "الإذاعة متوقفة مؤقتًا" })]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "audio-play-circle",
+						"aria-label": radioPlaying ? "إيقاف البث" : "تشغيل البث",
+						onClick: () => handlePlayRadio(activeRadio),
+						children: radioPlaying ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { size: 22 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { size: 22 })
+					})]
+				}), sleepSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "audio-sleep-note",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { size: 12 }),
+						" سيتوقف البث بعد ",
+						Math.ceil(sleepSec / 60),
+						" دقيقة"
+					]
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "prayer-panel",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "prayer-panel-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "إذاعات القرآن الكريم المباشرة (MP3Quran)" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", { children: [
+							"إذاعات القرآن الكريم المباشرة (",
+							radios.length,
+							")"
+						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "prayer-meta-inline",
 							children: activeRadio ? `${radioPlaying ? "قيد البث الآن" : "متوقفة"}: ${activeRadio.name}` : "اختر إذاعة للبدء فورًا"
 						})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
@@ -45215,15 +45425,6 @@ function RadiosReelsView({ audioPrefs, reelSeed, onUpdateAudioPrefs }) {
 								})
 							]
 						})]
-					}),
-					sleepSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "prayer-meta-inline",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { size: 13 }),
-							" سيتوقف البث بعد ",
-							Math.ceil(sleepSec / 60),
-							" دقيقة"
-						]
 					}),
 					radioError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "prayer-error",
@@ -45288,7 +45489,7 @@ function RadiosReelsView({ audioPrefs, reelSeed, onUpdateAudioPrefs }) {
 						children: "ملاحظة البث المباشر: يدعم التشغيل في الخلفية عبر إعداد AVAudioSession في iOS؛ أما تسجيل البث المستمر في الخلفية فيخضع لقيود iOS وشروط حقوق البث للإذاعات ولذلك لم نضف تسجيلًا خلفيًا غير مضمون."
 					})
 				]
-			}),
+			})] }),
 			section === "reels" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "prayer-panel",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -46774,7 +46975,7 @@ function PrayerModule({ language: _language = "ar" }) {
 	});
 }
 // src/App.tsx
-var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-DpaWB--F.js"), __vite__mapDeps([0,1,2])));
+var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-DnfQNPrF.js"), __vite__mapDeps([0,1,2])));
 var APP_VERSION = "1.6.3";
 var APP_BUILD = "2026.11.25-02";
 var OTA_BUILD_ORIGIN = "local";
@@ -49176,7 +49377,7 @@ var BiometricAuthError;
 	BiometricAuthError[BiometricAuthError["NO_PROTECTED_CREDENTIALS_FOUND"] = 21] = "NO_PROTECTED_CREDENTIALS_FOUND";
 })(BiometricAuthError || (BiometricAuthError = {}));
 // node_modules/@capgo/capacitor-native-biometric/dist/esm/index.js
-var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-B2b6wT5L.js").then((m) => new m.NativeBiometricWeb()), []) });
+var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-DrDtlM1Y.js").then((m) => new m.NativeBiometricWeb()), []) });
 // src/assets/aamaly-mark.svg
 var aamaly_mark_default = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOTAiIGhlaWdodD0iMTkwIiB2aWV3Qm94PSIwIDAgMTkwIDE5MCI+CiAgPHJlY3Qgd2lkdGg9IjE5MCIgaGVpZ2h0PSIxOTAiIHJ4PSI0MiIgZmlsbD0iIzEzMkEyNCIvPgogIDxyZWN0IHg9IjU0IiB5PSIwIiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjRDk3NzA2IiB0cmFuc2Zvcm09InJvdGF0ZSgtNDUgOTUgNDEpIi8+CiAgPHJlY3QgeD0iNTQiIHk9IjU0IiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjMDc3ODU3Ii8+CiAgPHRleHQgeD0iOTUiIHk9IjEyMSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI0ZBRjdGMCIgZm9udC1mYW1pbHk9IkNhaXJvLCBzYW5zLXNlcmlmIiBmb250LXNpemU9Ijc2IiBmb250LXdlaWdodD0iOTAwIj7YuTwvdGV4dD4KPC9zdmc+";
 // src/auth/AuthGate.tsx
@@ -49806,7 +50007,7 @@ var BundleStatus;
 	BundleStatus["ERROR"] = "error";
 })(BundleStatus || (BundleStatus = {}));
 // node_modules/@otakit/capacitor-updater/dist/esm/index.js
-var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-BlTW1EgY.js").then((m) => new m.OtaKitWeb()), []) });
+var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-VGP3mUog.js").then((m) => new m.OtaKitWeb()), []) });
 /**
 * Check if result is an empty object (iOS returns {} instead of null)
 */

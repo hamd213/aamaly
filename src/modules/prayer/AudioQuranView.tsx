@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Clock,
+  AlarmClock,
+  AudioLines,
   Download,
   Heart,
   Pause,
   Play,
   Repeat,
-  RotateCcw,
-  RotateCw,
+  SkipBack,
+  SkipForward,
   Trash2,
   Volume2,
 } from 'lucide-react';
@@ -40,6 +41,9 @@ export type AudioQuranViewProps = {
   onUpdateAudioPrefs: (updater: (prev: AudioPreferences) => AudioPreferences) => void;
 };
 
+const SPEED_STEPS = [0.75, 1, 1.25, 1.5, 2];
+const SLEEP_STEPS = [0, 10, 15, 30, 60];
+
 function formatTimeSec(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
   const m = Math.floor(sec / 60);
@@ -59,12 +63,10 @@ export default function AudioQuranView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filtering
   const [reciterSearch, setReciterSearch] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [rewayaFilter, setRewayaFilter] = useState('all');
 
-  // Active selection & playback
   const [activeSurahNum, setActiveSurahNum] = useState<number>(initialSurahNumber || audioPrefs.lastPlayedSurah || 1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -75,7 +77,6 @@ export default function AudioQuranView({
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState('');
 
-  // Ayah sync state
   const [ayahTimings, setAyahTimings] = useState<AyahTimingEntry[]>([]);
   const [surahDetail, setSurahDetail] = useState<SurahDetail | null>(null);
   const [activeAyahNum, setActiveAyahNum] = useState<number | null>(null);
@@ -100,8 +101,7 @@ export default function AudioQuranView({
         setTimingReads(tReads);
         setDownloads(dls);
         if (!audioPrefs.selectedReciterId && recs.length > 0) {
-          const preferred =
-            recs.find(r => /مشاري|العفاسي|الحصري|المنشاوي/.test(r.name)) || recs[0];
+          const preferred = recs.find(r => /مشاري|العفاسي|البراك|الحصري|المنشاوي/.test(r.name)) || recs[0];
           onUpdateAudioPrefs(prev => ({
             ...prev,
             selectedReciterId: preferred.id,
@@ -141,7 +141,6 @@ export default function AudioQuranView({
     [surahs, activeSurahNum],
   );
 
-  // Check if selected reciter/moshaf has matching ayah_timing read in MP3Quran v3
   const matchedTimingRead = useMemo(() => {
     if (!selectedReciter || !selectedMoshaf || timingReads.length === 0) return null;
     const normServer = selectedMoshaf.server.replace(/\/+$/, '');
@@ -151,7 +150,6 @@ export default function AudioQuranView({
     return timingReads.find(r => r.name.includes(firstWord)) || null;
   }, [selectedReciter, selectedMoshaf, timingReads]);
 
-  // Load ayah timings + surah text for live ayah sync when matched
   useEffect(() => {
     let cancelled = false;
     if (!matchedTimingRead) {
@@ -171,7 +169,6 @@ export default function AudioQuranView({
     };
   }, [matchedTimingRead, activeSurahNum]);
 
-  // Sleep timer countdown
   useEffect(() => {
     if (sleepRemainingSec <= 0) return;
     const timer = window.setInterval(() => {
@@ -192,7 +189,6 @@ export default function AudioQuranView({
     selectedReciter && selectedMoshaf ? `${selectedReciter.id}-${selectedMoshaf.id}-${activeSurahNum}` : '';
   const isCurrentDownloaded = downloads.some(d => d.key === downloadKey);
 
-  // Wire audio src (prefer offline downloaded file if available!)
   useEffect(() => {
     let cancelled = false;
     const audio = audioRef.current;
@@ -229,7 +225,6 @@ export default function AudioQuranView({
     };
   }, [selectedMoshaf, activeSurahNum, downloadKey]);
 
-  // Media Session API for iOS Lock Screen & Control Center playback controls
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const reciterName = selectedReciter?.name || 'القرآن الكريم';
@@ -282,7 +277,6 @@ export default function AudioQuranView({
     if (!audio) return;
     const t = audio.currentTime;
     setCurrentTime(t);
-
     if (ayahTimings.length > 0) {
       const ms = t * 1000;
       const found = findActiveAyahByTimeMs(ayahTimings, ms);
@@ -330,12 +324,27 @@ export default function AudioQuranView({
         blob,
       );
       setDownloads(prev => [rec, ...prev.filter(d => d.key !== rec.key)]);
-      setStatusNote(`تم تحميل ${rec.surahName} (${(rec.sizeBytes / (1024 * 1024)).toFixed(1)} ميجابايت) للاستماع دون إنترنت.`);
+      setStatusNote(`تم تحميل ${rec.surahName} (${(rec.sizeBytes / (1024 * 1024)).toFixed(1)} ميجابايت) للاستماع أوفلاين.`);
     } catch {
-      setStatusNote('تعذر تحميل الملف الصوتي حاليًا. تحقق من الاتصال ومساحة الجهاز.');
+      setStatusNote('تعذر تحميل الملف الصوتي حاليًا.');
     } finally {
       setDownloadingKey(null);
     }
+  };
+
+  const cycleSpeed = () => {
+    const idx = SPEED_STEPS.indexOf(audioPrefs.playbackRate);
+    const nextRate = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
+    if (audioRef.current) audioRef.current.playbackRate = nextRate;
+    onUpdateAudioPrefs(prev => ({ ...prev, playbackRate: nextRate }));
+  };
+
+  const cycleSleepTimer = () => {
+    const idx = SLEEP_STEPS.indexOf(sleepMinutes);
+    const nextMins = SLEEP_STEPS[(idx + 1) % SLEEP_STEPS.length];
+    setSleepMinutes(nextMins);
+    setSleepRemainingSec(nextMins * 60);
+    setStatusNote(nextMins > 0 ? `تم ضبط مؤقت النوم على ${nextMins} دقيقة.` : 'تم إيقاف مؤقت النوم.');
   };
 
   const handleRemoveDownload = async (key: string) => {
@@ -360,6 +369,8 @@ export default function AudioQuranView({
     return surahDetail.ayahs.find(a => a.numberInSurah === activeAyahNum)?.text || null;
   }, [activeAyahNum, surahDetail]);
 
+  const isSelectedReciterFav = Boolean(selectedReciter && audioPrefs.favoriteReciterIds.includes(selectedReciter.id));
+
   return (
     <div className="prayer-stack">
       <audio
@@ -372,40 +383,50 @@ export default function AudioQuranView({
         onPlay={() => setIsPlaying(true)}
       />
 
-      {/* Embedded Integrated Audio Player (in-flow, NO floating buttons) */}
-      <section className="prayer-panel audio-player-panel">
-        <div className="prayer-panel-head">
-          <div>
+      {/* Dark Espresso Luxury Audio Player Card (IMG_2415) */}
+      <section className="audio-espresso-player">
+        <div className="audio-player-top">
+          <div className="audio-player-title">
             <h4>{activeSurahMeta?.name || `سورة ${activeSurahNum}`}</h4>
-            <p className="prayer-meta-inline">
+            <p>
               {selectedReciter?.name || 'اختر قارئًا'}
               {selectedMoshaf ? ` · ${selectedMoshaf.name}` : ''}
-              {isCurrentDownloaded ? ' · محفوظة أوفلاين' : ''}
+              {isCurrentDownloaded ? ' · أوفلاين' : ''}
             </p>
           </div>
-          {selectedReciter && (
+          <div className="audio-player-top-actions">
             <button
               type="button"
-              className={`prayer-icon-btn ${audioPrefs.favoriteReciterIds.includes(selectedReciter.id) ? 'is-active' : ''}`}
-              aria-label="إضافة القارئ للمفضلة"
-              onClick={() =>
-                onUpdateAudioPrefs(prev => ({
-                  ...prev,
-                  favoriteReciterIds: prev.favoriteReciterIds.includes(selectedReciter.id)
-                    ? prev.favoriteReciterIds.filter(id => id !== selectedReciter.id)
-                    : [...prev.favoriteReciterIds, selectedReciter.id],
-                }))
-              }
+              className={`audio-dark-icon-btn ${isCurrentDownloaded ? 'is-active' : ''}`}
+              aria-label="تحميل السورة للاستماع دون إنترنت"
+              disabled={downloadingKey === downloadKey || isCurrentDownloaded}
+              onClick={handleDownloadCurrent}
             >
-              <Heart size={16} />
+              <Download size={17} />
             </button>
-          )}
+            {selectedReciter && (
+              <button
+                type="button"
+                className={`audio-dark-icon-btn ${isSelectedReciterFav ? 'is-active' : ''}`}
+                aria-label="إضافة القارئ للمفضلة"
+                onClick={() =>
+                  onUpdateAudioPrefs(prev => ({
+                    ...prev,
+                    favoriteReciterIds: isSelectedReciterFav
+                      ? prev.favoriteReciterIds.filter(id => id !== selectedReciter.id)
+                      : [...prev.favoriteReciterIds, selectedReciter.id],
+                  }))
+                }
+              >
+                <Heart size={17} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Ayah Sync Live Preview (when supported by MP3Quran v3 timings) */}
         {activeAyahText && (
           <div className="audio-ayah-sync-box" aria-live="polite">
-            <span className="prayer-sub-label">الآية المتلوة الآن ({activeAyahNum})</span>
+            <span>الآية المتلوة الآن ({activeAyahNum})</span>
             <p>{activeAyahText}</p>
           </div>
         )}
@@ -427,152 +448,122 @@ export default function AudioQuranView({
           <span>{formatTimeSec(duration)}</span>
         </div>
 
-        <div className="audio-controls-row">
+        <div className="audio-transport-row">
           <button
             type="button"
-            className="prayer-icon-btn"
-            aria-label="تأخير 10 ثوانٍ"
-            onClick={() => {
-              if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
-            }}
+            className={`audio-transport-btn ${audioPrefs.playbackRate !== 1 ? 'is-active' : ''}`}
+            aria-label="تغيير سرعة التشغيل"
+            onClick={cycleSpeed}
           >
-            <RotateCcw size={16} />
-          </button>
-
-          <button type="button" className="prayer-primary-btn audio-play-btn" onClick={togglePlay}>
-            {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-            <span>{isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}</span>
+            {audioPrefs.playbackRate.toFixed(audioPrefs.playbackRate % 1 === 0 ? 1 : 2)}x
           </button>
 
           <button
             type="button"
-            className="prayer-icon-btn"
+            className="audio-transport-btn"
             aria-label="تقديم 10 ثوانٍ"
             onClick={() => {
               if (audioRef.current) audioRef.current.currentTime = Math.min(duration || 0, audioRef.current.currentTime + 10);
             }}
           >
-            <RotateCw size={16} />
+            <SkipForward size={20} />
           </button>
 
           <button
             type="button"
-            className={`prayer-soft-btn ${repeatMode !== 'none' ? 'is-active' : ''}`}
+            className="audio-play-circle"
+            aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
+            onClick={togglePlay}
+          >
+            {isPlaying ? <Pause size={24} /> : <Play size={24} />}
+          </button>
+
+          <button
+            type="button"
+            className="audio-transport-btn"
+            aria-label="تأخير 10 ثوانٍ"
+            onClick={() => {
+              if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
+            }}
+          >
+            <SkipBack size={20} />
+          </button>
+
+          <button
+            type="button"
+            className={`audio-transport-btn ${repeatMode !== 'none' ? 'is-active' : ''}`}
+            aria-label="وضع التكرار"
+            title={repeatMode === 'surah' ? 'تكرار السورة' : repeatMode === 'ayah' ? 'تكرار الآية' : 'بدون تكرار'}
             onClick={() =>
               setRepeatMode(m =>
                 m === 'none' ? 'surah' : m === 'surah' && ayahTimings.length > 0 ? 'ayah' : 'none',
               )
             }
           >
-            <Repeat size={14} />
-            <span>{repeatMode === 'surah' ? 'تكرار السورة' : repeatMode === 'ayah' ? 'تكرار الآية' : 'بدون تكرار'}</span>
+            <Repeat size={18} />
           </button>
-
-          <select
-            aria-label="سرعة التشغيل"
-            value={audioPrefs.playbackRate}
-            onChange={e => {
-              const rate = Number(e.target.value);
-              if (audioRef.current) audioRef.current.playbackRate = rate;
-              onUpdateAudioPrefs(prev => ({ ...prev, playbackRate: rate }));
-            }}
-          >
-            <option value={0.75}>0.75x</option>
-            <option value={1}>1.0x</option>
-            <option value={1.25}>1.25x</option>
-            <option value={1.5}>1.5x</option>
-            <option value={2}>2.0x</option>
-          </select>
-
-          <select
-            aria-label="مؤقت النوم"
-            value={sleepMinutes}
-            onChange={e => {
-              const mins = Number(e.target.value);
-              setSleepMinutes(mins);
-              setSleepRemainingSec(mins * 60);
-            }}
-          >
-            <option value={0}>مؤقت النوم: إيقاف</option>
-            <option value={10}>10 دقائق</option>
-            <option value={15}>15 دقيقة</option>
-            <option value={30}>30 دقيقة</option>
-            <option value={60}>60 دقيقة</option>
-          </select>
 
           <button
             type="button"
-            className="prayer-soft-btn"
-            disabled={downloadingKey === downloadKey || isCurrentDownloaded}
-            onClick={handleDownloadCurrent}
+            className={`audio-transport-btn ${sleepRemainingSec > 0 ? 'is-active' : ''}`}
+            aria-label="مؤقت النوم"
+            title={sleepRemainingSec > 0 ? `يتوقف بعد ${formatTimeSec(sleepRemainingSec)}` : 'مؤقت النوم'}
+            onClick={cycleSleepTimer}
           >
-            <Download size={14} />
-            <span>
-              {isCurrentDownloaded ? 'محفوظة' : downloadingKey === downloadKey ? 'جارٍ التحميل...' : 'تحميل أوفلاين'}
-            </span>
+            <AlarmClock size={18} />
           </button>
         </div>
 
-        {sleepRemainingSec > 0 && (
-          <p className="prayer-meta-inline">
-            <Clock size={13} /> سيتوقف الصوت تلقائيًا بعد {formatTimeSec(sleepRemainingSec)}
+        {(sleepRemainingSec > 0 || statusNote) && (
+          <p className="prayer-meta-inline" style={{ color: '#d9cec2' }}>
+            {sleepRemainingSec > 0 ? `مؤقت النوم: ${formatTimeSec(sleepRemainingSec)}` : statusNote}
           </p>
         )}
-        {statusNote && <p className="prayer-status-text">{statusNote}</p>}
       </section>
 
       {error && <div className="prayer-error">{error}</div>}
 
-      {/* Surah & Riwayah Selector */}
-      <section className="prayer-panel">
-        <div className="prayer-form-grid">
-          <label className="prayer-field">
-            <span>اختيار السورة</span>
-            <select value={activeSurahNum} onChange={e => setActiveSurahNum(Number(e.target.value))}>
-              {surahs.map(s => {
-                const available = !selectedMoshaf || selectedMoshaf.surah_list.includes(s.number);
-                return (
-                  <option key={s.number} value={s.number} disabled={!available}>
-                    {s.number}. {s.name} {!available ? '(غير متوفرة لهذه الرواية)' : ''}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+      {/* Two Side-by-Side Dropdowns directly below player (IMG_2415) */}
+      <div className="audio-selectors-pair">
+        <select aria-label="اختيار السورة" value={activeSurahNum} onChange={e => setActiveSurahNum(Number(e.target.value))}>
+          {surahs.map(s => {
+            const available = !selectedMoshaf || selectedMoshaf.surah_list.includes(s.number);
+            return (
+              <option key={s.number} value={s.number} disabled={!available}>
+                {s.number}. {s.name}
+              </option>
+            );
+          })}
+        </select>
 
-          {selectedReciter && selectedReciter.moshaf.length > 0 && (
-            <label className="prayer-field">
-              <span>المصحف والرواية</span>
-              <select
-                value={selectedMoshaf?.id || ''}
-                onChange={e =>
-                  onUpdateAudioPrefs(prev => ({
-                    ...prev,
-                    selectedMoshafId: Number(e.target.value),
-                  }))
-                }
-              >
-                {selectedReciter.moshaf.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.surah_total} سورة)
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      </section>
+        <select
+          aria-label="اختيار الرواية والمصحف"
+          value={selectedMoshaf?.id || ''}
+          onChange={e =>
+            onUpdateAudioPrefs(prev => ({
+              ...prev,
+              selectedMoshafId: Number(e.target.value),
+            }))
+          }
+        >
+          {(selectedReciter?.moshaf || []).map(m => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
-      {/* Reciters Directory (MP3Quran v3) */}
+      {/* Unified Reciters Directory Card with Hairline Rows (IMG_2415) */}
       <section className="prayer-panel">
         <div className="prayer-panel-head">
           <h4>قائمة القراء (MP3Quran — {reciters.length} قارئًا)</h4>
           <button
             type="button"
-            className={`prayer-soft-btn ${showFavoritesOnly ? 'is-active' : ''}`}
+            className={`prayer-mini-btn ${showFavoritesOnly ? 'is-active' : ''}`}
             onClick={() => setShowFavoritesOnly(v => !v)}
           >
-            <Heart size={14} />
+            <Heart size={13} />
             <span>المفضلة ({audioPrefs.favoriteReciterIds.length})</span>
           </button>
         </div>
@@ -580,7 +571,7 @@ export default function AudioQuranView({
         <div className="prayer-search-row">
           <input
             type="search"
-            placeholder="ابحث باسم القارئ (مثال: الحصري، المنشاوي، العفاسي، السديس)..."
+            placeholder="ابحث باسم القارئ... مثال الحصري، العفاسي"
             value={reciterSearch}
             onChange={e => setReciterSearch(e.target.value)}
           />
@@ -598,12 +589,12 @@ export default function AudioQuranView({
         {loading ? (
           <div className="prayer-loading">جارٍ تحميل قائمة القراء…</div>
         ) : (
-          <div className="prayer-reciter-grid">
+          <div className="prayer-reciter-list">
             {filteredReciters.map(reciter => {
               const isSelected = selectedReciter?.id === reciter.id;
               const isFav = audioPrefs.favoriteReciterIds.includes(reciter.id);
               return (
-                <div key={reciter.id} className={`prayer-reciter-card ${isSelected ? 'is-active' : ''}`}>
+                <div key={reciter.id} className={`prayer-reciter-row ${isSelected ? 'is-active' : ''}`}>
                   <button
                     type="button"
                     className="prayer-reciter-pick"
@@ -615,7 +606,7 @@ export default function AudioQuranView({
                       }))
                     }
                   >
-                    <Volume2 size={16} />
+                    {isSelected ? <AudioLines size={18} /> : <Volume2 size={17} />}
                     <div>
                       <strong>{reciter.name}</strong>
                       <small>{reciter.moshaf[0]?.name || ''}</small>
@@ -623,7 +614,8 @@ export default function AudioQuranView({
                   </button>
                   <button
                     type="button"
-                    className={`prayer-mini-btn ${isFav ? 'is-fav' : ''}`}
+                    className={`prayer-icon-btn ${isFav ? 'is-active' : ''}`}
+                    style={{ width: 38, height: 38, minWidth: 38, minHeight: 38 }}
                     aria-label="تفضيل القارئ"
                     onClick={() =>
                       onUpdateAudioPrefs(prev => ({
@@ -634,7 +626,7 @@ export default function AudioQuranView({
                       }))
                     }
                   >
-                    <Heart size={13} />
+                    <Heart size={15} />
                   </button>
                 </div>
               );
@@ -644,13 +636,11 @@ export default function AudioQuranView({
       </section>
 
       {/* Offline Downloaded Surahs */}
-      <section className="prayer-panel">
-        <div className="prayer-panel-head">
-          <h4>السور المحمّلة للاستماع دون إنترنت ({downloads.length})</h4>
-        </div>
-        {downloads.length === 0 ? (
-          <p className="prayer-empty-note">لم تحمّل أي سورة بعد. اختر أي قارئ وسورة ثم اضغط «تحميل أوفلاين».</p>
-        ) : (
+      {downloads.length > 0 && (
+        <section className="prayer-panel">
+          <div className="prayer-panel-head">
+            <h4>السور المحمّلة للاستماع دون إنترنت ({downloads.length})</h4>
+          </div>
           <div className="prayer-simple-list">
             {downloads.map(dl => (
               <div key={dl.key} className="prayer-list-row">
@@ -669,7 +659,7 @@ export default function AudioQuranView({
                   <strong>
                     {dl.surahName} — {dl.reciterName}
                   </strong>
-                  <small>{(dl.sizeBytes / (1024 * 1024)).toFixed(1)} ميجابايت · متاح دون إنترنت</small>
+                  <small>{(dl.sizeBytes / (1024 * 1024)).toFixed(1)} ميجابايت · أوفلاين</small>
                 </button>
                 <button type="button" className="prayer-mini-btn danger" onClick={() => handleRemoveDownload(dl.key)}>
                   <Trash2 size={14} />
@@ -677,8 +667,8 @@ export default function AudioQuranView({
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

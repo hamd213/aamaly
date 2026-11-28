@@ -11,44 +11,44 @@ import {
   type SurahMeta,
 } from '../../domain/prayer/quran-api';
 
-type ReelTemplateId = 'emerald' | 'midnight_gold' | 'parchment' | 'dawn';
+type ReelTemplateId = 'espresso' | 'parchment' | 'midnight_gold' | 'dawn';
 type ReelRatioId = '9:16' | '1:1' | '4:5';
 
 const REEL_TEMPLATES: Record<
   ReelTemplateId,
   { labelAr: string; bgTop: string; bgBottom: string; text: string; accent: string; frame: string }
 > = {
-  emerald: {
-    labelAr: 'زمردي أعمالي',
-    bgTop: '#0F3329',
-    bgBottom: '#086353',
+  espresso: {
+    labelAr: 'أعمالي الداكن',
+    bgTop: '#2D2622',
+    bgBottom: '#1C1714',
     text: '#FFFFFF',
-    accent: '#F4D28B',
-    frame: 'rgba(244, 210, 139, 0.35)',
+    accent: '#C8AB86',
+    frame: 'rgba(200, 171, 134, 0.35)',
+  },
+  parchment: {
+    labelAr: 'رقّ عاجي دافئ',
+    bgTop: '#FBF7EE',
+    bgBottom: '#EFE6D8',
+    text: '#2A2421',
+    accent: '#7D644B',
+    frame: 'rgba(125, 100, 75, 0.28)',
   },
   midnight_gold: {
     labelAr: 'ليلي ذهبي',
-    bgTop: '#131720',
-    bgBottom: '#1F2937',
-    text: '#F9FAFB',
-    accent: '#E2B45C',
-    frame: 'rgba(226, 180, 92, 0.35)',
-  },
-  parchment: {
-    labelAr: 'رقّ كلاسيكي',
-    bgTop: '#FAF5E8',
-    bgBottom: '#EFE4CA',
-    text: '#221E18',
-    accent: '#0A6E5C',
-    frame: 'rgba(10, 110, 92, 0.25)',
+    bgTop: '#161413',
+    bgBottom: '#26211E',
+    text: '#FAF7F2',
+    accent: '#DFC199',
+    frame: 'rgba(223, 193, 153, 0.35)',
   },
   dawn: {
     labelAr: 'فجر هادئ',
-    bgTop: '#1E3A5F',
-    bgBottom: '#2B5876',
+    bgTop: '#243140',
+    bgBottom: '#35495E',
     text: '#FFFFFF',
-    accent: '#F7D794',
-    frame: 'rgba(247, 215, 148, 0.35)',
+    accent: '#E8D1AD',
+    frame: 'rgba(232, 209, 173, 0.35)',
   },
 };
 
@@ -116,7 +116,7 @@ export default function RadiosReelsView({
   );
   const [includeTafsir, setIncludeTafsir] = useState(false);
   const [shortTafsir, setShortTafsir] = useState('');
-  const [template, setTemplate] = useState<ReelTemplateId>('emerald');
+  const [template, setTemplate] = useState<ReelTemplateId>('espresso');
   const [ratio, setRatio] = useState<ReelRatioId>('9:16');
   const [fontSize, setFontSize] = useState(52);
   const [exportStatus, setExportStatus] = useState('');
@@ -387,41 +387,72 @@ export default function RadiosReelsView({
         }}
       />
 
-      <div className="prayer-cat-strip">
-        <button type="button" className={`prayer-seg-btn ${section === 'radios' ? 'is-active' : ''}`} onClick={() => setSection('radios')}>
+      <div className="mushaf-underline-tabs" role="tablist" aria-label="الإذاعات والبطاقات">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'radios'}
+          className={`mushaf-utab ${section === 'radios' ? 'is-active' : ''}`}
+          onClick={() => setSection('radios')}
+        >
           <Radio size={14} /> إذاعات القرآن ({radios.length})
         </button>
-        <button type="button" className={`prayer-seg-btn ${section === 'reels' ? 'is-active' : ''}`} onClick={() => setSection('reels')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'reels'}
+          className={`mushaf-utab ${section === 'reels' ? 'is-active' : ''}`}
+          onClick={() => setSection('reels')}
+        >
           <Film size={14} /> استوديو البطاقات والريلز
         </button>
       </div>
 
       {section === 'radios' && (
-        <section className="prayer-panel">
-          <div className="prayer-panel-head">
-            <div>
-              <h4>إذاعات القرآن الكريم المباشرة (MP3Quran)</h4>
-              <p className="prayer-meta-inline">
-                {activeRadio ? `${radioPlaying ? 'قيد البث الآن' : 'متوقفة'}: ${activeRadio.name}` : 'اختر إذاعة للبدء فورًا'}
-              </p>
-            </div>
-            <select
-              aria-label="مؤقت نوم الإذاعة"
-              value={Math.ceil(sleepSec / 60)}
-              onChange={e => setSleepSec(Number(e.target.value) * 60)}
-            >
-              <option value={0}>مؤقت النوم: إيقاف</option>
-              <option value={15}>15 دقيقة</option>
-              <option value={30}>30 دقيقة</option>
-              <option value={60}>60 دقيقة</option>
-            </select>
-          </div>
-
-          {sleepSec > 0 && (
-            <p className="prayer-meta-inline">
-              <Clock size={13} /> سيتوقف البث بعد {Math.ceil(sleepSec / 60)} دقيقة
-            </p>
+        <>
+          {activeRadio && (
+            <section className="audio-espresso-player" aria-label="الإذاعة قيد البث">
+              <div className="audio-espresso-top">
+                <div className="audio-espresso-meta">
+                  <h3>{activeRadio.name}</h3>
+                  <p>{radioPlaying ? 'بث مباشر يعمل الآن · MP3Quran' : 'الإذاعة متوقفة مؤقتًا'}</p>
+                </div>
+                <button
+                  type="button"
+                  className="audio-play-circle"
+                  aria-label={radioPlaying ? 'إيقاف البث' : 'تشغيل البث'}
+                  onClick={() => handlePlayRadio(activeRadio)}
+                >
+                  {radioPlaying ? <Pause size={22} /> : <Play size={22} />}
+                </button>
+              </div>
+              {sleepSec > 0 && (
+                <p className="audio-sleep-note">
+                  <Clock size={12} /> سيتوقف البث بعد {Math.ceil(sleepSec / 60)} دقيقة
+                </p>
+              )}
+            </section>
           )}
+
+          <section className="prayer-panel">
+            <div className="prayer-panel-head">
+              <div>
+                <h4>إذاعات القرآن الكريم المباشرة ({radios.length})</h4>
+                <p className="prayer-meta-inline">
+                  {activeRadio ? `${radioPlaying ? 'قيد البث الآن' : 'متوقفة'}: ${activeRadio.name}` : 'اختر إذاعة للبدء فورًا'}
+                </p>
+              </div>
+              <select
+                aria-label="مؤقت نوم الإذاعة"
+                value={Math.ceil(sleepSec / 60)}
+                onChange={e => setSleepSec(Number(e.target.value) * 60)}
+              >
+                <option value={0}>مؤقت النوم: إيقاف</option>
+                <option value={15}>15 دقيقة</option>
+                <option value={30}>30 دقيقة</option>
+                <option value={60}>60 دقيقة</option>
+              </select>
+            </div>
 
           {radioError && <div className="prayer-error">{radioError}</div>}
 
@@ -494,11 +525,12 @@ export default function RadiosReelsView({
             </div>
           )}
 
-          <p className="prayer-honest-note">
-            ملاحظة البث المباشر: يدعم التشغيل في الخلفية عبر إعداد AVAudioSession في iOS؛ أما تسجيل البث المستمر في الخلفية
-            فيخضع لقيود iOS وشروط حقوق البث للإذاعات ولذلك لم نضف تسجيلًا خلفيًا غير مضمون.
-          </p>
-        </section>
+            <p className="prayer-honest-note">
+              ملاحظة البث المباشر: يدعم التشغيل في الخلفية عبر إعداد AVAudioSession في iOS؛ أما تسجيل البث المستمر في الخلفية
+              فيخضع لقيود iOS وشروط حقوق البث للإذاعات ولذلك لم نضف تسجيلًا خلفيًا غير مضمون.
+            </p>
+          </section>
+        </>
       )}
 
       {section === 'reels' && (
