@@ -436,8 +436,8 @@ export default function WarbaStatementImporter({
       if ((type === 'person' || type === 'company' || type === 'custody' || type === 'person_receivable' || type === 'person_payable' || type === 'company_receivable' || type === 'company_advance') && !row.classification.counterpartyId && !row.classification.counterpartyName?.trim()) {
         setError(
           t(
-            `يرجى اختيار أو كتابة اسم ${type === 'company' ? 'الشركة / الجهة' : 'الشخص'} للحركة بتاريخ ${row.transaction.date} (${row.transaction.description}).`,
-            `Please select or enter a ${type === 'company' ? 'company/entity' : 'person'} for the ${row.transaction.date} transaction (${row.transaction.description}).`,
+            `يرجى اختيار أو كتابة اسم ${(type === 'company' || type === 'company_receivable' || type === 'company_advance') ? 'الشركة / الجهة' : 'الشخص'} للحركة بتاريخ ${row.transaction.date} (${row.transaction.description}).`,
+            `Please select or enter a ${(type === 'company' || type === 'company_receivable' || type === 'company_advance') ? 'company/entity' : 'person'} for the ${row.transaction.date} transaction (${row.transaction.description}).`,
           ),
         );
         return;
