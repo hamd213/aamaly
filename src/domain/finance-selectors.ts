@@ -75,6 +75,10 @@ export interface FinanceRecord {
   sourceCardFeeType?: 'monthly+annual' | 'one-time';
   sourcePropertyChargeId?: string;
   sourcePropertyChargeType?: 'downPayment' | 'adminFees' | 'insurance' | 'maintenanceDeposit';
+  bankSmsFingerprint?: string;
+  bankSmsImported?: boolean;
+  bankStatementFingerprint?: string;
+  bankStatementImported?: boolean;
 }
 
 export interface CreditCardAccountLite {
@@ -357,6 +361,50 @@ export function removeOrphanedGoalPlanRows<T extends FinanceRecord>(
   goals: readonly FinanceRecord[],
 ): T[] {
   return rows.filter(row => !isOrphanedGoalPlanRow(row, goals));
+}
+
+const LEGACY_WARBA_SMS_DETAILS_RE = /(?:خصم|شراء|سحب|دفع|إيداع|ايداع|ومض|\bxx\d{3,}\b|\bKD\b|د\.ك)/i;
+
+/**
+ * Returns true when a `money` ledger row originates from or is linked to a bank
+ * SMS paste or bank PDF statement import. Such movements belong to the bank
+ * account ledger and must not automatically appear in Commitments or double-count
+ * against Household Expenses in the Salary Variance report.
+ */
+export function isBankImportedMoneyMovement(row: {
+  bankSmsFingerprint?: string;
+  bankSmsImported?: boolean;
+  bankStatementFingerprint?: string;
+  bankStatementImported?: boolean;
+  details?: string;
+}): boolean {
+  return Boolean(
+    row.bankSmsImported ||
+    row.bankStatementImported ||
+    row.bankSmsFingerprint ||
+    row.bankStatementFingerprint ||
+    row.details === 'Imported from Warba bank statement PDF',
+  );
+}
+
+/**
+ * Distinguishes transactions created directly by bank SMS / PDF statement import
+ * (including older SMS rows saved before `bankSmsImported` was added) from
+ * pre-existing manual ledger entries that were merely matched to a bank message.
+ */
+export function isDirectBankImportedRow(row: {
+  bankSmsFingerprint?: string;
+  bankSmsImported?: boolean;
+  bankStatementFingerprint?: string;
+  bankStatementImported?: boolean;
+  details?: string;
+}): boolean {
+  if (row.bankSmsImported || row.bankStatementImported) return true;
+  if (row.details === 'Imported from Warba bank statement PDF') return true;
+  if (row.bankSmsFingerprint && row.bankSmsImported !== false) {
+    return LEGACY_WARBA_SMS_DETAILS_RE.test(String(row.details || ''));
+  }
+  return false;
 }
 
 export function buildSyncedCardFeeCommitments<T extends FinanceRecord>(

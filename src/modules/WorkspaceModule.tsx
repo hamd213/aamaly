@@ -10,7 +10,7 @@ import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { parseWarbaSms } from '../domain/warba-sms';
 import WarbaStatementImporter from './WarbaStatementImporter';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isBankImportedMoneyMovement, isCardFeeRecord, isDirectBankImportedRow, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
 import { appendUndoEntries, buildWorkspaceUndoEntries, readUndoHistory, UNDO_HISTORY_KEY } from '../lib/workspace-undo';
@@ -88,6 +88,7 @@ type RecordItem = {
   bankSmsFingerprint?: string;
   bankSmsImported?: boolean;
   bankStatementFingerprint?: string;
+  bankStatementImported?: boolean;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -1454,6 +1455,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
   const [commitmentDeleteTarget, setCommitmentDeleteTarget] = useState<{ title: string; groupKey?: string; records: RecordItem[] } | null>(null);
+  const [bankMoveDeleteTarget, setBankMoveDeleteTarget] = useState<RecordItem | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => {
     if (section !== 'wealth') return null;
     try { return localStorage.getItem('aamaly-last-open-asset') || null; } catch { return null; }
@@ -1604,7 +1606,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               status: row.status === 'paid' ? 'paid' : 'due'
             }))
           ].map(row => [row.id, row] as const)).values(),
-          ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
+          ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !isBankImportedMoneyMovement(row)).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
           ...(all.installments ?? []).flatMap(row => {
             if (row.isDemo) return [];
             const { share } = resolveInstallmentOwnerShare(
@@ -2658,17 +2660,33 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setModal(false); setSelectedScheduleId(scheduleId);
     setNotice(text(c('تم حفظ جدول الأقساط على الجهاز. جارٍ مزامنته سحابياً.','Installment schedule saved on this device. Cloud sync is in progress.')));
   };
+  const confirmDeleteBankMove = () => {
+    const target = bankMoveDeleteTarget;
+    if (!target) return;
+    recordDeletedIds([target.id]);
+    setAll(prev => ({ ...prev, money: (prev.money ?? []).filter(row => row.id !== target.id) }));
+    setBankMoveDeleteTarget(null);
+    const feedback = text(c('تم حذف الحركة المستوردة من الحساب بنجاح.','Imported bank transaction deleted successfully.'));
+    setBankSmsFeedback(feedback);
+    setNotice(feedback);
+  };
+  const confirmUnlinkBankMove = () => {
+    const target = bankMoveDeleteTarget;
+    if (!target) return;
+    setAll(prev => ({
+      ...prev,
+      money: (prev.money ?? []).map(row => row.id === target.id
+        ? { ...row, bankSmsFingerprint: undefined, bankSmsImported: undefined, bankStatementFingerprint: undefined, bankStatementImported: undefined }
+        : row),
+    }));
+    setBankMoveDeleteTarget(null);
+    const feedback = text(c('تم إلغاء ربط رسالة البنك مع الاحتفاظ بالحركة الأصلية.','Bank message link removed; the original transaction was kept.'));
+    setBankSmsFeedback(feedback);
+    setNotice(feedback);
+  };
   const remove = (record: RecordItem) => {
-    if (section === 'money' && record.bankSmsFingerprint) {
-      if (record.bankSmsImported) {
-        if (!window.confirm(text(c('هل تريد حذف الحركة المستوردة من رسالة البنك؟','Delete this transaction imported from the bank message?')))) return;
-        setAll(prev => ({ ...prev, money: (prev.money ?? []).filter(row => row.id !== record.id) }));
-        setNotice(text(c('تم حذف الحركة المستوردة.','Imported transaction deleted.')));
-      } else {
-        if (!window.confirm(text(c('هذه حركة مالية مسجلة مسبقاً وتم ربطها برسالة البنك. هل تريد إلغاء الربط فقط مع الاحتفاظ بالحركة؟','This is an existing financial entry matched to a bank message. Remove the link but keep the entry?')))) return;
-        setAll(prev => ({ ...prev, money: (prev.money ?? []).map(row => row.id === record.id ? { ...row, bankSmsFingerprint: undefined } : row) }));
-        setNotice(text(c('تم إلغاء ربط رسالة البنك مع الاحتفاظ بالحركة الأصلية.','Bank message link removed; the original transaction was kept.')));
-      }
+    if (section === 'money' && isBankImportedMoneyMovement(record)) {
+      setBankMoveDeleteTarget(record);
       return;
     }
     if (record.sourcePropertyChargeId) {
@@ -4149,7 +4167,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     // separately in the Planned vs. Actual Variance Report as unplanned ledger spending so they never
     // inflate "إجمالي المدفوع الفعلي" when the user has not checked off budget items.
     const ledgerExpenseItems: RecordItem[] = (all.money ?? [])
-      .filter(row => !row.isDemo && row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId)
+      .filter(row => !row.isDemo && row.kind === 'expense' && row.status === 'pending' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !isBankImportedMoneyMovement(row))
       .map(row => ({
         ...row, plannerType: 'commitment' as const, plannerCategory: row.category || 'مصروف', recurrence: 'once' as const,
         startDate: row.date, dueDay: Number((row.date || '').slice(-2)) || 1, priority: 'essential' as const,
@@ -4896,6 +4914,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         !row.sourceSalaryId &&
         !row.sourceInstallmentId &&
         !row.sourceDownPaymentId &&
+        !isBankImportedMoneyMovement(row) &&
         !(row.sourceCardMoveId && row.sourceCardId && cardIdsInMonthPlan.has(row.sourceCardId)) &&
         salaryMonthForDueDate(row.date || '') === planningMonth
       )
@@ -6132,7 +6151,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   : classification.kind === 'transfer'
                     ? { toAccount: account.title, toAccountId: accountId, fromAccount: transaction.description }
                     : {}),
-                bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint,
+                bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint, bankStatementImported: true,
               });
             }
             setAll(previous => ({
@@ -7045,6 +7064,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       <strong>{commitmentDeleteTarget.title}</strong>
       <footer><button type="button" className="aw-secondary" onClick={() => setCommitmentDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button><button type="button" className="aw-primary" onClick={confirmCommitmentDelete}><Trash2 size={16}/>{text(c('تأكيد الحذف','Delete commitment'))}</button></footer>
     </section></div>}
+    {bankMoveDeleteTarget && (() => {
+      const isDirectImport = isDirectBankImportedRow(bankMoveDeleteTarget);
+      return <div className="aw-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setBankMoveDeleteTarget(null); }}><section className="aw-modal" role="alertdialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+        <header><div><span className="aw-eyebrow">{text(c('تأكيد الحذف','CONFIRM DELETION'))}</span><h2>{text(isDirectImport ? c('حذف الحركة المستوردة؟','Delete imported transaction?') : c('إدارة الحركة المرتبطة برسالة البنك','Manage bank-linked transaction'))}</h2></div><button type="button" aria-label={text(c('إغلاق','Close'))} onClick={() => setBankMoveDeleteTarget(null)}><X size={20}/></button></header>
+        <p>{text(isDirectImport
+          ? c('سيتم حذف هذه الحركة المستوردة نهائياً وإعادة احتساب رصيد الحساب فوراً.','This imported transaction will be permanently deleted and your account balance will recalculate immediately.')
+          : c('هذه حركة مسجلة مسبقاً وتم ربطها برسالة البنك. يمكنك إلغاء الربط فقط مع الاحتفاظ بالحركة، أو حذف الحركة نهائياً.','This transaction was previously recorded and matched to a bank message. You can unlink it while keeping the entry, or delete the transaction permanently.'))}</p>
+        <strong>{bankMoveDeleteTarget.title || bankMoveDeleteTarget.category || '—'} · <bdi dir="ltr">{currencyFormat(String(bankMoveDeleteTarget.amount || 0), bankMoveDeleteTarget.currency || 'KWD', language)}</bdi></strong>
+        <footer>
+          <button type="button" className="aw-secondary" onClick={() => setBankMoveDeleteTarget(null)}>{text(c('إلغاء','Cancel'))}</button>
+          {!isDirectImport && <button type="button" className="aw-secondary" onClick={confirmUnlinkBankMove}>{text(c('إلغاء الربط فقط','Unlink only'))}</button>}
+          <button type="button" className="aw-primary" onClick={confirmDeleteBankMove}><Trash2 size={16}/>{text(c('حذف الحركة','Delete transaction'))}</button>
+        </footer>
+      </section></div>;
+    })()}
     {section === 'wealth' && selectedAssetId ? null : section === 'installments' ? (() => {
       const filteredSchedules = scheduleGroups.filter(group => {
         const isProp = group.head.scheduleType === 'property';
@@ -7712,7 +7746,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
                             {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
-                          <td>{move.bankSmsFingerprint ? <button type="button" className="aw-commitment-btn is-danger" aria-label={text(c('حذف الحركة المستوردة','Delete imported transaction'))} title={text(c('حذف الحركة','Delete transaction'))} onClick={() => remove(move)}><Trash2 size={14}/></button> : '—'}</td>
+                          <td>{isBankImportedMoneyMovement(move) ? <button type="button" className="aw-commitment-btn is-danger" aria-label={text(c('حذف الحركة المستوردة','Delete imported transaction'))} title={text(c('حذف الحركة','Delete transaction'))} onClick={() => setBankMoveDeleteTarget(move)}><Trash2 size={14}/></button> : '—'}</td>
                         </tr>
                       );
                     })}

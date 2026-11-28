@@ -11,6 +11,8 @@ import {
   computeCurrencyTotals,
   sumMoneyValues,
   computeSmartGoalPlans,
+  isBankImportedMoneyMovement,
+  isDirectBankImportedRow,
   isOrphanedGoalPlanRow,
   removeDuplicateCardPlannerRows,
   removeOrphanedGoalPlanRows,
@@ -62,6 +64,43 @@ describe('removeOrphanedGoalPlanRows', () => {
       'manual-saving',
       'rent-row',
     ]);
+  });
+});
+
+describe('bank-imported money movement helpers', () => {
+  it('identifies SMS and PDF bank-imported movements so they do not leak into Commitments, and distinguishes direct imports from matched manual rows', () => {
+    const smsImported: FinanceRecord = {
+      id: 'sms-1', title: 'Al Mulla', amount: '15.000', currency: 'KWD', date: '2026-11-28',
+      kind: 'expense', bankSmsFingerprint: 'warba-abc', bankSmsImported: true, details: 'خصم 15.000 KD xx010 Al Mulla',
+    };
+    const legacySmsImported: FinanceRecord = {
+      id: 'sms-legacy', title: 'جمعية', amount: '22.500', currency: 'KWD', date: '2026-11-28',
+      kind: 'expense', bankSmsFingerprint: 'warba-legacy', details: 'خصم حساب xx010 مبلغ 22.500 KD جمعية الرصيد 100 KD',
+    };
+    const pdfImported: FinanceRecord = {
+      id: 'pdf-1', title: 'Wamd', amount: '50.000', currency: 'KWD', date: '2026-11-28',
+      kind: 'expense', bankStatementFingerprint: 'warba-pdf|2026-11-28', details: 'Imported from Warba bank statement PDF',
+    };
+    const matchedManual: FinanceRecord = {
+      id: 'manual-matched', title: 'صيانة', amount: '30.000', currency: 'KWD', date: '2026-11-28',
+      kind: 'expense', bankSmsFingerprint: 'warba-def', details: 'فاتورة سباكة',
+    };
+    const plainManual: FinanceRecord = {
+      id: 'manual-plain', title: 'إيجار', amount: '220.000', currency: 'KWD', date: '2026-11-28',
+      kind: 'expense', details: 'إيجار شهري',
+    };
+
+    expect(isBankImportedMoneyMovement(smsImported)).toBe(true);
+    expect(isBankImportedMoneyMovement(legacySmsImported)).toBe(true);
+    expect(isBankImportedMoneyMovement(pdfImported)).toBe(true);
+    expect(isBankImportedMoneyMovement(matchedManual)).toBe(true);
+    expect(isBankImportedMoneyMovement(plainManual)).toBe(false);
+
+    expect(isDirectBankImportedRow(smsImported)).toBe(true);
+    expect(isDirectBankImportedRow(legacySmsImported)).toBe(true);
+    expect(isDirectBankImportedRow(pdfImported)).toBe(true);
+    expect(isDirectBankImportedRow(matchedManual)).toBe(false);
+    expect(isDirectBankImportedRow(plainManual)).toBe(false);
   });
 });
 
