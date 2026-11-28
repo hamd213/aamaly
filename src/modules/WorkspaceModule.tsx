@@ -4416,7 +4416,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
     const resolveSalaryMonthItems = (targetMonth: string, currencyFilter?: string): RecordItem[] => {
       const manual = salaryItems
-        .filter(row => !row.isDemo && (!currencyFilter || row.currency === currencyFilter) && occursInMonth(row, targetMonth))
+        .filter(row => !row.isDemo && (!currencyFilter || row.currency === currencyFilter || (currencyFilter === 'KWD' && row.currency === 'USD' && usdToKwd)) && occursInMonth(row, targetMonth))
         .map(row => {
           const occurrence = row.occurrences?.[targetMonth];
           const legacyLedger = (all.money ?? []).find(entry => entry.sourceSalaryId === row.id && !entry.sourceSalaryMonth && (entry.date || '').slice(0, 7) === targetMonth);
