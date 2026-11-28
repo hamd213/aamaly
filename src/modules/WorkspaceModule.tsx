@@ -7606,9 +7606,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   return { kind: 'expense', category: 'مصروفات أخرى' };
                 };
                 const additions: RecordItem[] = [];
+                const matchedManualIds: Record<string, string> = {};
+                const usedManualIds = new Set<string>();
                 for (const transaction of transactions) {
                   if ((all.money ?? []).some(row => row.bankStatementFingerprint === transaction.fingerprint) || additions.some(row => row.bankStatementFingerprint === transaction.fingerprint)) continue;
                   const classification = classify(transaction.description, transaction.direction);
+                  const amount = transaction.amount.toFixed(3);
+                  const descriptionKey = normalized(transaction.description);
+                  const existingManual = (all.money ?? []).find(row => {
+                    if (row.isDemo || row.bankStatementFingerprint || usedManualIds.has(row.id)) return false;
+                    if (row.accountId !== activeAccount.id || row.currency !== 'KWD' || row.date !== transaction.date) return false;
+                    if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
+                    const existingText = normalized([row.title, row.details, row.related].filter(Boolean).join(' '));
+                    return descriptionKey.length >= 3 && existingText.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
+                  });
+                  if (existingManual) {
+                    matchedManualIds[existingManual.id] = transaction.fingerprint;
+                    usedManualIds.add(existingManual.id);
+                    continue;
+                  }
                   additions.push({
                     id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-' + Date.now() + '-' + additions.length,
                     title: transaction.description, amount: transaction.amount.toFixed(3), currency: 'KWD',
@@ -7623,7 +7639,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                     bankName: 'وربة', bankStatementFingerprint: transaction.fingerprint,
                   });
                 }
-                if (additions.length) setAll(previous => ({ ...previous, money: [...additions, ...(previous.money ?? [])] }));
+                if (additions.length || Object.keys(matchedManualIds).length) setAll(previous => ({
+                  ...previous,
+                  money: [
+                    ...additions,
+                    ...(previous.money ?? []).map(row => matchedManualIds[row.id]
+                      ? { ...row, bankStatementFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' }
+                      : row),
+                  ],
+                }));
                 return additions.length;
               }}
             />
