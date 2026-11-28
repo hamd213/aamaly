@@ -83,12 +83,14 @@ function App() {
   useEffect(() => {
     let disposed = false;
     let listener: { remove: () => Promise<void> } | undefined;
+    let lastReceivedMessage = '';
     const receiveBankSmsUrl = (url: string) => {
       try {
         const parsed = new URL(url);
         if (parsed.protocol !== 'aamaly:' || parsed.hostname !== 'import-sms') return;
         const message = parsed.searchParams.get('text') || parsed.searchParams.get('body') || '';
-        if (!message.trim()) return;
+        if (!message.trim() || message === lastReceivedMessage) return;
+        lastReceivedMessage = message;
         localStorage.setItem('aamaly-pending-bank-sms-import', message);
         setActive('money');
         window.setTimeout(() => {
