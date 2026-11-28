@@ -36,7 +36,7 @@ export function parseWarbaStatementPages(pages: string[]): WarbaStatement | null
   const totalDebit = readLabelNumber(allText, 'Total Debit');
   const totalCredit = readLabelNumber(allText, 'Total Credit');
   if (openingBalance === null || closingBalance === null || totalDebit === null || totalCredit === null) return null;
-  const accountNumber = readLabelText(allText, 'Account No\\.?');
+  const accountNumber = readLabelText(allText, 'Account\\s+(?:No\\.?|Number)');
   const currencyMatch = allText.match(/Currency\s*:?\s*([A-Z]{3})/i);
   const dateRange = allText.match(/From\s+(\d{2}[-/]\d{2}[-/]\d{4})[\s\S]{0,100}?To\s+(\d{2}[-/]\d{2}[-/]\d{4})/i);
   const fromDate = dateRange ? dateRange[1].replace(/(\d{2})[-/](\d{2})[-/](\d{4})/, '$3-$2-$1') : '';
