@@ -54,7 +54,7 @@ type RecordItem = {
   priority?: 'essential' | 'important' | 'flexible';
   paidDate?: string;
   actualAmount?: string;
-  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; lockedKwdAmount?: string; lockedFxRate?: number }>;
+  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
   sourceSalaryMonth?: string;
   assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
   purchaseAmount?: string; purchaseDate?: string; rentalIncomeMonthly?: string;
@@ -1329,10 +1329,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) && parsed.rate > 0 ? parsed.rate : null; }
     catch { return null; }
   });
-  const [usdToKwd, setUsdToKwd] = useState<number | null>(() => {
-    try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { usdToKwd?: number } : null; return parsed?.usdToKwd && Number.isFinite(parsed.usdToKwd) && parsed.usdToKwd > 0 ? parsed.usdToKwd : null; }
-    catch { return null; }
-  });
   const [fxUpdatedAt, setFxUpdatedAt] = useState<string>(() => {
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); return saved ? (JSON.parse(saved) as { updatedAt?: string }).updatedAt || '' : ''; }
     catch { return ''; }
@@ -1344,11 +1340,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const refresh = async () => {
       try {
         const raw = localStorage.getItem('aamaly-fx-egp-kwd-v1');
-        const cached = raw ? JSON.parse(raw) as { rate?: number; usdToKwd?: number; nextUpdateUnix?: number } : null;
-        if (cached?.rate && cached?.usdToKwd && cached.nextUpdateUnix && Date.now() / 1000 < cached.nextUpdateUnix) {
-          if (active) setUsdToKwd(cached.usdToKwd);
-          return;
-        }
+        const cached = raw ? JSON.parse(raw) as { rate?: number; nextUpdateUnix?: number } : null;
+        if (cached?.rate && cached.nextUpdateUnix && Date.now() / 1000 < cached.nextUpdateUnix) return;
         const response = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
         if (!response.ok) throw new Error('Exchange rate request failed');
         const data = await response.json() as { result?: string; rates?: Record<string, number>; time_last_update_utc?: string; time_next_update_unix?: number };
@@ -1357,9 +1350,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (data.result !== 'success' || !egp || !kwd) throw new Error('EGP/KWD rate unavailable');
         const rate = kwd / egp;
         const updatedAt = data.time_last_update_utc || new Date().toISOString();
-        localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify({ rate, usdToKwd: kwd, updatedAt, nextUpdateUnix: data.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' }));
+        localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify({ rate, updatedAt, nextUpdateUnix: data.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' }));
         syncNow();
-        if (active) { setEgpToKwd(rate); setUsdToKwd(kwd); setFxUpdatedAt(updatedAt); }
+        if (active) { setEgpToKwd(rate); setFxUpdatedAt(updatedAt); }
       } catch { /* retain the last successfully cached rate */ }
       finally { window.clearTimeout(timer); }
     };
@@ -1513,9 +1506,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     if (changed) window.dispatchEvent(new Event('aamaly-workspace-updated'));
   }, [salaryDay]);
   const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
-  const [goalPlanStartDates, setGoalPlanStartDates] = useState<Record<string, string>>({});
-  const [goalPlanConfirmation, setGoalPlanConfirmation] = useState('');
-  const [goalPlanMonthlyAmounts, setGoalPlanMonthlyAmounts] = useState<Record<string, string>>({});
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'income' | 'commitment' | 'variance'>('all');
   const [editingVarianceKey, setEditingVarianceKey] = useState<string | null>(null);
   const [varianceActualDraft, setVarianceActualDraft] = useState('');
@@ -1737,14 +1727,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       })),
     };
   }, [all, availableBalances, egpToKwd, salaryDay]);
-  const goalOptionCompletionDate = (option: SmartGoalOption, startDate: string) => {
-    if (option.months === null) return '';
-    const completionMonth = shiftYearMonth(startDate.slice(0, 7), Math.max(0, option.months - 1));
-    const [year, month] = completionMonth.split('-').map(Number);
-    const lastDay = new Date(year, month, 0).getDate();
-    return `${completionMonth}-${String(lastDay).padStart(2, '0')}`;
-  };
-  const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption, startDate: string) => {
+  const adoptGoalPlan = (plan: SmartGoalPlan, option: SmartGoalOption) => {
+    const startDate = today();
     const currency = plan.currency || 'KWD';
     const digits = currency === 'KWD' ? 3 : 2;
     const dueDay = Number(startDate.slice(-2)) || 1;
@@ -1753,7 +1737,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       setNotice(text(c('لا يوجد فائض متاح لاعتماد هذه الخطة حالياً.','There is no available surplus to adopt this plan right now.')));
       return;
     }
-    const endMonth = option.months && option.months > 0 ? shiftYearMonth(startDate.slice(0, 7), Math.max(0, option.months - 1)) : '';
+    const endMonth = option.months && option.months > 0 ? shiftYearMonth(startDate.slice(0, 7), option.months) : '';
     const existing = (all.commitments ?? []).find(row => !row.isDemo && row.sourceGoalId === plan.goal.id);
     const tier = option.tier === 'comfortable' ? text(c('خطة مريحة','Comfortable plan')) : option.tier === 'cash_boosted' ? text(c('خطة معززة بالكاش','Cash-boosted plan')) : text(c('خطة متوازنة','Balanced plan'));
     const next: RecordItem = {
@@ -1773,9 +1757,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const exists = rows.some(row => row.id === next.id || row.sourceGoalId === plan.goal.id);
       return { ...prev, commitments: exists ? rows.map(row => row.id === next.id || row.sourceGoalId === plan.goal.id ? next : row) : [next, ...rows] };
     });
-    const confirmation = text(c('تم اعتماد خطة ادخار «','Savings plan adopted: “')) + plan.goal.title + '» — ' + text(c('بداية من ','starting ')) + startDate + ' — ' + currencyFormat(String(next.amount), currency, language) + (oneTime ? '' : ' / ' + text(c('شهرياً','month'))) + '. ' + text(c('تمت إضافتها إلى جدول الالتزامات والادخار.','Added to the commitments and savings table.'));
-    setGoalPlanConfirmation(confirmation);
-    setNotice(text(c('تم اعتماد الخطة وإضافتها إلى جدول الالتزامات والادخار.','Plan adopted and added to the commitments and savings table.')));
+    setNotice(text(c('تم اعتماد الخطة كالتزام ادخار متوقع. لم يتم خصم أي مبلغ من الحسابات.','The plan was added as an expected savings commitment. No money was deducted from any account.')));
   };
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
@@ -4416,7 +4398,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     };
     const resolveSalaryMonthItems = (targetMonth: string, currencyFilter?: string): RecordItem[] => {
       const manual = salaryItems
-        .filter(row => !row.isDemo && (!currencyFilter || row.currency === currencyFilter || (currencyFilter === 'KWD' && row.currency === 'USD' && usdToKwd)) && occursInMonth(row, targetMonth))
+        .filter(row => !row.isDemo && (!currencyFilter || row.currency === currencyFilter) && occursInMonth(row, targetMonth))
         .map(row => {
           const occurrence = row.occurrences?.[targetMonth];
           const legacyLedger = (all.money ?? []).find(entry => entry.sourceSalaryId === row.id && !entry.sourceSalaryMonth && (entry.date || '').slice(0, 7) === targetMonth);
@@ -4442,14 +4424,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const payableBasic = salaryDailyLeaveRate * payableBasicDays;
             const payableAllowances = leaveWorkdays >= countAnnualLeaveEligibleWorkdaysInMonth(targetMonth) ? 0 : salaryFixedAllowances;
             adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
-          }
-          if (row.currency === 'USD' && usdToKwd) {
-            const lockedKwd = occurrence?.lockedKwdAmount;
-            const convertedAmount = lockedKwd || (parseFlexibleNumber(row.amount || 0) * usdToKwd).toFixed(3);
-            const convertedActual = isPosted
-              ? (lockedKwd || (parseFlexibleNumber(resolvedActual ?? row.amount ?? 0) * usdToKwd).toFixed(3))
-              : undefined;
-            return { ...adjustedRow, amount: convertedAmount, actualAmount: convertedActual, currency: 'KWD', originalCurrency: 'USD', originalAmount: row.amount, originalActualAmount: resolvedActual };
           }
           return adjustedRow;
         });
@@ -4494,14 +4468,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const date = new Date(year, month - 1 + index, 1);
       return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
     });
-    const projectionCurrencies = [...new Set([
-      'KWD',
-      ...salaryItems.filter(row => !row.isDemo && row.currency && !(row.currency === 'USD' && usdToKwd)).map(row => row.currency),
-      ...(all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency).map(row => row.currency),
-    ])].sort((a, b) => a === 'KWD' ? -1 : b === 'KWD' ? 1 : a.localeCompare(b));
-    // Keep each month's full multi-currency item set for detail grouping; totals are
-    // calculated separately inside each currency row below.
-    const projectionItemsByMonth = projectionMonths.map(month => resolveSalaryMonthItems(month));
+    const projectionCurrencies = ['KWD'];
+    const projectionItemsByMonth = projectionMonths.map(month => resolveSalaryMonthItems(month, 'KWD'));
     const occurrenceKeyForItem = (item: RecordItem, month: string) => {
       if (item.sourceDownPaymentId) return 'dp:' + month;
       if (item.sourcePropertyChargeId && item.sourcePropertyChargeType) return 'charge:' + item.sourcePropertyChargeType + ':' + month;
@@ -4510,8 +4478,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const sourceIdForItem = (item: RecordItem) =>
       item.sourceInstallmentId || item.sourceDownPaymentId || item.sourcePropertyChargeId || item.id;
     const toStorageAmount = (item: RecordItem, displayAmountKwd: number) => {
-      if (item.originalCurrency === 'EGP' && egpToKwd) return (displayAmountKwd / egpToKwd).toFixed(3);
-      if (item.originalCurrency === 'USD' && usdToKwd) return (displayAmountKwd / usdToKwd).toFixed(2);
+      if (item.originalCurrency === 'EGP' && egpToKwd) {
+        return (displayAmountKwd / egpToKwd).toFixed(3);
+      }
       return displayAmountKwd.toFixed(3);
     };
     const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
@@ -4523,15 +4492,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!eligible.length) return;
       const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const markDone = !eligible.every(item => item.status === doneStatus);
-      const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean; lockedKwdAmount?: string; lockedFxRate?: number }>>();
+      const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean }>>();
       eligible.forEach(item => {
         const sourceId = sourceIdForItem(item);
         const occKey = occurrenceKeyForItem(item, month);
-        const defaultAmount = item.originalCurrency
+        const defaultAmount = item.originalCurrency === 'EGP'
           ? (item.originalActualAmount || item.originalAmount || '0').toString()
           : (item.actualAmount && String(item.actualAmount).trim() !== '' ? item.actualAmount : item.amount || '0').toString();
         const list = updates.get(sourceId) ?? [];
-        list.push({ occKey, amount: defaultAmount, resetOnceStatus: !markDone && item.recurrence === 'once' && !item.accountId, ...(markDone && item.originalCurrency === 'USD' && usdToKwd ? { lockedKwdAmount: effectiveRowAmount(item).toFixed(3), lockedFxRate: usdToKwd } : {}) });
+        list.push({ occKey, amount: defaultAmount, resetOnceStatus: !markDone && item.recurrence === 'once' && !item.accountId });
         updates.set(sourceId, list);
       });
       const applyOccurrence = (row: RecordItem): RecordItem => {
@@ -4541,7 +4510,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         let nextStatus = row.status;
         for (const spec of specs) {
           if (markDone) {
-            occurrences[spec.occKey] = { status: doneStatus, actualAmount: spec.amount, paidDate: today(), ...(spec.lockedKwdAmount ? { lockedKwdAmount: spec.lockedKwdAmount, lockedFxRate: spec.lockedFxRate } : {}) };
+            occurrences[spec.occKey] = { status: doneStatus, actualAmount: spec.amount, paidDate: today() };
           } else {
             delete occurrences[spec.occKey];
             if (spec.occKey !== month) delete occurrences[month];
@@ -4603,7 +4572,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ...(occurrences[spec.occKey] || {}),
             status: doneStatus,
             actualAmount: spec.amount,
-            ...(row.currency === 'USD' && usdToKwd ? { lockedKwdAmount: (parseFlexibleNumber(spec.amount) * usdToKwd).toFixed(3), lockedFxRate: usdToKwd } : {}),
             paidDate: occurrences[spec.occKey]?.paidDate || today(),
           };
         }
@@ -4718,8 +4686,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       let opening = (all.money ?? [])
         .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
         .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
-      const months = projectionMonths.map(month => {
-        const items = resolveSalaryMonthItems(month, currency);
+      const months = projectionMonths.map((month, idx) => {
+        const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
         const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
         const closing = opening + income - expenses;
@@ -5370,7 +5338,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                               typeof value === 'number' && value < 0 ? 'is-negative' : '',
                               isExpenseLine ? 'is-expense' : '',
                             ].filter(Boolean).join(' ')}>
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                               <button
                                 type="button"
                                 className={'sp-cell-tap-btn' + (isDone ? ' is-paid' : '')}
@@ -5391,9 +5359,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                                 }}
                               >
                                 <span className="sp-cell-val">{formattedVal}</span>
-                                {matching.some(candidate => candidate.originalCurrency === 'USD') && (
-                                  <span className="sp-fx-caption">{currencyFormat(String(matching.reduce((sum, candidate) => sum + parseFlexibleNumber(candidate.originalActualAmount || candidate.originalAmount || '0'), 0)), 'USD', language)} {'≈'}</span>
-                                )}
                                 <span className="sp-cell-state">
                                   {isDone
                                     ? text(isIncome ? c('مستلم ✓','Received ✓') : c('مدفوع ✓','Paid ✓'))
@@ -6083,7 +6048,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </div>
           </div>
 
-          {goalPlanConfirmation && <p className="gp-plan-status is-good" role="status" aria-live="polite">✓ {goalPlanConfirmation}</p>}
           {goalPlanning.plans.length ? (
             <div className="gp-plan-list">
               {goalPlanning.plans.map(plan => (
@@ -6114,42 +6078,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       ? <>{text(c('معرض للتأخير؛ يلزم زيادة الادخار الشهري بمقدار ','At risk; monthly savings need to increase by '))}<bdi dir="ltr">{currencyFormat(String(plan.shortfallMonthly),plan.currency,language)}</bdi></>
                       : plan.deadline ? text(c('الموعد قابل للتحقيق وفق التوزيع المقترح','Target date is feasible with the proposed allocation')) : text(c('موعد الإنجاز تقديري لعدم تحديد موعد مستهدف','Completion date is estimated because no deadline was set'))}
                   </p>
-                  <label className="gp-start-date-field">{text(c('تاريخ بداية الادخار','Savings start date'))}<input type="date" value={goalPlanStartDates[plan.goal.id] || today()} onChange={event => setGoalPlanStartDates(prev => ({ ...prev, [plan.goal.id]: event.target.value }))}/></label>
-                  <div className="gp-custom-amount-field">
-                    <label>{text(c('مبلغ الادخار الشهري من اختيارك','Your own monthly savings amount'))}
-                      <input type="number" min="0" step={plan.currency === 'KWD' ? '0.001' : '0.01'} inputMode="decimal"
-                        value={goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || '')}
-                        onChange={event => setGoalPlanMonthlyAmounts(prev => ({ ...prev, [plan.goal.id]: event.target.value }))}
-                        placeholder={String(plan.monthlyAmount || 0)}/>
-                    </label>
-                    <small>{text(c('تقدر تختار مبلغ أقل أو أكبر من المقترح. تاريخ الإنجاز هيتحسب تلقائياً حسب المبلغ.','Choose an amount below or above the suggestion. The estimated completion date updates automatically.'))}</small>
-                    {(() => {
-                      const customAmount = parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0));
-                      const customMonths = customAmount > 0 ? Math.ceil(plan.remaining / customAmount) : null;
-                      const customOption: SmartGoalOption = { tier: 'balanced', upfrontFromCash: 0, monthlyContribution: customAmount, months: customMonths, estimatedCompletion: customMonths === null ? null : shiftYearMonth((goalPlanStartDates[plan.goal.id] || today()).slice(0, 7), Math.max(0, customMonths - 1)) };
-                      const customEnd = goalOptionCompletionDate(customOption, goalPlanStartDates[plan.goal.id] || today());
-                      return <small className="gp-custom-completion">{text(c('الإنجاز المتوقع بالمبلغ المختار: ','Estimated completion with your amount: '))}{customEnd ? new Date(customEnd + 'T12:00:00').toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' }) : text(c('أدخل مبلغاً أكبر من صفر','Enter an amount above zero'))}</small>;
-                    })()}
-                    <button type="button" className="gp-adopt-btn is-primary"
-                      disabled={parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0)) <= 0 || plan.remaining <= 0}
-                      onClick={() => {
-                        const customAmount = parseFlexibleNumber(goalPlanMonthlyAmounts[plan.goal.id] ?? String(plan.monthlyAmount || 0));
-                        const customMonths = Math.ceil(plan.remaining / customAmount);
-                        const startDate = goalPlanStartDates[plan.goal.id] || today();
-                        const customOption: SmartGoalOption = { tier: 'balanced', upfrontFromCash: 0, monthlyContribution: customAmount, months: customMonths, estimatedCompletion: shiftYearMonth(startDate.slice(0, 7), Math.max(0, customMonths - 1)) };
-                        adoptGoalPlan(plan, customOption, startDate);
-                      }}>
-                      {text(c('اعتماد المبلغ الذي اخترته','Adopt my chosen amount'))}
-                    </button>
-                  </div>
                   <div className="gp-plan-options-summary">
                     {plan.options.map((opt) => (
                       <div className="gp-option-line" key={opt.tier}>
                         <strong>{text(c(opt.tier==='comfortable'?'المريحة':opt.tier==='cash_boosted'?'المعززة':'المتوازنة',opt.tier==='comfortable'?'Comfortable':opt.tier==='cash_boosted'?'Cash-boosted':'Balanced'))}:</strong>{' '}
                         <bdi dir="ltr">{currencyFormat(String(opt.monthlyContribution),plan.currency,language)}</bdi>/{text(c('شهر','mo'))}
                         {opt.upfrontFromCash > 0 ? <> (+<bdi dir="ltr">{currencyFormat(String(opt.upfrontFromCash),plan.currency,language)}</bdi> {text(c('دفعة كاش','upfront'))})</> : null}
-                        {' · '}{text(c('ينتهي متوقعاً','Est. completion'))}: {goalOptionCompletionDate(opt, goalPlanStartDates[plan.goal.id] || today())
-                          ? new Date(goalOptionCompletionDate(opt, goalPlanStartDates[plan.goal.id] || today()) + 'T12:00:00').toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })
+                        {' · '}{text(c('ينتهي متوقعاً','Est. completion'))}: {opt.estimatedCompletion
+                          ? new Date(Number(opt.estimatedCompletion.slice(0,4)), Number(opt.estimatedCompletion.slice(5,7)), 0).toLocaleDateString(rtl ? 'ar-KW' : 'en-KW', { day: 'numeric', month: 'long', year: 'numeric' })
                           : text(c('غير محدد لعدم وجود فائض','Not available: no surplus'))}
                         {opt.estimatedCompletion && plan.deadline ? (opt.estimatedCompletion <= plan.deadline.slice(0,7)
                           ? ' · ' + text(c('قبل الموعد المطلوب','Before deadline'))
@@ -6164,7 +6100,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         type="button"
                         className={'gp-adopt-btn' + (option.tier === 'balanced' ? ' is-primary' : '')}
                         disabled={option.monthlyContribution<=0&&option.upfrontFromCash<=0}
-                        onClick={()=>adoptGoalPlan(plan,option,goalPlanStartDates[plan.goal.id] || today())}
+                        onClick={()=>adoptGoalPlan(plan,option)}
                       >
                         {text(c('اعتماد ','Adopt '))}{text(c(option.tier==='comfortable'?'المريحة':option.tier==='cash_boosted'?'المعززة':'المتوازنة',option.tier==='comfortable'?'comfortable':option.tier==='cash_boosted'?'cash-boosted':'balanced'))}
                       </button>
