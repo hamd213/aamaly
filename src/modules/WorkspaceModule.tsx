@@ -7342,7 +7342,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           setAll(previous => ({ ...previous, money: [...additions, ...(previous.money ?? [])] }));
         }
         const rejected = messageBlocks.length - parsed.length;
-        setBankSmsFeedback(text(
+        setBankSmsFeedback(c(
           `تمت إضافة ${additions.length} حركة جديدة. تم تجاهل ${duplicates} رسالة مكررة${unmapped ? `، وتعذر ربط ${unmapped} رسالة بحساب محدد` : ''}${rejected ? `، ولم يتم التعرف على ${rejected} رسالة` : ''}.`,
           `Added ${additions.length} new transactions. Ignored ${duplicates} duplicates${unmapped ? `; ${unmapped} could not be matched to an account` : ''}${rejected ? `; ${rejected} messages were not recognized` : ''}.`
         ));
