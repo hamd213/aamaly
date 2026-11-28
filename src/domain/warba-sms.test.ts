@@ -30,7 +30,8 @@ describe('Warba SMS parser', () => {
 
   it('generates stable but distinct fingerprints for different messages', () => {
     const message = 'خصم حساب xx010 مبلغ 159.000 KD دفع قسط الرصيد المتوفر 199.693 KD';
-    expect(parseWarbaSms(message)?.fingerprint).toBe(parseWarbaSms(message)?.fingerprint);\n    expect(parseWarbaSms(message)?.fingerprint).not.toBe(parseWarbaSms('إيداع ومض 250.000 د.ك حساب xx010 الرصيد 449.693')?.fingerprint);
+    expect(parseWarbaSms(message)?.fingerprint).toBe(parseWarbaSms(message)?.fingerprint);
+    expect(parseWarbaSms(message)?.fingerprint).not.toBe(parseWarbaSms('إيداع ومض 250.000 د.ك حساب xx010 الرصيد 449.693')?.fingerprint);
   });
 
   it('does not parse unrelated or ambiguous messages', () => {
