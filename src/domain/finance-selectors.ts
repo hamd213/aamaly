@@ -83,7 +83,7 @@ export interface FinanceRecord {
   bankSmsImported?: boolean;
   bankStatementFingerprint?: string;
   bankStatementImported?: boolean;
-  accountingType?: 'personal_expense' | 'personal_income' | 'person' | 'company' | 'custody' | 'internal_transfer' | 'unclassified';
+  accountingType?: 'personal_expense' | 'personal_income' | 'person' | 'company' | 'custody' | 'person_receivable' | 'person_payable' | 'company_receivable' | 'company_advance' | 'internal_transfer' | 'unclassified';
   movementDirection?: 'in' | 'out';
   counterpartyId?: string;
   counterpartyName?: string;
