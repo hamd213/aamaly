@@ -397,9 +397,9 @@ function collectMonthlySalaryCommitmentRows({
 }
 
 /**
- * Extracts the monthly Household & Car budget directly from the Salary Plan rows for the
- * selected `month`. Uses the Expected amount by default and automatically switches to the
- * Actual amount as soon as one is recorded for that month.
+ * Extracts the planned monthly Household & Car budget from the Salary Plan rows for the
+ * selected `month`. The planned budget always remains based on Expected amounts; actual
+ * payments are tracked separately by the Household Expenses module.
  */
 export function extractHouseholdBudgetFromSalaryPlan({
   month,
@@ -463,11 +463,13 @@ export function extractHouseholdBudgetFromSalaryPlan({
     ? candidates.filter((c) => customLinkSet.has(c.id))
     : candidates.filter((c) => c.isHomeMatch || c.isCarMatch);
 
-  const totalBudget = Math.round(matched.reduce((sum, c) => sum + c.amountKwd, 0) * 1000) / 1000;
-  const expectedTotalBudget = Math.round(matched.reduce((sum, c) => sum + c.expectedKwd, 0) * 1000) / 1000;
-  const usingActual = matched.some((c) => c.usingActual);
+  // Keep the planned budget fixed at the Salary Plan's Expected amounts.
+  // Actual payments belong to the Household Expenses ledger and must not shrink the budget.
+  const totalBudget = Math.round(matched.reduce((sum, c) => sum + c.expectedKwd, 0) * 1000) / 1000;
+  const expectedTotalBudget = totalBudget;
+  const usingActual = false;
   const carBudget = Math.round(
-    matched.filter((c) => c.isCarMatch).reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+    matched.filter((c) => c.isCarMatch).reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
   ) / 1000;
 
   return {
