@@ -7352,7 +7352,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             if (row.accountId !== targetAccount.id || row.currency !== 'KWD' || row.date !== today()) return false;
             if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
             const existingText = normalizedText([row.title, row.details, row.related].filter(Boolean).join(' '));
-            return descriptionKey.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
+            return descriptionKey.length >= 3 && existingText.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
           });
           if (existingManual) {
             matchedManualIds[existingManual.id] = transaction.fingerprint;
