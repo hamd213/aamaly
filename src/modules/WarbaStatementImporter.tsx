@@ -4,7 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { FileUp, LoaderCircle, ShieldCheck, Upload } from 'lucide-react';
 import { parseWarbaStatementPages, type WarbaStatement, type WarbaStatementTransaction } from '../domain/warba-statement';
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-type Props = { language: 'ar' | 'en'; accountNumber?: string; onImport: (transactions: WarbaStatementTransaction[]) => number };
+type Props = { language: 'ar' | 'en'; onImport: (statement: WarbaStatement) => { added: number; accountCreated: boolean; accountUpdated: boolean; message?: string } };
 function extractPageLines(items: unknown[]): string {
   const groups: Array<{ y: number; parts: Array<{ x: number; text: string }> }> = [];
   for (const raw of items) {
@@ -20,7 +20,7 @@ function extractPageLines(items: unknown[]): string {
     .map(group => group.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(' ')).join('\n');
 }
 const fmt = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-export default function WarbaStatementImporter({ language, accountNumber, onImport }: Props) {
+export default function WarbaStatementImporter({ language, onImport }: Props) {
   const ar = language === 'ar';
   const [busy, setBusy] = useState(false);
   const [statement, setStatement] = useState<WarbaStatement | null>(null);
@@ -45,9 +45,6 @@ export default function WarbaStatementImporter({ language, accountNumber, onImpo
       const parsed = parseWarbaStatementPages(pages);
       if (!parsed) throw new Error('unrecognized');
       if (parsed.currency !== 'KWD') throw new Error('currency');
-      const selectedDigits = (accountNumber || '').replace(/\D/g, '');
-      const statementDigits = parsed.accountNumber.replace(/\D/g, '');
-      if (selectedDigits && statementDigits && !selectedDigits.endsWith(statementDigits.slice(-4))) throw new Error('account-mismatch');
       setStatement(parsed);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
@@ -57,7 +54,6 @@ export default function WarbaStatementImporter({ language, accountNumber, onImpo
         'too-many-pages': t('عدد صفحات الملف أكبر من الحد المسموح.','The PDF has too many pages.'),
         'unrecognized': t('لم أتعرف على تنسيق كشف وربة. لم يتم استيراد أي بيانات.','This Warba statement format was not recognized. Nothing was imported.'),
         'currency': t('الكشف ليس بالدينار الكويتي.','The statement is not in KWD.'),
-        'account-mismatch': t('رقم الحساب في الكشف لا يطابق الحساب المحدد.','The statement account does not match the selected account.'),
       };
       setError(messages[message] || t('تعذر قراءة الملف. تأكد أنه كشف PDF غير محمي بكلمة مرور.','Could not read the PDF. Make sure it is not password-protected.'));
     } finally { setBusy(false); }
@@ -81,7 +77,7 @@ export default function WarbaStatementImporter({ language, accountNumber, onImpo
         <div><small>{t('إجمالي المدين','Total debit')}</small><strong dir="ltr">{fmt(statement.totalDebit)} KWD</strong></div>
         <div><small>{t('إجمالي الدائن','Total credit')}</small><strong dir="ltr">{fmt(statement.totalCredit)} KWD</strong></div>
       </div>
-      <p className="fc-panel-sub" style={{ marginTop: 10 }}>{t('عدد الحركات المستخرجة: ','Extracted transactions: ')}{statement.transactions.length}{' · '}{statement.fromDate} — {statement.toDate}</p>
+      <p className="fc-panel-sub" style={{ marginTop: 10 }}>{t('الحساب: ','Account: ')}{statement.accountNumber ? '•••• ' + statement.accountNumber.replace(/\D/g, '').slice(-4) : t('رقم الحساب غير واضح','Account number not detected')}{' · '}{t('عدد الحركات: ','Transactions: ')}{statement.transactions.length}{' · '}{statement.fromDate} — {statement.toDate}</p>
       <p className="fc-panel-sub" role="status" style={{ color: statement.reconciled ? 'var(--aw-success, #16804a)' : 'var(--aw-danger, #b42318)' }}>
         {statement.reconciled ? <><ShieldCheck size={15} style={{ verticalAlign: 'middle' }}/> {t('مطابقة الرصيد ناجحة','Balance reconciliation passed')}</> : t('الرصيد أو إجماليات الحركات غير متطابقة؛ لن نسمح بالاستيراد.','Statement totals do not reconcile; import is disabled.')}
       </p>
@@ -93,9 +89,9 @@ export default function WarbaStatementImporter({ language, accountNumber, onImpo
         </table>
       </div>
       <button type="button" className="aw-primary" disabled={!statement.reconciled || busy} style={{ marginTop: 12 }} onClick={() => {
-        const added = onImport(statement.transactions);
-        setResult(t('تمت إضافة ','Imported ') + added + t(' حركة جديدة. تم تجاهل الحركات المسجلة مسبقًا.',' new transactions. Previously imported entries were skipped.'));
-        setStatement(null);
+        const imported = onImport(statement);
+        setResult(imported.message || (imported.accountCreated ? t('تم إنشاء حساب وربة وإضافة ','Created a Warba account and imported ') : imported.accountUpdated ? t('تم استكمال بيانات حساب وربة وإضافة ','Completed missing Warba account details and imported ') : t('تم تحديث الحركات في حساب وربة: ','Updated transactions in the Warba account: ')) + imported.added + t(' حركة جديدة. تم تجاهل الحركات المسجلة مسبقًا.',' new transactions. Previously recorded entries were skipped.'));
+        if (!imported.message) setStatement(null);
       }}><Upload size={16}/>{t('تأكيد استيراد الحركات','Confirm transaction import')}</button>
     </>}
     {result && <p className="fc-panel-sub" role="status" style={{ marginTop: 10 }}>{result}</p>}
