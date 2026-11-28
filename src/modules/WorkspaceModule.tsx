@@ -7303,8 +7303,32 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         }
         const bankAccounts = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD');
         const additions: RecordItem[] = [];
+        const matchedManualIds: Record<string, string> = {};
         let unmapped = 0;
         let duplicates = 0;
+        let matchedExisting = 0;
+        const normalizedText = (value: string) => value.toLocaleLowerCase().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const classifyTransaction = (description: string, direction: 'debit' | 'credit') => {
+          const value = normalizedText(description);
+          if (/تحويل|ومض|transfer|حوالة/.test(value)) {
+            return { kind: 'transfer', category: direction === 'debit' ? 'تحويل صادر' : 'تحويل وارد' };
+          }
+          if (direction === 'credit') {
+            if (/راتب|salary|payroll/.test(value)) return { kind: 'income', category: 'راتب' };
+            if (/استرداد|refund|مرتجع/.test(value)) return { kind: 'income', category: 'استرداد' };
+            return { kind: 'income', category: 'إيرادات أخرى' };
+          }
+          if (/قسط|قرض|تمويل|بطاقه|بطاقة|سداد|loan|installment|credit card/.test(value)) {
+            return { kind: 'transfer', category: 'سداد التزامات' };
+          }
+          if (/بنزين|وقود|fuel|petrol|gas station/.test(value)) return { kind: 'expense', category: 'وقود ومواصلات' };
+          if (/مطعم|مطاعم|كافيه|قهوه|مقهى|restaurant|cafe|coffee/.test(value)) return { kind: 'expense', category: 'مطاعم ومقاهي' };
+          if (/جمعيه|سوبرماركت|بقاله|تموين|grocery|supermarket|market/.test(value)) return { kind: 'expense', category: 'مشتريات منزلية' };
+          if (/كهرباء|ماء|مياه|انترنت|اتصالات|هاتف|electricity|water|telecom|internet/.test(value)) return { kind: 'expense', category: 'فواتير وخدمات' };
+          if (/صيدليه|دواء|مستشفى|عياده|pharmacy|hospital|clinic/.test(value)) return { kind: 'expense', category: 'صحة ودواء' };
+          if (/ملابس|تسوق|shopping|clothing/.test(value)) return { kind: 'expense', category: 'تسوق وملابس' };
+          return { kind: 'expense', category: 'مصروفات أخرى' };
+        };
         for (const transaction of parsed) {
           const suffix = (transaction.accountSuffix || '').replace(/\D/g, '');
           const matchingAccounts = suffix
@@ -7320,32 +7344,61 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             continue;
           }
           const description = transaction.description || (transaction.direction === 'debit' ? 'خصم من حساب وربة' : 'إيداع في حساب وربة');
+          const classification = classifyTransaction(description, transaction.direction);
+          const amount = transaction.amount.toFixed(3);
+          const descriptionKey = normalizedText(description);
+          const existingManual = (all.money ?? []).find(row => {
+            if (row.isDemo || row.bankSmsFingerprint || row.kind === 'bank' || row.kind === 'cash') return false;
+            if (row.accountId !== targetAccount.id || row.currency !== 'KWD' || row.date !== today()) return false;
+            if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
+            const existingText = normalizedText([row.title, row.details, row.related].filter(Boolean).join(' '));
+            return descriptionKey.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
+          });
+          if (existingManual) {
+            matchedManualIds[existingManual.id] = transaction.fingerprint;
+            matchedExisting += 1;
+            duplicates += 1;
+            continue;
+          }
           additions.push({
             id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `warba-${Date.now()}-${additions.length}`,
             title: description,
-            amount: transaction.amount.toFixed(3),
+            amount,
             currency: 'KWD',
             date: today(),
             status: 'completed',
             details: transaction.rawMessage,
             related: description,
-            kind: transaction.direction === 'debit' ? 'expense' : 'income',
-            category: transaction.direction === 'debit' ? 'أخرى' : 'تحويل وارد',
+            kind: classification.kind,
+            category: classification.category,
             paymentMethod: 'bank',
             accountId: targetAccount.id,
             accountName: targetAccount.title,
+            ...(classification.kind === 'transfer' && transaction.direction === 'debit'
+              ? { fromAccount: targetAccount.title, fromAccountId: targetAccount.id, toAccount: description }
+              : classification.kind === 'transfer'
+                ? { toAccount: targetAccount.title, toAccountId: targetAccount.id, fromAccount: description }
+                : {}),
             bankName: 'وربة',
             bankSmsFingerprint: transaction.fingerprint,
           });
         }
-        if (additions.length) {
-          setAll(previous => ({ ...previous, money: [...additions, ...(previous.money ?? [])] }));
+        if (additions.length || Object.keys(matchedManualIds).length) {
+          setAll(previous => ({
+            ...previous,
+            money: [
+              ...additions,
+              ...(previous.money ?? []).map(row => matchedManualIds[row.id]
+                ? { ...row, bankSmsFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' }
+                : row),
+            ],
+          }));
         }
         const rejected = messageBlocks.length - parsed.length;
         setBankSmsFeedback(language === 'ar'
-          ? `تمت إضافة ${additions.length} حركة جديدة. تم تجاهل ${duplicates} رسالة مكررة${unmapped ? `، وتعذر ربط ${unmapped} رسالة بحساب محدد` : ''}${rejected ? `، ولم يتم التعرف على ${rejected} رسالة` : ''}.`
-          : `Added ${additions.length} new transactions. Ignored ${duplicates} duplicates${unmapped ? `; ${unmapped} could not be matched to an account` : ''}${rejected ? `; ${rejected} messages were not recognized` : ''}.`);
-        if (additions.length && !unmapped && !rejected) setBankSmsText('');
+          ? `تمت إضافة ${additions.length} حركة جديدة، وربط ${matchedExisting} حركة مسجلة مسبقاً برسائل البنك دون تكرار. تم تجاهل ${duplicates - matchedExisting} رسالة مكررة${unmapped ? `، وتعذر ربط ${unmapped} رسالة بحساب محدد` : ''}${rejected ? `، ولم يتم التعرف على ${rejected} رسالة` : ''}.`
+          : `Added ${additions.length} new transactions and matched ${matchedExisting} existing entries without duplicating them. Ignored ${duplicates - matchedExisting} duplicate messages${unmapped ? `; ${unmapped} could not be matched to an account` : ''}${rejected ? `; ${rejected} messages were not recognized` : ''}.`);
+        if ((additions.length || matchedExisting) && !unmapped && !rejected) setBankSmsText('');
       };
 
       return visible.length ? <>
