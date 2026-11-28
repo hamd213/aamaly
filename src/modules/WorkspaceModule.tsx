@@ -5664,7 +5664,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                                 type="button"
                                 className="sp-inline-act is-save"
                                 aria-label={text(c('حفظ','Save'))}
-                                onClick={() => saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)}
+                                onClick={() => row.key === 'household-expenses-module'
+                                  ? saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft)
+                                  : saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)}
                               ><Check size={12}/></button>
                               <button
                                 type="button"
