@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { App as CapacitorApp } from '@capacitor/app';
 import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
@@ -80,37 +79,6 @@ function App() {
     return typeof saved === 'string' && valid.includes(saved as Section) ? saved as Section : 'home';
   });
   useEffect(() => { writePreference('aamaly-last-section', active); }, [active]);
-  useEffect(() => {
-    let disposed = false;
-    let listener: { remove: () => Promise<void> } | undefined;
-    let lastReceivedMessage = '';
-    const receiveBankSmsUrl = (url: string) => {
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol !== 'aamaly:' || parsed.hostname !== 'import-sms') return;
-        const message = parsed.searchParams.get('text') || parsed.searchParams.get('body') || '';
-        if (!message.trim() || message === lastReceivedMessage) return;
-        lastReceivedMessage = message;
-        localStorage.setItem('aamaly-pending-bank-sms-import', message);
-        setActive('money');
-        window.setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('aamaly:bank-sms-import', { detail: { text: message } }));
-        }, 350);
-      } catch { /* Ignore malformed or unrelated deep links. */ }
-    };
-    void CapacitorApp.addListener('appUrlOpen', ({ url }) => receiveBankSmsUrl(url)).then(handle => {
-      if (disposed) void handle.remove();
-      else listener = handle;
-    });
-    void CapacitorApp.getLaunchUrl().then(result => {
-      if (!disposed && result?.url) receiveBankSmsUrl(result.url);
-    }).catch(() => { /* No launch URL is normal when opening the app directly. */ });
-    return () => {
-      disposed = true;
-      if (listener) void listener.remove();
-    };
-  }, []);
-
   const [menuOpen, setMenuOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddSignal, setQuickAddSignal] = useState(0);
