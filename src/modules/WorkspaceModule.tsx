@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
+import { parseWarbaSms } from '../domain/warba-sms';
 import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isCardFeeRecord, isManagedCardFeeRecord, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import { computeEmploymentEntitlements, computeNextResignationMilestone, addDaysToIsoDate, dateDaysBetween, EMPLOYMENT_PROFILE_STORAGE_KEY, formatServiceDurationParts, isValidIsoDate } from '../domain/employment';
 import { appendAuditEntries, AUDIT_LOG_KEY, buildWorkspaceAuditEntries, readAuditLog } from '../lib/audit-log';
@@ -83,6 +84,7 @@ type RecordItem = {
   sourceCardId?: string;
   sourceCardFeeType?: 'monthly+annual' | 'one-time';
   customFields?: Record<string, unknown>;
+  bankSmsFingerprint?: string;
   updatedAt?: string;
 };
 type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -1443,6 +1445,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [commitmentFilter, setCommitmentFilter] = useState<'all' | 'property' | 'other'>('all');
   const [installmentsFilter, setInstallmentsFilter] = useState<'all' | 'property' | 'other'>('all');
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [bankSmsText, setBankSmsText] = useState('');
+  const [bankSmsFeedback, setBankSmsFeedback] = useState('');
   const [moneySearchOpen, setMoneySearchOpen] = useState(false);
   const [commitmentSearchOpen, setCommitmentSearchOpen] = useState(false);
   const [commitmentFormExtraOpen, setCommitmentFormExtraOpen] = useState(false);
@@ -7282,6 +7286,68 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
       const activeAccount = visible.find(acc => acc.id === selectedAccountId) ?? visible[0] ?? null;
       const activeAccountStats = activeAccount ? accountStatsFor(activeAccount) : null;
+      const importWarbaMessages = () => {
+        if (!activeAccount || activeAccount.kind !== 'bank' || activeAccount.currency !== 'KWD') {
+          setBankSmsFeedback(text(c('اختر حساب وربة بالدينار الكويتي أولاً.','Select a Warba KWD bank account first.')));
+          return;
+        }
+        const messageBlocks = bankSmsText.split(/\n\s*\n/).map(value => value.trim()).filter(Boolean);
+        if (!messageBlocks.length) {
+          setBankSmsFeedback(text(c('الصق نص رسالة البنك أولاً.','Paste the bank SMS text first.')));
+          return;
+        }
+        const parsed = messageBlocks.map(rawMessage => parseWarbaSms(rawMessage)).filter((item): item is NonNullable<ReturnType<typeof parseWarbaSms>> => Boolean(item));
+        if (!parsed.length) {
+          setBankSmsFeedback(text(c('لم أتعرف على رسائل وربة. تأكد من نسخ نص الرسالة كاملاً.','No recognized Warba messages. Make sure you copied the full SMS text.')));
+          return;
+        }
+        const bankAccounts = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD');
+        const additions: RecordItem[] = [];
+        let unmapped = 0;
+        let duplicates = 0;
+        for (const transaction of parsed) {
+          const suffix = (transaction.accountSuffix || '').replace(/\D/g, '');
+          const matchingAccounts = suffix
+            ? bankAccounts.filter(account => (account.accountNumber || '').replace(/\D/g, '').endsWith(suffix))
+            : [];
+          const activeDigits = (activeAccount.accountNumber || '').replace(/\D/g, '');
+          const targetAccount = suffix
+            ? (matchingAccounts.find(account => account.id === activeAccount.id) || (matchingAccounts.length === 1 ? matchingAccounts[0] : (!activeDigits ? activeAccount : null)))
+            : activeAccount;
+          if (!targetAccount) { unmapped += 1; continue; }
+          if ((all.money ?? []).some(row => row.bankSmsFingerprint === transaction.fingerprint) || additions.some(row => row.bankSmsFingerprint === transaction.fingerprint)) {
+            duplicates += 1;
+            continue;
+          }
+          const description = transaction.description || (transaction.direction === 'debit' ? 'خصم من حساب وربة' : 'إيداع في حساب وربة');
+          additions.push({
+            id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `warba-${Date.now()}-${additions.length}`,
+            title: description,
+            amount: transaction.amount.toFixed(3),
+            currency: 'KWD',
+            date: today(),
+            status: 'completed',
+            details: transaction.rawMessage,
+            related: description,
+            kind: transaction.direction === 'debit' ? 'expense' : 'income',
+            category: transaction.direction === 'debit' ? 'أخرى' : 'تحويل وارد',
+            paymentMethod: 'bank',
+            accountId: targetAccount.id,
+            accountName: targetAccount.title,
+            bankName: 'وربة',
+            bankSmsFingerprint: transaction.fingerprint,
+          });
+        }
+        if (additions.length) {
+          setAll(previous => ({ ...previous, money: [...additions, ...(previous.money ?? [])] }));
+        }
+        const rejected = messageBlocks.length - parsed.length;
+        setBankSmsFeedback(text(
+          `تمت إضافة ${additions.length} حركة جديدة. تم تجاهل ${duplicates} رسالة مكررة${unmapped ? `، وتعذر ربط ${unmapped} رسالة بحساب محدد` : ''}${rejected ? `، ولم يتم التعرف على ${rejected} رسالة` : ''}.`,
+          `Added ${additions.length} new transactions. Ignored ${duplicates} duplicates${unmapped ? `; ${unmapped} could not be matched to an account` : ''}${rejected ? `; ${rejected} messages were not recognized` : ''}.`
+        ));
+        if (additions.length && !unmapped && !rejected) setBankSmsText('');
+      };
 
       return visible.length ? <>
         <div className="fc-carousel" role="list" aria-label={text(c('بطاقات الحسابات','Account cards'))}>
@@ -7409,6 +7475,30 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                 <span>{text(c('تعديل الحساب','Edit account'))}</span>
               </button>
             </div>
+            {activeAccount.kind === 'bank' && activeAccount.currency === 'KWD' && (
+              <div className="fc-panel" style={{ marginBottom: 16 }}>
+                <div className="fc-panel-head">
+                  <div>
+                    <h2>{text(c('قراءة رسائل البنك','Import bank messages'))}</h2>
+                    <p className="fc-panel-sub">{text(c('الصق رسالة أو أكثر من وربة. افصل بين الرسائل بسطر فارغ؛ ستتم إضافة الحركات الجديدة وربطها بالحساب تلقائياً.','Paste one or more Warba messages. Separate messages with a blank line; new transactions will be added and linked to this account.'))}</p>
+                  </div>
+                </div>
+                <textarea
+                  value={bankSmsText}
+                  onChange={event => { setBankSmsText(event.target.value); setBankSmsFeedback(''); }}
+                  rows={5}
+                  placeholder={text(c('الصق رسائل وربة هنا...','Paste Warba SMS messages here...'))}
+                  aria-label={text(c('رسائل البنك','Bank messages'))}
+                  style={{ width: '100%', minHeight: 112, resize: 'vertical', boxSizing: 'border-box', padding: 12, borderRadius: 12, border: '1px solid var(--aw-border, #d8d0d5)', background: 'var(--aw-surface, #fff)', color: 'inherit', font: 'inherit', marginTop: 10 }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                  <button type="button" className="aw-primary" onClick={importWarbaMessages}>
+                    <Upload size={16}/>{text(c('تحليل وإضافة الحركات','Analyze & import transactions'))}
+                  </button>
+                </div>
+                {bankSmsFeedback && <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>{bankSmsFeedback}</p>}
+              </div>
+            )}
             {activeAccountStats.movements.length === 0 ? (
               <p className="fc-empty-copy">{text(c('لا توجد حركات مالية مرتبطة بهذا الحساب حتى الآن. تظهر هنا الإيرادات والمصروفات والتحويلات المرتبطة تلقائياً.','No linked financial transactions for this account yet. Linked income, expenses, and transfers will appear here automatically.'))}</p>
             ) : (
