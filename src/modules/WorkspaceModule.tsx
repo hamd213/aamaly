@@ -4932,12 +4932,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ...baseVarianceReport.rows.filter(row => !householdPlanRows.some(householdRow => householdRow.key === row.key)),
       householdVarianceRow,
     ];
+    const actualPaidCommitments = sumMoneyValues([baseVarianceReport.actualPaidCommitments, -householdOldActual, householdActualAmount]);
+    const commitmentVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -actualPaidCommitments]);
     const totalActualSpending = sumMoneyValues([baseVarianceReport.totalActualSpending, -householdOldActual, householdActualAmount]);
     const totalSpendingVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -totalActualSpending]);
     const actualNetRemaining = sumMoneyValues([baseVarianceReport.actualNetRemaining, householdOldActual, -householdActualAmount]);
     const varianceReport = {
       ...baseVarianceReport,
       rows: adjustedRows,
+      actualPaidCommitments,
+      commitmentVariance,
       totalActualSpending,
       totalSpendingVariance,
       actualNetRemaining,
