@@ -96,7 +96,7 @@ const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | null) =>
     const raw = localStorage.getItem(HOUSEHOLD_EXPENSES_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) as { items?: Array<{ month?: string; category?: string; status?: string; amount?: number | string; currency?: string }> } : {};
     return sumMoneyValues((parsed.items ?? [])
-      .filter(item => item.month === month && item.status === 'paid' && item.category !== 'car')
+      .filter(item => item.month === month && item.status === 'paid')
       .map(item => {
         const amount = parseFlexibleNumber(item.amount ?? 0);
         const currency = String(item.currency || 'KWD').toUpperCase();
@@ -4904,7 +4904,12 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       row.plannerType === 'commitment' && /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
     );
     const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
-    const householdSourceActual = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
+    const householdSourceActualKwd = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
+    const householdSourceActual = varianceCurrency === 'KWD'
+      ? householdSourceActualKwd
+      : varianceCurrency === 'EGP' && egpToKwd && egpToKwd > 0
+        ? householdSourceActualKwd / egpToKwd
+        : 0;
     const householdActualAmount = householdActualOverrides[planningMonth] ?? householdSourceActual;
     const householdOldActual = sumMoneyValues(householdPlanRows.map(row => row.actualAmount));
     const householdVariance = sumMoneyValues([householdPlannedAmount, -householdActualAmount]);
