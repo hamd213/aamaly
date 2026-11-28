@@ -75,6 +75,10 @@ const ACCOUNTING_LABELS: Record<StatementAccountingType, { ar: string; en: strin
   person: { ar: 'حركة تخص شخصًا', en: 'Person ledger' },
   company: { ar: 'أموال تخص الشركة', en: 'Company funds' },
   custody: { ar: 'أمانات وأموال للغير', en: 'Third-party custody' },
+  person_receivable: { ar: 'مبلغ مستحق لي عند شخص', en: 'Receivable from person' },
+  person_payable: { ar: 'مبلغ مستحق لشخص عندي', en: 'Payable to person' },
+  company_receivable: { ar: 'مبلغ مستحق لي عند الشركة', en: 'Receivable from company' },
+  company_advance: { ar: 'عهدة / مبلغ للشركة عندي', en: 'Company advance held by me' },
   internal_transfer: { ar: 'تحويل بين حساباتي', en: 'Internal transfer' },
 };
 
@@ -346,7 +350,7 @@ export default function WarbaStatementImporter({
         if (bulkType === 'personal_income') {
           return { ...row, classification: { accountingType: 'personal_income', category: bulkCategory || allIncomeCategories[0] || 'راتب' } };
         }
-        if (bulkType === 'person' || bulkType === 'company' || bulkType === 'custody') {
+        if (bulkType === 'person' || bulkType === 'company' || bulkType === 'custody' || bulkType === 'person_receivable' || bulkType === 'person_payable' || bulkType === 'company_receivable' || bulkType === 'company_advance') {
           return {
             ...row,
             classification: {
@@ -429,7 +433,7 @@ export default function WarbaStatementImporter({
     for (const row of reviewRows) {
       if (row.matchStatus !== 'new') continue;
       const type = row.classification.accountingType;
-      if ((type === 'person' || type === 'company' || type === 'custody') && !row.classification.counterpartyId && !row.classification.counterpartyName?.trim()) {
+      if ((type === 'person' || type === 'company' || type === 'custody' || type === 'person_receivable' || type === 'person_payable' || type === 'company_receivable' || type === 'company_advance') && !row.classification.counterpartyId && !row.classification.counterpartyName?.trim()) {
         setError(
           t(
             `يرجى اختيار أو كتابة اسم ${type === 'company' ? 'الشركة / الجهة' : 'الشخص'} للحركة بتاريخ ${row.transaction.date} (${row.transaction.description}).`,
@@ -726,14 +730,14 @@ export default function WarbaStatementImporter({
                 </select>
               )}
 
-              {(bulkType === 'person' || bulkType === 'custody') && (
+              {(bulkType === 'person' || bulkType === 'custody' || bulkType === 'person_receivable' || bulkType === 'person_payable') && (
                 <select value={bulkEntityId} onChange={event => setBulkEntityId(event.target.value)} style={fieldStyle}>
                   <option value="">{t('اختر الشخص...', 'Select person...')}</option>
                   {personEntities.map(ent => <option key={ent.id} value={ent.id}>{ent.title}</option>)}
                 </select>
               )}
 
-              {bulkType === 'company' && (
+              {(bulkType === 'company' || bulkType === 'company_receivable' || bulkType === 'company_advance') && (
                 <select value={bulkEntityId} onChange={event => setBulkEntityId(event.target.value)} style={fieldStyle}>
                   <option value="">{t('اختر الشركة / الجهة...', 'Select company...')}</option>
                   {companyEntities.map(ent => <option key={ent.id} value={ent.id}>{ent.title}</option>)}
@@ -830,6 +834,10 @@ export default function WarbaStatementImporter({
                           <option value="person">{t(ACCOUNTING_LABELS.person.ar, ACCOUNTING_LABELS.person.en)}</option>
                           <option value="company">{t(ACCOUNTING_LABELS.company.ar, ACCOUNTING_LABELS.company.en)}</option>
                           <option value="custody">{t(ACCOUNTING_LABELS.custody.ar, ACCOUNTING_LABELS.custody.en)}</option>
+                          <option value="person_receivable">{t(ACCOUNTING_LABELS.person_receivable.ar, ACCOUNTING_LABELS.person_receivable.en)}</option>
+                          <option value="person_payable">{t(ACCOUNTING_LABELS.person_payable.ar, ACCOUNTING_LABELS.person_payable.en)}</option>
+                          <option value="company_receivable">{t(ACCOUNTING_LABELS.company_receivable.ar, ACCOUNTING_LABELS.company_receivable.en)}</option>
+                          <option value="company_advance">{t(ACCOUNTING_LABELS.company_advance.ar, ACCOUNTING_LABELS.company_advance.en)}</option>
                           <option value="internal_transfer">{t(ACCOUNTING_LABELS.internal_transfer.ar, ACCOUNTING_LABELS.internal_transfer.en)}</option>
                         </select>
                       </td>
@@ -852,7 +860,7 @@ export default function WarbaStatementImporter({
                           >
                             {allIncomeCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
                           </select>
-                        ) : type === 'person' || type === 'custody' ? (
+                        ) : type === 'person' || type === 'custody' || type === 'person_receivable' || type === 'person_payable' ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <select
                               value={row.classification.counterpartyId || ''}
@@ -878,7 +886,7 @@ export default function WarbaStatementImporter({
                               />
                             )}
                           </div>
-                        ) : type === 'company' ? (
+                        ) : type === 'company' || type === 'company_receivable' || type === 'company_advance' ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <select
                               value={row.classification.counterpartyId || ''}
