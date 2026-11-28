@@ -4,7 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { FileUp, LoaderCircle, ShieldCheck, Upload } from 'lucide-react';
 import { parseWarbaStatementPages, type WarbaStatement, type WarbaStatementTransaction } from '../domain/warba-statement';
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-type Props = { language: 'ar' | 'en'; onImport: (statement: WarbaStatement) => { added: number; accountCreated: boolean; accountUpdated: boolean; message?: string } };
+type Props = { language: 'ar' | 'en'; accounts: Array<{ id: string; title: string; accountNumber?: string }>; onImport: (statement: WarbaStatement, selectedAccountId?: string) => { added: number; accountCreated: boolean; accountUpdated: boolean; message?: string } };
 function extractPageLines(items: unknown[]): string {
   const groups: Array<{ y: number; parts: Array<{ x: number; text: string }> }> = [];
   for (const raw of items) {
@@ -20,17 +20,18 @@ function extractPageLines(items: unknown[]): string {
     .map(group => group.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(' ')).join('\n');
 }
 const fmt = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-export default function WarbaStatementImporter({ language, onImport }: Props) {
+export default function WarbaStatementImporter({ language, accounts, onImport }: Props) {
   const ar = language === 'ar';
   const [busy, setBusy] = useState(false);
   const [statement, setStatement] = useState<WarbaStatement | null>(null);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
   const [fileName, setFileName] = useState('');
+  const [selectedAccountId, setSelectedAccountId] = useState('');
   const t = (a: string, e: string) => ar ? a : e;
   const readFile = async (file?: File) => {
     if (!file) return;
-    setBusy(true); setError(''); setResult(''); setStatement(null); setFileName(file.name);
+    setBusy(true); setError(''); setResult(''); setStatement(null); setFileName(file.name); setSelectedAccountId('');
     try {
       if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new Error('pdf-only');
       if (file.size > 25 * 1024 * 1024) throw new Error('too-large');
@@ -78,6 +79,7 @@ export default function WarbaStatementImporter({ language, onImport }: Props) {
         <div><small>{t('إجمالي الدائن','Total credit')}</small><strong dir="ltr">{fmt(statement.totalCredit)} KWD</strong></div>
       </div>
       <p className="fc-panel-sub" style={{ marginTop: 10 }}>{t('الحساب: ','Account: ')}{statement.accountNumber ? '•••• ' + statement.accountNumber.replace(/\D/g, '').slice(-4) : t('رقم الحساب غير واضح','Account number not detected')}{' · '}{t('عدد الحركات: ','Transactions: ')}{statement.transactions.length}{' · '}{statement.fromDate} — {statement.toDate}</p>
+      {accounts.length > 0 && <label style={{ display: 'block', marginTop: 12 }}>{t('اختيار حساب موجود (اختياري إذا كان رقم الحساب واضحًا)','Choose an existing account (optional when the account number is clear)')}<select value={selectedAccountId} onChange={event => setSelectedAccountId(event.target.value)} style={{ display: 'block', width: '100%', marginTop: 6, minHeight: 42, padding: 8, borderRadius: 10, border: '1px solid var(--aw-border, #d8d0d5)', background: 'var(--aw-surface, #fff)', color: 'inherit' }}><option value="">{t('تحديد تلقائي من رقم الحساب / إنشاء حساب جديد','Auto-match by account number / create a new account')}</option>{accounts.map(account => <option key={account.id} value={account.id}>{account.title}{account.accountNumber ? ' · •••• ' + account.accountNumber : ''}</option>)}</select></label>}
       <p className="fc-panel-sub" role="status" style={{ color: statement.reconciled ? 'var(--aw-success, #16804a)' : 'var(--aw-danger, #b42318)' }}>
         {statement.reconciled ? <><ShieldCheck size={15} style={{ verticalAlign: 'middle' }}/> {t('مطابقة الرصيد ناجحة','Balance reconciliation passed')}</> : t('الرصيد أو إجماليات الحركات غير متطابقة؛ لن نسمح بالاستيراد.','Statement totals do not reconcile; import is disabled.')}
       </p>
@@ -89,7 +91,7 @@ export default function WarbaStatementImporter({ language, onImport }: Props) {
         </table>
       </div>
       <button type="button" className="aw-primary" disabled={!statement.reconciled || busy} style={{ marginTop: 12 }} onClick={() => {
-        const imported = onImport(statement);
+        const imported = onImport(statement, selectedAccountId || undefined);
         setResult(imported.message || (imported.accountCreated ? t('تم إنشاء حساب وربة وإضافة ','Created a Warba account and imported ') : imported.accountUpdated ? t('تم استكمال بيانات حساب وربة وإضافة ','Completed missing Warba account details and imported ') : t('تم تحديث الحركات في حساب وربة: ','Updated transactions in the Warba account: ')) + imported.added + t(' حركة جديدة. تم تجاهل الحركات المسجلة مسبقًا.',' new transactions. Previously recorded entries were skipped.'));
         if (!imported.message) setStatement(null);
       }}><Upload size={16}/>{t('تأكيد استيراد الحركات','Confirm transaction import')}</button>
