@@ -1462,6 +1462,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
     } catch { /* Pending shortcut data is optional. */ }
     const onShortcut = (event: Event) => {
+      try { localStorage.removeItem('aamaly-pending-bank-sms-import'); } catch { /* Ignore storage errors. */ }
       const message = (event as CustomEvent<{text?: string}>).detail?.text;
       if (typeof message === 'string') receive(message);
     };
