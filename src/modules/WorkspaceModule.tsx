@@ -6062,14 +6062,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
         <WarbaStatementImporter
           language={language}
-          onImport={statement => {
+          accounts={(all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD').map(row => ({ id: row.id, title: row.title, accountNumber: row.accountNumber }))}
+          onImport={(statement, selectedAccountId) => {
             const digits = statement.accountNumber.replace(/\D/g, '');
-            if (digits.length < 4) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('رقم الحساب غير واضح في الكشف؛ لم يتم إنشاء حساب أو استيراد حركات.','The account number is unclear in the PDF. No account or transactions were created.')) };
-            const suffix = digits.slice(-4);
+            const suffix = digits.length >= 4 ? digits.slice(-4) : '';
             const bankAccounts = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD');
-            const matches = bankAccounts.filter(row => (row.accountNumber ?? '').replace(/\D/g, '').endsWith(suffix));
-            if (matches.length > 1) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('وجدت أكثر من حساب بنفس آخر 4 أرقام. وحّد بيانات الحسابات أولاً لتجنب ربط الكشف بالحساب الخطأ.','More than one account has these last four digits. Resolve the duplicate account records before importing.')) };
-            const existing = matches[0];
+            const selected = selectedAccountId ? bankAccounts.find(row => row.id === selectedAccountId) : undefined;
+            if (selectedAccountId && !selected) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('الحساب المختار غير موجود. أعد اختيار الحساب.','The selected account could not be found. Please select it again.')) };
+            if (!suffix && !selected) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('رقم الحساب غير واضح. اختر حساب وربة الموجود من القائمة قبل الاستيراد.','The account number is unclear. Select the existing Warba account from the list before importing.')) };
+            const matches = suffix ? bankAccounts.filter(row => (row.accountNumber ?? '').replace(/\D/g, '').endsWith(suffix)) : [];
+            if (!selected && matches.length > 1) return { added: 0, accountCreated: false, accountUpdated: false, message: text(c('وجدت أكثر من حساب بنفس آخر 4 أرقام. اختر الحساب الصحيح من القائمة.','More than one account has these last four digits. Choose the correct account from the list.')) };
+            const existing = selected || matches[0];
             const accountId = existing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'warba-pdf-account-' + Date.now());
             const accountTitle = existing?.title?.trim() || ('بنك وربة •••• ' + suffix);
             const accountCreated = !existing;
