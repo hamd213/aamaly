@@ -2075,6 +2075,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ...Object.keys(wealthCashTotals),
       ...Object.keys(wealthLiabilities),
       ...Object.keys(accountingLedgers.nonPersonalCashByCurrency),
+      ...Object.keys(accountingLedgers.personalReceivablesByCurrency),
+      ...Object.keys(accountingLedgers.personalPayablesByCurrency),
     ]);
     return Object.fromEntries([...currencies].map(currency => [
       currency,
@@ -2083,9 +2085,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         wealthCashTotals[currency] ?? 0,
         -(wealthLiabilities[currency] ?? 0),
         -(accountingLedgers.nonPersonalCashByCurrency[currency] ?? 0),
+        accountingLedgers.personalReceivablesByCurrency[currency] ?? 0,
+        -(accountingLedgers.personalPayablesByCurrency[currency] ?? 0),
       ]),
     ]));
-  }, [wealthTotals, wealthCashTotals, wealthLiabilities, accountingLedgers.nonPersonalCashByCurrency]);
+  }, [wealthTotals, wealthCashTotals, wealthLiabilities, accountingLedgers.nonPersonalCashByCurrency, accountingLedgers.personalReceivablesByCurrency, accountingLedgers.personalPayablesByCurrency]);
   const moneyReportTotals = useMemo(() => (all.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row as unknown as FinanceRecord)).reduce((acc, row) => {
     const amount = parseFlexibleNumber(row.amount || 0);
     if (!Number.isFinite(amount)) return acc;
