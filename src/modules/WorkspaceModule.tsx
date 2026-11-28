@@ -89,6 +89,32 @@ type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
 type Copy = { ar: string; en: string };
 const c = (ar: string, en: string): Copy => ({ ar, en });
 const STORAGE_KEY = 'aamaly-workspace-v1';
+const HOUSEHOLD_EXPENSES_STORAGE_KEY = 'aamaly-household-expenses-v1';
+const HOUSEHOLD_VARIANCE_OVERRIDES_KEY = 'aamaly-household-variance-overrides-v1';
+const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | null) => {
+  try {
+    const raw = localStorage.getItem(HOUSEHOLD_EXPENSES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) as { items?: Array<{ month?: string; category?: string; status?: string; amount?: number | string; currency?: string }> } : {};
+    return sumMoneyValues((parsed.items ?? [])
+      .filter(item => item.month === month && item.status === 'paid' && item.category !== 'car')
+      .map(item => {
+        const amount = parseFlexibleNumber(item.amount ?? 0);
+        const currency = String(item.currency || 'KWD').toUpperCase();
+        if (currency === 'KWD') return amount;
+        if (currency === 'EGP' && egpToKwd && egpToKwd > 0) return amount * egpToKwd;
+        return 0;
+      }));
+  } catch { return 0; }
+};
+const readHouseholdVarianceOverrides = (): Record<string, number> => {
+  try {
+    const raw = localStorage.getItem(HOUSEHOLD_VARIANCE_OVERRIDES_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 0))
+      : {};
+  } catch { return {}; }
+};
 
 const config: Record<ModuleSection, {
   icon: LucideIcon; accent: string; eyebrow: Copy; title: Copy; description: Copy;
@@ -1519,6 +1545,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'income' | 'commitment' | 'variance'>('all');
   const [editingVarianceKey, setEditingVarianceKey] = useState<string | null>(null);
   const [varianceActualDraft, setVarianceActualDraft] = useState('');
+  const [householdActualOverrides, setHouseholdActualOverrides] = useState<Record<string, number>>(() => readHouseholdVarianceOverrides());
+  const [, setHouseholdExpensesRevision] = useState(0);
+  useEffect(() => {
+    const refreshHouseholdExpenses = () => setHouseholdExpensesRevision(value => value + 1);
+    window.addEventListener('aamaly-household-expenses-updated', refreshHouseholdExpenses);
+    return () => window.removeEventListener('aamaly-household-expenses-updated', refreshHouseholdExpenses);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(HOUSEHOLD_VARIANCE_OVERRIDES_KEY, JSON.stringify(householdActualOverrides)); }
+    catch { /* Keep manual values available in memory if storage is unavailable. */ }
+  }, [householdActualOverrides]);
   const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
   const [salaryDraft, setSalaryDraft] = useState(() => ({ ...defaultSalaryDraft, ...((readSalaryCreateDraft() ?? {}) as Partial<typeof defaultSalaryDraft>) }));
   useEffect(() => {
@@ -4560,6 +4597,17 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         };
       });
     };
+    const saveHouseholdVarianceActualAmount = (month: string, rawInput: string) => {
+      const parsed = parseFlexibleNumber(rawInput);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setNotice(text(c('أدخل مبلغ مصروفات بيت صحيحاً (صفر أو أكثر).','Enter a valid household expense amount (zero or greater).')));
+        return;
+      }
+      setHouseholdActualOverrides(prev => ({ ...prev, [month]: Number(parsed.toFixed(3)) }));
+      setEditingVarianceKey(null);
+      setVarianceActualDraft('');
+      setNotice(text(c('تم حفظ التعديل اليدوي لمصاريف البيت لهذا الشهر.','Manual household expense override saved for this month.')));
+    };
     const saveVarianceActualAmount = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment', rawInput: string) => {
       const parsed = parseFlexibleNumber(rawInput);
       if (!Number.isFinite(parsed) || parsed < 0) {
@@ -4845,13 +4893,51 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       };
     };
     const varianceCurrency = currencies[0] || 'KWD';
-    const varianceReport = computeSalaryVarianceReport(
+    const baseVarianceReport = computeSalaryVarianceReport(
       openingBalanceForMonth(varianceCurrency),
       monthItems as unknown as FinanceRecord[],
       unplannedLedgerExpenses as unknown as FinanceRecord[],
       varianceCurrency,
       varianceKeyMeta
     );
+    const householdPlanRows = baseVarianceReport.rows.filter(row =>
+      row.plannerType === 'commitment' && /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
+    );
+    const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
+    const householdSourceActual = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
+    const householdActualAmount = householdActualOverrides[planningMonth] ?? householdSourceActual;
+    const householdOldActual = sumMoneyValues(householdPlanRows.map(row => row.actualAmount));
+    const householdVariance = sumMoneyValues([householdPlannedAmount, -householdActualAmount]);
+    const householdStatus: SalaryVarianceRow['status'] = Math.abs(householdVariance) < 0.0005
+      ? 'matched'
+      : householdVariance > 0 ? 'saved' : 'overspent';
+    const householdVarianceRow: SalaryVarianceRow = {
+      key: 'household-expenses-module',
+      title: text(c('مصاريف البيت','Household expenses')),
+      category: text(c('مصاريف البيت','Household expenses')),
+      plannerType: 'commitment',
+      currency: varianceCurrency,
+      plannedAmount: householdPlannedAmount,
+      actualAmount: householdActualAmount,
+      variance: householdVariance,
+      status: householdStatus,
+      isPosted: true,
+    };
+    const adjustedRows = [
+      ...baseVarianceReport.rows.filter(row => !householdPlanRows.some(householdRow => householdRow.key === row.key)),
+      householdVarianceRow,
+    ];
+    const totalActualSpending = sumMoneyValues([baseVarianceReport.totalActualSpending, -householdOldActual, householdActualAmount]);
+    const totalSpendingVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -totalActualSpending]);
+    const actualNetRemaining = sumMoneyValues([baseVarianceReport.actualNetRemaining, householdOldActual, -householdActualAmount]);
+    const varianceReport = {
+      ...baseVarianceReport,
+      rows: adjustedRows,
+      totalActualSpending,
+      totalSpendingVariance,
+      actualNetRemaining,
+      netVariance: sumMoneyValues([actualNetRemaining, -baseVarianceReport.plannedNetRemaining]),
+    };
     const money = (amount:number,cur:string) => cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(amount) : currencyFormat(String(amount),cur,language);
     const plannerAmount = (amount:number,cur:string) => { const formatted = cur === 'KWD' ? new Intl.NumberFormat('en-KW',{maximumFractionDigits:3}).format(Math.abs(amount)) : currencyFormat(String(Math.abs(amount)),cur,language); return amount < 0 ? '(' + formatted + ')' : formatted; };
     const budgetNote = text(c('الأقساط تُحسب تلقائياً من جداولها. الاستحقاق حتى يوم 25 يُحمّل على راتب الشهر السابق، وما بعد يوم 25 على راتب نفس الشهر.','Installments are imported automatically from their schedules. Due dates through the 25th are assigned to the previous salary month.'));
@@ -5559,7 +5645,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                                 onKeyDown={e => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
+                                    row.key === 'household-expenses-module'
+                                      ? saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft)
+                                      : saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
                                   } else if (e.key === 'Escape') {
                                     setEditingVarianceKey(null);
                                     setVarianceActualDraft('');
@@ -5582,7 +5670,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                             </div>
                           ) : (
                             <div className="sp-variance-tap-wrap">
-                              {!row.isUnplanned ? (
+                              {row.key === 'household-expenses-module' ? (
+                                <div className="sp-cell-tap-btn sp-cell-tap-compact is-paid">
+                                  <span className="sp-cell-val">{plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)}</span>
+                                  <span className="sp-cell-state">{householdActualOverrides[planningMonth] !== undefined
+                                    ? text(c('تعديل يدوي','Manual override'))
+                                    : text(c('من مصاريف البيت','From household module'))}</span>
+                                </div>
+                              ) : !row.isUnplanned ? (
                                 <button
                                   type="button"
                                   className={'sp-cell-tap-btn sp-cell-tap-compact' + (row.isPosted ? ' is-paid' : '')}
@@ -5608,7 +5703,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                                   onClick={event => {
                                     event.stopPropagation();
                                     setEditingVarianceKey(row.key);
-                                    setVarianceActualDraft(String(row.isPosted ? row.actualAmount : row.plannedAmount));
+                                    setVarianceActualDraft(String(row.key === 'household-expenses-module' || row.isPosted ? row.actualAmount : row.plannedAmount));
                                   }}
                                 ><Pencil size={13}/></button>
                               )}
