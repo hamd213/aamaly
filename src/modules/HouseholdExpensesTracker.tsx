@@ -534,12 +534,12 @@ export function HouseholdExpensesTracker({
       const nextTotal = Math.round(
         detectedBudget.candidates
           .filter((c) => next.includes(c.id))
-          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+          .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
       ) / 1000;
       const nextCar = Math.round(
         detectedBudget.candidates
           .filter((c) => next.includes(c.id) && c.isCarMatch)
-          .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+          .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
       ) / 1000;
       setBudgetAmountDraft(nextTotal > 0 ? String(nextTotal) : '');
       setCarBudgetDraft(nextCar > 0 ? String(nextCar) : '');
@@ -570,7 +570,7 @@ export function HouseholdExpensesTracker({
     const autoSum = Math.round(
       detectedBudget.candidates
         .filter((c) => (nextLinked ? nextLinked.includes(c.id) : c.isHomeMatch || c.isCarMatch))
-        .reduce((sum, c) => sum + c.amountKwd, 0) * 1000,
+        .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
     ) / 1000;
     const matchesSalaryAuto = (budgetCurrencyDraft || 'KWD') === 'KWD' && autoSum > 0 && Math.abs(budgetAmount - autoSum) < 0.001;
 
@@ -1234,15 +1234,10 @@ export function HouseholdExpensesTracker({
         </div>
         {detectedBudget.matchedTitles.length > 0 && isUsingSalaryAutoBudget && (
           <p className="tr-autodetect-hint">
-            {detectedBudget.usingActual
-              ? t(
-                  `تم التحديث تلقائياً بالمبلغ الفعلي من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${Math.abs(detectedBudget.totalBudget - detectedBudget.expectedTotalBudget) >= 0.001 ? ` · بدلاً من المتوقع ${formatAmt(detectedBudget.expectedTotalBudget, 'KWD')} KWD` : ''}).`,
-                  `Auto-updated with Actual amount from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD${Math.abs(detectedBudget.totalBudget - detectedBudget.expectedTotalBudget) >= 0.001 ? ` · expected was ${formatAmt(detectedBudget.expectedTotalBudget, 'KWD')} KWD` : ''}).`,
-                )
-              : t(
-                  `تم سحب المبلغ المتوقع تلقائياً من جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD) — وعند تسجيل مبلغ فعلي سيتحدث تلقائياً.`,
-                  `Auto-synced Expected amount from Salary Plan (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD) — will auto-update once an Actual amount is entered.`,
-                )}
+            {t(
+              `ميزانية الشهر مرتبطة بالمبلغ المخطط في جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD). تسجيل المصروفات الفعلية لا يغيّر الميزانية.`,
+              `Monthly budget is linked to the planned Salary Plan amount (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD). Recording actual expenses does not change the budget.`,
+            )}
           </p>
         )}
         {detectedBudget.matchedTitles.length === 0 && isUsingSalaryAutoBudget && detectedBudget.candidates.length > 0 && (
