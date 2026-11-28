@@ -54,7 +54,7 @@ type RecordItem = {
   priority?: 'essential' | 'important' | 'flexible';
   paidDate?: string;
   actualAmount?: string;
-  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
+  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; lockedKwdAmount?: string; lockedFxRate?: number }>;
   sourceSalaryMonth?: string;
   assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
   purchaseAmount?: string; purchaseDate?: string; rentalIncomeMonthly?: string;
@@ -1329,6 +1329,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { rate?: number } : null; return parsed?.rate && Number.isFinite(parsed.rate) && parsed.rate > 0 ? parsed.rate : null; }
     catch { return null; }
   });
+  const [usdToKwd, setUsdToKwd] = useState<number | null>(() => {
+    try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); const parsed = saved ? JSON.parse(saved) as { usdToKwd?: number } : null; return parsed?.usdToKwd && Number.isFinite(parsed.usdToKwd) && parsed.usdToKwd > 0 ? parsed.usdToKwd : null; }
+    catch { return null; }
+  });
   const [fxUpdatedAt, setFxUpdatedAt] = useState<string>(() => {
     try { const saved = localStorage.getItem('aamaly-fx-egp-kwd-v1'); return saved ? (JSON.parse(saved) as { updatedAt?: string }).updatedAt || '' : ''; }
     catch { return ''; }
@@ -1340,8 +1344,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const refresh = async () => {
       try {
         const raw = localStorage.getItem('aamaly-fx-egp-kwd-v1');
-        const cached = raw ? JSON.parse(raw) as { rate?: number; nextUpdateUnix?: number } : null;
-        if (cached?.rate && cached.nextUpdateUnix && Date.now() / 1000 < cached.nextUpdateUnix) return;
+        const cached = raw ? JSON.parse(raw) as { rate?: number; usdToKwd?: number; nextUpdateUnix?: number } : null;
+        if (cached?.rate && cached?.usdToKwd && cached.nextUpdateUnix && Date.now() / 1000 < cached.nextUpdateUnix) {
+          if (active) setUsdToKwd(cached.usdToKwd);
+          return;
+        }
         const response = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
         if (!response.ok) throw new Error('Exchange rate request failed');
         const data = await response.json() as { result?: string; rates?: Record<string, number>; time_last_update_utc?: string; time_next_update_unix?: number };
@@ -1350,9 +1357,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (data.result !== 'success' || !egp || !kwd) throw new Error('EGP/KWD rate unavailable');
         const rate = kwd / egp;
         const updatedAt = data.time_last_update_utc || new Date().toISOString();
-        localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify({ rate, updatedAt, nextUpdateUnix: data.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' }));
+        localStorage.setItem('aamaly-fx-egp-kwd-v1', JSON.stringify({ rate, usdToKwd: kwd, updatedAt, nextUpdateUnix: data.time_next_update_unix || Math.floor(Date.now()/1000)+86400, provider: 'ExchangeRate-API Open Access' }));
         syncNow();
-        if (active) { setEgpToKwd(rate); setFxUpdatedAt(updatedAt); }
+        if (active) { setEgpToKwd(rate); setUsdToKwd(kwd); setFxUpdatedAt(updatedAt); }
       } catch { /* retain the last successfully cached rate */ }
       finally { window.clearTimeout(timer); }
     };
@@ -4436,6 +4443,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const payableAllowances = leaveWorkdays >= countAnnualLeaveEligibleWorkdaysInMonth(targetMonth) ? 0 : salaryFixedAllowances;
             adjustedRow = { ...adjustedRow, amount: sumMoneyValues([payableBasic, payableAllowances]).toFixed(3) };
           }
+          if (row.currency === 'USD' && usdToKwd) {
+            const lockedKwd = occurrence?.lockedKwdAmount;
+            const convertedAmount = lockedKwd || (parseFlexibleNumber(row.amount || 0) * usdToKwd).toFixed(3);
+            const convertedActual = isPosted
+              ? (lockedKwd || (parseFlexibleNumber(resolvedActual ?? row.amount ?? 0) * usdToKwd).toFixed(3))
+              : undefined;
+            return { ...adjustedRow, amount: convertedAmount, actualAmount: convertedActual, currency: 'KWD', originalCurrency: 'USD', originalAmount: row.amount, originalActualAmount: resolvedActual };
+          }
           return adjustedRow;
         });
       const advanceItems: RecordItem[] = [];
@@ -4481,7 +4496,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     });
     const projectionCurrencies = [...new Set([
       'KWD',
-      ...salaryItems.filter(row => !row.isDemo && row.currency).map(row => row.currency),
+      ...salaryItems.filter(row => !row.isDemo && row.currency && !(row.currency === 'USD' && usdToKwd)).map(row => row.currency),
       ...(all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency).map(row => row.currency),
     ])].sort((a, b) => a === 'KWD' ? -1 : b === 'KWD' ? 1 : a.localeCompare(b));
     // Keep each month's full multi-currency item set for detail grouping; totals are
@@ -4495,9 +4510,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const sourceIdForItem = (item: RecordItem) =>
       item.sourceInstallmentId || item.sourceDownPaymentId || item.sourcePropertyChargeId || item.id;
     const toStorageAmount = (item: RecordItem, displayAmountKwd: number) => {
-      if (item.originalCurrency === 'EGP' && egpToKwd) {
-        return (displayAmountKwd / egpToKwd).toFixed(3);
-      }
+      if (item.originalCurrency === 'EGP' && egpToKwd) return (displayAmountKwd / egpToKwd).toFixed(3);
+      if (item.originalCurrency === 'USD' && usdToKwd) return (displayAmountKwd / usdToKwd).toFixed(2);
       return displayAmountKwd.toFixed(3);
     };
     const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
@@ -4509,15 +4523,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!eligible.length) return;
       const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const markDone = !eligible.every(item => item.status === doneStatus);
-      const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean }>>();
+      const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean; lockedKwdAmount?: string; lockedFxRate?: number }>>();
       eligible.forEach(item => {
         const sourceId = sourceIdForItem(item);
         const occKey = occurrenceKeyForItem(item, month);
-        const defaultAmount = item.originalCurrency === 'EGP'
+        const defaultAmount = item.originalCurrency
           ? (item.originalActualAmount || item.originalAmount || '0').toString()
           : (item.actualAmount && String(item.actualAmount).trim() !== '' ? item.actualAmount : item.amount || '0').toString();
         const list = updates.get(sourceId) ?? [];
-        list.push({ occKey, amount: defaultAmount, resetOnceStatus: !markDone && item.recurrence === 'once' && !item.accountId });
+        list.push({ occKey, amount: defaultAmount, resetOnceStatus: !markDone && item.recurrence === 'once' && !item.accountId, ...(markDone && item.originalCurrency === 'USD' && usdToKwd ? { lockedKwdAmount: effectiveRowAmount(item).toFixed(3), lockedFxRate: usdToKwd } : {}) });
         updates.set(sourceId, list);
       });
       const applyOccurrence = (row: RecordItem): RecordItem => {
@@ -4527,7 +4541,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         let nextStatus = row.status;
         for (const spec of specs) {
           if (markDone) {
-            occurrences[spec.occKey] = { status: doneStatus, actualAmount: spec.amount, paidDate: today() };
+            occurrences[spec.occKey] = { status: doneStatus, actualAmount: spec.amount, paidDate: today(), ...(spec.lockedKwdAmount ? { lockedKwdAmount: spec.lockedKwdAmount, lockedFxRate: spec.lockedFxRate } : {}) };
           } else {
             delete occurrences[spec.occKey];
             if (spec.occKey !== month) delete occurrences[month];
@@ -4589,6 +4603,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             ...(occurrences[spec.occKey] || {}),
             status: doneStatus,
             actualAmount: spec.amount,
+            ...(row.currency === 'USD' && usdToKwd ? { lockedKwdAmount: (parseFlexibleNumber(spec.amount) * usdToKwd).toFixed(3), lockedFxRate: usdToKwd } : {}),
             paidDate: occurrences[spec.occKey]?.paidDate || today(),
           };
         }
@@ -5355,7 +5370,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                               typeof value === 'number' && value < 0 ? 'is-negative' : '',
                               isExpenseLine ? 'is-expense' : '',
                             ].filter(Boolean).join(' ')}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
                               <button
                                 type="button"
                                 className={'sp-cell-tap-btn' + (isDone ? ' is-paid' : '')}
@@ -5376,6 +5391,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                                 }}
                               >
                                 <span className="sp-cell-val">{formattedVal}</span>
+                                {matching.some(candidate => candidate.originalCurrency === 'USD') && (
+                                  <span className="sp-fx-caption">{currencyFormat(String(matching.reduce((sum, candidate) => sum + parseFlexibleNumber(candidate.originalActualAmount || candidate.originalAmount || '0'), 0)), 'USD', language)} {text(c('ما يعادل','≈'))}</span>
+                                )}
                                 <span className="sp-cell-state">
                                   {isDone
                                     ? text(isIncome ? c('مستلم ✓','Received ✓') : c('مدفوع ✓','Paid ✓'))
