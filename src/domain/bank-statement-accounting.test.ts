@@ -261,6 +261,51 @@ describe('Bank Statement Accounting Engine — Mandatory Scenario & Rules', () =
     expect(secondImport.nextMoneyRows).toHaveLength(firstImport.nextMoneyRows.length);
   });
 
+
+  it('tracks person and company receivables, payables, and advances separately', () => {
+    const bank: FinanceRecord = { id: 'bank-ca', title: 'بنك وربة', kind: 'bank', currency: 'KWD', date: '2026-01-01', amount: '1000.000', openingBalance: '1000.000', accountNumber: '5678', status: 'active' };
+    const statement = makeStatement({
+      currency: 'KWD', accountNumber: '5678', fromDate: '2026-11-01', toDate: '2026-11-30', openingBalance: 1000, closingBalance: 1360,
+      transactions: [
+        makeTx('2026-11-01', 'مبلغ مستحق لي عند أحمد', 'debit', 400, 600, 'ca-pr-out'),
+        makeTx('2026-11-02', 'تحصيل من أحمد', 'credit', 150, 750, 'ca-pr-in'),
+        makeTx('2026-11-03', 'أموال أحمد عندي', 'credit', 600, 1350, 'ca-pp-in'),
+        makeTx('2026-11-04', 'رد جزء لأحمد', 'debit', 250, 1100, 'ca-pp-out'),
+        makeTx('2026-11-05', 'دفعت للشركة', 'debit', 100, 1000, 'ca-cr-out'),
+        makeTx('2026-11-06', 'الشركة سددت لي', 'credit', 60, 1060, 'ca-cr-in'),
+        makeTx('2026-11-07', 'عهدة من الشركة', 'credit', 500, 1560, 'ca-adv-in'),
+        makeTx('2026-11-08', 'رد عهدة للشركة', 'debit', 200, 1360, 'ca-adv-out'),
+      ],
+    });
+    const initial = buildStatementReviewRows({ statement, targetAccount: bank, existingMoneyRows: [bank] });
+    const classifications: StatementRowClassification[] = [
+      { accountingType: 'person_receivable', counterpartyName: 'أحمد' },
+      { accountingType: 'person_receivable', counterpartyName: 'أحمد' },
+      { accountingType: 'person_payable', counterpartyName: 'أحمد' },
+      { accountingType: 'person_payable', counterpartyName: 'أحمد' },
+      { accountingType: 'company_receivable', counterpartyName: 'الشركة' },
+      { accountingType: 'company_receivable', counterpartyName: 'الشركة' },
+      { accountingType: 'company_advance', counterpartyName: 'الشركة' },
+      { accountingType: 'company_advance', counterpartyName: 'الشركة' },
+    ];
+    const imported = applyStatementImport({
+      statement, selectedAccountId: bank.id,
+      reviewRows: initial.map((row, index) => ({ ...row, classification: classifications[index] })),
+      existingMoneyRows: [bank], existingPeopleRows: [],
+      expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES], incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
+    });
+    const ledgers = computeAccountingLedgers(imported.nextMoneyRows, imported.nextPeopleRows);
+    expect(ledgers.personalByCurrency.KWD).toBeUndefined();
+    expect(ledgers.personReceivablesByCurrency.KWD).toBe(250);
+    expect(ledgers.personPayablesByCurrency.KWD).toBe(350);
+    expect(ledgers.companyReceivablesByCurrency.KWD).toBe(40);
+    expect(ledgers.companyAdvancesByCurrency.KWD).toBe(300);
+    expect(ledgers.personalReceivablesByCurrency.KWD).toBe(290);
+    expect(ledgers.personalPayablesByCurrency.KWD).toBe(350);
+    expect(imported.nextPeopleRows).toHaveLength(2);
+    expect(imported.nextMoneyRows.filter(row => row.bankStatementImported)).toHaveLength(8);
+  });
+
   it('deduplicates similar Arabic/English person, company, and category names accurately', () => {
     expect(namesReferToSameEntity('أحمد سالم', 'احمد سالم')).toBe(true);
     expect(namesReferToSameEntity('شركة النور للتجارة', 'النور للتجاره')).toBe(true);
