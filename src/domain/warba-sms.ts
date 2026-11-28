@@ -26,7 +26,7 @@ const parseAmount = (value: string): number | null => {
 const fingerprintMessage = (message: string): string => {
   // Stable non-cryptographic fingerprint for local duplicate detection.
   let hash = 2166136261;
-  for (const char of normalizeDigits(message).replace(/\\s+/g, ' ').trim()) {
+  for (const char of normalizeDigits(message).replace(/\s+/g, ' ').trim()) {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 16777619);
   }
