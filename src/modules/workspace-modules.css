@@ -12796,3 +12796,17 @@
   .tr-scan-selected-actions{display:grid;grid-template-columns:1fr 1fr}
   .tr-scan-selected-actions button{white-space:normal;padding-inline:9px}
 }
+
+
+/* English EOS forecast tables: long calculation labels must wrap instead of colliding with values. */
+[dir="ltr"] .eos-table .eos-col-basis{
+  white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+  min-width:0!important;line-height:1.5!important;vertical-align:top
+}
+[dir="ltr"] .eos-table .eos-col-basis small{
+  display:block;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.45
+}
+[dir="ltr"] .eos-table .sp-col-item,
+[dir="ltr"] .eos-table th{
+  white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important
+}
