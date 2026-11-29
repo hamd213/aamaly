@@ -518,3 +518,77 @@ input,select,textarea,.form-control,.field-control{
  .app-shell .app-version-number{margin-inline-start:auto!important;order:1!important}
  .app-shell .app-version-card>.settings-choice{width:100%!important}
 }
+
+
+/* Shared module headers and preference launcher cards. */
+.app-shell .module-hero{
+  position:relative!important;overflow:hidden!important;isolation:isolate!important;
+  padding:19px!important;gap:14px!important;border:1px solid #E8DCC7!important;
+  border-radius:22px!important;background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  box-shadow:0 8px 22px rgba(116,76,49,.07)!important
+}
+.app-shell .module-hero:after{
+  content:""!important;position:absolute!important;z-index:-1!important;
+  width:190px!important;height:190px!important;inset-inline-end:-85px!important;top:-115px!important;
+  border:1px solid rgba(113,56,67,.12)!important;border-radius:50%!important;
+  box-shadow:0 0 0 18px rgba(255,255,255,.08),0 0 0 38px rgba(255,255,255,.06)!important
+}
+.app-shell .module-hero .eyebrow{color:#80624B!important;font-weight:850!important}
+.app-shell .module-hero h2{color:#493629!important;font-size:21px!important;font-weight:900!important}
+.app-shell .module-hero p{color:#705744!important;line-height:1.7!important;font-size:12px!important}
+.app-shell .module-hero .module-icon.large{
+  flex:0 0 54px!important;width:54px!important;height:54px!important;border-radius:17px!important;
+  background:#713843!important;color:#FFF8ED!important;box-shadow:0 7px 16px rgba(113,56,67,.17)!important
+}
+.app-shell .module-hero>.primary-button{
+  min-height:43px!important;padding:10px 16px!important;border:0!important;border-radius:13px!important;
+  background:#713843!important;color:#fff!important;font-weight:850!important
+}
+.app-shell .submodule-grid{gap:11px!important}
+.app-shell .submodule-card{
+  min-height:76px!important;padding:15px!important;gap:11px!important;
+  border:1px solid #E8DCC7!important;border-radius:17px!important;
+  background:#FFFCF6!important;color:#493629!important;
+  box-shadow:0 5px 15px rgba(73,54,41,.035)!important;
+  transition:background .18s ease,border-color .18s ease,transform .18s ease!important
+}
+.app-shell .submodule-card svg:first-child{
+  width:38px!important;height:38px!important;padding:9px!important;border-radius:13px!important;
+  background:#F3EBDD!important;color:#713843!important
+}
+.app-shell .submodule-card strong{font-size:12px!important;font-weight:850!important;line-height:1.4!important}
+.app-shell .submodule-card svg:last-child{color:#A18A70!important}
+.app-shell .submodule-card.selected{
+  border-color:#B8CBA8!important;background:#F1F5EA!important;
+  box-shadow:inset 0 0 0 1px rgba(49,94,80,.08)!important
+}
+.app-shell .submodule-card.selected svg:first-child{background:#DDE7CD!important;color:#315E50!important}
+.app-shell .module-note{
+  padding:14px 16px!important;border:1px solid #E8DCC7!important;border-radius:16px!important;
+  background:#FFFCF6!important;color:#806F5C!important;font-size:12px!important;line-height:1.7!important
+}
+.app-shell .module-note svg{color:#66875F!important}
+.app-shell.theme-dark .module-hero{background:linear-gradient(125deg,#38272E,#2D2027)!important;border-color:#493A3A!important}
+.app-shell.theme-dark .module-hero h2{color:#F4EDE5!important}
+.app-shell.theme-dark .module-hero p,.app-shell.theme-dark .module-hero .eyebrow{color:#CBB9A5!important}
+.app-shell.theme-dark .module-hero .module-icon.large{background:#713843!important}
+.app-shell.theme-dark .submodule-card,.app-shell.theme-dark .module-note{
+  background:#211B1D!important;border-color:#493A3A!important;color:#F4EDE5!important
+}
+.app-shell.theme-dark .submodule-card strong{color:#F4EDE5!important}
+.app-shell.theme-dark .submodule-card svg:first-child{background:#38272E!important;color:#D9B46C!important}
+.app-shell.theme-dark .submodule-card.selected{background:#263126!important;border-color:#53694A!important}
+@media(max-width:640px){
+ .app-shell .module-hero{padding:14px!important;gap:10px!important;border-radius:19px!important}
+ .app-shell .module-hero h2{font-size:18px!important}
+ .app-shell .module-hero p{font-size:11px!important}
+ .app-shell .module-hero>.primary-button{width:100%!important;justify-content:center!important}
+ .app-shell .submodule-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .app-shell .submodule-card{min-height:72px!important;padding:10px!important;gap:8px!important}
+ .app-shell .submodule-card svg:first-child{width:34px!important;height:34px!important;padding:8px!important}
+ .app-shell .submodule-card strong{font-size:11px!important}
+}
+@media(max-width:360px){
+ .app-shell .submodule-grid{grid-template-columns:1fr!important}
+ .app-shell .submodule-card{min-height:62px!important}
+}
