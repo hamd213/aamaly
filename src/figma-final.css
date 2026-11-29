@@ -301,3 +301,33 @@ input,select,textarea,.form-control,.field-control{
 .app-shell .aw-finance-sticky-dock > .aw-finance-subtabs {
   box-shadow: none !important;
 }
+
+
+/* Assistant surfaces: replace legacy navy/coral accents with the approved burgundy palette. */
+.app-shell .assistant-floating-header {
+  background: linear-gradient(135deg, #633441 0%, #743E4A 58%, #8B5660 100%) !important;
+  color: #fff !important;
+}
+.app-shell .assistant-floating-header strong,
+.app-shell .assistant-floating-header h2,
+.app-shell .assistant-floating-header button {
+  color: #fff !important;
+}
+.app-shell .chat-message.user .chat-bubble {
+  background: var(--aam-burgundy) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+.app-shell .chat-composer button[type="submit"] {
+  background: var(--aam-burgundy) !important;
+  color: #fff !important;
+  border-color: var(--aam-burgundy) !important;
+  box-shadow: 0 6px 16px rgba(116,62,74,.18) !important;
+}
+.app-shell .assistant-floating,
+.app-shell .chat-window {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--shadow) !important;
+}
