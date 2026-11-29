@@ -4869,6 +4869,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const markDone = !eligible.every(item => item.status === doneStatus);
       // Open the payment workflow for a single stored commitment instead of silently toggling it.
+      if (markDone && targetType === 'commitment' && eligible.length > 1) {
+        setNotice(text(c('الخانة تجمع أكثر من التزام. سجّل سداد كل التزام منفرداً حتى تُسجّل حركة الحساب الصحيحة لكل واحد.','This cell groups multiple commitments. Record each payment separately so each account movement is posted correctly.')));
+        return;
+      }
       if (markDone && targetType === 'commitment' && eligible.length === 1) {
         const item = eligible[0];
         const stored = [...(all.salary ?? []), ...(all.commitments ?? [])].find(row => row.id === item.id);
