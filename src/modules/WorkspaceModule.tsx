@@ -4868,6 +4868,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const item = eligible[0];
         const stored = [...(all.salary ?? []), ...(all.commitments ?? [])].find(row => row.id === item.id);
         if (stored && !item.sourceInstallmentId && !item.sourceDownPaymentId && !item.sourcePropertyChargeId) {
+          setPlanningMonth(month);
           setEditing(stored);
           setSalaryDraft({
             ...defaultSalaryDraft,
