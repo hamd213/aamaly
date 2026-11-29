@@ -286,9 +286,9 @@ input,select,textarea,.form-control,.field-control{
   color: #315E50 !important;
   box-shadow: inset 0 0 0 1px rgba(49,94,80,.08) !important;
 }
-.theme-dark .app-shell .aw-finance-tabs button.is-active,
-.theme-dark .app-shell .aw-finance-main-tabs button.is-active,
-.theme-dark .app-shell .aw-finance-subtabs button.is-active {
+.theme-dark .aw-finance-tabs button.is-active,
+.theme-dark .aw-finance-main-tabs button.is-active,
+.theme-dark .aw-finance-subtabs button.is-active {
   background: var(--aam-sage) !important;
   border-color: var(--line) !important;
   color: var(--ink) !important;
