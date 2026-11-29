@@ -2311,3 +2311,61 @@ textarea,
     padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
   }
 }
+
+
+/* FINAL RTL/mobile corrections: physical right rail and non-overlapping finance navigation */
+@media (max-width: 720px) {
+  /* Arabic RTL rail must be on the physical RIGHT, not inline-end (which is left in RTL). */
+  [dir="rtl"] .app-shell > .sidebar {
+    left: auto !important;
+    right: 0 !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: auto !important;
+    border-left: 1px solid var(--line) !important;
+    border-right: 0 !important;
+  }
+
+  [dir="rtl"] .app-shell > .main-area {
+    width: calc(100% - 54px) !important;
+    max-width: calc(100% - 54px) !important;
+    margin-left: 0 !important;
+    margin-right: 54px !important;
+  }
+
+  /* Keep English/LTR navigation on the physical LEFT. */
+  [dir="ltr"] .app-shell > .sidebar {
+    left: 0 !important;
+    right: auto !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: auto !important;
+    border-left: 0 !important;
+    border-right: 1px solid var(--line) !important;
+  }
+
+  [dir="ltr"] .app-shell > .main-area {
+    margin-left: 54px !important;
+    margin-right: 0 !important;
+  }
+
+  /* All pages start below the fixed app header; avoid the extra 96px offset. */
+  .app-shell .page-content {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  /* Finance/Salaries tabs remain in normal document flow on mobile.
+     This prevents the sticky two-row navigation from sitting over salary content. */
+  .app-shell .aw-finance-sticky-dock {
+    position: relative !important;
+    top: auto !important;
+    z-index: 1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+
+  .app-shell .aw-finance-sticky-dock > .aw-finance-main-tabs,
+  .app-shell .aw-finance-sticky-dock > .aw-finance-subtabs {
+    position: relative !important;
+    top: auto !important;
+  }
+}
