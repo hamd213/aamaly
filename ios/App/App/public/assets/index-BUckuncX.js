@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-DnfQNPrF.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-CXV36SBF.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-PrD9GVgl.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-Bq-oYOM0.css"])))=>i.map(i=>d[i]);
 import { i as __toESM, t as __commonJSMin } from "./rolldown-runtime-BtDSRbSq.js";
 // \0vite/modulepreload-polyfill.js
 (function polyfill() {
@@ -37508,7 +37508,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // node_modules/@capacitor/geolocation/dist/esm/index.js
-var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-DCDktsRH.js").then((m) => new m.GeolocationWeb()), []) });
+var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-zt5ElaEc.js").then((m) => new m.GeolocationWeb()), []) });
 f();
 // node_modules/lucide-react/dist/esm/shared/src/utils.js
 /**
@@ -37881,6 +37881,43 @@ var Bot = createLucideIcon("Bot", [
 		key: "rq6x2g"
 	}]
 ]);
+// node_modules/lucide-react/dist/esm/icons/building-2.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Building2 = createLucideIcon("Building2", [
+	["path", {
+		d: "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z",
+		key: "1b4qmf"
+	}],
+	["path", {
+		d: "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2",
+		key: "i71pzd"
+	}],
+	["path", {
+		d: "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2",
+		key: "10jefs"
+	}],
+	["path", {
+		d: "M10 6h4",
+		key: "1itunk"
+	}],
+	["path", {
+		d: "M10 10h4",
+		key: "tcdvrf"
+	}],
+	["path", {
+		d: "M10 14h4",
+		key: "kelpxr"
+	}],
+	["path", {
+		d: "M10 18h4",
+		key: "1ulq68"
+	}]
+]);
 // node_modules/lucide-react/dist/esm/icons/calendar-clock.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -38002,6 +38039,20 @@ var ChartNoAxesCombined = createLucideIcon("ChartNoAxesCombined", [
 		key: "n3cwzv"
 	}]
 ]);
+// node_modules/lucide-react/dist/esm/icons/chart-pie.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ChartPie = createLucideIcon("ChartPie", [["path", {
+	d: "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z",
+	key: "pzmjnu"
+}], ["path", {
+	d: "M21.21 15.89A10 10 0 1 1 8 2.83",
+	key: "k2fpak"
+}]]);
 // node_modules/lucide-react/dist/esm/icons/check.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -39376,6 +39427,20 @@ var Trash2 = createLucideIcon("Trash2", [
 		key: "xtxkd"
 	}]
 ]);
+// node_modules/lucide-react/dist/esm/icons/trending-up.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var TrendingUp = createLucideIcon("TrendingUp", [["polyline", {
+	points: "22 7 13.5 15.5 8.5 10.5 2 17",
+	key: "126l90"
+}], ["polyline", {
+	points: "16 7 22 7 22 13",
+	key: "kwv8wd"
+}]]);
 // node_modules/lucide-react/dist/esm/icons/type.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -40929,7 +40994,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-CbEoAoZu.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-Cc6SC_Pp.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/domain/prayer/notifications-service.ts
 var PRAYER_NOTIF_ID_BASE = 71e3;
 var PRAYER_NOTIF_ID_MAX = 71999;
@@ -41840,7 +41905,7 @@ var Encoding;
 	Encoding["UTF16"] = "utf16";
 })(Encoding || (Encoding = {}));
 // node_modules/@capacitor/filesystem/dist/esm/index.js
-var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-C4oOyXdW.js").then((m) => new m.FilesystemWeb()), []) });
+var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-CnODW02b.js").then((m) => new m.FilesystemWeb()), []) });
 f();
 // src/domain/prayer/media-storage.ts
 var DB_NAME = "aamaly-prayer-media-db";
@@ -46975,7 +47040,7 @@ function PrayerModule({ language: _language = "ar" }) {
 	});
 }
 // src/App.tsx
-var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-DnfQNPrF.js"), __vite__mapDeps([0,1,2])));
+var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-PrD9GVgl.js"), __vite__mapDeps([0,1,2])));
 var APP_VERSION = "1.6.3";
 var APP_BUILD = "2026.11.25-02";
 var OTA_BUILD_ORIGIN = "local";
@@ -47428,17 +47493,21 @@ function App() {
 		const installmentRows = realRows("installments");
 		const wealthGrossByCurrency = {};
 		const wealthNetByCurrency = {};
+		let propertyNetKwdEq = 0;
+		let otherAssetsNetKwdEq = 0;
+		const fxEgpToKwd = fxInfo?.rate && fxInfo.rate > 0 ? fxInfo.rate : .0063;
 		for (const asset of assetRows) {
 			const currency = asset.currency || "KWD";
 			const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? "100"))) / 100;
-			const property = computePropertyFinancials(asset, installmentRows.filter((row) => row.scheduleType === "property" && (row.assetId === asset.id || (row.related || "").trim().toLowerCase() === asset.title.trim().toLowerCase())));
+			const linked = installmentRows.filter((row) => row.scheduleType === "property" && (row.assetId === asset.id || (row.related || "").trim().toLowerCase() === asset.title.trim().toLowerCase()));
+			const property = computePropertyFinancials(asset, linked);
 			const ownedValue = sumMoneyValues([property.propertyValue * share]);
+			const netVal = sumMoneyValues([ownedValue, -property.ownerLiability]);
 			wealthGrossByCurrency[currency] = sumMoneyValues([wealthGrossByCurrency[currency] || 0, ownedValue]);
-			wealthNetByCurrency[currency] = sumMoneyValues([
-				wealthNetByCurrency[currency] || 0,
-				ownedValue,
-				-property.ownerLiability
-			]);
+			wealthNetByCurrency[currency] = sumMoneyValues([wealthNetByCurrency[currency] || 0, netVal]);
+			const netKwd = Math.max(0, currency === "EGP" ? netVal * fxEgpToKwd : netVal);
+			if (asset.assetType === "property" || linked.length > 0) propertyNetKwdEq += netKwd;
+			else otherAssetsNetKwdEq += netKwd;
 		}
 		const cashFlowByCurrency = {};
 		for (const row of moneyRows) {
@@ -47456,6 +47525,30 @@ function App() {
 			income: sumMoneyValues(totals.income),
 			expense: sumMoneyValues(totals.expense)
 		})).filter((item) => item.expense > item.income && item.expense > 0);
+		const monthlyCashFlow = computeMonthlyCashFlow(moneyRows).byCurrency;
+		const goalRows = realRows("goals");
+		const primaryGoalRow = goalRows.filter((row) => row.status !== "completed")[0] ?? goalRows[0] ?? null;
+		const goalsTargetTotal = sumMoneyValues(goalRows.map((g) => g.amount || "0"));
+		const goalsSavedTotal = sumMoneyValues(goalRows.map((g) => g.goalSavedAmount || "0"));
+		const goalsPercent = goalsTargetTotal > 0 ? Math.min(100, Math.max(0, Math.round(goalsSavedTotal / goalsTargetTotal * 100))) : 0;
+		const primaryGoal = primaryGoalRow ? {
+			title: primaryGoalRow.title,
+			target: parseFlexibleNumber(primaryGoalRow.amount || "0"),
+			saved: parseFlexibleNumber(primaryGoalRow.goalSavedAmount || "0"),
+			currency: primaryGoalRow.currency || "KWD",
+			percent: parseFlexibleNumber(primaryGoalRow.amount || "0") > 0 ? Math.min(100, Math.max(0, Math.round(parseFlexibleNumber(primaryGoalRow.goalSavedAmount || "0") / parseFlexibleNumber(primaryGoalRow.amount || "0") * 100))) : 0
+		} : null;
+		const cashNetKwdEq = Math.max(0, kwdBalance) + Math.max(0, egpBalance) * fxEgpToKwd;
+		const allocationTotal = propertyNetKwdEq + otherAssetsNetKwdEq + cashNetKwdEq;
+		const wealthAllocation = {
+			propertyKwd: propertyNetKwdEq,
+			investmentsKwd: otherAssetsNetKwdEq,
+			cashKwd: cashNetKwdEq,
+			propertyPct: allocationTotal > 0 ? Math.round(propertyNetKwdEq / allocationTotal * 100) : 0,
+			investmentsPct: allocationTotal > 0 ? Math.round(otherAssetsNetKwdEq / allocationTotal * 100) : 0,
+			cashPct: allocationTotal > 0 ? Math.max(0, 100 - Math.round(propertyNetKwdEq / allocationTotal * 100) - Math.round(otherAssetsNetKwdEq / allocationTotal * 100)) : 0,
+			hasData: allocationTotal > 0
+		};
 		return {
 			kwdBalance,
 			egpBalance,
@@ -47466,9 +47559,13 @@ function App() {
 			goalsCount: counts.goals ?? 0,
 			nearestDue,
 			wealthGrossByCurrency,
-			wealthNetByCurrency
+			wealthNetByCurrency,
+			wealthAllocation,
+			monthlyCashFlow,
+			goalsPercent,
+			primaryGoal
 		};
-	}, [workspaceData]);
+	}, [workspaceData, fxInfo]);
 	const smartAlerts = (0, import_react.useMemo)(() => {
 		const list = [];
 		if (dashboardStats.installmentsCount > 0) list.push({
@@ -47835,7 +47932,7 @@ function App() {
 				subAr: "الحسابات والالتزامات والأقساط والرواتب",
 				subEn: "Accounts, obligations, installments and salary",
 				icon: Wallet,
-				tone: "mint"
+				tone: "teal"
 			},
 			{
 				id: "wealth",
@@ -47846,7 +47943,7 @@ function App() {
 				subAr: "العقارات والاستثمارات والممتلكات",
 				subEn: "Property, investments and assets",
 				icon: Gem,
-				tone: "gold"
+				tone: "amber"
 			},
 			{
 				id: "goals",
@@ -47857,7 +47954,7 @@ function App() {
 				subAr: "الادخار ومتابعة الإنجاز",
 				subEn: "Savings and progress",
 				icon: Target,
-				tone: "blue"
+				tone: "sky"
 			},
 			{
 				id: "people",
@@ -47868,7 +47965,7 @@ function App() {
 				subAr: "ما لك وما عليك مع الآخرين",
 				subEn: "Receivables and payables",
 				icon: Users,
-				tone: "gold"
+				tone: "coral"
 			},
 			{
 				id: "family",
@@ -47879,7 +47976,7 @@ function App() {
 				subAr: "العائلة والفواتير والتذكيرات",
 				subEn: "Family, bills and reminders",
 				icon: Heart,
-				tone: "rose"
+				tone: "mint"
 			},
 			{
 				id: "documents",
@@ -47890,187 +47987,589 @@ function App() {
 				subAr: "العقود والإيصالات والفواتير",
 				subEn: "Contracts, receipts and invoices",
 				icon: FolderOpen,
-				tone: "mint"
+				tone: "sky"
+			}
+		];
+		const quickTiles = [
+			{
+				key: "transfer",
+				ar: "تحويل",
+				en: "Transfer",
+				icon: ArrowLeftRight,
+				colorClass: "is-teal",
+				onClick: () => {
+					setQuickAddType("transfer");
+					setActive("finance");
+					setQuickAddSignal((v) => v + 1);
+					window.scrollTo({
+						top: 0,
+						behavior: "smooth"
+					});
+				}
+			},
+			{
+				key: "savings",
+				ar: "حصالة",
+				en: "Savings",
+				icon: Banknote,
+				colorClass: "is-coral",
+				onClick: () => switchTo("goals")
+			},
+			{
+				key: "bills",
+				ar: "الفواتير",
+				en: "Bills",
+				icon: FileText,
+				colorClass: "is-amber",
+				onClick: () => switchTo("life")
+			},
+			{
+				key: "invest",
+				ar: "الاستثمار",
+				en: "Assets",
+				icon: ChartPie,
+				colorClass: "is-mint",
+				onClick: () => switchTo("wealth")
+			},
+			{
+				key: "reports",
+				ar: "التقارير",
+				en: "Reports",
+				icon: ChartNoAxesCombined,
+				colorClass: "is-sky",
+				onClick: () => switchTo("reports")
 			}
 		];
 		const due = dashboardStats.nearestDue;
+		const kwdMonthly = dashboardStats.monthlyCashFlow.KWD ?? {
+			income: 0,
+			expense: 0,
+			net: 0
+		};
+		const egpMonthly = dashboardStats.monthlyCashFlow.EGP ?? {
+			income: 0,
+			expense: 0,
+			net: 0
+		};
+		const formatNum = (val, cur) => val.toLocaleString("en-US", {
+			minimumFractionDigits: cur === "KWD" ? 3 : 2,
+			maximumFractionDigits: cur === "KWD" ? 3 : 2
+		});
+		const alloc = dashboardStats.wealthAllocation;
+		const r = 36;
+		const circ = 2 * Math.PI * r;
+		const p1 = alloc.hasData ? Math.max(alloc.propertyPct > 0 ? .05 : 0, alloc.propertyPct / 100) : .55;
+		const p2 = alloc.hasData ? Math.max(alloc.investmentsPct > 0 ? .05 : 0, alloc.investmentsPct / 100) : .25;
+		const p3 = alloc.hasData ? Math.max(alloc.cashPct > 0 ? .05 : 0, alloc.cashPct / 100) : .2;
+		const pNorm = p1 + p2 + p3 || 1;
+		const d1 = p1 / pNorm * circ;
+		const d2 = p2 / pNorm * circ;
+		const d3 = p3 / pNorm * circ;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "am-home am-home-redesign screen-enter",
+			className: "am-home am-home-redesign fg-home screen-enter",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "am-wealth-card am-liquidity-card",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-wealth-ornament am-ornament-one",
-							children: "✧"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-wealth-ornament am-ornament-two",
-							children: "✦"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "am-wealth-top",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("الرصيد المتاح المسجل", "RECORDED AVAILABLE BALANCE") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								className: "am-visibility",
-								onClick: () => setShowBalance((v) => !v),
-								"aria-label": t("إظهار أو إخفاء الرصيد", "Toggle balance"),
-								children: showBalance ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { size: 16 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { size: 16 })
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "am-dual-balances",
+					className: "fg-hero-overlap",
+					"aria-label": t("السيولة المتوفرة", "Available liquidity"),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "fg-plant-backdrop",
+						onClick: () => switchTo("wealth"),
+						"aria-label": t("الأصول ونمو الثروة", "Assets and wealth growth"),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+							className: "fg-plant-svg",
+							viewBox: "0 0 120 150",
+							fill: "none",
+							"aria-hidden": "true",
 							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "am-currency-box",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [t("الكويت", "KUWAIT"), " · KWD"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-										showBalance ? dashboardStats.kwdBalance.toLocaleString("en-US", {
-											minimumFractionDigits: 3,
-											maximumFractionDigits: 3
-										}) : "••••••",
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "د.ك" })
-									] })]
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M18 46L20 51L25 53L20 55L18 60L16 55L11 53L16 51Z",
+									fill: "#E8C66D"
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "am-currency-divider" }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "am-currency-box",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [t("مصر", "EGYPT"), " · EGP"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-										showBalance ? dashboardStats.egpBalance.toLocaleString("en-US", {
-											minimumFractionDigits: 2,
-											maximumFractionDigits: 2
-										}) : "••••••",
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ج.م" })
-									] })]
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M88 30L89.5 33.5L93 35L89.5 36.5L88 40L86.5 36.5L83 35L86.5 33.5Z",
+									fill: "#E8C66D"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									transform: "rotate(-14 66 24)",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+											cx: "66",
+											cy: "24",
+											rx: "12",
+											ry: "15",
+											fill: "#F0C75E"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+											cx: "66",
+											cy: "24",
+											rx: "8.5",
+											ry: "11",
+											stroke: "#C89226",
+											strokeWidth: "1.5"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+											x: "66",
+											y: "28",
+											textAnchor: "middle",
+											fontSize: "11",
+											fontWeight: "800",
+											fill: "#9A690E",
+											children: "$"
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+									transform: "rotate(24 23 102)",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+										cx: "23",
+										cy: "102",
+										rx: "9",
+										ry: "7",
+										fill: "#F0C75E"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+										x: "23",
+										y: "105",
+										textAnchor: "middle",
+										fontSize: "8",
+										fontWeight: "800",
+										fill: "#9A690E",
+										children: "$"
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 112V48",
+									stroke: "#3E7C5D",
+									strokeWidth: "4.2",
+									strokeLinecap: "round"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 96C40 97 22 86 20 75C34 71 51 78 62 96Z",
+									fill: "#5DA87C"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 88C82 86 96 72 95 59C81 59 68 70 62 88Z",
+									fill: "#469268"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 72C44 68 32 55 34 43C48 44 58 55 62 72Z",
+									fill: "#77BE92"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 64C76 60 85 48 82 37C70 39 63 50 62 64Z",
+									fill: "#58A377"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M62 52C54 45 52 35 58 29C65 34 66 44 62 52Z",
+									fill: "#82C99E"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+									cx: "62",
+									cy: "113",
+									rx: "22",
+									ry: "5",
+									fill: "#8B6352"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M40 113H84L79 144C78.5 147 76 149 73 149H51C48 149 45.5 147 45 144L40 113Z",
+									fill: "#C7A58F"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+									d: "M40 113H84L82.5 121H41.5L40 113Z",
+									fill: "#B59079"
 								})
 							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-liquidity-note",
-							children: t("من أرصدة الحسابات البنكية والكاش المسجلة فقط", "From recorded bank and cash account balances only")
 						})
-					]
-				}),
-				!hiddenDashboardModules.includes("wealth") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "am-wealth-card am-liquidity-card am-assets-summary-card",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "am-wealth-top",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("صافي قيمة الأصول حسب نسبة ملكيتك", "NET ASSET EQUITY BY OWNERSHIP") }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "am-visibility",
-								onClick: () => switchTo("wealth"),
-								children: [
-									t("عرض الأصول", "View assets"),
-									" ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, { size: 14 })
-								]
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-dual-balances",
-							children: Object.entries(dashboardStats.wealthNetByCurrency).length ? Object.entries(dashboardStats.wealthNetByCurrency).map(([currency, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "am-currency-box",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: currency }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: showBalance ? value.toLocaleString("en-US", {
-									minimumFractionDigits: currency === "KWD" ? 3 : 2,
-									maximumFractionDigits: currency === "KWD" ? 3 : 2
-								}) : "••••••" })]
-							}, currency)) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "am-currency-box",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: t("الأصول المسجلة", "RECORDED ASSETS") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "—" })]
-							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-liquidity-note",
-							children: t("القيمة محسوبة بعد نسبة الملكية والالتزامات العقارية المرتبطة.", "Value reflects ownership share and linked property liabilities.")
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "am-dashboard-strip am-dashboard-strip-redesign",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							onClick: () => switchTo("commitments"),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: dashboardStats.totalObligationsCount }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("الالتزامات والأقساط", "Obligations") })]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							onClick: () => switchTo("goals"),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: dashboardStats.goalsCount }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("الأهداف المالية", "Financial goals") })]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							className: "am-strip-ai",
-							onClick: () => {
-								setAssistantOpen(true);
-							},
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { size: 17 }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("اسأل أعمالي", "Ask Aamaly") })]
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "am-next-due",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "am-next-due-icon",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarClock, { size: 19 })
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "am-next-due-copy",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("أقرب استحقاق", "NEXT DUE") }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: due ? due.title : t("لا توجد استحقاقات مسجلة", "No upcoming obligations recorded") }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: due ? `${due.date} · ${due.amount ? due.amount + " " + (due.currency ?? "") : t("المبلغ غير مسجل", "Amount not recorded")}` : t("ستظهر الأقساط والالتزامات هنا", "Installments and commitments will appear here") })
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							onClick: () => switchTo("commitments"),
-							"aria-label": t("عرض الالتزامات", "View obligations"),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, { size: 17 })
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "am-section-heading am-home-modules-heading",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("مساحة العمل الموحدة", "UNIFIED WORKSPACE") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("أقسام أعمالي", "Aamaly modules") })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						className: "report-action-chip",
-						onClick: () => switchTo("reports"),
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-hero-card am-wealth-card",
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartNoAxesCombined, { size: 14 }),
-							" ",
-							t("التقارير", "Reports")
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "fg-hero-stripes",
+								"aria-hidden": "true"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "fg-hero-blob fg-blob-a",
+								"aria-hidden": "true"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "fg-hero-blob fg-blob-b",
+								"aria-hidden": "true"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "fg-eye-btn",
+								onClick: () => setShowBalance((v) => !v),
+								"aria-label": t("إظهار أو إخفاء الرصيد", "Toggle balance"),
+								children: showBalance ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { size: 15 })
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "fg-hero-title",
+								children: t("السيولة المتوفرة", "Available liquidity")
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "fg-hero-amount-btn",
+								onClick: () => switchTo("finance"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
+									className: "fg-hero-big",
+									children: [showBalance ? formatNum(dashboardStats.kwdBalance, "KWD") : "••••••", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "fg-hero-cur",
+										children: [" ", t("د.ك", "KWD")]
+									})]
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "fg-hero-egp-row",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-trend-arrow",
+										"aria-hidden": "true",
+										children: "↗"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: showBalance ? formatNum(dashboardStats.egpBalance, "EGP") : "••••••" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("ج.م", "EGP") }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-flag-badge",
+										"aria-hidden": "true",
+										children: "🇰🇼"
+									})
+								]
+							})
 						]
 					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "am-module-grid am-module-grid-redesign",
-					children: cleanModules.filter((m) => !hiddenDashboardModules.includes(m.id)).map((m, i) => {
-						const Icon = m.icon;
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							className: "am-module-card am-tone-" + m.tone,
-							style: { animationDelay: i * 25 + "ms" },
-							onClick: () => switchTo(m.id),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fg-section",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fg-section-head",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("الدخل والمصاريف", "Income & expenses") })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-cashflow-grid",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-cf-card is-income",
+							onClick: () => switchTo("finance"),
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "am-medallion",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { size: 19 })
+									className: "fg-cf-label",
+									children: t("الدخل", "Income")
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "am-module-copy",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
+									className: "fg-cf-amount",
 									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "am-module-tag",
-											children: rtl ? m.metricAr : m.metricEn
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: rtl ? m.ar : m.en }),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: rtl ? m.subAr : m.subEn })
+										showBalance ? formatNum(kwdMonthly.income, "KWD") : "••••",
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: t("د.ك", "KWD") })
 									]
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
-									className: "am-module-arrow",
-									size: 15
+								egpMonthly.income > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "fg-cf-sub",
+									children: showBalance ? `${formatNum(egpMonthly.income, "EGP")} ${t("ج.م", "EGP")}` : "••••"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+									className: "fg-sparkline",
+									viewBox: "0 0 200 38",
+									preserveAspectRatio: "none",
+									"aria-hidden": "true",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+										d: "M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22 L 200 38 L 0 38 Z",
+										fill: "rgba(22,34,56,0.08)"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+										d: "M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22",
+										stroke: "#162238",
+										strokeWidth: "1.9",
+										fill: "none",
+										strokeLinecap: "round"
+									})]
 								})
 							]
-						}, m.id);
-					})
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-cf-card is-expense",
+							onClick: () => switchTo("finance"),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "fg-cf-label",
+									children: t("المصاريف", "Expenses")
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
+									className: "fg-cf-amount",
+									children: [
+										showBalance ? formatNum(kwdMonthly.expense, "KWD") : "••••",
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: t("د.ك", "KWD") })
+									]
+								}),
+								egpMonthly.expense > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "fg-cf-sub",
+									children: showBalance ? `${formatNum(egpMonthly.expense, "EGP")} ${t("ج.م", "EGP")}` : "••••"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+									className: "fg-sparkline",
+									viewBox: "0 0 200 38",
+									preserveAspectRatio: "none",
+									"aria-hidden": "true",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+										d: "M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28 L 200 38 L 0 38 Z",
+										fill: "rgba(22,34,56,0.10)"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+										d: "M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28",
+										stroke: "#162238",
+										strokeWidth: "1.9",
+										fill: "none",
+										strokeLinecap: "round"
+									})]
+								})
+							]
+						})]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fg-section",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fg-section-head",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("الوصول السريع", "Quick access") })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fg-quick-wave",
+						children: quickTiles.map((tile, idx) => {
+							const Icon = tile.icon;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: `fg-quick-tile ${tile.colorClass} fg-wave-${idx + 1}`,
+								onClick: tile.onClick,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									size: 20,
+									strokeWidth: 2
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: t(tile.ar, tile.en) })]
+							}, tile.key);
+						})
+					})]
+				}),
+				!hiddenDashboardModules.includes("wealth") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fg-wealth-card-shell",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-wealth-card-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("الثروة والأصول", "Wealth & assets") }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-link-btn",
+							onClick: () => switchTo("wealth"),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("عرض الكل", "View all") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, { size: 14 })]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-wealth-body",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "fg-wealth-list",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "fg-wealth-row",
+									onClick: () => switchTo("wealth"),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-wealth-sq is-teal",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Building2, { size: 15 })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "fg-wealth-inline",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+											t("العقارات", "Real estate"),
+											" ",
+											alloc.propertyPct,
+											"%"
+										] }), showBalance && alloc.propertyKwd > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+											formatNum(alloc.propertyKwd, "KWD"),
+											" ",
+											t("د.ك", "KWD")
+										] })]
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "fg-wealth-row",
+									onClick: () => switchTo("wealth"),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-wealth-sq is-coral",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrendingUp, { size: 15 })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "fg-wealth-inline",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+											t("الأسهم والأصول", "Investments"),
+											" ",
+											alloc.investmentsPct,
+											"%"
+										] }), showBalance && alloc.investmentsKwd > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+											formatNum(alloc.investmentsKwd, "KWD"),
+											" ",
+											t("د.ك", "KWD")
+										] })]
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "fg-wealth-row",
+									onClick: () => switchTo("finance"),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-wealth-sq is-emerald",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Banknote, { size: 15 })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "fg-wealth-inline",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+											t("الكاش", "Cash"),
+											" ",
+											alloc.cashPct,
+											"%"
+										] }), showBalance && alloc.cashKwd > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+											formatNum(alloc.cashKwd, "KWD"),
+											" ",
+											t("د.ك", "KWD")
+										] })]
+									})]
+								})
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "fg-donut-wrap",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+								viewBox: "0 0 100 100",
+								className: "fg-donut-svg",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+										cx: "50",
+										cy: "50",
+										r,
+										fill: "none",
+										stroke: "var(--surface-soft)",
+										strokeWidth: "18"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+										cx: "50",
+										cy: "50",
+										r,
+										fill: "none",
+										stroke: "#18BDC2",
+										strokeWidth: "18",
+										strokeDasharray: `${d1} ${circ}`,
+										strokeDashoffset: 0,
+										transform: "rotate(-90 50 50)"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+										cx: "50",
+										cy: "50",
+										r,
+										fill: "none",
+										stroke: "#FF745C",
+										strokeWidth: "18",
+										strokeDasharray: `${d2} ${circ}`,
+										strokeDashoffset: -d1,
+										transform: "rotate(-90 50 50)"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+										cx: "50",
+										cy: "50",
+										r,
+										fill: "none",
+										stroke: "#FFD24C",
+										strokeWidth: "18",
+										strokeDasharray: `${d3} ${circ}`,
+										strokeDashoffset: -(d1 + d2),
+										transform: "rotate(-90 50 50)"
+									})
+								]
+							})
+						})]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fg-section",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fg-section-head",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("الالتزامات والأهداف", "Obligations & goals") })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-duo-grid",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-duo-card is-amber",
+							onClick: () => switchTo("commitments"),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "fg-duo-head",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-duo-badge",
+										children: dashboardStats.totalObligationsCount
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarClock, { size: 18 })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: t("الأقساط القادمة", "Upcoming obligations") }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: due ? `${due.title}${due.amount ? ` · ${due.amount} ${due.currency ?? ""}` : ""}` : t("لا توجد استحقاقات مسجلة", "No upcoming obligations recorded") }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: due ? due.date : t("اضغط لإدارة الالتزامات", "Tap to manage obligations") })
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-duo-card is-teal",
+							onClick: () => switchTo("goals"),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "fg-duo-head",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fg-duo-badge",
+										children: dashboardStats.goalsCount
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Target, { size: 18 })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: dashboardStats.primaryGoal ? dashboardStats.primaryGoal.title : t("الأهداف المالية", "Financial goals") }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: dashboardStats.primaryGoal ? showBalance ? `${formatNum(dashboardStats.primaryGoal.saved, dashboardStats.primaryGoal.currency)} / ${formatNum(dashboardStats.primaryGoal.target, dashboardStats.primaryGoal.currency)} ${dashboardStats.primaryGoal.currency}` : "•••• / ••••" : t("الادخار ومتابعة الإنجاز", "Savings and target progress") }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "fg-goal-progress",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "fg-goal-track",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: `${dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent}%` } })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent, "%"] })]
+								})
+							]
+						})]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fg-section",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fg-section-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "fg-eyebrow",
+							children: t("مساحة العمل الموحدة", "UNIFIED WORKSPACE")
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("أقسام أعمالي", "Aamaly modules") })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "fg-link-btn",
+							onClick: () => switchTo("islamic"),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Moon, { size: 14 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("الصلاة والعبادات", "Prayer & worship") })]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "am-module-grid am-module-grid-redesign",
+						children: cleanModules.filter((m) => !hiddenDashboardModules.includes(m.id)).map((m, i) => {
+							const Icon = m.icon;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								className: "am-module-card fg-mod-card fg-tone-" + m.tone,
+								style: { animationDelay: i * 25 + "ms" },
+								onClick: () => switchTo(m.id),
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "am-medallion",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { size: 19 })
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "am-module-copy",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "am-module-tag",
+												children: rtl ? m.metricAr : m.metricEn
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: rtl ? m.ar : m.en }),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: rtl ? m.subAr : m.subEn })
+										]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+										className: "am-module-arrow",
+										size: 15
+									})
+								]
+							}, m.id);
+						})
+					})]
 				})
 			]
 		});
@@ -48776,10 +49275,7 @@ function App() {
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "topbar-avatar",
 									children: "م"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("يومك مبارك ومشرق ✦", "A bright and blessed day ✦") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
-									style: { color: "#dc2626" },
-									children: "محمد حمدي"
-								})] })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: t("أهلاً، محمد! 👋", "Welcome, Mohamed! 👋") }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("يومك مبارك وسعيد", "Have a blessed and joyful day") })] })]
 							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "top-actions",
@@ -49377,7 +49873,7 @@ var BiometricAuthError;
 	BiometricAuthError[BiometricAuthError["NO_PROTECTED_CREDENTIALS_FOUND"] = 21] = "NO_PROTECTED_CREDENTIALS_FOUND";
 })(BiometricAuthError || (BiometricAuthError = {}));
 // node_modules/@capgo/capacitor-native-biometric/dist/esm/index.js
-var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-DrDtlM1Y.js").then((m) => new m.NativeBiometricWeb()), []) });
+var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-DkaF3bkN.js").then((m) => new m.NativeBiometricWeb()), []) });
 // src/assets/aamaly-mark.svg
 var aamaly_mark_default = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOTAiIGhlaWdodD0iMTkwIiB2aWV3Qm94PSIwIDAgMTkwIDE5MCI+CiAgPHJlY3Qgd2lkdGg9IjE5MCIgaGVpZ2h0PSIxOTAiIHJ4PSI0MiIgZmlsbD0iIzEzMkEyNCIvPgogIDxyZWN0IHg9IjU0IiB5PSIwIiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjRDk3NzA2IiB0cmFuc2Zvcm09InJvdGF0ZSgtNDUgOTUgNDEpIi8+CiAgPHJlY3QgeD0iNTQiIHk9IjU0IiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjMDc3ODU3Ii8+CiAgPHRleHQgeD0iOTUiIHk9IjEyMSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI0ZBRjdGMCIgZm9udC1mYW1pbHk9IkNhaXJvLCBzYW5zLXNlcmlmIiBmb250LXNpemU9Ijc2IiBmb250LXdlaWdodD0iOTAwIj7YuTwvdGV4dD4KPC9zdmc+";
 // src/auth/AuthGate.tsx
@@ -50007,7 +50503,7 @@ var BundleStatus;
 	BundleStatus["ERROR"] = "error";
 })(BundleStatus || (BundleStatus = {}));
 // node_modules/@otakit/capacitor-updater/dist/esm/index.js
-var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-VGP3mUog.js").then((m) => new m.OtaKitWeb()), []) });
+var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-BWTYvRQM.js").then((m) => new m.OtaKitWeb()), []) });
 /**
 * Check if result is an empty object (iOS returns {} instead of null)
 */
@@ -50361,4 +50857,4 @@ function OtaReady({ children }) {
 }
 // src/main.tsx
 import_client.createRoot(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.StrictMode, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorBoundary, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtaReady, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthGate, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {}) }) }) }) }));
-export { isBankImportedMoneyMovement as $, CalendarDays as A, canUseDirectNativeIosCamera as B, FileText as C, buildWorkspaceAuditEntries as Ct, ChevronLeft as D, supabase as Dt, CircleCheck as E, isSupabaseConfigured as Et, createLucideIcon as F, computeInstallmentOwnerAmounts as G, buildSyncedCardFeeCommitments as H, __vitePreload as I, computeSalaryVarianceReport as J, computePropertyFinancials as K, Capacitor as L, Banknote as M, ArrowLeftRight as N, ChevronDown as O, require_react as Ot, Activity as P, getUpcomingPropertyCharges as Q, WebPlugin as R, FolderOpen as S, appendAuditEntries as St, Copy as T, extractSupabaseFunctionError as Tt, computeAccountBalances as U, allocateKfhCardPayment as V, computeCreditCardSummary as W, getActiveCardRepaymentPlanRows as X, computeSmartGoalPlans as Y, getPropertyScheduleHeads as Z, Plus as _, UNDO_HISTORY_KEY as _t, Encoding as a, readCreditCardStore as at, Heart as b, readUndoHistory as bt, Users as c, resolveInstallmentOwnerShare as ct, Sparkles as d, sumMoneyValues as dt, isCardFeeRecord as et, SlidersHorizontal as f, parseFlexibleNumber as ft, Receipt as g, require_jsx_runtime as gt, Repeat as h, useCloudSync as ht, BiometryType as i, isZeroDebtCardRepaymentPlanRow as it, CalendarClock as j, Check as k, Trash2 as l, reverseCreditCardMove as lt, Search as m, restoreDeletedIds as mt, NativeBiometric as n, isManagedCardFeeRecord as nt, X as o, removeDuplicateCardPlannerRows as ot, ShieldCheck as p, recordDeletedIds as pt, computeSalaryMonthKpis as q, AuthenticationStrength as r, isPersonalIncomeOrExpense as rt, Wallet as s, removeOrphanedGoalPlanRows as st, OtaKit as t, isDirectBankImportedRow as tt, Target as u, shiftYearMonth as ut, LoaderCircle as v, appendUndoEntries as vt, Download as w, readAuditLog as wt, Gem as x, AUDIT_LOG_KEY as xt, House as y, buildWorkspaceUndoEntries as yt, buildRequestInit as z };
+export { getUpcomingPropertyCharges as $, CalendarDays as A, buildRequestInit as B, FileText as C, appendAuditEntries as Ct, ChevronLeft as D, isSupabaseConfigured as Dt, CircleCheck as E, extractSupabaseFunctionError as Et, Activity as F, computeCreditCardSummary as G, allocateKfhCardPayment as H, createLucideIcon as I, computeSalaryMonthKpis as J, computeInstallmentOwnerAmounts as K, __vitePreload as L, Building2 as M, Banknote as N, ChevronDown as O, supabase as Ot, ArrowLeftRight as P, getPropertyScheduleHeads as Q, Capacitor as R, FolderOpen as S, AUDIT_LOG_KEY as St, Copy as T, readAuditLog as Tt, buildSyncedCardFeeCommitments as U, canUseDirectNativeIosCamera as V, computeAccountBalances as W, computeSmartGoalPlans as X, computeSalaryVarianceReport as Y, getActiveCardRepaymentPlanRows as Z, Plus as _, require_jsx_runtime as _t, Encoding as a, isZeroDebtCardRepaymentPlanRow as at, Heart as b, buildWorkspaceUndoEntries as bt, Users as c, removeOrphanedGoalPlanRows as ct, Sparkles as d, shiftYearMonth as dt, isBankImportedMoneyMovement as et, SlidersHorizontal as f, sumMoneyValues as ft, Receipt as g, useCloudSync as gt, Repeat as h, restoreDeletedIds as ht, BiometryType as i, isPersonalIncomeOrExpense as it, CalendarClock as j, Check as k, require_react as kt, Trash2 as l, resolveInstallmentOwnerShare as lt, Search as m, recordDeletedIds as mt, NativeBiometric as n, isDirectBankImportedRow as nt, X as o, readCreditCardStore as ot, ShieldCheck as p, parseFlexibleNumber as pt, computePropertyFinancials as q, AuthenticationStrength as r, isManagedCardFeeRecord as rt, Wallet as s, removeDuplicateCardPlannerRows as st, OtaKit as t, isCardFeeRecord as tt, Target as u, reverseCreditCardMove as ut, LoaderCircle as v, UNDO_HISTORY_KEY as vt, Download as w, buildWorkspaceAuditEntries as wt, Gem as x, readUndoHistory as xt, House as y, appendUndoEntries as yt, WebPlugin as z };

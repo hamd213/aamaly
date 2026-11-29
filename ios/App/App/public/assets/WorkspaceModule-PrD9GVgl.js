@@ -1,43 +1,6 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/html2canvas-Cx5CbT7f.js","assets/rolldown-runtime-BtDSRbSq.js","assets/jspdf.es.min-HQsg0Bsm.js","assets/index-FUHD7wlz.js","assets/index-DYzBoRsh.css","assets/exceljs.min-DwcigpRM.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/html2canvas-Cx5CbT7f.js","assets/rolldown-runtime-BtDSRbSq.js","assets/jspdf.es.min-CR1X-6_5.js","assets/index-BUckuncX.js","assets/index-flrcnBf2.css","assets/exceljs.min-DwcigpRM.js"])))=>i.map(i=>d[i]);
 import { i as __toESM } from "./rolldown-runtime-BtDSRbSq.js";
-import { $ as isBankImportedMoneyMovement, A as CalendarDays, B as canUseDirectNativeIosCamera, C as FileText, Ct as buildWorkspaceAuditEntries, D as ChevronLeft, Dt as supabase, E as CircleCheck, Et as isSupabaseConfigured, F as createLucideIcon, G as computeInstallmentOwnerAmounts, H as buildSyncedCardFeeCommitments, I as __vitePreload, J as computeSalaryVarianceReport, K as computePropertyFinancials, L as Capacitor, M as Banknote, N as ArrowLeftRight, O as ChevronDown, Ot as require_react, P as Activity, Q as getUpcomingPropertyCharges, S as FolderOpen, St as appendAuditEntries, T as Copy, Tt as extractSupabaseFunctionError, U as computeAccountBalances, V as allocateKfhCardPayment, W as computeCreditCardSummary, X as getActiveCardRepaymentPlanRows, Y as computeSmartGoalPlans, Z as getPropertyScheduleHeads, _ as Plus, _t as UNDO_HISTORY_KEY, at as readCreditCardStore, b as Heart, bt as readUndoHistory, c as Users, ct as resolveInstallmentOwnerShare, d as Sparkles, dt as sumMoneyValues, et as isCardFeeRecord, f as SlidersHorizontal, ft as parseFlexibleNumber, g as Receipt, gt as require_jsx_runtime, h as Repeat, ht as useCloudSync, it as isZeroDebtCardRepaymentPlanRow, j as CalendarClock, k as Check, l as Trash2, lt as reverseCreditCardMove, m as Search, mt as restoreDeletedIds, n as NativeBiometric, nt as isManagedCardFeeRecord, o as X, ot as removeDuplicateCardPlannerRows, p as ShieldCheck, pt as recordDeletedIds, q as computeSalaryMonthKpis, rt as isPersonalIncomeOrExpense, s as Wallet, st as removeOrphanedGoalPlanRows, t as OtaKit, tt as isDirectBankImportedRow, u as Target, ut as shiftYearMonth, v as LoaderCircle, vt as appendUndoEntries, w as Download, wt as readAuditLog, x as Gem, xt as AUDIT_LOG_KEY, y as House, yt as buildWorkspaceUndoEntries } from "./index-FUHD7wlz.js";
-// node_modules/lucide-react/dist/esm/icons/building-2.js
-/**
-* @license lucide-react v0.468.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var Building2 = createLucideIcon("Building2", [
-	["path", {
-		d: "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z",
-		key: "1b4qmf"
-	}],
-	["path", {
-		d: "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2",
-		key: "i71pzd"
-	}],
-	["path", {
-		d: "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2",
-		key: "10jefs"
-	}],
-	["path", {
-		d: "M10 6h4",
-		key: "1itunk"
-	}],
-	["path", {
-		d: "M10 10h4",
-		key: "tcdvrf"
-	}],
-	["path", {
-		d: "M10 14h4",
-		key: "kelpxr"
-	}],
-	["path", {
-		d: "M10 18h4",
-		key: "1ulq68"
-	}]
-]);
+import { $ as getUpcomingPropertyCharges, A as CalendarDays, C as FileText, Ct as appendAuditEntries, D as ChevronLeft, Dt as isSupabaseConfigured, E as CircleCheck, Et as extractSupabaseFunctionError, F as Activity, G as computeCreditCardSummary, H as allocateKfhCardPayment, I as createLucideIcon, J as computeSalaryMonthKpis, K as computeInstallmentOwnerAmounts, L as __vitePreload, M as Building2, N as Banknote, O as ChevronDown, Ot as supabase, P as ArrowLeftRight, Q as getPropertyScheduleHeads, R as Capacitor, S as FolderOpen, St as AUDIT_LOG_KEY, T as Copy, Tt as readAuditLog, U as buildSyncedCardFeeCommitments, V as canUseDirectNativeIosCamera, W as computeAccountBalances, X as computeSmartGoalPlans, Y as computeSalaryVarianceReport, Z as getActiveCardRepaymentPlanRows, _ as Plus, _t as require_jsx_runtime, at as isZeroDebtCardRepaymentPlanRow, b as Heart, bt as buildWorkspaceUndoEntries, c as Users, ct as removeOrphanedGoalPlanRows, d as Sparkles, dt as shiftYearMonth, et as isBankImportedMoneyMovement, f as SlidersHorizontal, ft as sumMoneyValues, g as Receipt, gt as useCloudSync, h as Repeat, ht as restoreDeletedIds, it as isPersonalIncomeOrExpense, j as CalendarClock, k as Check, kt as require_react, l as Trash2, lt as resolveInstallmentOwnerShare, m as Search, mt as recordDeletedIds, n as NativeBiometric, nt as isDirectBankImportedRow, o as X, ot as readCreditCardStore, p as ShieldCheck, pt as parseFlexibleNumber, q as computePropertyFinancials, rt as isManagedCardFeeRecord, s as Wallet, st as removeDuplicateCardPlannerRows, t as OtaKit, tt as isCardFeeRecord, u as Target, ut as reverseCreditCardMove, v as LoaderCircle, vt as UNDO_HISTORY_KEY, w as Download, wt as buildWorkspaceAuditEntries, x as Gem, xt as readUndoHistory, y as House, yt as appendUndoEntries } from "./index-BUckuncX.js";
 // node_modules/lucide-react/dist/esm/icons/camera.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -20678,7 +20641,7 @@ var statusStyleForText = (text) => {
 	return null;
 };
 var renderHtmlToPdfBlob = async (html, rtl, widthPx, options) => {
-	const [{ default: html2canvas }, { jsPDF }] = await Promise.all([__vitePreload(() => import("./html2canvas-Cx5CbT7f.js").then((m) => /* @__PURE__ */ __toESM(m.default, 1)), __vite__mapDeps([0,1])), __vitePreload(() => import("./jspdf.es.min-HQsg0Bsm.js").then((n) => n.t), __vite__mapDeps([2,1,3,4]))]);
+	const [{ default: html2canvas }, { jsPDF }] = await Promise.all([__vitePreload(() => import("./html2canvas-Cx5CbT7f.js").then((m) => /* @__PURE__ */ __toESM(m.default, 1)), __vite__mapDeps([0,1])), __vitePreload(() => import("./jspdf.es.min-CR1X-6_5.js").then((n) => n.t), __vite__mapDeps([2,1,3,4]))]);
 	const orientation = options?.orientation ?? "landscape";
 	const backgroundColor = options?.backgroundColor ?? "#FAF7F0";
 	const paddingPx = options?.paddingPx ?? 30;

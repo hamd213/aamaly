@@ -1,4 +1,4 @@
-import { R as WebPlugin, i as BiometryType, r as AuthenticationStrength } from "./index-FUHD7wlz.js";
+import { i as BiometryType, r as AuthenticationStrength, z as WebPlugin } from "./index-BUckuncX.js";
 // node_modules/@capgo/capacitor-native-biometric/dist/esm/web.js
 var NativeBiometricWeb = class extends WebPlugin {
 	constructor() {
