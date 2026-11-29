@@ -12993,3 +12993,66 @@
  .app-shell .aw-workspace .aw-record-actions button{width:33px!important;height:33px!important}
  .app-shell .aw-workspace .aw-asset-share-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+
+
+/* Approved Figma treatment: goals, savings planner, and progress cards. */
+.app-shell .gp-shell{gap:14px!important}
+.app-shell .gp-shell .gp-hero{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;border-radius:24px!important;color:#493629!important;
+  box-shadow:0 9px 22px rgba(116,76,49,.09)!important
+}
+.app-shell .gp-shell .gp-hero-icon{background:rgba(255,255,255,.55)!important;border:1px solid rgba(255,255,255,.65)!important;color:#713843!important}
+.app-shell .gp-shell .gp-hero-kicker{color:#80624B!important}
+.app-shell .gp-shell .gp-hero-copy h1{color:#493629!important;font-weight:900!important}
+.app-shell .gp-shell .gp-hero-copy p{color:#705744!important}
+.app-shell .gp-shell .gp-hero-cta{background:#713843!important;border:0!important;border-radius:15px!important;color:#fff!important;box-shadow:0 7px 17px rgba(113,56,67,.15)!important}
+.app-shell .gp-shell .gp-kpi-mini,.app-shell .gp-shell .gp-kpi-total{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:16px!important;box-shadow:0 4px 14px rgba(73,54,41,.035)!important
+}
+.app-shell .gp-shell .gp-kpi-mini-icon{background:#DDE7CD!important;color:#244F41!important;border-radius:11px!important}
+.app-shell .gp-shell .gp-kpi-mini-label{color:#756246!important}
+.app-shell .gp-shell .gp-kpi-mini-label strong,.app-shell .gp-shell .gp-kpi-total strong{color:#244F41!important;font-weight:900!important}
+.app-shell .gp-shell .gp-kpi-total span{color:#756246!important}
+.app-shell .gp-shell .gp-search-box{background:#FFFCF6!important;border-color:#E8DCC7!important;border-radius:15px!important;box-shadow:none!important;color:#756246!important}
+.app-shell .gp-shell .gp-search-box input{color:#493629!important}
+.app-shell .gp-shell .gp-search-count{background:#DDE7CD!important;color:#244F41!important;border-radius:11px!important}
+.app-shell .gp-shell .gp-planner{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:22px!important;
+  box-shadow:0 7px 20px rgba(73,54,41,.045)!important
+}
+.app-shell .gp-shell .gp-planner-head h2{color:#493629!important;font-weight:900!important}
+.app-shell .gp-shell .gp-planner-icon{background:#DDE7CD!important;color:#244F41!important;border-radius:13px!important}
+.app-shell .gp-shell .gp-planner-desc{color:#756246!important;line-height:1.7!important}
+.app-shell .gp-shell .gp-stat-box{background:#F7F1E6!important;border:1px solid #E8DCC7!important;border-radius:15px!important}
+.app-shell .gp-shell .gp-stat-box span{color:#756246!important}
+.app-shell .gp-shell .gp-stat-box strong{color:#493629!important}
+.app-shell .gp-shell .gp-surplus-banner{background:#DDE7CD!important;border:1px solid #CFDCC0!important;border-radius:16px!important;color:#244F41!important}
+.app-shell .gp-shell .gp-surplus-label,.app-shell .gp-shell .gp-surplus-value{color:#244F41!important}
+.app-shell .gp-shell .gp-summary-row{border-bottom:1px solid rgba(117,98,70,.13)!important}
+.app-shell .gp-shell .gp-summary-row span{color:#756246!important}
+.app-shell .gp-shell .gp-summary-row strong{color:#244F41!important}
+.app-shell .gp-shell .gp-plan-item{
+  background:#FFF9ED!important;border:1px solid #E8DCC7!important;border-radius:17px!important;
+  box-shadow:0 4px 13px rgba(73,54,41,.035)!important;padding:14px!important
+}
+.app-shell .gp-shell .gp-plan-item-title h3{color:#493629!important;font-weight:900!important}
+.app-shell .gp-shell .gp-plan-meta,.app-shell .gp-shell .gp-plan-details{color:#756246!important}
+.app-shell .gp-shell .gp-plan-suggested{background:#F7E6C9!important;border-radius:13px!important;padding:9px 11px!important}
+.app-shell .gp-shell .gp-plan-suggested span{color:#756246!important}
+.app-shell .gp-shell .gp-plan-suggested strong{color:#244F41!important}
+.app-shell .gp-shell .gp-progress-track{background:#E8DCC7!important;height:8px!important}
+.app-shell .gp-shell .gp-progress-track>span{background:linear-gradient(90deg,#66875F,#91A77D)!important}
+.app-shell .gp-shell .gp-plan-options-summary{background:#FFFCF6!important;border-color:#E8DCC7!important;border-radius:13px!important}
+.app-shell .gp-shell .gp-option-line{color:#756246!important}
+.app-shell .gp-shell .gp-option-line strong{color:#493629!important}
+.app-shell .gp-shell .gp-adopt-btn{background:#F3EBDD!important;border-color:#E8DCC7!important;border-radius:13px!important;color:#493629!important}
+.app-shell .gp-shell .gp-adopt-btn.is-primary{background:#713843!important;border-color:#713843!important;color:#fff!important}
+.app-shell .gp-shell .gp-start-date-field input,.app-shell .gp-shell .gp-custom-amount-field input{background:#FFF9ED!important;border:1px solid #E4D7C3!important;border-radius:11px!important;color:#493629!important}
+@media(max-width:640px){
+ .app-shell .gp-shell .gp-hero{padding:16px!important;border-radius:20px!important}
+ .app-shell .gp-shell .gp-hero-copy h1{font-size:22px!important}
+ .app-shell .gp-shell .gp-hero-cta{width:100%!important}
+ .app-shell .gp-shell .gp-plan-item{padding:12px!important}
+ .app-shell .gp-shell .gp-plan-actions{grid-template-columns:1fr!important}
+}
