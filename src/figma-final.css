@@ -394,3 +394,127 @@ input,select,textarea,.form-control,.field-control{
 @media(min-width:721px){
  .app-shell .aw-finance-sticky-dock{border-radius:18px!important;padding:10px 12px!important}
 }
+
+
+/* Settings & profile — refined preference panels, backup history and account controls. */
+.app-shell .settings-detail{
+  margin-top:14px!important;padding:17px!important;gap:15px!important;
+  border:1px solid #E8DCC7!important;border-radius:21px!important;
+  background:#FFFCF6!important;box-shadow:0 7px 20px rgba(73,54,41,.045)!important;
+  color:#493629!important
+}
+.app-shell .settings-detail .card-heading{
+  align-items:center!important;padding-bottom:12px!important;
+  border-bottom:1px solid #EFE5D5!important
+}
+.app-shell .settings-detail .card-heading h3{color:#493629!important;font-weight:900!important}
+.app-shell .settings-detail .eyebrow{color:#8B6D4F!important;font-weight:850!important;letter-spacing:.08em!important}
+.app-shell .settings-choice-row{gap:9px!important}
+.app-shell .settings-choice,.app-shell .settings-toggle{
+  min-height:43px!important;padding:10px 14px!important;border-radius:13px!important;
+  border:1px solid #E8DCC7!important;background:#F7F1E6!important;color:#705744!important;
+  font-weight:800!important;transition:background .18s ease,border-color .18s ease,transform .18s ease!important
+}
+.app-shell .settings-choice.active,.app-shell .settings-toggle.active{
+  background:#DDE7CD!important;border-color:#B8CBA8!important;color:#244F41!important
+}
+.app-shell .settings-option-row{
+  padding:14px 0!important;border-bottom:1px solid #EFE5D5!important;gap:12px!important
+}
+.app-shell .settings-option-row>div{gap:5px!important}
+.app-shell .settings-option-row strong,.app-shell .settings-backup-item strong{color:#493629!important;font-weight:850!important}
+.app-shell .settings-option-row small,.app-shell .settings-backup-item small,.app-shell .settings-muted{
+  color:#806F5C!important;line-height:1.6!important
+}
+.app-shell .settings-notice{
+  border:1px solid #D6E2CA!important;border-radius:14px!important;background:#EDF2E6!important;color:#315E50!important
+}
+.app-shell .settings-file-choice{
+  width:100%!important;min-height:48px!important;padding:12px 14px!important;
+  border:1px dashed #CDB995!important;border-radius:14px!important;background:#FFF9ED!important;
+  color:#705744!important;font-weight:800!important
+}
+.app-shell .settings-file-choice input{max-width:100%!important;color:#705744!important}
+.app-shell .settings-backups-heading{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:10px!important;padding-top:8px!important;color:#493629!important
+}
+.app-shell .settings-backup-list{
+  padding:4px 13px!important;border:1px solid #E8DCC7!important;border-radius:15px!important;
+  background:#FFF9ED!important
+}
+.app-shell .settings-backup-item{gap:10px!important;padding:12px 0!important;border-color:#EFE5D5!important}
+.app-shell .settings-backup-item>div{flex:1!important;min-width:0!important}
+.app-shell .settings-danger-zone{
+  padding:14px!important;border:1px solid #E9CFC9!important;border-radius:15px!important;
+  background:#FBF0EC!important
+}
+.app-shell .settings-danger-zone strong{color:#8A5148!important}
+.app-shell .app-version-card{
+  display:flex!important;align-items:center!important;gap:12px!important;flex-wrap:wrap!important;
+  padding:15px!important;margin-top:14px!important;border:1px solid #E8DCC7!important;
+  border-radius:18px!important;background:#FFFCF6!important;color:#493629!important
+}
+.app-shell .app-version-icon{
+  width:42px!important;height:42px!important;display:grid!important;place-items:center!important;
+  border-radius:14px!important;background:#DDE7CD!important;color:#315E50!important
+}
+.app-shell .app-version-copy{flex:1!important;min-width:150px!important;display:flex!important;flex-direction:column!important;gap:4px!important}
+.app-shell .app-version-copy strong{font-weight:900!important}
+.app-shell .app-version-copy span,.app-shell .app-version-number small{font-size:11px!important;color:#806F5C!important;line-height:1.5!important}
+.app-shell .app-version-number{display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:3px!important}
+.app-shell .app-version-number strong{font-variant-numeric:tabular-nums!important;color:#713843!important}
+.app-shell .profile-chip{
+  min-height:54px!important;border:1px solid #E8DCC7!important;border-radius:15px!important;
+  background:#FFFCF6!important;color:#493629!important;box-shadow:0 4px 12px rgba(73,54,41,.04)!important
+}
+.app-shell .profile-chip strong{font-size:12px!important;color:#493629!important}
+.app-shell .profile-chip small{font-size:10px!important;color:#806F5C!important}
+.app-shell .drawer-focus{
+  border:1px solid rgba(217,180,108,.22)!important;border-radius:18px!important;
+  background:linear-gradient(130deg,#2D1624,#4B2635)!important;
+  box-shadow:0 8px 20px rgba(45,22,36,.14)!important
+}
+.app-shell .drawer-focus-copy strong{color:#FFF8ED!important;font-weight:850!important}
+.app-shell .drawer-focus-copy small{color:rgba(255,248,237,.72)!important}
+.app-shell .drawer-focus-mark{background:rgba(217,180,108,.18)!important;color:#E6C98E!important;border:1px solid rgba(217,180,108,.28)!important}
+.app-shell .topbar{
+  background:rgba(255,249,237,.94)!important;border-color:#E8DCC7!important;
+  backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important
+}
+.app-shell .topbar-greeting strong{color:#493629!important;font-weight:850!important}
+.app-shell .topbar-greeting span{color:#806F5C!important}
+.app-shell .topbar-avatar{background:#DDE7CD!important;color:#315E50!important}
+.app-shell .topbar .icon-button{border:1px solid #E8DCC7!important;background:#FFFCF6!important;color:#713843!important;border-radius:13px!important}
+.app-shell .settings-option-row .settings-toggle{flex:0 0 auto!important}
+.app-shell.theme-dark .settings-detail,.app-shell.theme-dark .app-version-card,.app-shell.theme-dark .profile-chip{
+  background:#211B1D!important;border-color:#493A3A!important;color:#F4EDE5!important
+}
+.app-shell.theme-dark .settings-detail .card-heading h3,.app-shell.theme-dark .settings-option-row strong,
+.app-shell.theme-dark .settings-backup-item strong,.app-shell.theme-dark .profile-chip strong{color:#F4EDE5!important}
+.app-shell.theme-dark .settings-option-row small,.app-shell.theme-dark .settings-backup-item small,
+.app-shell.theme-dark .settings-muted,.app-shell.theme-dark .app-version-copy span,.app-shell.theme-dark .app-version-number small,
+.app-shell.theme-dark .profile-chip small{color:#B9A99A!important}
+.app-shell.theme-dark .settings-choice,.app-shell.theme-dark .settings-toggle,
+.app-shell.theme-dark .settings-backup-list,.app-shell.theme-dark .settings-file-choice{
+  background:#2B2324!important;border-color:#493A3A!important;color:#E9DED2!important
+}
+.app-shell.theme-dark .settings-choice.active,.app-shell.theme-dark .settings-toggle.active{background:#3C4A38!important;color:#DCE8D1!important}
+.app-shell.theme-dark .settings-danger-zone{background:#392626!important;border-color:#684342!important}
+.app-shell.theme-dark .settings-danger-zone strong{color:#E6A69B!important}
+.app-shell.theme-dark .topbar{background:rgba(29,23,25,.94)!important;border-color:#493A3A!important}
+.app-shell.theme-dark .topbar-greeting strong{color:#F4EDE5!important}
+.app-shell.theme-dark .topbar-greeting span{color:#B9A99A!important}
+.app-shell.theme-dark .topbar .icon-button{background:#2B2324!important;border-color:#493A3A!important;color:#D9B46C!important}
+@media(max-width:640px){
+ .app-shell .settings-detail{padding:13px!important;border-radius:18px!important}
+ .app-shell .settings-choice-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .app-shell .settings-choice-row>*{min-width:0!important}
+ .app-shell .settings-option-row{align-items:flex-start!important}
+ .app-shell .settings-option-row>div{flex:1 1 190px!important}
+ .app-shell .settings-option-row .settings-toggle,.app-shell .settings-option-row .settings-choice{margin-inline-start:auto!important}
+ .app-shell .app-version-card{gap:9px!important;padding:12px!important}
+ .app-shell .app-version-copy{min-width:calc(100% - 60px)!important;order:2!important}
+ .app-shell .app-version-number{margin-inline-start:auto!important;order:1!important}
+ .app-shell .app-version-card>.settings-choice{width:100%!important}
+}
