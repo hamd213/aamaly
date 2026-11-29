@@ -12767,3 +12767,32 @@
 
 
 
+
+
+/* Receipt confirmation preview — show the selected source before AI processing. */
+.tr-scan-selected-file{
+  display:grid;grid-template-columns:minmax(110px,150px) minmax(0,1fr);gap:14px;
+  align-items:center;padding:14px;border:1px solid var(--line);border-radius:18px;
+  background:var(--surface-soft);min-width:0
+}
+.tr-scan-selected-file>img{
+  display:block;width:100%;height:180px;object-fit:contain;background:var(--surface);
+  border:1px solid var(--line);border-radius:12px
+}
+.tr-scan-pdf-preview{
+  width:100%;height:180px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:8px;background:var(--surface);border:1px solid var(--line);
+  border-radius:12px;color:var(--aam-burgundy,#743E4A)
+}
+.tr-scan-pdf-preview strong{font-size:12px;letter-spacing:.12em}
+.tr-scan-selected-meta{display:grid;gap:7px;min-width:0}
+.tr-scan-selected-meta strong{font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
+.tr-scan-selected-meta span,.tr-scan-selected-meta small{font-size:10px;line-height:1.7;color:var(--muted)}
+.tr-scan-selected-actions{grid-column:1/-1;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px}
+.tr-scan-selected-actions button{min-height:42px}
+@media(max-width:560px){
+  .tr-scan-selected-file{grid-template-columns:minmax(0,1fr);gap:10px;padding:11px}
+  .tr-scan-selected-file>img,.tr-scan-pdf-preview{height:220px;max-height:34dvh}
+  .tr-scan-selected-actions{display:grid;grid-template-columns:1fr 1fr}
+  .tr-scan-selected-actions button{white-space:normal;padding-inline:9px}
+}
