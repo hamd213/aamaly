@@ -13274,3 +13274,31 @@
 
 
 
+
+
+/* Mobile finance navigation: reserve the fixed header space once, then keep
+   both finance tab rows in normal flow above the selected page content. */
+@media (max-width: 720px) {
+  .app-shell .main-area > .page-content:has(.aw-finance-hub) {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .app-shell .main-area > .page-content .aw-finance-sticky-dock {
+    position: relative !important;
+    top: auto !important;
+    z-index: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 0 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  .app-shell .main-area > .page-content .aw-finance-body {
+    position: relative !important;
+    padding-top: 8px !important;
+  }
+}
