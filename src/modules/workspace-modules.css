@@ -13383,3 +13383,39 @@
   }
   .app-shell .aw-workspace .aw-modal footer button{min-width:0!important}
 }
+
+
+/* Preserve the selected dark appearance across shared workspace components. */
+.theme-dark .app-shell .aw-workspace,
+.app-shell.theme-dark .aw-workspace{color:#F1E8DC!important}
+.app-shell.theme-dark .aw-workspace .aw-hero{
+  background:linear-gradient(125deg,#382936 0%,#30232D 100%)!important;
+  border:1px solid rgba(217,180,108,.2)!important;
+}
+.app-shell.theme-dark .aw-workspace .aw-icon{
+  background:rgba(217,180,108,.12)!important;
+  border-color:rgba(217,180,108,.16)!important;
+  color:#D9B46C!important;
+}
+.app-shell.theme-dark .aw-workspace .aw-eyebrow,
+.app-shell.theme-dark .aw-workspace .aw-footnote,
+.app-shell.theme-dark .aw-workspace .aw-heading p{color:#BDAE9D!important}
+.app-shell.theme-dark .aw-workspace .aw-heading h1,
+.app-shell.theme-dark .aw-workspace .aw-panel h2{color:#F1E8DC!important}
+.app-shell.theme-dark .aw-workspace .aw-metrics article,
+.app-shell.theme-dark .aw-workspace .aw-panel,
+.app-shell.theme-dark .aw-workspace .aw-modal{
+  background:#211B21!important;
+  border-color:#453640!important;
+  color:#F1E8DC!important;
+}
+.app-shell.theme-dark .aw-workspace .aw-metrics article strong{color:#D9B46C!important}
+.app-shell.theme-dark .aw-workspace .aw-search,
+.app-shell.theme-dark .aw-workspace .aw-modal input,
+.app-shell.theme-dark .aw-workspace .aw-modal select,
+.app-shell.theme-dark .aw-workspace .aw-modal textarea{
+  background:#18141A!important;
+  border-color:#51404A!important;
+  color:#F1E8DC!important;
+}
+.app-shell.theme-dark .aw-workspace .aw-modal footer{background:#211B21!important}
