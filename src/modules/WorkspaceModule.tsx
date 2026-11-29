@@ -4863,6 +4863,39 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!eligible.length) return;
       const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const markDone = !eligible.every(item => item.status === doneStatus);
+      // Open the payment workflow for a single stored commitment instead of silently toggling it.
+      if (markDone && targetType === 'commitment' && eligible.length === 1) {
+        const item = eligible[0];
+        const stored = [...(all.salary ?? []), ...(all.commitments ?? [])].find(row => row.id === item.id);
+        if (stored && !item.sourceInstallmentId && !item.sourceDownPaymentId && !item.sourcePropertyChargeId) {
+          setEditing(stored);
+          setSalaryDraft({
+            ...defaultSalaryDraft,
+            title: stored.title,
+            amount: String(stored.amount ?? ''),
+            actualAmount: String(item.actualAmount ?? stored.amount ?? ''),
+            currency: stored.currency || 'KWD',
+            date: stored.date || today(),
+            plannerType: 'commitment',
+            category: stored.plannerCategory || stored.category || 'أخرى',
+            recurrence: stored.recurrence || 'once',
+            startDate: stored.startDate || stored.date || today(),
+            endDate: stored.endDate || '',
+            dueDay: String(stored.dueDay || Number((stored.date || today()).slice(-2)) || 1),
+            priority: stored.priority || 'essential',
+            status: 'paid',
+            paidDate: today(),
+            accountId: item.accountId || '',
+            movementType: item.occurrences?.[month]?.movementType || 'expense',
+            toAccountId: item.occurrences?.[month]?.toAccountId || '',
+            related: stored.related || '',
+            details: stored.details || '',
+          });
+          setNotice('');
+          setModal(true);
+          return;
+        }
+      }
       const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean; lockedKwdAmount?: string; lockedFxRate?: number }>>();
       eligible.forEach(item => {
         const sourceId = sourceIdForItem(item);
@@ -6148,6 +6181,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         {salaryDraft.status==='paid' || salaryDraft.status==='received' ? <label>{text(c('تاريخ الاستلام / الدفع الفعلي','Actual received / payment date'))}<input type="date" value={salaryDraft.paidDate} onChange={e=>setSalaryDraft({...salaryDraft,paidDate:e.target.value})}/></label> : null}
         {((salaryDraft.plannerType==='income' && salaryDraft.status==='received') || (salaryDraft.plannerType==='commitment' && salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'قيمة الدخل المستلمة فعلياً':'قيمة السداد الفعلية',salaryDraft.plannerType==='income'?'Actual amount received':'Actual amount paid'))}<input type="number" min="0" step="0.001" value={salaryDraft.actualAmount} onChange={e=>setSalaryDraft({...salaryDraft,actualAmount:e.target.value})} placeholder={salaryDraft.amount}/></label>}
         {((salaryDraft.plannerType==='income'&&salaryDraft.status==='received')||(salaryDraft.plannerType==='commitment'&&salaryDraft.status==='paid')) && <label>{text(c(salaryDraft.plannerType==='income'?'استلام في حساب / كاش':'السداد من حساب / كاش',salaryDraft.plannerType==='income'?'Deposit into bank / cash':'Pay from bank / cash'))}<select required value={salaryDraft.accountId ?? ''} onChange={e=>setSalaryDraft({...salaryDraft,accountId:e.target.value})}><option value="">{text(c('اختر الحساب','Select account'))}</option>{(all.money??[]).filter(item=>(item.kind==='bank'||item.kind==='cash')&&item.currency===salaryDraft.currency).map(item=><option key={item.id} value={item.id}>{item.title} · {item.currency}</option>)}</select></label>}
+        {salaryDraft.plannerType==='commitment' && salaryDraft.status==='paid' && <>
+          <label>{text(c('نوع حركة السداد','Payment movement type'))}<select value={salaryDraft.movementType} onChange={e=>setSalaryDraft({...salaryDraft,movementType:e.target.value as 'expense'|'transfer',toAccountId:''})}><option value="expense">{text(c('مصروف فعلي','Actual expense'))}</option><option value="transfer">{text(c('تحويل بين حساباتي','Transfer between my accounts'))}</option></select></label>
+          {salaryDraft.movementType==='transfer' && <label>{text(c('التحويل إلى حساب','Transfer to account'))}<select required value={salaryDraft.toAccountId} onChange={e=>setSalaryDraft({...salaryDraft,toAccountId:e.target.value})}><option value="">{text(c('اختر الحساب المستلم','Select destination account'))}</option>{(all.money??[]).filter(item=>(item.kind==='bank'||item.kind==='cash')&&item.currency===salaryDraft.currency&&item.id!==salaryDraft.accountId).map(item=><option key={item.id} value={item.id}>{item.title} · {item.currency}</option>)}</select></label>}
+        </>}
         <label>{text(c('مرتبط بـ (اختياري)','Related to (optional)'))}<input value={salaryDraft.related} onChange={e=>setSalaryDraft({...salaryDraft,related:e.target.value})} placeholder={text(c('اسم العقار أو الجهة أو الحساب','Property, entity, or account'))}/></label><label>{text(c('تفاصيل وملاحظات','Details & notes'))}<textarea rows={3} value={salaryDraft.details} onChange={e=>setSalaryDraft({...salaryDraft,details:e.target.value})}/></label>
         {notice && <p className="aw-notice" role="alert">{notice}</p>}<footer><button type="button" className="aw-secondary" onClick={()=>{setModal(false);setEditing(null);}}>{text(c('إلغاء','Cancel'))}</button><button type="submit" className="aw-primary"><Check size={16}/>{text(c('حفظ','Save'))}</button></footer>
       </form></div>}
