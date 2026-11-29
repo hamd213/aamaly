@@ -2350,3 +2350,25 @@ textarea,
     scroll-padding-top: 12px !important;
   }
 }
+
+
+/* Sidebar icon captions: reveal on hover or tap-focus, hide on blur/leave. */
+@media (max-width: 720px) {
+  .app-shell .sidebar .nav-item .drawer-label {
+    display: none !important;
+    left: 48px !important;
+    right: auto !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: auto !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    z-index: 260 !important;
+    pointer-events: none !important;
+  }
+
+  .app-shell .sidebar .nav-item:hover .drawer-label,
+  .app-shell .sidebar .nav-item:focus .drawer-label,
+  .app-shell .sidebar .nav-item:focus-visible .drawer-label {
+    display: block !important;
+  }
+}
