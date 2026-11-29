@@ -753,8 +753,8 @@ function App() {
         <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
           <Heart size={20} strokeWidth={1.7}/><span dir="auto">{t('الحياة','Life')}</span>
         </button>
-        <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
-          <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>
+        <button type="button" className={menuOpen?'selected':''} aria-expanded={menuOpen} aria-label={t('المزيد وفتح القائمة الكاملة','More and open full menu')} onClick={()=>setMenuOpen(true)}>
+          <Menu size={20} strokeWidth={1.7}/><span dir="auto">{t('المزيد','More')}</span>
         </button>
       </div>
       <div className="mobile-home-indicator" aria-hidden="true"><span/></div>
