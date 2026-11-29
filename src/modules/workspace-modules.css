@@ -12930,3 +12930,66 @@
  .app-shell .aw-workspace .ins-card-tools{gap:6px!important;flex-wrap:wrap!important}
  .app-shell .aw-workspace .ins-tool-btn{padding:7px 9px!important;font-size:11px!important}
 }
+
+
+/* Shared Aamaly record surfaces: consistent with the approved warm-paper and sage system. */
+.app-shell .aw-workspace .aw-record{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:19px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.045)!important;padding:14px!important;gap:12px!important
+}
+.app-shell .aw-workspace .aw-record:hover{border-color:#D9C5A7!important;box-shadow:0 9px 22px rgba(73,54,41,.075)!important}
+.app-shell .aw-workspace .aw-record-icon{background:#DDE7CD!important;color:#244F41!important;border-radius:14px!important}
+.app-shell .aw-workspace .aw-record-title h3{color:#493629!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-record-main>p{color:#756246!important;line-height:1.55!important}
+.app-shell .aw-workspace .aw-record-meta{color:#756246!important}
+.app-shell .aw-workspace .aw-record-meta>strong{color:#244F41!important}
+.app-shell .aw-workspace .aw-record-actions button{
+  width:36px!important;height:36px!important;border-radius:12px!important;
+  background:#F3EBDD!important;border:1px solid #E8DCC7!important;color:#6B5946!important
+}
+.app-shell .aw-workspace .aw-record-actions button:hover{background:#DDE7CD!important;color:#244F41!important}
+.app-shell .aw-workspace .aw-asset-record{cursor:pointer!important}
+.app-shell .aw-workspace .aw-asset-record .aw-record-icon{background:#F7E6C9!important;color:#8B663B!important}
+.app-shell .aw-workspace .aw-asset-share-grid{
+  gap:8px!important;margin-top:8px!important
+}
+.app-shell .aw-workspace .aw-asset-share-grid>div{
+  background:#F7F1E6!important;border:1px solid #E8DCC7!important;border-radius:14px!important;padding:10px!important
+}
+.app-shell .aw-workspace .aw-asset-share-grid>div span{color:#756246!important;font-size:11px!important}
+.app-shell .aw-workspace .aw-asset-share-grid>div strong{color:#244F41!important;font-size:13px!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-panel{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:19px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.04)!important;padding:16px!important
+}
+.app-shell .aw-workspace .aw-panel h2{color:#493629!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-panel .aw-report-list>div{border-bottom:1px solid rgba(117,98,70,.12)!important}
+.app-shell .aw-workspace .aw-primary{
+  min-height:44px!important;border:0!important;border-radius:14px!important;
+  background:#713843!important;color:#fff!important;font-weight:850!important;
+  box-shadow:0 7px 17px rgba(113,56,67,.15)!important
+}
+.app-shell .aw-workspace .aw-status{border-radius:9px!important;font-weight:800!important}
+.app-shell .aw-workspace .aw-toolbar{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:16px!important
+}
+.app-shell .aw-workspace .aw-search input{color:#493629!important}
+.app-shell .aw-workspace .aw-modal{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:24px!important;
+  box-shadow:0 24px 70px rgba(45,22,36,.22)!important
+}
+.app-shell .aw-workspace .aw-modal>header{border-bottom:1px solid #E8DCC7!important}
+.app-shell .aw-workspace .aw-modal>header h2{color:#493629!important}
+.app-shell .aw-workspace .aw-modal label{color:#705744!important;font-weight:750!important}
+.app-shell .aw-workspace .aw-modal input,.app-shell .aw-workspace .aw-modal select,.app-shell .aw-workspace .aw-modal textarea{
+  background:#FFF9ED!important;border:1px solid #E4D7C3!important;border-radius:12px!important;color:#493629!important
+}
+.app-shell .aw-workspace .aw-modal input:focus,.app-shell .aw-workspace .aw-modal select:focus,.app-shell .aw-workspace .aw-modal textarea:focus{
+  border-color:#9B6B6C!important;box-shadow:0 0 0 3px rgba(113,56,67,.10)!important;outline:0!important
+}
+@media(max-width:640px){
+ .app-shell .aw-workspace .aw-record{padding:12px!important;border-radius:16px!important;gap:9px!important}
+ .app-shell .aw-workspace .aw-record-actions{gap:5px!important}
+ .app-shell .aw-workspace .aw-record-actions button{width:33px!important;height:33px!important}
+ .app-shell .aw-workspace .aw-asset-share-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
