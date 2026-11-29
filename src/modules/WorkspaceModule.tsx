@@ -72,7 +72,7 @@ type RecordItem = {
   priority?: 'essential' | 'important' | 'flexible';
   paidDate?: string;
   actualAmount?: string;
-  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; lockedKwdAmount?: string; lockedFxRate?: number }>;
+  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; movementType?: 'expense' | 'transfer'; toAccountId?: string; lockedKwdAmount?: string; lockedFxRate?: number }>;
   sourceSalaryMonth?: string;
   assetType?: 'property' | 'vehicle' | 'gold' | 'investment' | 'other';
   purchaseAmount?: string; purchaseDate?: string; rentalIncomeMonthly?: string;
@@ -1675,7 +1675,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     try { localStorage.setItem(HOUSEHOLD_VARIANCE_OVERRIDES_KEY, JSON.stringify(householdActualOverrides)); }
     catch { /* Keep manual values available in memory if storage is unavailable. */ }
   }, [householdActualOverrides]);
-  const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', related: '', details: '' };
+  const defaultSalaryDraft = { title: '', amount: '', actualAmount: '', currency: 'KWD', date: today(), plannerType: 'commitment' as 'income' | 'commitment', category: 'سكن', recurrence: 'monthly' as 'monthly' | 'yearly' | 'once', startDate: today(), endDate: '', dueDay: String(new Date().getDate()), priority: 'essential' as 'essential' | 'important' | 'flexible', status: 'expected', paidDate: '', accountId: '', movementType: 'expense' as 'expense' | 'transfer', toAccountId: '', related: '', details: '' };
   const [salaryDraft, setSalaryDraft] = useState(() => ({ ...defaultSalaryDraft, ...((readSalaryCreateDraft() ?? {}) as Partial<typeof defaultSalaryDraft>) }));
   useEffect(() => {
     if (section !== 'salary') return;
@@ -2189,9 +2189,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const actualAmount = salaryDraft.actualAmount.trim() ? parseFlexibleNumber(salaryDraft.actualAmount) : amount;
     const hasActualPosting = (salaryDraft.plannerType === 'income' && salaryDraft.status === 'received') || (salaryDraft.plannerType === 'commitment' && salaryDraft.status === 'paid');
     if (hasActualPosting && !salaryDraft.accountId) { setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه السداد/الاستلام.','Choose the bank account or cash wallet used for this payment/receipt.'))); return; }
+    if (hasActualPosting && salaryDraft.plannerType === 'commitment' && salaryDraft.movementType === 'transfer') {
+      const destination = (all.money ?? []).find(row => row.id === salaryDraft.toAccountId && (row.kind === 'bank' || row.kind === 'cash') && row.currency === salaryDraft.currency);
+      if (!destination || destination.id === salaryDraft.accountId) { setNotice(text(c('اختار حساباً مستلماً مختلفاً وبنفس العملة.','Choose a different destination account in the same currency.'))); return; }
+    }
     if (hasActualPosting && (!Number.isFinite(actualAmount) || actualAmount < 0)) { setNotice(text(c('أدخل قيمة فعلية صحيحة للاستلام أو السداد.','Enter a valid actual received or paid amount.'))); return; }
     const occurrenceMonth = salaryDraft.recurrence === 'once' ? salaryDraft.date.slice(0, 7) : (editing && planningMonth >= salaryDraft.startDate.slice(0, 7) ? planningMonth : salaryDraft.startDate.slice(0, 7));
-    const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId };
+    const occurrence = { status: salaryDraft.status, actualAmount: hasActualPosting ? actualAmount.toFixed(3) : editing?.occurrences?.[occurrenceMonth]?.actualAmount, paidDate: hasActualPosting ? (salaryDraft.paidDate || today()) : undefined, accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId, movementType: hasActualPosting && salaryDraft.plannerType === 'commitment' ? salaryDraft.movementType : editing?.occurrences?.[occurrenceMonth]?.movementType, toAccountId: hasActualPosting && salaryDraft.plannerType === 'commitment' && salaryDraft.movementType === 'transfer' ? salaryDraft.toAccountId : editing?.occurrences?.[occurrenceMonth]?.toAccountId };
     const record: RecordItem = {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
       title: salaryDraft.title.trim(), amount: amount.toFixed(3), currency: salaryDraft.currency,
@@ -2210,9 +2214,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       id: 'salary-income-' + record.id + '-' + occurrenceMonth, sourceSalaryId: record.id, sourceSalaryMonth: occurrenceMonth,
       title: record.title, amount: actualAmount.toFixed(3), currency: record.currency,
       date: salaryDraft.paidDate || today(), status: 'completed',
-      details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : 'Expense created automatically from paid commitment.')),
-      related: record.title, kind: record.plannerType === 'income' ? 'income' : 'expense',
-      category: record.plannerCategory || (record.plannerType === 'income' ? 'راتب' : 'أخرى'), accountId: linkedAccount.id, accountName: linkedAccount.title
+      details: text(c(record.plannerType === 'income' ? 'إيراد تم إنشاؤه تلقائياً من تسجيل استلام الراتب.' : salaryDraft.movementType === 'transfer' ? 'تحويل بين حساباتك تم إنشاؤه تلقائياً عند تسجيل السداد.' : 'مصروف تم إنشاؤه تلقائياً من تسجيل سداد الالتزام.',record.plannerType === 'income' ? 'Income created automatically from salary receipt.' : salaryDraft.movementType === 'transfer' ? 'Internal transfer created automatically when recording payment.' : 'Expense created automatically from paid commitment.')),
+      related: record.title, kind: record.plannerType === 'income' ? 'income' : salaryDraft.movementType === 'transfer' ? 'transfer' : 'expense',
+      category: record.plannerCategory || (record.plannerType === 'income' ? 'راتب' : salaryDraft.movementType === 'transfer' ? 'تحويل بين حساباتي' : 'أخرى'),
+      ...(record.plannerType === 'income' ? { accountId: linkedAccount.id, accountName: linkedAccount.title } : salaryDraft.movementType === 'transfer' ? { fromAccountId: linkedAccount.id, fromAccount: linkedAccount.title, toAccountId: salaryDraft.toAccountId, toAccount: (all.money ?? []).find(item => item.id === salaryDraft.toAccountId)?.title } : { accountId: linkedAccount.id, accountName: linkedAccount.title })
     } : null;
     setAll(prev => ({
       ...prev,
