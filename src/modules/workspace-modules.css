@@ -13261,3 +13261,125 @@
  .app-shell .aw-finance-body .fc-card-inner{max-width:100%!important}
  .app-shell .aw-finance-body .fc-table-wrap table{min-width:620px!important}
 }
+
+
+/* Shared workspace finishing pass: consistent module surfaces and resilient mobile forms. */
+.app-shell .aw-workspace{
+  min-width:0!important;
+  color:#493629!important;
+  gap:16px!important;
+}
+.app-shell .aw-workspace .aw-hero{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;
+  border-radius:23px!important;
+  box-shadow:0 8px 20px rgba(116,76,49,.08)!important;
+}
+.app-shell .aw-workspace .aw-icon{
+  background:rgba(255,255,255,.58)!important;
+  color:#713843!important;
+  border:1px solid rgba(255,255,255,.5)!important;
+  border-radius:16px!important;
+}
+.app-shell .aw-workspace .aw-eyebrow,
+.app-shell .aw-workspace .aw-footnote{color:#806B56!important}
+.app-shell .aw-workspace .aw-heading h1,
+.app-shell .aw-workspace .aw-panel h2{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-heading p{color:#705744!important}
+.app-shell .aw-workspace .aw-metrics article,
+.app-shell .aw-workspace .aw-panel{
+  min-width:0!important;
+  background:#FFFCF6!important;
+  border:1px solid #E8DCC7!important;
+  border-radius:18px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.045)!important;
+}
+.app-shell .aw-workspace .aw-metrics article strong{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-toolbar{
+  min-width:0!important;
+  gap:10px!important;
+}
+.app-shell .aw-workspace .aw-search{
+  min-width:0!important;
+  background:#FFF9ED!important;
+  border:1px solid #E4D7C3!important;
+  border-radius:13px!important;
+}
+.app-shell .aw-workspace .aw-search input{
+  min-width:0!important;
+  color:#493629!important;
+}
+.app-shell .aw-workspace .aw-primary,
+.app-shell .aw-workspace .aw-head-action{
+  border-radius:13px!important;
+  font-weight:850!important;
+}
+.app-shell .aw-workspace .aw-backdrop{
+  padding:14px!important;
+  backdrop-filter:blur(7px)!important;
+  -webkit-backdrop-filter:blur(7px)!important;
+}
+.app-shell .aw-workspace .aw-modal{
+  width:min(100%,620px)!important;
+  max-height:min(88dvh,900px)!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  border:1px solid #E8DCC7!important;
+  border-radius:22px!important;
+  background:#FFFCF6!important;
+  box-shadow:0 24px 70px rgba(45,22,36,.2)!important;
+}
+.app-shell .aw-workspace .aw-modal input,
+.app-shell .aw-workspace .aw-modal select,
+.app-shell .aw-workspace .aw-modal textarea{
+  min-width:0!important;
+  max-width:100%!important;
+  background:#FFF9ED!important;
+  border:1px solid #E4D7C3!important;
+  border-radius:11px!important;
+  color:#493629!important;
+}
+.app-shell .aw-workspace .aw-modal footer{
+  position:sticky!important;
+  bottom:-1px!important;
+  z-index:2!important;
+  padding-top:12px!important;
+  background:#FFFCF6!important;
+}
+@media(max-width:640px){
+  .app-shell .aw-workspace{gap:12px!important}
+  .app-shell .aw-workspace .aw-hero{
+    align-items:flex-start!important;
+    padding:15px!important;
+    border-radius:19px!important;
+    gap:11px!important;
+  }
+  .app-shell .aw-workspace .aw-heading{min-width:0!important}
+  .app-shell .aw-workspace .aw-heading h1{font-size:clamp(20px,5vw,26px)!important}
+  .app-shell .aw-workspace .aw-metrics{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:8px!important;
+  }
+  .app-shell .aw-workspace .aw-metrics article{min-width:0!important;padding:11px!important}
+  .app-shell .aw-workspace .aw-metrics article strong{
+    overflow-wrap:anywhere!important;
+    font-size:clamp(15px,4vw,20px)!important;
+  }
+  .app-shell .aw-workspace .aw-toolbar{align-items:stretch!important}
+  .app-shell .aw-workspace .aw-search{flex:1 1 100%!important;width:100%!important}
+  .app-shell .aw-workspace .aw-modal{
+    width:calc(100vw - 20px)!important;
+    max-height:88dvh!important;
+    border-radius:19px!important;
+  }
+  .app-shell .aw-workspace .aw-form-grid{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:10px!important;
+  }
+  .app-shell .aw-workspace .aw-modal footer{
+    display:grid!important;
+    grid-template-columns:1fr 1fr!important;
+    gap:8px!important;
+  }
+  .app-shell .aw-workspace .aw-modal footer button{min-width:0!important}
+}
