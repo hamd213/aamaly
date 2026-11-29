@@ -2286,3 +2286,63 @@ textarea,
     padding: 24px !important;
   }
 }
+
+/* Mobile sidebar: keep the rail on the normal RTL right side.
+   Keep icons collapsed; reveal a compact caption only while the item is hovered/focused.
+   Remove the browser's bright focus tile on tap. */
+@media (max-width: 720px) {
+  [dir="rtl"] .app-shell .sidebar {
+    left: auto !important;
+    right: 0 !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: 0 !important;
+  }
+
+  [dir="rtl"] .app-shell .main-area {
+    margin-left: 0 !important;
+    margin-right: 54px !important;
+  }
+
+  .app-shell .sidebar .nav-item,
+  .app-shell .sidebar .nav-item:focus,
+  .app-shell .sidebar .nav-item:focus-visible,
+  .app-shell .sidebar .nav-item:active {
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+  }
+
+  .app-shell .sidebar .nav-item:focus:not(:focus-visible) {
+    box-shadow: none !important;
+  }
+
+  .app-shell .sidebar .nav-item .drawer-label {
+    display: none !important;
+    left: auto !important;
+    right: 48px !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: 48px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    z-index: 260 !important;
+    background: var(--aam-burgundy) !important;
+    color: #FFFFFF !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 4px 12px rgba(45, 22, 36, 0.18) !important;
+    pointer-events: none !important;
+  }
+
+  .app-shell .sidebar .nav-item:hover .drawer-label,
+  .app-shell .sidebar .nav-item:focus .drawer-label,
+  .app-shell .sidebar .nav-item:focus-visible .drawer-label {
+    display: block !important;
+  }
+
+  [dir="ltr"] .app-shell .sidebar .nav-item .drawer-label {
+    left: 48px !important;
+    right: auto !important;
+    inset-inline-start: 48px !important;
+    inset-inline-end: auto !important;
+  }
+}
+
