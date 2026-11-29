@@ -229,3 +229,49 @@ input,select,textarea,.form-control,.field-control{
   .sidebar .nav-item:focus-visible{outline:2px solid var(--aam-burgundy)!important;outline-offset:2px!important}
   [dir="ltr"] .sidebar .nav-item .drawer-label{inset-inline-end:auto!important;inset-inline-start:48px!important}
 }
+
+
+/* Unified Figma treatment for the existing finance/workspace modules.
+   Presentation only: retain all current module state, forms and calculations. */
+.aw-finance-hub,.aw-finance-body,.aw-section,.aw-records{min-width:0}
+.aw-hero,.aw-panel,.aw-record,.aw-modal,.aw-notice,.aw-empty{
+  color:var(--ink)!important;border-color:var(--line)!important
+}
+.aw-panel,.aw-record,.aw-modal{
+  background:var(--surface)!important;border:1px solid var(--line)!important;
+  border-radius:20px!important;box-shadow:var(--shadow)!important
+}
+.aw-panel-heading,.aw-heading{color:var(--ink)!important}
+.aw-eyebrow{color:var(--muted)!important;letter-spacing:.04em}
+.aw-toolbar,.aw-finance-tabs,.aw-finance-subtabs,.aw-finance-main-tabs{
+  display:flex;flex-wrap:wrap;gap:8px!important;min-width:0
+}
+.aw-toolbar button,.aw-finance-tabs button,.aw-finance-subtabs button,.aw-finance-main-tabs button{
+  min-height:40px;border-radius:13px!important;border:1px solid var(--line)!important;
+  background:var(--surface)!important;color:var(--ink)!important
+}
+.aw-toolbar button[aria-pressed="true"],.aw-finance-tabs button.active,
+.aw-finance-subtabs button.active,.aw-finance-main-tabs button.active{
+  background:var(--aam-sage)!important;border-color:rgba(49,94,80,.22)!important;color:#315E50!important
+}
+.aw-primary{background:var(--aam-burgundy)!important;color:#fff!important;border:0!important}
+.aw-secondary{background:var(--surface-soft)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+.aw-search,.aw-form-grid input,.aw-form-grid select,.aw-form-grid textarea{
+  min-width:0;max-width:100%;border-radius:13px!important
+}
+.aw-status{border:1px solid var(--line)!important}
+.aw-notice{background:var(--aam-sage)!important;border-radius:15px!important}
+.aw-empty{background:var(--surface-soft)!important;border:1px dashed var(--line)!important;border-radius:18px!important}
+.aw-backdrop{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.aw-modal{max-width:min(720px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto}
+.aw-records,.aw-report-list{min-width:0}
+.aw-record-main,.aw-record-title,.aw-record-meta{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){
+  .aw-finance-hub,.aw-finance-body,.aw-section{width:100%;max-width:100%;min-width:0}
+  .aw-hero,.aw-panel,.aw-record{border-radius:17px!important}
+  .aw-modal{width:calc(100vw - 20px)!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 20px)!important;margin:auto!important;border-radius:20px!important}
+  .aw-form-grid{grid-template-columns:minmax(0,1fr)!important}
+  .aw-form-grid>*{min-width:0;max-width:100%}
+  .aw-record-actions{flex-wrap:wrap}
+  .aw-toolbar>*{max-width:100%}
+}
