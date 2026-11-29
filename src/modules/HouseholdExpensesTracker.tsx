@@ -320,10 +320,18 @@ export function HouseholdExpensesTracker({
   const [scanError, setScanError] = useState('');
   const [scanFileName, setScanFileName] = useState('');
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const [pendingReceiptFile, setPendingReceiptFile] = useState<File | null>(null);
   const [scanMerchant, setScanMerchant] = useState('');
   const [scanDate, setScanDate] = useState(todayIso());
   const [scanCurrency, setScanCurrency] = useState('KWD');
   const [scanItems, setScanItems] = useState<ReviewReceiptItem[]>([]);
+
+  useEffect(() => {
+    const previewUrl = scanPreviewUrl;
+    return () => {
+      if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+    };
+  }, [scanPreviewUrl]);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -883,11 +891,19 @@ export function HouseholdExpensesTracker({
     setScannerOpen(true);
   };
 
-  const handleReceiptFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptFileSelected = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
 
+    setScanError('');
+    setScanFileName(file.name);
+    setScanItems([]);
+    setPendingReceiptFile(file);
+    setScanPreviewUrl(file.type.startsWith('image/') ? URL.createObjectURL(file) : null);
+  };
+
+  const processReceiptFile = async (file: File) => {
     setScanError('');
     setScanFileName(file.name);
     setScanning(true);
@@ -912,7 +928,7 @@ export function HouseholdExpensesTracker({
         );
       }
 
-      setScanPreviewUrl(payload.previewUrl || null);
+      setScanPreviewUrl(payload.previewUrl || scanPreviewUrl);
 
       const requestBody = {
         mimeType: payload.mimeType,
@@ -1002,6 +1018,7 @@ export function HouseholdExpensesTracker({
           selected: true,
         })),
       );
+      setPendingReceiptFile(null);
     } catch (err) {
       setScanError(
         err instanceof Error
@@ -2027,42 +2044,67 @@ export function HouseholdExpensesTracker({
               onChange={(e) => void handleReceiptFileSelected(e)}
             />
 
-            <div className="tr-scan-upload-grid">
-              <button
-                type="button"
-                className="tr-scan-source-btn is-primary"
-                disabled={scanning}
-                onClick={() => {
-                  if (nativeIosCameraReady && cameraInputRef.current) {
-                    cameraInputRef.current.click();
-                  } else {
-                    fileInputRef.current?.click();
-                  }
-                }}
-              >
-                <Camera size={22} />
-                <strong>
-                  {nativeIosCameraReady
-                    ? t('تصوير فاتورة بالكاميرا', 'Take receipt photo')
-                    : t('اختيار صورة فاتورة من الصور', 'Pick receipt photo')}
-                </strong>
-                <span>
-                  {nativeIosCameraReady
-                    ? t('فاتورة جمعية، سوبر ماركت، بنزين، صيانة', 'Supermarket, fuel, or service receipt')
-                    : t('آمن على النسخة المثبتة — صوّر الفاتورة ثم اخترها من المعرض', 'Safe on installed iOS build — pick from Photo Library')}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="tr-scan-source-btn"
-                disabled={scanning}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={22} />
-                <strong>{t('اختيار صورة أو ملف PDF', 'Upload photo or PDF')}</strong>
-                <span>{t('يدعم JPG / PNG / WEBP / PDF', 'Supports JPG, PNG, WEBP, PDF')}</span>
-              </button>
-            </div>
+            {!pendingReceiptFile && (
+              <div className="tr-scan-upload-grid">
+                <button
+                  type="button"
+                  className="tr-scan-source-btn is-primary"
+                  disabled={scanning}
+                  onClick={() => {
+                    if (nativeIosCameraReady && cameraInputRef.current) {
+                      cameraInputRef.current.click();
+                    } else {
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                >
+                  <Camera size={22} />
+                  <strong>
+                    {nativeIosCameraReady
+                      ? t('تصوير فاتورة بالكاميرا', 'Take receipt photo')
+                      : t('اختيار صورة فاتورة من الصور', 'Pick receipt photo')}
+                  </strong>
+                  <span>
+                    {nativeIosCameraReady
+                      ? t('فاتورة جمعية، سوبر ماركت، بنزين، صيانة', 'Supermarket, fuel, or service receipt')
+                      : t('آمن على النسخة المثبتة — صوّر الفاتورة ثم اخترها من المعرض', 'Safe on installed iOS build — pick from Photo Library')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="tr-scan-source-btn"
+                  disabled={scanning}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={22} />
+                  <strong>{t('اختيار صورة أو ملف PDF', 'Upload photo or PDF')}</strong>
+                  <span>{t('يدعم JPG / PNG / WEBP / PDF', 'Supports JPG, PNG, WEBP, PDF')}</span>
+                </button>
+              </div>
+            )}
+
+            {pendingReceiptFile && (
+              <div className="tr-scan-selected-file">
+                {scanPreviewUrl ? (
+                  <img src={scanPreviewUrl} alt={t('معاينة الفاتورة قبل القراءة', 'Receipt preview before scanning')} />
+                ) : (
+                  <div className="tr-scan-pdf-preview"><FileText size={34} /><strong>PDF</strong></div>
+                )}
+                <div className="tr-scan-selected-meta">
+                  <strong>{scanFileName}</strong>
+                  <span>{t('راجع الفاتورة قبل إرسالها للقراءة الذكية', 'Review the receipt before sending it for smart reading')}</span>
+                  <small>{(pendingReceiptFile.size / 1024 / 1024).toFixed(2)} MB</small>
+                </div>
+                <div className="tr-scan-selected-actions">
+                  <button type="button" className="aw-secondary" disabled={scanning} onClick={() => { setPendingReceiptFile(null); setScanPreviewUrl(null); setScanFileName(''); setScanError(''); }}>
+                    {t('إعادة الاختيار', 'Choose another')}
+                  </button>
+                  <button type="button" className="aw-primary" disabled={scanning} onClick={() => void processReceiptFile(pendingReceiptFile)}>
+                    <Sparkles size={16} /> {t('تأكيد وقراءة الفاتورة', 'Confirm & scan receipt')}
+                  </button>
+                </div>
+              </div>
+            )}      </div>
 
             {isNativeIos && !nativeIosCameraReady && (
               <p className="aw-notice" style={{ marginTop: 10 }}>
