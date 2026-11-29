@@ -7480,7 +7480,7 @@
 
 @media (max-width: 720px) {
   .aw-finance-sticky-dock {
-    top: 0 !important;
+    top: calc(64px + env(safe-area-inset-top, 0px)) !important;
     width: calc(100% + 32px);
     max-width: none !important;
     margin: 0 -16px;
