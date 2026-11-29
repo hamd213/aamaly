@@ -1851,3 +1851,53 @@
     padding: 14px 18px;
   }
 }
+
+/* Approved Warm Editorial Figma Palette Harmonization — Prayer & Worship */
+.app-shell .prayer-module {
+  --p-espresso: #743E4A;
+  --p-espresso-deep: #572D37;
+  --p-bronze: #713843;
+  --p-bronze-hover: #5C2C36;
+  --p-bronze-soft: #E2E9D5;
+  --p-bronze-accent: #C89B43;
+  --p-card: #FFFCF6;
+  --p-card-soft: #F7F1E6;
+  --p-pill-bg: #F3EBDD;
+  --p-border: #E8DCC7;
+  --p-border-strong: #DAC8AC;
+  --p-ink: #493629;
+  --p-muted: #756246;
+}
+
+.app-shell.theme-dark .prayer-module {
+  --p-espresso: #3D2631;
+  --p-espresso-deep: #2B1A22;
+  --p-bronze: #A25868;
+  --p-bronze-hover: #B66A7A;
+  --p-bronze-soft: #314034;
+  --p-bronze-accent: #E7C27A;
+  --p-card: #282022;
+  --p-card-soft: #32282B;
+  --p-pill-bg: #362C2E;
+  --p-border: #493A3A;
+  --p-border-strong: #5E4B4B;
+  --p-ink: #F8EEDF;
+  --p-muted: #C2AA96;
+}
+
+.app-shell .prayer-subnav {
+  background: var(--p-card);
+  border-color: var(--p-border);
+  box-shadow: 0 5px 16px rgba(73, 54, 41, 0.05);
+}
+
+.app-shell .prayer-subnav button.is-active {
+  background: #DDE7CD;
+  color: #244F41;
+}
+
+.app-shell.theme-dark .prayer-subnav button.is-active {
+  background: #394A3C;
+  color: #D7ECDB;
+}
+

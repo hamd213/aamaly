@@ -1,0 +1,53 @@
+{
+  "name": "aamaly",
+  "private": true,
+  "version": "1.6.3",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run src",
+    "test:watch": "vitest",
+    "ios": "rm -rf dist ios/App/App/public && npm run build && npx cap sync ios && touch ios/App/App/public",
+    "ios:mac": "rm -rf dist ios/App/App/public && npm run build && npx cap sync ios && touch ios/App/App/public"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/geolocation": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capgo/capacitor-native-biometric": "^8.9.3",
+    "@google/genai": "^3.6.1",
+    "@otakit/capacitor-updater": "^3.4.0",
+    "@supabase/supabase-js": "^2.57.0",
+    "@types/express": "^5.0.6",
+    "adhan": "^4.4.6",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.468.0",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "~5.7.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.1"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    }
+  }
+}

@@ -237,7 +237,13 @@ function App() {
     const cashFlowAlerts = Object.entries(cashFlowByCurrency)
       .map(([currency, totals]) => ({ currency, income: sumMoneyValues(totals.income), expense: sumMoneyValues(totals.expense) }))
       .filter(item => item.expense > item.income && item.expense > 0);
-    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, cashFlowAlerts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
+    const goalsPreview = realRows('goals').slice(0, 2).map(goal => {
+      const target = Math.max(0, parseFlexibleNumber(goal.amount || '0'));
+      const saved = Math.max(0, parseFlexibleNumber((goal as { goalSavedAmount?: string }).goalSavedAmount || '0'));
+      const percent = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
+      return { id: goal.id, title: goal.title, target, saved, percent, currency: goal.currency || 'KWD' };
+    });
+    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, cashFlowAlerts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, goalsPreview, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
   }, [workspaceData]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
@@ -529,6 +535,13 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const navTitle = (id: Section) => id === 'wealth' ? (rtl ? 'الثروة والأصول' : 'Wealth & assets') : labels[id][rtl ? 0 : 1];
+  const openQuickCreate = (type: string, section: Section) => {
+    setQuickAddType(type);
+    setActive(section);
+    setQuickAddOpen(false);
+    setQuickAddSignal(v => v + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
       { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', metricAr: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} records`, subAr: 'الحسابات والالتزامات والأقساط والرواتب', subEn: 'Accounts, obligations, installments and salary', icon: Wallet, tone: 'mint' },
@@ -539,17 +552,19 @@ function App() {
       { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'mint' },
     ];
     const due = dashboardStats.nearestDue;
-    return <div className="am-home am-home-redesign screen-enter">
-      <section className="am-wealth-card am-liquidity-card">
-        <div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
-        <div className="am-wealth-top"><span>{t('الرصيد المتاح المسجل','RECORDED AVAILABLE BALANCE')}</span><button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>
-        <div className="am-dual-balances">
-          <div className="am-currency-box"><small>{t('الكويت','KUWAIT')} · KWD</small><strong>{showBalance ? dashboardStats.kwdBalance.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3}) : '••••••'} <span>د.ك</span></strong></div>
-          <div className="am-currency-divider"/>
-          <div className="am-currency-box"><small>{t('مصر','EGYPT')} · EGP</small><strong>{showBalance ? dashboardStats.egpBalance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '••••••'} <span>ج.م</span></strong></div>
-        </div>
-        <div className="am-liquidity-note">{t('من أرصدة الحسابات البنكية والكاش المسجلة فقط','From recorded bank and cash account balances only')}</div>
-      </section>
+    return <div className="fg-home am-home am-home-redesign screen-enter">
+      <div className="fg-hero-overlap">
+        <section className="fg-hero-card am-wealth-card am-liquidity-card">
+          <div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
+          <div className="am-wealth-top"><span>{t('الرصيد المتاح المسجل','RECORDED AVAILABLE BALANCE')}</span><button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>
+          <div className="am-dual-balances">
+            <div className="am-currency-box"><small>{t('الكويت','KUWAIT')} · KWD</small><strong>{showBalance ? dashboardStats.kwdBalance.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3}) : '••••••'} <span>د.ك</span></strong></div>
+            <div className="am-currency-divider"/>
+            <div className="am-currency-box"><small>{t('مصر','EGYPT')} · EGP</small><strong>{showBalance ? dashboardStats.egpBalance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '••••••'} <span>ج.م</span></strong></div>
+          </div>
+          <div className="am-liquidity-note">{t('من أرصدة الحسابات البنكية والكاش المسجلة فقط','From recorded bank and cash account balances only')}</div>
+        </section>
+      </div>
       {!hiddenDashboardModules.includes('wealth') && <section className="am-wealth-card am-liquidity-card am-assets-summary-card">
         <div className="am-wealth-top"><span>{t('صافي قيمة الأصول حسب نسبة ملكيتك','NET ASSET EQUITY BY OWNERSHIP')}</span><button type="button" className="am-visibility" onClick={() => switchTo('wealth')}>{t('عرض الأصول','View assets')} <ChevronLeft size={14}/></button></div>
         <div className="am-dual-balances">
@@ -557,16 +572,45 @@ function App() {
         </div>
         <div className="am-liquidity-note">{t('القيمة محسوبة بعد نسبة الملكية والالتزامات العقارية المرتبطة.','Value reflects ownership share and linked property liabilities.')}</div>
       </section>}
+      <section className="fg-quick-wave" aria-label={t('إجراءات سريعة','Quick actions')}>
+        <button type="button" className="fg-quick-tile is-amber" onClick={() => openQuickCreate('goal', 'finance')}><Target size={19}/><strong>{t('هدف جديد','New goal')}</strong></button>
+        <button type="button" className="fg-quick-tile is-teal" onClick={() => openQuickCreate('transfer', 'finance')}><ArrowLeftRight size={19}/><strong>{t('تحويل','Transfer')}</strong></button>
+        <button type="button" className="fg-quick-tile is-coral" onClick={() => openQuickCreate('expense', 'finance')}><ArrowDownLeft size={19}/><strong>{t('مصروف','Expense')}</strong></button>
+      </section>
       <section className="am-dashboard-strip am-dashboard-strip-redesign">
-        <button onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
-        <button onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
-        <button className="am-strip-ai" onClick={() => { setAssistantOpen(true); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
+        <button type="button" onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
+        <button type="button" onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
+        <button type="button" className="am-strip-ai" onClick={() => { setAssistantOpen(true); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
       </section>
-      <section className="am-next-due">
-        <div className="am-next-due-icon"><CalendarClock size={19}/></div>
-        <div className="am-next-due-copy"><span>{t('أقرب استحقاق','NEXT DUE')}</span><strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong><small>{due ? `${due.date} · ${due.amount ? due.amount + ' ' + (due.currency ?? '') : t('المبلغ غير مسجل','Amount not recorded')}` : t('ستظهر الأقساط والالتزامات هنا','Installments and commitments will appear here')}</small></div>
-        <button onClick={() => switchTo('commitments')} aria-label={t('عرض الالتزامات','View obligations')}><ChevronLeft size={17}/></button>
-      </section>
+      {!hiddenDashboardModules.includes('goals') && <section className="fg-goals-section">
+        <div className="fg-section-head">
+          <h2>{t('أهدافك المالية','Your financial goals')}</h2>
+          <button type="button" className="fg-link-btn" onClick={() => switchTo('goals')}>{t('عرض الكل','View all')} <ChevronLeft size={14}/></button>
+        </div>
+        {dashboardStats.goalsPreview.length > 0 ? <div className="fg-goals-preview">
+          {dashboardStats.goalsPreview.map((goal, idx) => <button type="button" key={goal.id} className={`fg-goal-photo-card fg-goal-photo-${idx === 0 ? '1' : '2'}`} onClick={() => switchTo('goals')}>
+            <span className="fg-goal-photo-icon"><Target size={18}/></span>
+            <span className="fg-goal-photo-copy">
+              <strong>{goal.title}</strong>
+              <small>{showBalance ? `${goal.saved.toLocaleString('en-US',{maximumFractionDigits:2})} / ${goal.target.toLocaleString('en-US',{maximumFractionDigits:2})} ${goal.currency}` : '••••••'}</small>
+              <span className="fg-goal-photo-progress"><span><i style={{ width: `${goal.percent}%` }}/></span><b>{goal.percent}%</b></span>
+            </span>
+          </button>)}
+        </div> : <button type="button" className="fg-goals-empty" onClick={() => openQuickCreate('goal', 'finance')}>
+          <span className="fg-goals-empty-icon"><Target size={19}/></span>
+          <span><strong>{t('ابدأ أول هدف مالي لك','Start your first financial goal')}</strong><small>{t('تابع ادخارك وتقدمك نحو أهدافك الحقيقية بوضوح','Track your real savings and milestones clearly')}</small></span>
+          <ChevronLeft size={17}/>
+        </button>}
+      </section>}
+      <button type="button" className="fg-obligation-row" onClick={() => switchTo('commitments')}>
+        <span className="fg-obligation-icon"><CalendarClock size={19}/></span>
+        <span className="fg-obligation-copy">
+          <strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong>
+          <small>{due ? due.date : t('ستظهر الأقساط والالتزامات القادمة هنا','Upcoming installments and commitments appear here')}</small>
+        </span>
+        {due?.amount && <span className="fg-obligation-amount">{showBalance ? `${due.amount} ${due.currency ?? ''}` : '••••'}</span>}
+        <ChevronLeft size={16}/>
+      </button>
       <div className="am-section-heading am-home-modules-heading"><div><span>{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span><h2>{t('أقسام أعمالي','Aamaly modules')}</h2></div><button className="report-action-chip" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={14}/> {t('التقارير','Reports')}</button></div>
       <div className="am-module-grid am-module-grid-redesign">
         {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
@@ -624,9 +668,17 @@ function App() {
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong style={{ color: '#dc2626' }}>محمد حمدي</strong></div></div></div>
+<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong>محمد حمدي</strong></div></div></div>
 <div className="top-actions">
-
+<button
+            type="button"
+            className="icon-button topbar-quick-add"
+            onClick={() => setQuickAddOpen(true)}
+            aria-label={t('إضافة سريعة', 'Quick add')}
+            title={t('إضافة سريعة', 'Quick add')}
+          >
+            <Plus size={17}/>
+          </button>
 <button
             className="icon-button notification-button"
             onClick={() => setNotificationsOpen(v => !v)}

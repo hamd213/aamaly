@@ -11772,6 +11772,1505 @@
   }
 }
 
+/* ============================================================================
+   APPROVED WARM EDITORIAL FIGMA DESIGN SYSTEM — ALL WORKSPACE MODULES
+   Unified Light + Dark + iPhone 17 Pro Max Responsive Pass
+   Covers: Commitments, Installments, Schedule Detail, Shared Records/Modals,
+   Goals & Savings Planner, Salary & Planning, Household & Egypt Trackers,
+   Credit Cards & Bank Ledger, EOS Planner, Property Excel & Warba Importers.
+   ============================================================================ */
+
+/* Receipt confirmation preview */
+.tr-scan-selected-file {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-soft);
+  min-width: 0;
+}
+.tr-scan-selected-file > img {
+  display: block;
+  width: 100%;
+  height: 180px;
+  object-fit: contain;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tr-scan-pdf-preview {
+  width: 100%;
+  height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--aam-burgundy, #743E4A);
+}
+.tr-scan-pdf-preview strong {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.tr-scan-selected-meta {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.tr-scan-selected-meta strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.tr-scan-selected-meta span,
+.tr-scan-selected-meta small {
+  font-size: 10px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.tr-scan-selected-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.tr-scan-selected-actions button {
+  min-height: 42px;
+}
+@media (max-width: 560px) {
+  .tr-scan-selected-file {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 11px;
+  }
+  .tr-scan-selected-file > img,
+  .tr-scan-pdf-preview {
+    height: 220px;
+    max-height: 34dvh;
+  }
+  .tr-scan-selected-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tr-scan-selected-actions button {
+    white-space: normal;
+    padding-inline: 9px;
+  }
+}
+
+/* English EOS forecast tables: prevent long calculation labels from colliding with values */
+[dir="ltr"] .eos-table .eos-col-basis {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  min-width: 0 !important;
+  line-height: 1.5 !important;
+  vertical-align: top;
+}
+[dir="ltr"] .eos-table .eos-col-basis small {
+  display: block;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.45;
+}
+[dir="ltr"] .eos-table .sp-col-item,
+[dir="ltr"] .eos-table th {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+/* ── 1. Commitments & Upcoming Payments ─────────────────────────────────── */
+.app-shell .cm-workspace .cm-summary-banner {
+  background: linear-gradient(120deg, #F8D9AD 0%, #F2C8B6 100%) !important;
+  border: 0 !important;
+  border-radius: 24px !important;
+  box-shadow: 0 10px 24px rgba(116, 76, 49, 0.10) !important;
+  color: #493629 !important;
+}
+.app-shell .cm-workspace .cm-summary-label {
+  color: #705744 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+.app-shell .cm-workspace .cm-summary-value {
+  color: #493629 !important;
+  font-size: clamp(17px, 4vw, 23px) !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.3px !important;
+}
+.app-shell .cm-workspace .cm-summary-divider {
+  background: rgba(112, 87, 68, 0.2) !important;
+}
+.app-shell .cm-workspace .cm-controls-row {
+  gap: 10px !important;
+  align-items: center !important;
+}
+.app-shell .cm-workspace .cm-filter-pills {
+  display: flex !important;
+  gap: 7px !important;
+  flex-wrap: wrap !important;
+}
+.app-shell .cm-workspace .cm-filter-btn {
+  min-height: 40px !important;
+  padding: 8px 16px !important;
+  border-radius: 15px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E6D9C5 !important;
+  color: #6B5946 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+.app-shell .cm-workspace .cm-filter-btn.is-active {
+  background: #DDE7CD !important;
+  border-color: #B8CBA8 !important;
+  color: #244F41 !important;
+}
+.app-shell .cm-workspace .cm-search-toggle {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 15px !important;
+  background: #FFF9ED !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #493629 !important;
+}
+.app-shell .cm-workspace .cm-search-toggle.is-active {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  border-color: #B8CBA8 !important;
+}
+.app-shell .cm-workspace .cm-add-btn {
+  min-height: 44px !important;
+  padding: 9px 16px !important;
+  border: 0 !important;
+  border-radius: 15px !important;
+  background: #713843 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  box-shadow: 0 7px 17px rgba(113, 56, 67, 0.17) !important;
+}
+.app-shell .cm-workspace .cm-list {
+  gap: 10px !important;
+}
+.app-shell .cm-workspace .cm-card {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 19px !important;
+  box-shadow: 0 5px 16px rgba(73, 54, 41, 0.045) !important;
+}
+.app-shell .cm-workspace .cm-card.is-open {
+  border-color: #C9A26B !important;
+  box-shadow: 0 10px 24px rgba(73, 54, 41, 0.09) !important;
+}
+.app-shell .cm-workspace .cm-card-edge {
+  width: 4px !important;
+  background: linear-gradient(180deg, #D9B46C, #713843) !important;
+}
+.app-shell .cm-workspace .cm-card-head {
+  min-height: 78px !important;
+  padding: 14px !important;
+  padding-inline-end: 18px !important;
+  gap: 10px !important;
+}
+.app-shell .cm-workspace .cm-card-main h3 {
+  color: #493629 !important;
+  font-size: 15px !important;
+  font-weight: 850 !important;
+  white-space: normal !important;
+}
+.app-shell .cm-workspace .cm-card-sub {
+  color: #756246 !important;
+  font-size: 11.5px !important;
+  white-space: normal !important;
+}
+.app-shell .cm-workspace .cm-cat-tag {
+  background: #F2EBDD !important;
+  border: 0 !important;
+  color: #756246 !important;
+  border-radius: 11px !important;
+  padding: 5px 9px !important;
+  font-weight: 750 !important;
+}
+.app-shell .cm-workspace .cm-card-icon {
+  width: 40px !important;
+  height: 40px !important;
+  flex-basis: 40px !important;
+  border-radius: 14px !important;
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+}
+.app-shell .cm-workspace .cm-card-icon.is-home {
+  background: #F7E6C9 !important;
+  color: #8B663B !important;
+}
+.app-shell .cm-workspace .cm-card-icon.is-calendar {
+  background: #F3DCCF !important;
+  color: #8A5148 !important;
+}
+.app-shell .cm-workspace .cm-card-icon.is-car-blue,
+.app-shell .cm-workspace .cm-card-icon.is-car-red {
+  background: #E6E8D9 !important;
+  color: #526344 !important;
+}
+.app-shell .cm-workspace .cm-card-chevron {
+  color: #756246 !important;
+}
+.app-shell .cm-workspace .cm-card-body {
+  background: #FBF6EC !important;
+  border-top: 1px solid #E8DCC7 !important;
+  padding: 14px !important;
+  gap: 13px !important;
+}
+.app-shell .cm-workspace .aw-commitment-detail-list > div {
+  padding: 9px 2px !important;
+  border-bottom: 1px solid rgba(117, 98, 70, 0.10) !important;
+}
+.app-shell .cm-workspace .aw-commitment-detail-list > div:last-child {
+  border-bottom: 0 !important;
+}
+.app-shell .cm-workspace .aw-commitment-sub {
+  background: #FFF9ED !important;
+  border-color: #E8DCC7 !important;
+  border-radius: 16px !important;
+}
+.app-shell .cm-workspace .aw-commitment-sub-head h4 {
+  color: #493629 !important;
+}
+.app-shell .cm-workspace .aw-commitment-occ-list > div {
+  border-bottom: 1px solid rgba(117, 98, 70, 0.12) !important;
+}
+.app-shell .cm-workspace .aw-commitment-occ-list > div:last-child {
+  border-bottom: 0 !important;
+}
+.app-shell .cm-workspace .aw-commitment-actions {
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+.app-shell .cm-workspace .aw-commitment-btn {
+  min-height: 40px !important;
+  border-radius: 13px !important;
+  font-weight: 800 !important;
+}
+.app-shell .cm-workspace .aw-commitment-btn:not(.is-danger) {
+  background: #DDE7CD !important;
+  border-color: #B8CBA8 !important;
+  color: #244F41 !important;
+}
+.app-shell .cm-workspace .aw-commitment-btn.is-danger {
+  background: #F7E5E1 !important;
+  border-color: #EBD0C8 !important;
+  color: #914F4A !important;
+}
+
+/* ── 2. Installment Schedules & Schedule Detail ─────────────────────────── */
+.app-shell .aw-workspace .ins-plan-card {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 24px !important;
+  box-shadow: 0 8px 22px rgba(73, 54, 41, 0.055) !important;
+  padding: 18px !important;
+}
+.app-shell .aw-workspace .ins-plan-title-group h1 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .ins-plan-brand {
+  color: #92795F !important;
+  letter-spacing: 1.1px !important;
+}
+.app-shell .aw-workspace .ins-progress-ring {
+  background: #F4EBDD !important;
+  border-radius: 50% !important;
+}
+.app-shell .aw-workspace .ins-ring-track {
+  stroke: #E8DCC7 !important;
+}
+.app-shell .aw-workspace .ins-ring-center strong {
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .ins-seg-tabs {
+  padding: 5px !important;
+  border-radius: 17px !important;
+  background: #F4EBDD !important;
+  gap: 4px !important;
+}
+.app-shell .aw-workspace .ins-seg-btn {
+  border-radius: 13px !important;
+  color: #756246 !important;
+  font-weight: 800 !important;
+}
+.app-shell .aw-workspace .ins-seg-btn.is-active {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  box-shadow: none !important;
+}
+.app-shell .aw-workspace .ins-hero-banner,
+.app-shell .aw-workspace .sch-hero {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 23px !important;
+  color: #493629 !important;
+  box-shadow: 0 9px 22px rgba(116, 76, 49, 0.09) !important;
+}
+.app-shell .aw-workspace .ins-hero-banner h2,
+.app-shell .aw-workspace .ins-hero-banner strong,
+.app-shell .aw-workspace .sch-hero h1,
+.app-shell .aw-workspace .sch-hero h2 {
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .ins-hero-banner p,
+.app-shell .aw-workspace .sch-hero p {
+  color: #705744 !important;
+}
+.app-shell .aw-workspace .ins-create-btn {
+  background: #713843 !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 7px 17px rgba(113, 56, 67, 0.18) !important;
+}
+.app-shell .aw-workspace .ins-card,
+.app-shell .aw-workspace .sch-section-card,
+.app-shell .aw-workspace .sch-specs-card,
+.app-shell .aw-workspace .sch-progress-card,
+.app-shell .aw-workspace .sch-downpayment-card,
+.app-shell .aw-workspace .ins-metrics-strip {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 5px 17px rgba(73, 54, 41, 0.05) !important;
+}
+.app-shell .aw-workspace .ins-card::after {
+  width: 4px !important;
+  background: linear-gradient(180deg, #D9B46C, #713843) !important;
+}
+.app-shell .aw-workspace .ins-card-badge {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  box-shadow: none !important;
+}
+.app-shell .aw-workspace .ins-card-badge.is-blue,
+.app-shell .aw-workspace .ins-card-badge.is-gold,
+.app-shell .aw-workspace .ins-card-badge.is-terracotta,
+.app-shell .aw-workspace .ins-card-badge.is-bronze {
+  background: #F3DCCF !important;
+  color: #8A5148 !important;
+}
+.app-shell .aw-workspace .ins-card-title,
+.app-shell .aw-workspace .ins-card-ident h3 {
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .ins-progress-track {
+  background: #E8DCC7 !important;
+  border-radius: 99px !important;
+}
+.app-shell .aw-workspace .ins-progress-bar {
+  background: linear-gradient(90deg, #66875F, #91A77D) !important;
+  border-radius: 99px !important;
+}
+.app-shell .aw-workspace .ins-amounts-line {
+  color: #756246 !important;
+}
+.app-shell .aw-workspace .ins-amounts-line strong {
+  color: #244F41 !important;
+}
+.app-shell .aw-workspace .ins-tool-btn,
+.app-shell .aw-workspace .ins-open-btn,
+.app-shell .aw-workspace .sch-back-btn,
+.app-shell .aw-workspace .sch-chip-btn {
+  border-radius: 12px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #493629 !important;
+  font-weight: 800 !important;
+}
+.app-shell .aw-workspace .ins-tool-btn.is-danger {
+  background: #F7E5E1 !important;
+  border-color: #EBD0C8 !important;
+  color: #914F4A !important;
+}
+.app-shell .aw-workspace .ins-bottom-note {
+  color: #92795F !important;
+}
+.app-shell .aw-workspace .sch-table thead th,
+.app-shell .aw-workspace .aw-installment-table thead th,
+.app-shell .aw-workspace .aw-property-ledger-table thead th,
+.app-shell .aw-workspace .aw-ledger-table thead th {
+  background: #F3EBDD !important;
+  color: #705744 !important;
+  border-color: #E8DCC7 !important;
+}
+.app-shell .aw-workspace .sch-dp-banner,
+.app-shell .aw-workspace .aw-downpayment-header {
+  background: linear-gradient(125deg, #743E4A 0%, #8F545E 100%) !important;
+  color: #FFFFFF !important;
+}
+
+/* ── 3. Shared Workspace Records, Assets, Reports & Modals ──────────────── */
+.app-shell .aw-workspace {
+  min-width: 0 !important;
+  color: #493629 !important;
+  gap: 15px !important;
+}
+.app-shell .aw-workspace .aw-hero {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 23px !important;
+  box-shadow: 0 8px 20px rgba(116, 76, 49, 0.08) !important;
+}
+.app-shell .aw-workspace .aw-icon {
+  background: rgba(255, 255, 255, 0.58) !important;
+  color: #713843 !important;
+  border: 1px solid rgba(255, 255, 255, 0.5) !important;
+  border-radius: 16px !important;
+}
+.app-shell .aw-workspace .aw-eyebrow,
+.app-shell .aw-workspace .aw-footnote {
+  color: #806B56 !important;
+  font-weight: 800 !important;
+}
+.app-shell .aw-workspace .aw-heading h1,
+.app-shell .aw-workspace .aw-panel h2,
+.app-shell .aw-workspace .aw-panel-heading h2 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .aw-heading p {
+  color: #705744 !important;
+}
+.app-shell .aw-workspace .aw-metrics article,
+.app-shell .aw-workspace .aw-panel,
+.app-shell .aw-workspace .aw-record {
+  min-width: 0 !important;
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 19px !important;
+  box-shadow: 0 5px 16px rgba(73, 54, 41, 0.045) !important;
+}
+.app-shell .aw-workspace .aw-metrics article span {
+  color: #756246 !important;
+}
+.app-shell .aw-workspace .aw-metrics article strong {
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .aw-record:hover {
+  border-color: #D9C5A7 !important;
+  box-shadow: 0 9px 22px rgba(73, 54, 41, 0.075) !important;
+}
+.app-shell .aw-workspace .aw-record-icon {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  border-radius: 14px !important;
+}
+.app-shell .aw-workspace .aw-asset-record .aw-record-icon {
+  background: #F7E6C9 !important;
+  color: #8B663B !important;
+}
+.app-shell .aw-workspace .aw-record-title h3 {
+  color: #493629 !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .aw-record-main > p,
+.app-shell .aw-workspace .aw-record-meta {
+  color: #756246 !important;
+  line-height: 1.55 !important;
+}
+.app-shell .aw-workspace .aw-record-meta > strong {
+  color: #244F41 !important;
+}
+.app-shell .aw-workspace .aw-record-actions button {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 12px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #6B5946 !important;
+}
+.app-shell .aw-workspace .aw-record-actions button:hover {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+}
+.app-shell .aw-workspace .aw-asset-share-grid {
+  gap: 8px !important;
+  margin-top: 8px !important;
+}
+.app-shell .aw-workspace .aw-asset-share-grid > div {
+  background: #F7F1E6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 14px !important;
+  padding: 10px !important;
+}
+.app-shell .aw-workspace .aw-asset-share-grid > div span {
+  color: #756246 !important;
+  font-size: 11px !important;
+}
+.app-shell .aw-workspace .aw-asset-share-grid > div strong {
+  color: #244F41 !important;
+  font-size: 13px !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .aw-report-list > div {
+  border-bottom: 1px solid rgba(117, 98, 70, 0.13) !important;
+  padding: 12px 0 !important;
+  gap: 10px !important;
+}
+.app-shell .aw-workspace .aw-report-list > div:last-child {
+  border-bottom: 0 !important;
+}
+.app-shell .aw-workspace .aw-report-list > div > span strong {
+  color: #493629 !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .aw-report-list > div > span small {
+  color: #756246 !important;
+}
+.app-shell .aw-workspace .aw-report-list > div > strong {
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .aw-toolbar {
+  min-width: 0 !important;
+  gap: 10px !important;
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 16px !important;
+}
+.app-shell .aw-workspace .aw-search {
+  min-width: 0 !important;
+  background: #FFF9ED !important;
+  border: 1px solid #E4D7C3 !important;
+  border-radius: 13px !important;
+}
+.app-shell .aw-workspace .aw-search input {
+  min-width: 0 !important;
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .aw-status {
+  border-radius: 99px !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .aw-primary,
+.app-shell .aw-workspace .aw-head-action {
+  min-height: 44px !important;
+  background: #713843 !important;
+  color: #FFFFFF !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  font-weight: 850 !important;
+  box-shadow: 0 7px 17px rgba(113, 56, 67, 0.16) !important;
+}
+.app-shell .aw-workspace .aw-secondary {
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 13px !important;
+  color: #493629 !important;
+  font-weight: 800 !important;
+}
+.app-shell .aw-workspace .aw-empty {
+  background: #FFFCF6 !important;
+  border: 1px dashed #DCC9AC !important;
+  border-radius: 20px !important;
+}
+.app-shell .aw-workspace .aw-empty > div {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  border-radius: 15px !important;
+}
+.app-shell .aw-workspace .aw-modal {
+  width: min(100%, 620px) !important;
+  max-height: min(88dvh, 900px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 22px !important;
+  background: #FFFCF6 !important;
+  box-shadow: 0 24px 70px rgba(45, 22, 36, 0.22) !important;
+}
+.app-shell .aw-workspace .aw-modal > header {
+  border-bottom: 1px solid #E8DCC7 !important;
+}
+.app-shell .aw-workspace .aw-modal > header h2 {
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .aw-modal label {
+  color: #705744 !important;
+  font-weight: 750 !important;
+}
+.app-shell .aw-workspace .aw-modal input,
+.app-shell .aw-workspace .aw-modal select,
+.app-shell .aw-workspace .aw-modal textarea {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  background: #FFF9ED !important;
+  border: 1px solid #E4D7C3 !important;
+  border-radius: 11px !important;
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .aw-modal input:focus,
+.app-shell .aw-workspace .aw-modal select:focus,
+.app-shell .aw-workspace .aw-modal textarea:focus {
+  border-color: #9B6B6C !important;
+  box-shadow: 0 0 0 3px rgba(113, 56, 67, 0.12) !important;
+  outline: 0 !important;
+}
+.app-shell .aw-workspace .aw-modal footer {
+  position: sticky !important;
+  bottom: -1px !important;
+  z-index: 2 !important;
+  padding-top: 12px !important;
+  background: #FFFCF6 !important;
+}
+
+/* ── 4. Goals & Savings Planner ─────────────────────────────────────────── */
+.app-shell .gp-shell {
+  gap: 14px !important;
+}
+.app-shell .gp-shell .gp-hero {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 24px !important;
+  color: #493629 !important;
+  box-shadow: 0 9px 22px rgba(116, 76, 49, 0.09) !important;
+}
+.app-shell .gp-shell .gp-hero-icon {
+  background: rgba(255, 255, 255, 0.58) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  color: #713843 !important;
+}
+.app-shell .gp-shell .gp-hero-kicker {
+  color: #80624B !important;
+}
+.app-shell .gp-shell .gp-hero-copy h1 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .gp-shell .gp-hero-copy p {
+  color: #705744 !important;
+}
+.app-shell .gp-shell .gp-hero-cta {
+  background: #713843 !important;
+  border: 0 !important;
+  border-radius: 15px !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 7px 17px rgba(113, 56, 67, 0.16) !important;
+}
+.app-shell .gp-shell .gp-kpi-mini,
+.app-shell .gp-shell .gp-kpi-total,
+.app-shell .gp-shell .gp-planner,
+.app-shell .gp-shell .gp-search-box {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 5px 15px rgba(73, 54, 41, 0.04) !important;
+}
+.app-shell .gp-shell .gp-kpi-mini-icon,
+.app-shell .gp-shell .gp-planner-icon {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  border-radius: 12px !important;
+}
+.app-shell .gp-shell .gp-kpi-mini-label,
+.app-shell .gp-shell .gp-kpi-total span,
+.app-shell .gp-shell .gp-planner-desc,
+.app-shell .gp-shell .gp-stat-box span,
+.app-shell .gp-shell .gp-summary-row span,
+.app-shell .gp-shell .gp-plan-meta,
+.app-shell .gp-shell .gp-plan-details,
+.app-shell .gp-shell .gp-option-line {
+  color: #756246 !important;
+}
+.app-shell .gp-shell .gp-kpi-mini-label strong,
+.app-shell .gp-shell .gp-kpi-total strong,
+.app-shell .gp-shell .gp-summary-row strong,
+.app-shell .gp-shell .gp-plan-suggested strong {
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .gp-shell .gp-planner-head h2,
+.app-shell .gp-shell .gp-stat-box strong,
+.app-shell .gp-shell .gp-plan-item-title h3,
+.app-shell .gp-shell .gp-option-line strong {
+  color: #493629 !important;
+}
+.app-shell .gp-shell .gp-search-count {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+}
+.app-shell .gp-shell .gp-stat-box {
+  background: #F7F1E6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 15px !important;
+}
+.app-shell .gp-shell .gp-surplus-banner {
+  background: #DDE7CD !important;
+  border: 1px solid #CFDCC0 !important;
+  border-radius: 16px !important;
+  color: #244F41 !important;
+}
+.app-shell .gp-shell .gp-surplus-label,
+.app-shell .gp-shell .gp-surplus-value {
+  color: #244F41 !important;
+}
+.app-shell .gp-shell .gp-plan-item {
+  background: #FFF9ED !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 17px !important;
+}
+.app-shell .gp-shell .gp-plan-suggested {
+  background: #F7E6C9 !important;
+  border-radius: 13px !important;
+  padding: 9px 11px !important;
+}
+.app-shell .gp-shell .gp-progress-track {
+  background: #E8DCC7 !important;
+  height: 8px !important;
+}
+.app-shell .gp-shell .gp-progress-track > span {
+  background: linear-gradient(90deg, #66875F, #91A77D) !important;
+}
+.app-shell .gp-shell .gp-plan-options-summary {
+  background: #FFFCF6 !important;
+  border-color: #E8DCC7 !important;
+  border-radius: 13px !important;
+}
+.app-shell .gp-shell .gp-adopt-btn {
+  background: #F3EBDD !important;
+  border-color: #E8DCC7 !important;
+  border-radius: 13px !important;
+  color: #493629 !important;
+}
+.app-shell .gp-shell .gp-adopt-btn.is-primary {
+  background: #713843 !important;
+  border-color: #713843 !important;
+  color: #FFFFFF !important;
+}
+
+/* ── 5. Salary & Planning + EOS & Property Importers ────────────────────── */
+.app-shell .aw-workspace .sp-hero {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 24px !important;
+  color: #493629 !important;
+  box-shadow: 0 9px 22px rgba(116, 76, 49, 0.09) !important;
+}
+.app-shell .aw-workspace .sp-hero-title-row h1,
+.app-shell .aw-workspace .sp-hero-copy h1 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .sp-hero-eyebrow,
+.app-shell .aw-workspace .sp-hero-copy p {
+  color: #705744 !important;
+}
+.app-shell .aw-workspace .sp-hero-icon {
+  background: rgba(255, 255, 255, 0.58) !important;
+  color: #713843 !important;
+  border-radius: 15px !important;
+}
+.app-shell .aw-workspace .sp-hero-cta {
+  background: #713843 !important;
+  color: #FFFFFF !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .sp-kpi-card,
+.app-shell .aw-workspace .sp-budget-section,
+.app-shell .aw-workspace .sp-cashflow-card,
+.app-shell .aw-workspace .sp-variance-section,
+.app-shell .aw-workspace .eos-card,
+.app-shell .aw-workspace .imp-card {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 5px 16px rgba(73, 54, 41, 0.045) !important;
+}
+.app-shell .aw-workspace .sp-kpi-label,
+.app-shell .aw-workspace .sp-kpi-sub,
+.app-shell .aw-workspace .sp-budget-kicker,
+.app-shell .aw-workspace .sp-budget-note,
+.app-shell .aw-workspace .sp-fx-caption,
+.app-shell .aw-workspace .sp-variance-metric-label,
+.app-shell .aw-workspace .eos-card-head p,
+.app-shell .aw-workspace .imp-eyebrow {
+  color: #756246 !important;
+}
+.app-shell .aw-workspace .sp-kpi-val,
+.app-shell .aw-workspace .sp-variance-metric-val {
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .sp-budget-head h2,
+.app-shell .aw-workspace .sp-cashflow-head h2,
+.app-shell .aw-workspace .sp-variance-section h2,
+.app-shell .aw-workspace .eos-card-head h3,
+.app-shell .aw-workspace .imp-head-copy h2,
+.app-shell .aw-workspace .imp-head-copy h3 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .sp-budget-currency,
+.app-shell .aw-workspace .sp-month-card,
+.app-shell .aw-workspace .sp-variance-metric {
+  background: #F7F1E6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 14px !important;
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .sp-table-frame {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 18px !important;
+  overflow: auto !important;
+}
+.app-shell .aw-workspace .sp-table th {
+  background: #F3EBDD !important;
+  color: #705744 !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .sp-table td {
+  border-color: #EFE5D5 !important;
+  color: #493629 !important;
+}
+.app-shell .aw-workspace .sp-row-net-total td,
+.app-shell .aw-workspace .sp-row-net-total th {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-workspace .sp-row-income-total td,
+.app-shell .aw-workspace .sp-row-income-total th {
+  background: #E8EEDC !important;
+  color: #315E50 !important;
+}
+.app-shell .aw-workspace .sp-row-expense-total td,
+.app-shell .aw-workspace .sp-row-expense-total th {
+  background: #F8E9E2 !important;
+  color: #8A5148 !important;
+}
+.app-shell .aw-workspace .sp-cell-tap-btn,
+.app-shell .aw-workspace .sp-inline-act,
+.app-shell .aw-workspace .sp-export-btn,
+.app-shell .aw-workspace .eos-btn-secondary,
+.app-shell .aw-workspace .imp-mini-btn,
+.app-shell .aw-workspace .imp-close-btn {
+  border-radius: 12px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #493629 !important;
+  font-weight: 800 !important;
+}
+.app-shell .aw-workspace .eos-btn-primary,
+.app-shell .aw-workspace .imp-confirm-btn {
+  background: #713843 !important;
+  border: 0 !important;
+  border-radius: 13px !important;
+  color: #FFFFFF !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-workspace .sp-variance-pill {
+  background: #DDE7CD !important;
+  color: #244F41 !important;
+  border-radius: 99px !important;
+}
+.app-shell .aw-workspace .sp-cashflow-bar {
+  background: linear-gradient(90deg, #66875F, #91A77D) !important;
+}
+
+/* ── 6. Household & Egypt Expense Trackers ──────────────────────────────── */
+.app-shell .tr-tracker-screen {
+  color: #493629 !important;
+  gap: 14px !important;
+}
+.app-shell .tr-tracker-screen .sp-hero {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 23px !important;
+  color: #493629 !important;
+  box-shadow: 0 8px 20px rgba(116, 76, 49, 0.08) !important;
+}
+.app-shell .tr-tracker-screen .sp-hero-title-row h1 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .tr-tracker-screen .sp-hero-eyebrow {
+  color: #80624B !important;
+}
+.app-shell .tr-tracker-screen .sp-hero-icon {
+  background: rgba(255, 255, 255, 0.58) !important;
+  color: #713843 !important;
+  border-radius: 15px !important;
+}
+.app-shell .tr-tracker-screen .tr-car-kpi-card,
+.app-shell .tr-tracker-screen .tr-cat-summary-grid > div,
+.app-shell .tr-tracker-screen .tr-tracker-card {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 5px 15px rgba(73, 54, 41, 0.04) !important;
+}
+.app-shell .tr-tracker-screen .tr-cat-header-bar,
+.app-shell .tr-tracker-screen .tr-receipt-group-bar,
+.app-shell .tr-tracker-screen .tr-modal-cat-label-row,
+.app-shell .tr-tracker-screen .tr-scan-summary-bar {
+  background: #F7F1E6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 15px !important;
+}
+.app-shell .tr-tracker-screen .tr-cat-header-title,
+.app-shell .tr-tracker-screen .tr-item-title-cell {
+  color: #493629 !important;
+  font-weight: 850 !important;
+}
+.app-shell .tr-tracker-screen .tr-quick-chip {
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 13px !important;
+  color: #705744 !important;
+  font-weight: 800 !important;
+}
+.app-shell .tr-tracker-screen .tr-quick-chip.is-active {
+  background: #DDE7CD !important;
+  border-color: #B8CBA8 !important;
+  color: #244F41 !important;
+}
+.app-shell .tr-tracker-screen .tr-progress-track {
+  background: #E8DCC7 !important;
+  border-radius: 99px !important;
+}
+.app-shell .tr-tracker-screen .tr-progress-fill {
+  background: linear-gradient(90deg, #66875F, #91A77D) !important;
+  border-radius: 99px !important;
+}
+.app-shell .tr-tracker-screen .tr-household-table-scroll,
+.app-shell .tr-tracker-screen .tr-sheet-table {
+  border-radius: 16px !important;
+  border-color: #E8DCC7 !important;
+}
+.app-shell .tr-tracker-screen .tr-sheet-table th {
+  background: #F3EBDD !important;
+  color: #705744 !important;
+}
+.app-shell .tr-tracker-screen .tr-sheet-table td {
+  border-color: #EFE5D5 !important;
+  color: #493629 !important;
+}
+.app-shell .tr-tracker-screen .tr-receipt-modal {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 23px !important;
+  box-shadow: 0 24px 70px rgba(45, 22, 36, 0.22) !important;
+}
+.app-shell .tr-tracker-screen .tr-scan-selected-file,
+.app-shell .tr-tracker-screen .tr-scan-results,
+.app-shell .tr-tracker-screen .tr-scan-upload-grid {
+  background: #FFF9ED !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 16px !important;
+}
+.app-shell .tr-tracker-screen .tr-scan-source-btn,
+.app-shell .tr-tracker-screen .tr-cat-add-btn,
+.app-shell .tr-tracker-screen .tr-copy-btn,
+.app-shell .tr-tracker-screen .tr-secondary-cta {
+  border-radius: 12px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #493629 !important;
+  font-weight: 800 !important;
+}
+.app-shell .tr-tracker-screen .tr-empty-state {
+  background: #FFFCF6 !important;
+  border: 1px dashed #DCC9AC !important;
+  border-radius: 19px !important;
+}
+
+/* ── 7. Credit Cards, Bank Accounts & Warba Statement Importer ──────────── */
+.app-shell .aw-finance-body .fc-header {
+  background: linear-gradient(125deg, #F7D9B0 0%, #F2C8B7 100%) !important;
+  border: 0 !important;
+  border-radius: 23px !important;
+  box-shadow: 0 8px 20px rgba(116, 76, 49, 0.08) !important;
+}
+.app-shell .aw-finance-body .fc-eyebrow {
+  color: #80624B !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-finance-body .fc-header-copy h1 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-finance-body .fc-header-copy p {
+  color: #705744 !important;
+}
+.app-shell .aw-finance-body .fc-panel,
+.app-shell .aw-finance-body .fc-history-panel,
+.app-shell .aw-finance-body .fc-rules-panel,
+.app-shell .aw-finance-body .fc-form-panel {
+  background: #FFFCF6 !important;
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 19px !important;
+  box-shadow: 0 5px 16px rgba(73, 54, 41, 0.045) !important;
+}
+.app-shell .aw-finance-body .fc-panel-head h2,
+.app-shell .aw-finance-body .fc-section h2 {
+  color: #493629 !important;
+  font-weight: 900 !important;
+}
+.app-shell .aw-finance-body .fc-panel-head p,
+.app-shell .aw-finance-body .fc-panel-sub {
+  color: #756246 !important;
+}
+/* Keep physical bank & Visa cards (.fc-card) rich, tactile, and high-contrast white on deep tones */
+.app-shell .aw-finance-body .fc-card {
+  border-radius: 22px !important;
+  box-shadow: 0 14px 30px rgba(45, 22, 36, 0.22) !important;
+}
+.app-shell .aw-finance-body .fc-card .fc-card-title,
+.app-shell .aw-finance-body .fc-card .fc-credit-wordmark strong,
+.app-shell .aw-finance-body .fc-card .fc-digits-last4,
+.app-shell .aw-finance-body .fc-card .fc-metric-box strong {
+  color: #FFFFFF !important;
+}
+.app-shell .aw-finance-body .fc-card .fc-card-type,
+.app-shell .aw-finance-body .fc-card .fc-metric-box span,
+.app-shell .aw-finance-body .fc-card .fc-card-meta-line {
+  color: rgba(255, 255, 255, 0.86) !important;
+}
+.app-shell .aw-finance-body .fc-table-wrap {
+  border: 1px solid #E8DCC7 !important;
+  border-radius: 15px !important;
+  overflow: auto !important;
+  background: #FFFCF6 !important;
+}
+.app-shell .aw-finance-body .fc-table-wrap th {
+  background: #F3EBDD !important;
+  color: #705744 !important;
+}
+.app-shell .aw-finance-body .fc-table-wrap td {
+  border-color: #EFE5D5 !important;
+  color: #493629 !important;
+}
+.app-shell .aw-finance-body .fc-add-btn,
+.app-shell .aw-finance-body .fc-submit-btn {
+  background: #713843 !important;
+  border: 0 !important;
+  border-radius: 13px !important;
+  color: #FFFFFF !important;
+  font-weight: 850 !important;
+}
+.app-shell .aw-finance-body .fc-panel-edit-btn,
+.app-shell .aw-finance-body .fc-row-del-btn {
+  border-radius: 11px !important;
+  background: #F3EBDD !important;
+  border: 1px solid #E8DCC7 !important;
+  color: #493629 !important;
+}
+.app-shell .aw-finance-body .fc-form-panel input,
+.app-shell .aw-finance-body .fc-form-panel select,
+.app-shell .aw-finance-body .fc-form-panel textarea {
+  background: #FFF9ED !important;
+  border: 1px solid #E4D7C3 !important;
+  border-radius: 12px !important;
+  color: #493629 !important;
+}
+
+/* ── 8. COMPLETE DARK MODE OVERRIDES FOR ALL WORKSPACE MODULES ──────────── */
+.app-shell.theme-dark .aw-workspace,
+.app-shell.theme-dark .tr-tracker-screen {
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-hero,
+.app-shell.theme-dark .cm-workspace .cm-summary-banner,
+.app-shell.theme-dark .aw-workspace .ins-hero-banner,
+.app-shell.theme-dark .aw-workspace .sch-hero,
+.app-shell.theme-dark .gp-shell .gp-hero,
+.app-shell.theme-dark .aw-workspace .sp-hero,
+.app-shell.theme-dark .tr-tracker-screen .sp-hero,
+.app-shell.theme-dark .aw-finance-body .fc-header {
+  background: linear-gradient(125deg, #3D2631 0%, #2E1F27 100%) !important;
+  border: 1px solid rgba(231, 194, 122, 0.22) !important;
+  color: #F8EEDF !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-icon,
+.app-shell.theme-dark .gp-shell .gp-hero-icon,
+.app-shell.theme-dark .aw-workspace .sp-hero-icon,
+.app-shell.theme-dark .tr-tracker-screen .sp-hero-icon {
+  background: rgba(231, 194, 122, 0.14) !important;
+  border-color: rgba(231, 194, 122, 0.24) !important;
+  color: #E7C27A !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-heading h1,
+.app-shell.theme-dark .aw-workspace .aw-panel h2,
+.app-shell.theme-dark .aw-workspace .aw-panel-heading h2,
+.app-shell.theme-dark .aw-workspace .aw-record-title h3,
+.app-shell.theme-dark .aw-workspace .aw-report-list > div > span strong,
+.app-shell.theme-dark .aw-workspace .aw-modal > header h2,
+.app-shell.theme-dark .cm-workspace .cm-summary-value,
+.app-shell.theme-dark .cm-workspace .cm-card-main h3,
+.app-shell.theme-dark .cm-workspace .aw-commitment-sub-head h4,
+.app-shell.theme-dark .aw-workspace .ins-plan-title-group h1,
+.app-shell.theme-dark .aw-workspace .ins-hero-banner h2,
+.app-shell.theme-dark .aw-workspace .ins-hero-banner strong,
+.app-shell.theme-dark .aw-workspace .ins-card-title,
+.app-shell.theme-dark .aw-workspace .ins-card-ident h3,
+.app-shell.theme-dark .aw-workspace .sch-hero h1,
+.app-shell.theme-dark .aw-workspace .sch-hero h2,
+.app-shell.theme-dark .gp-shell .gp-hero-copy h1,
+.app-shell.theme-dark .gp-shell .gp-planner-head h2,
+.app-shell.theme-dark .gp-shell .gp-stat-box strong,
+.app-shell.theme-dark .gp-shell .gp-plan-item-title h3,
+.app-shell.theme-dark .gp-shell .gp-option-line strong,
+.app-shell.theme-dark .aw-workspace .sp-hero-title-row h1,
+.app-shell.theme-dark .aw-workspace .sp-hero-copy h1,
+.app-shell.theme-dark .aw-workspace .sp-budget-head h2,
+.app-shell.theme-dark .aw-workspace .sp-cashflow-head h2,
+.app-shell.theme-dark .aw-workspace .sp-variance-section h2,
+.app-shell.theme-dark .aw-workspace .eos-card-head h3,
+.app-shell.theme-dark .aw-workspace .imp-head-copy h2,
+.app-shell.theme-dark .aw-workspace .imp-head-copy h3,
+.app-shell.theme-dark .tr-tracker-screen .sp-hero-title-row h1,
+.app-shell.theme-dark .tr-tracker-screen .tr-cat-header-title,
+.app-shell.theme-dark .tr-tracker-screen .tr-item-title-cell,
+.app-shell.theme-dark .aw-finance-body .fc-header-copy h1,
+.app-shell.theme-dark .aw-finance-body .fc-panel-head h2,
+.app-shell.theme-dark .aw-finance-body .fc-section h2 {
+  color: #F8EEDF !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-eyebrow,
+.app-shell.theme-dark .aw-workspace .aw-footnote,
+.app-shell.theme-dark .aw-workspace .aw-heading p,
+.app-shell.theme-dark .aw-workspace .aw-metrics article span,
+.app-shell.theme-dark .aw-workspace .aw-record-main > p,
+.app-shell.theme-dark .aw-workspace .aw-record-meta,
+.app-shell.theme-dark .aw-workspace .aw-asset-share-grid > div span,
+.app-shell.theme-dark .aw-workspace .aw-report-list > div > span small,
+.app-shell.theme-dark .aw-workspace .aw-modal label,
+.app-shell.theme-dark .cm-workspace .cm-summary-label,
+.app-shell.theme-dark .cm-workspace .cm-card-sub,
+.app-shell.theme-dark .aw-workspace .ins-plan-brand,
+.app-shell.theme-dark .aw-workspace .ins-hero-banner p,
+.app-shell.theme-dark .aw-workspace .ins-amounts-line,
+.app-shell.theme-dark .aw-workspace .ins-bottom-note,
+.app-shell.theme-dark .aw-workspace .sch-hero p,
+.app-shell.theme-dark .gp-shell .gp-hero-kicker,
+.app-shell.theme-dark .gp-shell .gp-hero-copy p,
+.app-shell.theme-dark .gp-shell .gp-kpi-mini-label,
+.app-shell.theme-dark .gp-shell .gp-kpi-total span,
+.app-shell.theme-dark .gp-shell .gp-planner-desc,
+.app-shell.theme-dark .gp-shell .gp-stat-box span,
+.app-shell.theme-dark .gp-shell .gp-summary-row span,
+.app-shell.theme-dark .gp-shell .gp-plan-meta,
+.app-shell.theme-dark .gp-shell .gp-plan-details,
+.app-shell.theme-dark .gp-shell .gp-option-line,
+.app-shell.theme-dark .aw-workspace .sp-hero-eyebrow,
+.app-shell.theme-dark .aw-workspace .sp-hero-copy p,
+.app-shell.theme-dark .aw-workspace .sp-kpi-label,
+.app-shell.theme-dark .aw-workspace .sp-kpi-sub,
+.app-shell.theme-dark .aw-workspace .sp-budget-kicker,
+.app-shell.theme-dark .aw-workspace .sp-budget-note,
+.app-shell.theme-dark .aw-workspace .sp-fx-caption,
+.app-shell.theme-dark .aw-workspace .sp-variance-metric-label,
+.app-shell.theme-dark .aw-workspace .eos-card-head p,
+.app-shell.theme-dark .aw-workspace .imp-eyebrow,
+.app-shell.theme-dark .tr-tracker-screen .sp-hero-eyebrow,
+.app-shell.theme-dark .aw-finance-body .fc-eyebrow,
+.app-shell.theme-dark .aw-finance-body .fc-header-copy p,
+.app-shell.theme-dark .aw-finance-body .fc-panel-head p,
+.app-shell.theme-dark .aw-finance-body .fc-panel-sub {
+  color: #C2AA96 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-metrics article strong,
+.app-shell.theme-dark .aw-workspace .aw-record-meta > strong,
+.app-shell.theme-dark .aw-workspace .aw-asset-share-grid > div strong,
+.app-shell.theme-dark .aw-workspace .aw-report-list > div > strong,
+.app-shell.theme-dark .aw-workspace .ins-ring-center strong,
+.app-shell.theme-dark .aw-workspace .ins-amounts-line strong,
+.app-shell.theme-dark .gp-shell .gp-kpi-mini-label strong,
+.app-shell.theme-dark .gp-shell .gp-kpi-total strong,
+.app-shell.theme-dark .gp-shell .gp-summary-row strong,
+.app-shell.theme-dark .gp-shell .gp-plan-suggested strong,
+.app-shell.theme-dark .aw-workspace .sp-kpi-val,
+.app-shell.theme-dark .aw-workspace .sp-variance-metric-val {
+  color: #B7DEC2 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-metrics article,
+.app-shell.theme-dark .aw-workspace .aw-panel,
+.app-shell.theme-dark .aw-workspace .aw-record,
+.app-shell.theme-dark .aw-workspace .aw-toolbar,
+.app-shell.theme-dark .aw-workspace .aw-empty,
+.app-shell.theme-dark .aw-workspace .aw-modal,
+.app-shell.theme-dark .cm-workspace .cm-card,
+.app-shell.theme-dark .aw-workspace .ins-plan-card,
+.app-shell.theme-dark .aw-workspace .ins-card,
+.app-shell.theme-dark .aw-workspace .ins-metrics-strip,
+.app-shell.theme-dark .aw-workspace .sch-section-card,
+.app-shell.theme-dark .aw-workspace .sch-specs-card,
+.app-shell.theme-dark .aw-workspace .sch-progress-card,
+.app-shell.theme-dark .aw-workspace .sch-downpayment-card,
+.app-shell.theme-dark .gp-shell .gp-kpi-mini,
+.app-shell.theme-dark .gp-shell .gp-kpi-total,
+.app-shell.theme-dark .gp-shell .gp-planner,
+.app-shell.theme-dark .gp-shell .gp-search-box,
+.app-shell.theme-dark .gp-shell .gp-plan-options-summary,
+.app-shell.theme-dark .aw-workspace .sp-kpi-card,
+.app-shell.theme-dark .aw-workspace .sp-budget-section,
+.app-shell.theme-dark .aw-workspace .sp-cashflow-card,
+.app-shell.theme-dark .aw-workspace .sp-variance-section,
+.app-shell.theme-dark .aw-workspace .sp-table-frame,
+.app-shell.theme-dark .aw-workspace .eos-card,
+.app-shell.theme-dark .aw-workspace .imp-card,
+.app-shell.theme-dark .tr-tracker-screen .tr-car-kpi-card,
+.app-shell.theme-dark .tr-tracker-screen .tr-cat-summary-grid > div,
+.app-shell.theme-dark .tr-tracker-screen .tr-tracker-card,
+.app-shell.theme-dark .tr-tracker-screen .tr-receipt-modal,
+.app-shell.theme-dark .tr-tracker-screen .tr-empty-state,
+.app-shell.theme-dark .aw-finance-body .fc-panel,
+.app-shell.theme-dark .aw-finance-body .fc-history-panel,
+.app-shell.theme-dark .aw-finance-body .fc-rules-panel,
+.app-shell.theme-dark .aw-finance-body .fc-form-panel,
+.app-shell.theme-dark .aw-finance-body .fc-table-wrap {
+  background: #282022 !important;
+  border-color: #493A3A !important;
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-asset-share-grid > div,
+.app-shell.theme-dark .aw-workspace .aw-search,
+.app-shell.theme-dark .aw-workspace .aw-modal input,
+.app-shell.theme-dark .aw-workspace .aw-modal select,
+.app-shell.theme-dark .aw-workspace .aw-modal textarea,
+.app-shell.theme-dark .cm-workspace .cm-card-body,
+.app-shell.theme-dark .cm-workspace .aw-commitment-sub,
+.app-shell.theme-dark .cm-workspace .cm-search-toggle,
+.app-shell.theme-dark .cm-workspace .cm-cat-tag,
+.app-shell.theme-dark .aw-workspace .ins-progress-ring,
+.app-shell.theme-dark .aw-workspace .ins-seg-tabs,
+.app-shell.theme-dark .gp-shell .gp-stat-box,
+.app-shell.theme-dark .gp-shell .gp-plan-item,
+.app-shell.theme-dark .gp-shell .gp-plan-suggested,
+.app-shell.theme-dark .aw-workspace .sp-budget-currency,
+.app-shell.theme-dark .aw-workspace .sp-month-card,
+.app-shell.theme-dark .aw-workspace .sp-variance-metric,
+.app-shell.theme-dark .tr-tracker-screen .tr-cat-header-bar,
+.app-shell.theme-dark .tr-tracker-screen .tr-receipt-group-bar,
+.app-shell.theme-dark .tr-tracker-screen .tr-modal-cat-label-row,
+.app-shell.theme-dark .tr-tracker-screen .tr-scan-summary-bar,
+.app-shell.theme-dark .tr-tracker-screen .tr-scan-selected-file,
+.app-shell.theme-dark .tr-tracker-screen .tr-scan-results,
+.app-shell.theme-dark .tr-tracker-screen .tr-scan-upload-grid,
+.app-shell.theme-dark .aw-finance-body .fc-form-panel input,
+.app-shell.theme-dark .aw-finance-body .fc-form-panel select,
+.app-shell.theme-dark .aw-finance-body .fc-form-panel textarea {
+  background: #1F181A !important;
+  border-color: #493A3A !important;
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-modal footer {
+  background: #282022 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-search input {
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .cm-workspace .cm-filter-btn,
+.app-shell.theme-dark .aw-workspace .aw-secondary,
+.app-shell.theme-dark .aw-workspace .aw-record-actions button,
+.app-shell.theme-dark .aw-workspace .ins-tool-btn,
+.app-shell.theme-dark .aw-workspace .ins-open-btn,
+.app-shell.theme-dark .aw-workspace .sch-back-btn,
+.app-shell.theme-dark .aw-workspace .sch-chip-btn,
+.app-shell.theme-dark .gp-shell .gp-adopt-btn,
+.app-shell.theme-dark .aw-workspace .sp-cell-tap-btn,
+.app-shell.theme-dark .aw-workspace .sp-inline-act,
+.app-shell.theme-dark .aw-workspace .sp-export-btn,
+.app-shell.theme-dark .aw-workspace .eos-btn-secondary,
+.app-shell.theme-dark .aw-workspace .imp-mini-btn,
+.app-shell.theme-dark .aw-workspace .imp-close-btn,
+.app-shell.theme-dark .tr-tracker-screen .tr-quick-chip,
+.app-shell.theme-dark .tr-tracker-screen .tr-scan-source-btn,
+.app-shell.theme-dark .tr-tracker-screen .tr-cat-add-btn,
+.app-shell.theme-dark .tr-tracker-screen .tr-copy-btn,
+.app-shell.theme-dark .tr-tracker-screen .tr-secondary-cta,
+.app-shell.theme-dark .aw-finance-body .fc-panel-edit-btn,
+.app-shell.theme-dark .aw-finance-body .fc-row-del-btn {
+  background: #342A2C !important;
+  border-color: #4E3E40 !important;
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .cm-workspace .cm-filter-btn.is-active,
+.app-shell.theme-dark .cm-workspace .cm-search-toggle.is-active,
+.app-shell.theme-dark .cm-workspace .aw-commitment-btn:not(.is-danger),
+.app-shell.theme-dark .aw-workspace .ins-seg-btn.is-active,
+.app-shell.theme-dark .gp-shell .gp-surplus-banner,
+.app-shell.theme-dark .gp-shell .gp-search-count,
+.app-shell.theme-dark .aw-workspace .sp-variance-pill,
+.app-shell.theme-dark .tr-tracker-screen .tr-quick-chip.is-active {
+  background: #394A3C !important;
+  border-color: #556D52 !important;
+  color: #D7ECDB !important;
+}
+.app-shell.theme-dark .gp-shell .gp-surplus-label,
+.app-shell.theme-dark .gp-shell .gp-surplus-value {
+  color: #D7ECDB !important;
+}
+.app-shell.theme-dark .aw-workspace .sp-table th,
+.app-shell.theme-dark .tr-tracker-screen .tr-sheet-table th,
+.app-shell.theme-dark .aw-finance-body .fc-table-wrap th,
+.app-shell.theme-dark .aw-workspace .sch-table thead th,
+.app-shell.theme-dark .aw-workspace .aw-installment-table thead th,
+.app-shell.theme-dark .aw-workspace .aw-property-ledger-table thead th,
+.app-shell.theme-dark .aw-workspace .aw-ledger-table thead th {
+  background: #342A2C !important;
+  color: #E7C27A !important;
+  border-color: #493A3A !important;
+}
+.app-shell.theme-dark .aw-workspace .sp-table td,
+.app-shell.theme-dark .tr-tracker-screen .tr-sheet-table td,
+.app-shell.theme-dark .aw-finance-body .fc-table-wrap td {
+  border-color: #3D3133 !important;
+  color: #F4EDE5 !important;
+}
+.app-shell.theme-dark .aw-workspace .sp-row-net-total td,
+.app-shell.theme-dark .aw-workspace .sp-row-net-total th {
+  background: #2C3D30 !important;
+  color: #D7ECDB !important;
+}
+.app-shell.theme-dark .aw-workspace .sp-row-income-total td,
+.app-shell.theme-dark .aw-workspace .sp-row-income-total th {
+  background: #253429 !important;
+  color: #B7DEC2 !important;
+}
+.app-shell.theme-dark .aw-workspace .sp-row-expense-total td,
+.app-shell.theme-dark .aw-workspace .sp-row-expense-total th {
+  background: #3C2626 !important;
+  color: #F3B3A8 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-record-icon,
+.app-shell.theme-dark .aw-workspace .aw-empty > div,
+.app-shell.theme-dark .cm-workspace .cm-card-icon,
+.app-shell.theme-dark .gp-shell .gp-kpi-mini-icon,
+.app-shell.theme-dark .gp-shell .gp-planner-icon {
+  background: #324034 !important;
+  color: #B7DEC2 !important;
+}
+.app-shell.theme-dark .aw-workspace .aw-asset-record .aw-record-icon,
+.app-shell.theme-dark .cm-workspace .cm-card-icon.is-home {
+  background: #3E3323 !important;
+  color: #E7C27A !important;
+}
+.app-shell.theme-dark .cm-workspace .cm-card-icon.is-calendar,
+.app-shell.theme-dark .cm-workspace .aw-commitment-btn.is-danger,
+.app-shell.theme-dark .aw-workspace .ins-tool-btn.is-danger {
+  background: #3F2628 !important;
+  border-color: #6B4344 !important;
+  color: #F3B3A8 !important;
+}
+
+/* ── 9. iPhone 17 Pro Max & Mobile Responsive Guardrails (<= 640px) ─────── */
+@media (max-width: 640px) {
+  .app-shell .aw-workspace {
+    gap: 12px !important;
+  }
+  .app-shell .aw-workspace .aw-hero,
+  .app-shell .cm-workspace .cm-summary-banner,
+  .app-shell .aw-workspace .sp-hero,
+  .app-shell .tr-tracker-screen .sp-hero,
+  .app-shell .aw-finance-body .fc-header,
+  .app-shell .gp-shell .gp-hero {
+    padding: 15px !important;
+    border-radius: 19px !important;
+  }
+  .app-shell .aw-workspace .aw-heading {
+    min-width: 0 !important;
+  }
+  .app-shell .aw-workspace .aw-heading h1 {
+    font-size: clamp(19px, 5vw, 24px) !important;
+  }
+  .app-shell .aw-workspace .aw-metrics,
+  .app-shell .aw-workspace .sp-kpi-grid,
+  .app-shell .tr-tracker-screen .tr-cat-summary-grid,
+  .app-shell .aw-finance-body .fc-metrics-grid,
+  .app-shell .aw-workspace .aw-asset-share-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .app-shell .aw-workspace .aw-metrics article,
+  .app-shell .aw-workspace .sp-kpi-card,
+  .app-shell .aw-finance-body .fc-metric-box {
+    min-width: 0 !important;
+    padding: 11px !important;
+  }
+  .app-shell .aw-workspace .aw-metrics article strong,
+  .app-shell .aw-workspace .sp-kpi-val {
+    overflow-wrap: anywhere !important;
+    font-size: clamp(14px, 4vw, 19px) !important;
+  }
+  .app-shell .aw-workspace .aw-toolbar {
+    align-items: stretch !important;
+  }
+  .app-shell .aw-workspace .aw-search {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+  .app-shell .aw-workspace .aw-record {
+    padding: 12px !important;
+    border-radius: 16px !important;
+    gap: 9px !important;
+  }
+  .app-shell .aw-workspace .aw-record-actions {
+    gap: 5px !important;
+  }
+  .app-shell .aw-workspace .aw-record-actions button {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .app-shell .cm-workspace .cm-cat-tag {
+    display: none !important;
+  }
+  .app-shell .aw-workspace .sp-table-frame,
+  .app-shell .tr-tracker-screen .tr-household-table-scroll,
+  .app-shell .aw-finance-body .fc-table-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  .app-shell .aw-workspace .sp-table {
+    min-width: 640px !important;
+  }
+  .app-shell .tr-tracker-screen .tr-sheet-table {
+    min-width: 580px !important;
+  }
+  .app-shell .aw-finance-body .fc-table-wrap table {
+    min-width: 600px !important;
+  }
+  .app-shell .aw-workspace .aw-form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+  .app-shell .aw-workspace .aw-modal footer {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  .app-shell .aw-workspace .aw-modal footer button {
+    min-width: 0 !important;
+  }
+  .app-shell .gp-shell .gp-hero-cta {
+    width: 100% !important;
+  }
+  .app-shell .gp-shell .gp-plan-actions {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+
 
 
 

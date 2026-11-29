@@ -1,0 +1,2120 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  Camera,
+  Car,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CirclePlus,
+  Copy,
+  Download,
+  FileText,
+  FolderOpen,
+  FolderPlus,
+  Home,
+  Loader2,
+  Pencil,
+  Receipt,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { parseFlexibleNumber } from '../domain/money';
+import { shiftYearMonth } from '../domain/finance-selectors';
+import {
+  buildHouseholdDisplayRows,
+  renameHouseholdGroup,
+  type HouseholdGroupKind,
+} from '../domain/household-groups';
+import {
+  extractHouseholdBudgetFromSalaryPlan,
+  normalizeParsedReceipt,
+  type HouseholdCategoryId,
+  type ParsedReceiptItem,
+  type SalaryBudgetSourceRow,
+} from '../domain/installment-currency';
+import { Capacitor } from '@capacitor/core';
+import { OtaKit } from '@otakit/capacitor-updater';
+import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
+import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
+import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  buildStyledSheetsExcelBlob,
+  buildStyledTablePdfBlob,
+  shareOrDownloadBlob,
+  type StyledPdfSummaryMetric,
+  type StyledPdfTableRow,
+} from '../lib/styled-export';
+
+const STORAGE_KEY = 'aamaly-household-expenses-v1';
+
+export interface HouseholdExpenseItem {
+  id: string;
+  month: string; // YYYY-MM
+  name: string;
+  category: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  currency: string;
+  date: string;
+  merchant?: string;
+  status: 'paid' | 'planned';
+  source: 'manual' | 'receipt';
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface HouseholdCategoryDef {
+  id: string;
+  ar: string;
+  en: string;
+  examples?: string;
+  isCustom?: boolean;
+}
+
+export interface HouseholdMonthBudget {
+  budgetAmount: number;
+  carBudgetAmount?: number;
+  currency: string;
+  manualOverride?: boolean;
+  updatedAt?: string;
+}
+
+interface HouseholdStore {
+  months: Record<string, HouseholdMonthBudget>;
+  items: HouseholdExpenseItem[];
+  linkedSalaryIds?: string[];
+  groupHeaders?: Record<string, string>;
+  groupHeadersUpdatedAt?: Record<string, string>;
+  customCategories?: HouseholdCategoryDef[];
+}
+
+type WorkspaceLikeRecord = SalaryBudgetSourceRow;
+
+interface ReviewReceiptItem extends Omit<ParsedReceiptItem, 'category'> {
+  id: string;
+  category: string;
+  selected: boolean;
+}
+
+const HOUSEHOLD_CATEGORIES: HouseholdCategoryDef[] = [
+  { id: 'groceries', ar: 'تموين ومطبخ', en: 'Groceries & pantry', examples: 'زيت، سكر، أرز، شاي' },
+  { id: 'produce', ar: 'خضار وفواكه', en: 'Produce', examples: 'طماطم، بطاطس، فاكهة' },
+  { id: 'meat_dairy', ar: 'لحوم وألبان', en: 'Meat & dairy', examples: 'دجاج، لحم، حليب، جبن، بيض' },
+  { id: 'bakery_drinks', ar: 'مخبوزات ومشروبات', en: 'Bakery & drinks', examples: 'خبز، مياه، عصائر' },
+  { id: 'household', ar: 'منظفات ومنزل', en: 'Home & cleaning', examples: 'منظفات، مناديل، مستلزمات بيت' },
+  { id: 'car', ar: 'السيارة والوقود', en: 'Car & fuel', examples: 'بنزين، غسيل، تغيير زيت، صيانة' },
+  { id: 'health', ar: 'صحة وصيدلية', en: 'Health & pharmacy', examples: 'أدوية، عناية شخصية' },
+  { id: 'other', ar: 'أخرى', en: 'Other', examples: 'مصاريف متنوعة' },
+];
+
+const QUICK_ITEMS: { ar: string; category: HouseholdCategoryId }[] = [
+  { ar: 'بنزين سيارة', category: 'car' },
+  { ar: 'غسيل / صيانة سيارة', category: 'car' },
+  { ar: 'زيت طعام', category: 'groceries' },
+  { ar: 'سكر وأرز', category: 'groceries' },
+  { ar: 'خضار وفواكه', category: 'produce' },
+  { ar: 'لحوم ودواجن', category: 'meat_dairy' },
+  { ar: 'حليب وأجبان وبيض', category: 'meat_dairy' },
+  { ar: 'منظفات للمنزل', category: 'household' },
+];
+
+const currentYearMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const todayIso = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const readStore = (): HouseholdStore => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { months: {}, items: [] };
+    const parsed = JSON.parse(raw) as Partial<HouseholdStore>;
+    return {
+      months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
+      items: Array.isArray(parsed.items) ? parsed.items : [],
+      linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
+        ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : undefined,
+      groupHeaders:
+        parsed.groupHeaders && typeof parsed.groupHeaders === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.groupHeaders).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0,
+              ),
+            )
+          : {},
+      groupHeadersUpdatedAt:
+        parsed.groupHeadersUpdatedAt && typeof parsed.groupHeadersUpdatedAt === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.groupHeadersUpdatedAt).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0,
+              ),
+            )
+          : undefined,
+      customCategories: Array.isArray(parsed.customCategories)
+        ? parsed.customCategories
+            .filter(
+              (c): c is HouseholdCategoryDef =>
+                Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.ar === 'string' && c.ar.trim()),
+            )
+            .map((c) => ({ ...c, isCustom: true }))
+        : [],
+    };
+  } catch {
+    return { months: {}, items: [], customCategories: [] };
+  }
+};
+
+const formatAmt = (val: number, cur: string) => {
+  const safe = Number.isFinite(val) ? val : 0;
+  const decimals = cur === 'KWD' ? 3 : 2;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(safe);
+};
+
+async function fileToBase64Payload(file: File): Promise<{ mimeType: string; dataBase64: string; previewUrl?: string }> {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (isPdf) {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read PDF file'));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.split(',')[1] || '';
+    return { mimeType: 'application/pdf', dataBase64: base64 };
+  }
+
+  // Compress/resize camera photo via canvas so receipt upload is fast and crisp
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = dataUrl;
+    });
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const targetW = Math.max(1, Math.round(img.width * scale));
+    const targetH = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      const compressed = canvas.toDataURL('image/jpeg', 0.84);
+      return {
+        mimeType: 'image/jpeg',
+        dataBase64: compressed.split(',')[1] || '',
+        previewUrl: compressed,
+      };
+    }
+  } catch {
+    // Fall back to original image payload if canvas decode fails (e.g., HEIC on some browsers)
+  }
+
+  return {
+    mimeType: file.type || 'image/jpeg',
+    dataBase64: dataUrl.split(',')[1] || '',
+    previewUrl: dataUrl,
+  };
+}
+
+export function HouseholdExpensesTracker({
+  language,
+  egpToKwd,
+  salaryDay = 25,
+  workspaceRecords,
+}: {
+  language: 'ar' | 'en';
+  egpToKwd: number | null;
+  salaryDay?: number;
+  workspaceRecords: Record<string, WorkspaceLikeRecord[]>;
+}) {
+  const rtl = language === 'ar';
+  const t = (ar: string, en: string) => (rtl ? ar : en);
+  const { syncNow } = useCloudSync();
+
+  const [month, setMonth] = useState<string>(() => currentYearMonth());
+  const [store, setStore] = useState<HouseholdStore>(() => readStore());
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
+  const [addingCategoryInCard, setAddingCategoryInCard] = useState(false);
+  const [addingCategoryInModal, setAddingCategoryInModal] = useState(false);
+  const [newCategoryDraft, setNewCategoryDraft] = useState('');
+  const [editingGroup, setEditingGroup] = useState<{
+    key: string;
+    kind: HouseholdGroupKind;
+    itemIds: string[];
+    title: string;
+  } | null>(null);
+  const [groupTitleDraft, setGroupTitleDraft] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // Budget modal state
+  const [editingBudget, setEditingBudget] = useState(false);
+  const [budgetAmountDraft, setBudgetAmountDraft] = useState('');
+  const [carBudgetDraft, setCarBudgetDraft] = useState('');
+  const [budgetCurrencyDraft, setBudgetCurrencyDraft] = useState('KWD');
+  const [linkedIdsDraft, setLinkedIdsDraft] = useState<string[]>([]);
+
+  // Manual item modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftCategory, setDraftCategory] = useState<string>('groceries');
+  const [draftQuantity, setDraftQuantity] = useState('1');
+  const [draftAmount, setDraftAmount] = useState('');
+  const [draftMerchant, setDraftMerchant] = useState('');
+  const [draftDate, setDraftDate] = useState(todayIso());
+  const [draftStatus, setDraftStatus] = useState<'paid' | 'planned'>('paid');
+  const [draftNotes, setDraftNotes] = useState('');
+
+  // Receipt Scanner modal state
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const [scanFileName, setScanFileName] = useState('');
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const [scanMerchant, setScanMerchant] = useState('');
+  const [scanDate, setScanDate] = useState(todayIso());
+  const [scanCurrency, setScanCurrency] = useState('KWD');
+  const [scanItems, setScanItems] = useState<ReviewReceiptItem[]>([]);
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isNativeIos = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  const [nativeIosCameraReady, setNativeIosCameraReady] = useState(!isNativeIos);
+
+  useEffect(() => {
+    if (!isNativeIos) return;
+    let cancelled = false;
+    void OtaKit.getState()
+      .then((state) => {
+        if (!cancelled) {
+          setNativeIosCameraReady(canUseDirectNativeIosCamera(state.builtinVersion));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNativeIosCameraReady(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isNativeIos]);
+
+  useEffect(() => {
+    const refresh = () => setStore(readStore());
+    window.addEventListener('aamaly-cloud-data-updated', refresh);
+    return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
+  }, []);
+
+  const persistStore = (updater: (prev: HouseholdStore) => HouseholdStore) => {
+    setStore((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event('aamaly-household-expenses-updated'));
+        syncNow();
+      } catch {
+        // Ignore quota errors
+      }
+      return next;
+    });
+  };
+
+  // Auto-pull monthly Household & Car budget directly from the Salary Plan for the active month
+  // Uses Expected by default and auto-switches to Actual whenever recorded for this month.
+  const detectedBudget = useMemo(
+    () =>
+      extractHouseholdBudgetFromSalaryPlan({
+        month,
+        salaryRecords: workspaceRecords.salary ?? [],
+        commitmentRecords: workspaceRecords.commitments ?? [],
+        moneyRecords: workspaceRecords.money ?? [],
+        salaryDay,
+        egpToKwd,
+        linkedIds: store.linkedSalaryIds,
+      }),
+    [month, workspaceRecords, salaryDay, egpToKwd, store.linkedSalaryIds],
+  );
+
+  const savedMonthBudget = store.months[month];
+  const isUsingSalaryAutoBudget = !savedMonthBudget?.manualOverride;
+
+  const monthBudget: HouseholdMonthBudget = useMemo(() => {
+    if (!isUsingSalaryAutoBudget && savedMonthBudget) return savedMonthBudget;
+    return {
+      budgetAmount: detectedBudget.totalBudget,
+      carBudgetAmount: detectedBudget.carBudget,
+      currency: 'KWD',
+      manualOverride: false,
+    };
+  }, [isUsingSalaryAutoBudget, savedMonthBudget, detectedBudget]);
+
+  const activeCurrency = monthBudget.currency || 'KWD';
+
+  // Helper to convert an item's amount to the active month's currency without mixing incompatible currencies
+  const toActiveCurrency = (amount: number, itemCurrency: string) => {
+    const from = (itemCurrency || activeCurrency).toUpperCase();
+    const to = activeCurrency.toUpperCase();
+    if (from === to) return amount;
+    if (egpToKwd && egpToKwd > 0) {
+      if (from === 'EGP' && to === 'KWD') return amount * egpToKwd;
+      if (from === 'KWD' && to === 'EGP') return amount / egpToKwd;
+    }
+    return 0;
+  };
+
+  const monthItems = useMemo(
+    () =>
+      store.items
+        .filter((item) => item.month === month)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [store.items, month],
+  );
+
+  const visibleItems = useMemo(
+    () =>
+      categoryFilter === 'all'
+        ? monthItems
+        : monthItems.filter((item) => item.category === categoryFilter),
+    [monthItems, categoryFilter],
+  );
+
+  const kpis = useMemo(() => {
+    const totalLogged = monthItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
+    const totalPaid = monthItems
+      .filter((item) => item.status === 'paid')
+      .reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
+    const carTotal = monthItems
+      .filter((item) => item.category === 'car')
+      .reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
+    const carCount = monthItems.filter((item) => item.category === 'car').length;
+    const homeOnlyTotal = Math.max(0, totalLogged - carTotal);
+    const budget = monthBudget.budgetAmount || 0;
+    const remaining = budget - totalPaid;
+    const usedPct = budget > 0 ? Math.min(100, Math.round((totalPaid / budget) * 100)) : 0;
+    const receiptCount = monthItems.filter((item) => item.source === 'receipt').length;
+
+    return {
+      budget,
+      totalLogged,
+      totalPaid,
+      carTotal,
+      carCount,
+      homeOnlyTotal,
+      remaining,
+      usedPct,
+      receiptCount,
+    };
+  }, [monthItems, monthBudget, activeCurrency, egpToKwd]);
+
+  const allCategories = useMemo<HouseholdCategoryDef[]>(() => {
+    const custom = (store.customCategories ?? []).map((c) => ({ ...c, isCustom: true }));
+    return [...HOUSEHOLD_CATEGORIES, ...custom];
+  }, [store.customCategories]);
+
+  const categoryBreakdown = useMemo(() => {
+    const map = new Map<string, { total: number; count: number }>();
+    for (const item of monthItems) {
+      const prev = map.get(item.category) ?? { total: 0, count: 0 };
+      prev.total += toActiveCurrency(item.amount, item.currency);
+      prev.count += 1;
+      map.set(item.category, prev);
+    }
+    return allCategories.map((cat) => ({
+      ...cat,
+      ...(map.get(cat.id) ?? { total: 0, count: 0 }),
+    }));
+  }, [monthItems, allCategories, activeCurrency, egpToKwd]);
+
+  const formatMonthLabel = (ym: string) => {
+    const [y, m] = ym.split('-').map(Number);
+    if (!y || !m) return ym;
+    return new Intl.DateTimeFormat(rtl ? 'ar-EG' : 'en-US', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(y, m - 1, 15));
+  };
+
+  const getCategoryLabel = (id: string) => {
+    const found = allCategories.find((cat) => cat.id === id);
+    return found ? (rtl ? found.ar : found.en) : id;
+  };
+
+  const handleAddCustomCategory = (rawName: string, selectInModal: boolean) => {
+    const label = rawName.trim();
+    if (!label) {
+      setNotice(t('أدخل اسم التصنيف الجديد أولاً.', 'Enter a category name first.'));
+      return;
+    }
+    const duplicate = allCategories.find(
+      (cat) => cat.ar.trim().toLowerCase() === label.toLowerCase() || cat.en.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (duplicate) {
+      if (selectInModal) {
+        setDraftCategory(duplicate.id);
+        setAddingCategoryInModal(false);
+      } else {
+        setAddingCategoryInCard(false);
+      }
+      setNewCategoryDraft('');
+      setNotice(t('هذا التصنيف موجود بالفعل.', 'This category already exists.'));
+      return;
+    }
+    const created: HouseholdCategoryDef = {
+      id: `hh-cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ar: label,
+      en: label,
+      isCustom: true,
+    };
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: [...(prev.customCategories ?? []), created],
+    }));
+    if (selectInModal) {
+      setDraftCategory(created.id);
+      setAddingCategoryInModal(false);
+    } else {
+      setAddingCategoryInCard(false);
+    }
+    setNewCategoryDraft('');
+    setNotice(t(`تم إضافة تصنيف "${label}" بنجاح.`, `Category "${label}" added.`));
+  };
+
+  const handleDeleteCustomCategory = (catId: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      customCategories: (prev.customCategories ?? []).filter((c) => c.id !== catId),
+      items: prev.items.map((item) => (item.category === catId ? { ...item, category: 'other' } : item)),
+    }));
+    if (categoryFilter === catId) setCategoryFilter('all');
+    if (draftCategory === catId) setDraftCategory('other');
+    setNotice(t('تم حذف التصنيف المخصص ونقل بنوده إلى "أخرى".', 'Custom category removed; its items moved to "Other".'));
+  };
+
+  const openBudgetEditor = () => {
+    setBudgetAmountDraft(monthBudget.budgetAmount ? String(monthBudget.budgetAmount) : '');
+    setCarBudgetDraft(monthBudget.carBudgetAmount ? String(monthBudget.carBudgetAmount) : '');
+    setBudgetCurrencyDraft(activeCurrency);
+    const initialLinked =
+      store.linkedSalaryIds && store.linkedSalaryIds.length > 0
+        ? store.linkedSalaryIds
+        : detectedBudget.candidates.filter((c) => c.isHomeMatch || c.isCarMatch).map((c) => c.id);
+    setLinkedIdsDraft(initialLinked);
+    setEditingBudget(true);
+  };
+
+  const toggleLinkedSalaryCandidate = (id: string) => {
+    setLinkedIdsDraft((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      const nextTotal = Math.round(
+        detectedBudget.candidates
+          .filter((c) => next.includes(c.id))
+          .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
+      ) / 1000;
+      const nextCar = Math.round(
+        detectedBudget.candidates
+          .filter((c) => next.includes(c.id) && c.isCarMatch)
+          .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
+      ) / 1000;
+      setBudgetAmountDraft(nextTotal > 0 ? String(nextTotal) : '');
+      setCarBudgetDraft(nextCar > 0 ? String(nextCar) : '');
+      return next;
+    });
+  };
+
+  const syncBudgetFromSalaryPlan = () => {
+    const nextLinked = linkedIdsDraft.length > 0 ? linkedIdsDraft : undefined;
+    persistStore((prev) => {
+      const nextMonths = { ...prev.months };
+      delete nextMonths[month];
+      return {
+        ...prev,
+        months: nextMonths,
+        linkedSalaryIds: nextLinked,
+      };
+    });
+    setEditingBudget(false);
+    setNotice(t('تم ربط ميزانية مصاريف البيت تلقائياً بجدول الراتب.', 'Household budget is now auto-synced from the Salary Plan.'));
+  };
+
+  const saveBudget = (e: FormEvent) => {
+    e.preventDefault();
+    const budgetAmount = Math.max(0, parseFlexibleNumber(budgetAmountDraft));
+    const carBudgetAmount = Math.max(0, parseFlexibleNumber(carBudgetDraft));
+    const nextLinked = linkedIdsDraft.length > 0 ? linkedIdsDraft : undefined;
+    const autoSum = Math.round(
+      detectedBudget.candidates
+        .filter((c) => (nextLinked ? nextLinked.includes(c.id) : c.isHomeMatch || c.isCarMatch))
+        .reduce((sum, c) => sum + c.expectedKwd, 0) * 1000,
+    ) / 1000;
+    const matchesSalaryAuto = (budgetCurrencyDraft || 'KWD') === 'KWD' && autoSum > 0 && Math.abs(budgetAmount - autoSum) < 0.001;
+
+    persistStore((prev) => {
+      const nextMonths = { ...prev.months };
+      if (matchesSalaryAuto) {
+        delete nextMonths[month];
+      } else {
+        nextMonths[month] = {
+          budgetAmount,
+          carBudgetAmount,
+          currency: budgetCurrencyDraft || 'KWD',
+          manualOverride: true,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return {
+        ...prev,
+        months: nextMonths,
+        linkedSalaryIds: nextLinked,
+      };
+    });
+    setEditingBudget(false);
+    setNotice(
+      matchesSalaryAuto
+        ? t('تم ربط ميزانية مصاريف البيت تلقائياً بجدول الراتب.', 'Household budget linked automatically to the Salary Plan.')
+        : t('تم حفظ ميزانية مصاريف البيت والسيارة.', 'Household & car budget saved.'),
+    );
+  };
+
+  const openAddModal = (presetName = '', presetCat: string = 'groceries') => {
+    setAddingCategoryInModal(false);
+    setNewCategoryDraft('');
+    setEditingId(null);
+    setDraftName(presetName);
+    setDraftCategory(presetCat);
+    setDraftQuantity('1');
+    setDraftAmount('');
+    setDraftMerchant('');
+    setDraftDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
+    setDraftStatus('paid');
+    setDraftNotes('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (item: HouseholdExpenseItem) => {
+    setEditingId(item.id);
+    setDraftName(item.name);
+    setDraftCategory(item.category);
+    setDraftQuantity(String(item.quantity || 1));
+    setDraftAmount(String(item.amount));
+    setDraftMerchant(item.merchant || '');
+    setDraftDate(item.date || `${month}-01`);
+    setDraftStatus(item.status);
+    setDraftNotes(item.notes || '');
+    setModalOpen(true);
+  };
+
+  const saveManualItem = (e: FormEvent) => {
+    e.preventDefault();
+    const name = draftName.trim();
+    const amount = parseFlexibleNumber(draftAmount);
+    const qty = Math.max(0.01, parseFlexibleNumber(draftQuantity) || 1);
+    if (!name || !Number.isFinite(amount) || amount <= 0) {
+      setNotice(t('أدخل اسم الصنف والمبلغ بشكل صحيح.', 'Enter a valid item name and amount.'));
+      return;
+    }
+
+    const record: HouseholdExpenseItem = {
+      id: editingId || `hh-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`,
+      month,
+      name,
+      category: draftCategory,
+      quantity: qty,
+      unitPrice: Math.round((amount / qty) * 1000) / 1000,
+      amount: Math.round(amount * 1000) / 1000,
+      currency: activeCurrency,
+      date: draftDate || `${month}-01`,
+      merchant: draftMerchant.trim(),
+      status: draftStatus,
+      source: editingId ? store.items.find((i) => i.id === editingId)?.source || 'manual' : 'manual',
+      notes: draftNotes.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    persistStore((prev) => ({
+      ...prev,
+      items: editingId
+        ? prev.items.map((item) => (item.id === editingId ? record : item))
+        : [record, ...prev.items],
+    }));
+
+    setModalOpen(false);
+    setNotice(editingId ? t('تم تحديث البند بنجاح.', 'Item updated.') : t('تمت إضافة البند إلى مصاريف البيت.', 'Item added to household expenses.'));
+  };
+
+  const toggleItemStatus = (id: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: item.status === 'paid' ? 'planned' : 'paid',
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    }));
+  };
+
+  const deleteItem = (id: string) => {
+    recordDeletedIds([id]);
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== id),
+    }));
+    setNotice(t('تم حذف البند.', 'Item deleted.'));
+  };
+
+  const copyFromPreviousMonth = () => {
+    const prevMonth = shiftYearMonth(month, -1);
+    const prevItems = store.items.filter((item) => item.month === prevMonth);
+    if (!prevItems.length) {
+      setNotice(t('لا توجد بنود في الشهر السابق لنسخها.', 'No items in the previous month to copy.'));
+      return;
+    }
+    const existingKeys = new Set(monthItems.map((i) => `${i.name.trim().toLowerCase()}|${i.category}`));
+    const toAdd: HouseholdExpenseItem[] = prevItems
+      .filter((item) => !existingKeys.has(`${item.name.trim().toLowerCase()}|${item.category}`))
+      .map((item, idx) => ({
+        ...item,
+        id: `hh-copy-${Date.now()}-${idx}`,
+        month,
+        date: `${month}-${(item.date || '2026-01-05').slice(8, 10)}`,
+        status: 'planned',
+        updatedAt: new Date().toISOString(),
+      }));
+
+    if (!toAdd.length) {
+      setNotice(t('جميع بنود الشهر السابق مضافة بالفعل في هذا الشهر.', 'Previous month items are already added.'));
+      return;
+    }
+    persistStore((prev) => ({ ...prev, items: [...toAdd, ...prev.items] }));
+    setNotice(t(`تم نسخ ${toAdd.length} بند من الشهر السابق بحالة "متوقع".`, `Copied ${toAdd.length} items from previous month.`));
+  };
+
+  // Receipt scanning handler
+  const openReceiptScanner = () => {
+    setScanError('');
+    setScanFileName('');
+    setScanPreviewUrl(null);
+    setScanMerchant('');
+    setScanDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
+    setScanCurrency(activeCurrency);
+    setScanItems([]);
+    setScannerOpen(true);
+  };
+
+  const handleReceiptFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setScanError('');
+    setScanFileName(file.name);
+    setScanning(true);
+    setScanItems([]);
+
+    try {
+      const payload = await fileToBase64Payload(file);
+      if (!payload.dataBase64 || payload.dataBase64.length < 32) {
+        throw new Error(
+          t(
+            'تعذر قراءة الملف المرفق أو أنه فارغ. جرّب اختيار ملف أو صورة أخرى.',
+            'Could not read the selected file or it is empty. Please try another file.',
+          ),
+        );
+      }
+      if (payload.dataBase64.length > 14_000_000) {
+        throw new Error(
+          t(
+            'حجم الفاتورة كبير جداً (الحد الأقصى ~10 ميجابايت). يرجى تصغير حجم الملف أو تصوير الفاتورة مباشرة.',
+            'The receipt file is too large (max ~10 MB). Please reduce its size and try again.',
+          ),
+        );
+      }
+
+      setScanPreviewUrl(payload.previewUrl || null);
+
+      const requestBody = {
+        mimeType: payload.mimeType,
+        dataBase64: payload.dataBase64,
+        defaultCurrency: activeCurrency,
+      };
+
+      const genericReadError = t(
+        'تعذر قراءة الفاتورة حالياً. تأكد من وضوح الملف وحاول مجدداً.',
+        'Could not read the receipt. Please try a clearer image or PDF.',
+      );
+
+      const parseViaHttpApi = async (accessToken?: string) => {
+        const publicBase = Capacitor.isNativePlatform()
+          ? (((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app').replace(/\/+$/, ''))
+          : '';
+        const endpoint = `${publicBase}/api/parse-receipt`;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (accessToken) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(requestBody),
+        });
+        const responseData = (await response.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
+        if (!response.ok) {
+          const serverMsg =
+            typeof responseData?.error === 'string' && responseData.error.trim()
+              ? responseData.error.trim()
+              : typeof responseData?.message === 'string' && responseData.message.trim()
+                ? responseData.message.trim()
+                : genericReadError;
+          throw new Error(serverMsg);
+        }
+        return responseData;
+      };
+
+      let data: unknown;
+
+      if (isSupabaseConfigured) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData.session) {
+          throw new Error(t('انتهت جلسة الدخول. سجّل الدخول مرة أخرى.', 'Your session expired. Please sign in again.'));
+        }
+
+        const { data: fnData, error: fnError } = await supabase.functions.invoke('parse-receipt', {
+          body: requestBody,
+        });
+
+        if (fnError) {
+          const errDetails = await extractSupabaseFunctionError(fnError, genericReadError);
+          if (errDetails.isFetchOrNotFound) {
+            throw new Error(
+              t(
+                'تعذر الاتصال بخدمة قراءة الفواتير. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
+                'Could not connect to the receipt-reading service. Check your internet connection and try again.',
+              ),
+            );
+          }
+          throw new Error(errDetails.message);
+        } else {
+          data = fnData;
+        }
+      } else {
+        data = await parseViaHttpApi();
+      }
+
+      const normalized = normalizeParsedReceipt(data, activeCurrency);
+      if (!normalized.items.length) {
+        throw new Error(
+          t(
+            'لم يتم العثور على بنود واضحة داخل الفاتورة. جرّب تصوير الفاتورة بإضاءة أوضح أو إضافة البنود يدوياً.',
+            'No clear line items were detected on this receipt. Try a clearer photo or add items manually.',
+          ),
+        );
+      }
+
+      setScanMerchant(normalized.merchant);
+      if (normalized.date) setScanDate(normalized.date);
+      setScanCurrency(normalized.currency || activeCurrency);
+      setScanItems(
+        normalized.items.map((item, idx) => ({
+          ...item,
+          id: `scan-${Date.now()}-${idx}`,
+          selected: true,
+        })),
+      );
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : t('حدث خطأ أثناء قراءة الفاتورة.', 'An error occurred while reading the receipt.'),
+      );
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const updateScanItem = (id: string, patch: Partial<ReviewReceiptItem>) => {
+    setScanItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const addBlankScanItem = () => {
+    setScanItems((prev) => [
+      ...prev,
+      {
+        id: `scan-manual-${Date.now()}`,
+        name: '',
+        category: 'groceries',
+        quantity: 1,
+        unitPrice: 0,
+        totalPrice: 0,
+        selected: true,
+      },
+    ]);
+  };
+
+  const commitScannedItems = () => {
+    const selected = scanItems.filter((item) => item.selected && item.name.trim() && item.totalPrice > 0);
+    if (!selected.length) {
+      setScanError(t('اختر بنداً واحداً على الأقل بمبلغ صحيح قبل الحفظ.', 'Select at least one valid item to save.'));
+      return;
+    }
+
+    const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(scanDate) ? scanDate : `${month}-05`;
+    const targetMonth = effectiveDate.slice(0, 7);
+    const nowIso = new Date().toISOString();
+
+    const newRecords: HouseholdExpenseItem[] = selected.map((item, idx) => ({
+      id: `hh-rcpt-${Date.now()}-${idx}`,
+      month: targetMonth,
+      name: item.name.trim(),
+      category: item.category,
+      quantity: item.quantity > 0 ? item.quantity : 1,
+      unitPrice: item.unitPrice > 0 ? item.unitPrice : item.totalPrice,
+      amount: Math.round(item.totalPrice * 1000) / 1000,
+      currency: scanCurrency || activeCurrency,
+      date: effectiveDate,
+      merchant: scanMerchant.trim(),
+      status: 'paid',
+      source: 'receipt',
+      notes: scanFileName ? `${t('فاتورة:', 'Receipt:')} ${scanFileName}` : '',
+      updatedAt: nowIso,
+    }));
+
+    persistStore((prev) => ({
+      ...prev,
+      items: [...newRecords, ...prev.items],
+    }));
+
+    if (targetMonth !== month) setMonth(targetMonth);
+    setScannerOpen(false);
+    setNotice(
+      t(
+        `تمت إضافة ${newRecords.length} بند من الفاتورة بنجاح${scanMerchant ? ` (${scanMerchant})` : ''}.`,
+        `Saved ${newRecords.length} receipt items${scanMerchant ? ` from ${scanMerchant}` : ''}.`,
+      ),
+    );
+  };
+
+  const existingMerchants = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const item of store.items) {
+      const m = (item.merchant || '').trim();
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      list.push(m);
+    }
+    return list;
+  }, [store.items]);
+
+  const openRenameGroupModal = (group: {
+    key: string;
+    kind: HouseholdGroupKind;
+    items: HouseholdExpenseItem[];
+    title: string;
+  }) => {
+    setEditingGroup({
+      key: group.key,
+      kind: group.kind,
+      itemIds: group.items.map((item) => item.id),
+      title: group.title,
+    });
+    setGroupTitleDraft(group.title);
+  };
+
+  const saveRenamedGroup = (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingGroup) return;
+    const trimmed = groupTitleDraft.trim();
+    if (!trimmed) {
+      setNotice(t('أدخل اسم عنوان المجموعة أولاً.', 'Enter a group header title first.'));
+      return;
+    }
+
+    let resolvedNewKey = editingGroup.key;
+    persistStore((prev) => {
+      const nowIso = new Date().toISOString();
+      const result = renameHouseholdGroup({
+        allItems: prev.items,
+        groupItemIds: editingGroup.itemIds,
+        oldGroupKey: editingGroup.key,
+        kind: editingGroup.kind,
+        newTitle: trimmed,
+        groupHeaders: prev.groupHeaders,
+      });
+      resolvedNewKey = result.newGroupKey;
+      const nextGroupHeadersUpdatedAt: Record<string, string> = { ...(prev.groupHeadersUpdatedAt ?? {}) };
+      if (resolvedNewKey !== editingGroup.key) {
+        delete nextGroupHeadersUpdatedAt[editingGroup.key];
+      }
+      nextGroupHeadersUpdatedAt[resolvedNewKey] = nowIso;
+      return {
+        ...prev,
+        items: result.items.map((item) =>
+          editingGroup.itemIds.includes(item.id) ? { ...item, updatedAt: nowIso } : item,
+        ),
+        groupHeaders: result.groupHeaders,
+        groupHeadersUpdatedAt: nextGroupHeadersUpdatedAt,
+      };
+    });
+
+    if (resolvedNewKey !== editingGroup.key) {
+      setExpandedReceiptGroups((prev) => {
+        if (!prev.has(editingGroup.key)) return prev;
+        const next = new Set(prev);
+        next.delete(editingGroup.key);
+        next.add(resolvedNewKey);
+        return next;
+      });
+    }
+
+    setEditingGroup(null);
+    setNotice(t(`تم تغيير عنوان المجموعة إلى "${trimmed}".`, `Group header renamed to "${trimmed}".`));
+  };
+
+  const toggleGroupExpanded = (groupKey: string) => {
+    setExpandedReceiptGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
+  const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
+    const isPaid = item.status === 'paid';
+    return (
+      <tr key={item.id} className="sp-row-expense-item">
+        <th scope="row" className="sp-sticky-col">
+          <div className="tr-item-title-cell">
+            <strong>{item.name}</strong>
+            {(item.merchant || item.notes) && <small>{[item.merchant, item.notes].filter(Boolean).join(' · ')}</small>}
+          </div>
+        </th>
+        <td>{getCategoryLabel(item.category)}</td>
+        <td dir="ltr">{item.quantity || 1}</td>
+        <td dir="ltr">{item.date || '—'}</td>
+        <td className="is-expense sp-tap-cell">
+          <button type="button" className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')} onClick={() => toggleItemStatus(item.id)} aria-pressed={isPaid}>
+            <span className="sp-cell-val" dir="ltr">{formatAmt(item.amount, item.currency)} {item.currency}</span>
+            <span className="sp-cell-state">{isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}</span>
+          </button>
+        </td>
+        <td>
+          <div className="tr-row-actions">
+            <button type="button" className="tr-icon-btn" onClick={() => openEditModal(item)} aria-label={t('تعديل', 'Edit')}><Pencil size={15} /></button>
+            <button type="button" className="tr-icon-btn is-danger" onClick={() => deleteItem(item.id)} aria-label={t('حذف', 'Delete')}><Trash2 size={15} /></button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const exportPdf = async () => {
+    const summaryMetrics: StyledPdfSummaryMetric[] = [
+      { label: t('ميزانية البيت الشهرية', 'Monthly budget'), value: `${formatAmt(kpis.budget, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
+      { label: t('إجمالي المصروف الفعلي', 'Total spent'), value: `${formatAmt(kpis.totalPaid, activeCurrency)} ${activeCurrency}`, tone: 'ink' },
+      { label: t('مصاريف السيارة والوقود', 'Car & fuel'), value: `${formatAmt(kpis.carTotal, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
+      { label: t('المتبقي من الميزانية', 'Remaining'), value: `${formatAmt(kpis.remaining, activeCurrency)} ${activeCurrency}`, tone: kpis.remaining >= 0 ? 'green' : 'red' },
+    ];
+    const headers = [
+      t('البند', 'Item'),
+      t('التصنيف', 'Category'),
+      t('المتجر / الجهة', 'Merchant'),
+      t('الكمية', 'Qty'),
+      t('التاريخ', 'Date'),
+      t('المبلغ', 'Amount'),
+      t('الحالة', 'Status'),
+    ];
+    const rows: StyledPdfTableRow[] = monthItems.map((item) => ({
+      cells: [
+        item.name,
+        getCategoryLabel(item.category),
+        item.merchant || '—',
+        String(item.quantity || 1),
+        item.date || '—',
+        `${formatAmt(item.amount, item.currency)} ${item.currency}`,
+        item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
+      ],
+    }));
+    rows.push({
+      kind: 'total',
+      cells: [
+        t('الإجمالي الشهري', 'Monthly total'),
+        `${monthItems.length}`,
+        '—',
+        '—',
+        '—',
+        `${formatAmt(kpis.totalLogged, activeCurrency)} ${activeCurrency}`,
+        `${kpis.usedPct}%`,
+      ],
+    });
+    try {
+      const blob = await buildStyledTablePdfBlob({
+        title: t('تقرير مصاريف البيت والسيارة', 'Household & Car Expenses Report'),
+        subtitle: formatMonthLabel(month),
+        summaryMetrics,
+        headers,
+        rows,
+        statusColIndex: 6,
+        rtl,
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `household-expenses-${month}.pdf`,
+        t('تقرير مصاريف البيت والسيارة (PDF)', 'Household & Car Expenses PDF'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف PDF حالياً. حاول مرة أخرى.', 'Could not export PDF right now. Please try again.'));
+    }
+  };
+
+  const exportExcel = async () => {
+    try {
+      const blob = await buildStyledSheetsExcelBlob({
+        rtl,
+        sheets: [
+          {
+            name: t('مصاريف البيت', 'Household'),
+            title: t('جدول مصاريف البيت والسيارة', 'Household & Car Expenses'),
+            subtitle: formatMonthLabel(month),
+            headers: [
+              t('البند', 'Item'),
+              t('التصنيف', 'Category'),
+              t('المتجر / المحطة', 'Merchant'),
+              t('الكمية', 'Qty'),
+              t('التاريخ', 'Date'),
+              t('المبلغ', 'Amount'),
+              t('العملة', 'Currency'),
+              t('الحالة', 'Status'),
+              t('المصدر', 'Source'),
+            ],
+            rows: monthItems.map((item) => [
+              item.name,
+              getCategoryLabel(item.category),
+              item.merchant || '—',
+              item.quantity || 1,
+              item.date || '—',
+              item.amount,
+              item.currency,
+              item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
+              item.source === 'receipt' ? t('فاتورة ممسوحة', 'Scanned receipt') : t('يدوي', 'Manual'),
+            ]),
+            totalsRow: [
+              t('الإجمالي', 'Total'),
+              '',
+              '',
+              '',
+              '',
+              Math.round(kpis.totalLogged * 1000) / 1000,
+              activeCurrency,
+              `${kpis.usedPct}%`,
+              '',
+            ],
+            statusColIndex: 7,
+          },
+        ],
+      });
+      await shareOrDownloadBlob(
+        blob,
+        `household-expenses-${month}.xlsx`,
+        t('جدول مصاريف البيت والسيارة (Excel)', 'Household & Car Expenses Excel'),
+      );
+    } catch {
+      setNotice(t('تعذر تصدير ملف Excel حالياً. حاول مرة أخرى.', 'Could not export Excel right now. Please try again.'));
+    }
+  };
+
+  const scanSelectedTotal = useMemo(
+    () => scanItems.filter((i) => i.selected).reduce((sum, i) => sum + (Number(i.totalPrice) || 0), 0),
+    [scanItems],
+  );
+
+  return (
+    <section className="aw-workspace aw-salary sp-salary-screen tr-tracker-screen" dir={rtl ? 'rtl' : 'ltr'}>
+      <header className="sp-hero">
+        <div className="sp-hero-copy">
+          <span className="sp-hero-eyebrow">{t('ميزانية المنزل والسيارة', 'HOUSEHOLD & CAR BUDGET')}</span>
+          <div className="sp-hero-title-row">
+            <span className="sp-hero-icon" aria-hidden="true">
+              <Home size={20} strokeWidth={2.1} />
+            </span>
+            <h1>{t('مصاريف البيت والسيارة', 'Household & Car')}</h1>
+          </div>
+          <p>
+            {t(
+              'تابع مصروف البيت ومصاريف السيارة الشهرية بنداً ببند، أو صوّر أي فاتورة أو ارفع PDF ليقوم النظام بقراءتها وتبنيدها تلقائياً.',
+              'Track household groceries and monthly car expenses item by item, or scan any photo/PDF receipt for automatic itemization.',
+            )}
+          </p>
+        </div>
+        <div className="tr-hero-actions">
+          <button type="button" className="sp-hero-cta" onClick={openReceiptScanner}>
+            <Camera size={18} strokeWidth={2.2} />
+            <span>{t('مسح فاتورة (كاميرا / PDF)', 'Scan receipt (Camera / PDF)')}</span>
+          </button>
+          <button type="button" className="tr-secondary-cta" onClick={() => openAddModal()}>
+            <CirclePlus size={16} />
+            <span>{t('إضافة بند يدوي', 'Add manual item')}</span>
+          </button>
+          <button type="button" className="tr-secondary-cta" onClick={openBudgetEditor}>
+            <Pencil size={15} />
+            <span>{t('تعديل الميزانية', 'Edit budget')}</span>
+          </button>
+        </div>
+      </header>
+
+      {notice && (
+        <p className="aw-notice" role="status">
+          {notice}
+        </p>
+      )}
+
+      {/* Month navigator card */}
+      <div className="sp-month-card">
+        <div className="sp-month-top">
+          <div className="sp-month-controls">
+            <button
+              type="button"
+              className="sp-month-arrow"
+              onClick={() => setMonth((m) => shiftYearMonth(m, -1))}
+              aria-label={t('الشهر السابق', 'Previous month')}
+            >
+              <ChevronRight size={18} />
+            </button>
+            <div className="sp-month-center">
+              <span className="sp-month-title">{formatMonthLabel(month)}</span>
+              <span className="sp-month-sub">
+                {monthItems.length} {t('بند مسجل', 'logged items')}
+                {kpis.receiptCount > 0 ? ` · ${kpis.receiptCount} ${t('من الفواتير', 'from receipts')}` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="sp-month-arrow"
+              onClick={() => setMonth((m) => shiftYearMonth(m, 1))}
+              aria-label={t('الشهر التالي', 'Next month')}
+            >
+              <ChevronLeft size={18} />
+            </button>
+          </div>
+          <div className="tr-month-right-tools">
+            <button type="button" className="tr-copy-btn" onClick={copyFromPreviousMonth}>
+              <Copy size={14} />
+              <span>{t('نسخ الشهر السابق', 'Copy prev month')}</span>
+            </button>
+          </div>
+        </div>
+        {detectedBudget.matchedTitles.length > 0 && isUsingSalaryAutoBudget && (
+          <p className="tr-autodetect-hint">
+            {t(
+              `ميزانية الشهر مرتبطة بالمبلغ المخطط في جدول الراتب (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD). تسجيل المصروفات الفعلية لا يغيّر الميزانية.`,
+              `Monthly budget is linked to the planned Salary Plan amount (${formatAmt(detectedBudget.totalBudget, 'KWD')} KWD). Recording actual expenses does not change the budget.`,
+            )}
+          </p>
+        )}
+        {detectedBudget.matchedTitles.length === 0 && isUsingSalaryAutoBudget && detectedBudget.candidates.length > 0 && (
+          <p className="tr-autodetect-hint">
+            {t(
+              'لم يتم العثور على بند باسم "مصروفات البيت" في جدول الراتب لهذا الشهر. اضغط "تعديل الميزانية" لاختيار البند المرتبط من جدول الراتب.',
+              'No "Household expenses" row was auto-matched in this month’s Salary Plan. Open "Edit budget" to link the matching Salary Plan row.',
+            )}
+          </p>
+        )}
+      </div>
+
+      {/* 2x2 KPI Grid */}
+      <div className="sp-kpi-grid">
+        <article className="sp-kpi-card">
+          <div className="sp-kpi-head">
+            <span className="sp-kpi-label">{t('ميزانية البيت الشهرية', 'Monthly budget')}</span>
+            <span className="sp-kpi-currency">{activeCurrency}</span>
+          </div>
+          <strong className="sp-kpi-value">{formatAmt(kpis.budget, activeCurrency)}</strong>
+          <span className="sp-kpi-sub">
+            {isUsingSalaryAutoBudget && detectedBudget.matchedTitles.length > 0
+              ? t(
+                  `${detectedBudget.usingActual ? 'فعلي من جدول الراتب' : 'متوقع من جدول الراتب'} · المصروف ${kpis.usedPct}%`,
+                  `${detectedBudget.usingActual ? 'Actual · Salary Plan' : 'Expected · Salary Plan'} · ${kpis.usedPct}% spent`,
+                )
+              : t(`المصروف منه ${kpis.usedPct}%`, `${kpis.usedPct}% spent`)}
+          </span>
+        </article>
+
+        <article className="sp-kpi-card">
+          <div className="sp-kpi-head">
+            <span className="sp-kpi-label">{t('إجمالي المصروف الفعلي', 'Total spent')}</span>
+            <span className="sp-kpi-currency">{activeCurrency}</span>
+          </div>
+          <strong className="sp-kpi-value">{formatAmt(kpis.totalPaid, activeCurrency)}</strong>
+          <span className="sp-kpi-sub">
+            {t('مصاريف البيت:', 'Home:')} {formatAmt(kpis.homeOnlyTotal, activeCurrency)}
+          </span>
+        </article>
+
+        <article className="sp-kpi-card tr-car-kpi-card">
+          <div className="sp-kpi-head">
+            <span className="sp-kpi-label">
+              <Car size={15} style={{ display: 'inline', verticalAlign: '-2px', marginInlineEnd: 5 }} />
+              {t('مصاريف السيارة الشهرية', 'Monthly car expenses')}
+            </span>
+            <span className="sp-kpi-currency">{activeCurrency}</span>
+          </div>
+          <strong className="sp-kpi-value">{formatAmt(kpis.carTotal, activeCurrency)}</strong>
+          <span className="sp-kpi-sub">
+            {kpis.carCount} {t('حركة (بنزين / صيانة / غسيل)', 'entries (fuel / service)')}
+          </span>
+        </article>
+
+        <article className={'sp-kpi-card ' + (kpis.remaining >= 0 ? 'is-net-good' : 'is-net-bad')}>
+          <div className="sp-kpi-head">
+            <span className="sp-kpi-label">{t('المتبقي من الميزانية', 'Remaining budget')}</span>
+            <span className="sp-kpi-currency">{activeCurrency}</span>
+          </div>
+          <strong className={'sp-kpi-value ' + (kpis.remaining >= 0 ? 'is-good' : 'is-bad')}>
+            {formatAmt(kpis.remaining, activeCurrency)}
+          </strong>
+          <span className="sp-kpi-sub">
+            {kpis.remaining >= 0 ? t('ضمن الميزانية المحددة', 'Within budget') : t('تجاوز الميزانية', 'Over budget')}
+          </span>
+        </article>
+      </div>
+
+      {/* Category Breakdown & Filter Card */}
+      <article className="sp-cashflow-card">
+        <div className="sp-cashflow-head">
+          <div>
+            <h2>{t('توزيع المصروفات حسب الفئة', 'Spending by category')}</h2>
+            <p className="sp-cashflow-sub">
+              {t(
+                'اضغط على أي فئة (مثل التموين أو السيارة) لتصفية الجدول أدناه ومعرفة مصروفها الشهري.',
+                'Tap any category (such as groceries or car) to filter the table below.',
+              )}
+            </p>
+          </div>
+          <strong className="tr-pct-readout">{kpis.usedPct}%</strong>
+        </div>
+        <div className="tr-progress-track" role="progressbar" aria-valuenow={kpis.usedPct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="tr-progress-fill" style={{ width: `${Math.min(100, kpis.usedPct)}%` }} />
+        </div>
+        <div className="tr-cat-header-bar">
+          <span className="tr-cat-header-title">{t('تصنيفات مصاريف البيت', 'Expense categories')}</span>
+          <button
+            type="button"
+            className="tr-cat-add-btn"
+            onClick={() => {
+              setAddingCategoryInCard((v) => !v);
+              setNewCategoryDraft('');
+            }}
+          >
+            <FolderPlus size={14} />
+            <span>{t('إضافة تصنيف جديد', 'Add category')}</span>
+          </button>
+        </div>
+
+        {addingCategoryInCard && (
+          <form
+            className="tr-cat-add-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddCustomCategory(newCategoryDraft, false);
+            }}
+          >
+            <input
+              type="text"
+              value={newCategoryDraft}
+              onChange={(e) => setNewCategoryDraft(e.target.value)}
+              placeholder={t('اسم التصنيف الجديد (مثال: مطاعم، ألعاب أطفال، اشتراكات...)', 'New category name...')}
+              autoFocus
+            />
+            <button type="submit" className="aw-primary">
+              <Check size={14} />
+              <span>{t('إضافة', 'Add')}</span>
+            </button>
+            <button
+              type="button"
+              className="aw-secondary"
+              onClick={() => {
+                setAddingCategoryInCard(false);
+                setNewCategoryDraft('');
+              }}
+              aria-label={t('إغلاق', 'Close')}
+            >
+              <X size={14} />
+            </button>
+          </form>
+        )}
+
+        <div className="tr-cat-summary-grid">
+          <button
+            type="button"
+            className={'tr-cat-summary-item' + (categoryFilter === 'all' ? ' is-active' : '')}
+            onClick={() => setCategoryFilter('all')}
+          >
+            <span>{t('الكل (البيت + السيارة)', 'All (Home + Car)')}</span>
+            <strong>{formatAmt(kpis.totalLogged, activeCurrency)} {activeCurrency}</strong>
+          </button>
+          {categoryBreakdown
+            .filter((cat) => cat.isCustom || cat.count > 0 || cat.id === 'car' || cat.id === 'groceries')
+            .map((cat) => (
+              <div
+                key={cat.id}
+                className={'tr-cat-summary-card' + (categoryFilter === cat.id ? ' is-active' : '')}
+              >
+                <button
+                  type="button"
+                  className="tr-cat-summary-main"
+                  onClick={() => setCategoryFilter((prev) => (prev === cat.id ? 'all' : cat.id))}
+                >
+                  <span>{rtl ? cat.ar : cat.en}</span>
+                  <strong>{formatAmt(cat.total, activeCurrency)} {activeCurrency}</strong>
+                </button>
+                {cat.isCustom && (
+                  <button
+                    type="button"
+                    className="tr-cat-del-btn"
+                    title={t('حذف هذا التصنيف المخصص', 'Delete custom category')}
+                    aria-label={t('حذف التصنيف', 'Delete category')}
+                    onClick={() => handleDeleteCustomCategory(cat.id)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+        </div>
+      </article>
+
+      {/* Quick add chips */}
+      <div className="tr-quick-chips" aria-label={t('إضافة سريعة', 'Quick add')}>
+        <span className="tr-quick-label">{t('إضافة سريعة:', 'Quick add:')}</span>
+        {QUICK_ITEMS.map((item) => (
+          <button
+            key={item.ar}
+            type="button"
+            className="tr-quick-chip"
+            onClick={() => openAddModal(item.ar, item.category)}
+          >
+            + {item.ar}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Salary-style Itemized Table */}
+      <section className="sp-budget-section" aria-label={t('جدول بنود مصاريف البيت والسيارة', 'Household & car itemized table')}>
+        <div className="sp-budget-head">
+          <div className="sp-budget-title-group">
+            <span className="sp-budget-kicker">{t('تفاصيل المشتريات والسيارة', 'ITEMIZED TRACKING')}</span>
+            <h2>{t('جدول مصاريف البيت والسيارة', 'Household & Car Ledger')}</h2>
+            <span className="sp-budget-brand">
+              {formatMonthLabel(month)}
+              {categoryFilter !== 'all' ? ` · ${getCategoryLabel(categoryFilter)}` : ''}
+            </span>
+          </div>
+          <div className="sp-budget-tools">
+            <div className="sp-budget-exports">
+              <button type="button" className="sp-export-btn" onClick={() => void exportPdf()}>
+                <FileText size={14} />
+                <span>PDF</span>
+              </button>
+              <button type="button" className="sp-export-btn" onClick={() => void exportExcel()}>
+                <Download size={14} />
+                <span>Excel</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {visibleItems.length === 0 ? (
+          <div className="tr-empty-state">
+            <h3>{t('لا توجد بنود مسجلة في هذا العرض', 'No items recorded in this view')}</h3>
+            <p>
+              {t(
+                'صوّر فاتورة الجمعية أو محطة الوقود أو ارفع ملف PDF ليقرأ النظام كل صنف (زيت، سكر، بنزين...) تلقائياً، أو أضف البند يدوياً.',
+                'Snap a supermarket or fuel receipt photo, upload a PDF, or add an item manually.',
+              )}
+            </p>
+            <div className="tr-empty-actions">
+              <button type="button" className="aw-primary" onClick={openReceiptScanner}>
+                <Camera size={16} />
+                <span>{t('مسح فاتورة (كاميرا / PDF)', 'Scan receipt (Camera / PDF)')}</span>
+              </button>
+              <button type="button" className="aw-secondary" onClick={() => openAddModal()}>
+                <CirclePlus size={16} />
+                <span>{t('إضافة بند يدوي', 'Add manually')}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="sp-table-frame">
+            <div className="sp-table-wrap tr-household-table-scroll">
+              <table className="sp-table tr-sheet-table">
+                <thead>
+                  <tr>
+                    <th className="sp-sticky-col">{t('الصنف / البند', 'Item')}</th>
+                    <th>{t('التصنيف', 'Category')}</th>
+                    <th>{t('الكمية', 'Qty')}</th>
+                    <th>{t('التاريخ', 'Date')}</th>
+                    <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
+                    <th>{t('إجراء', 'Actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buildHouseholdDisplayRows(visibleItems, {
+                    rtl,
+                    groupHeaders: store.groupHeaders,
+                  }).map((row) => {
+                    if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
+                    const expanded = expandedReceiptGroups.has(row.key);
+                    const total = row.items.reduce(
+                      (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
+                      0,
+                    );
+                    const isReceiptGroup = row.kind === 'receipt';
+                    return (
+                      <Fragment key={row.key}>
+                        <tr className="tr-receipt-group-row">
+                          <th scope="row" className="sp-sticky-col">
+                            <div className="tr-receipt-group-bar">
+                              <button
+                                type="button"
+                                className="tr-receipt-group-toggle"
+                                onClick={() => toggleGroupExpanded(row.key)}
+                                aria-expanded={expanded}
+                              >
+                                {isReceiptGroup ? <Receipt size={16} /> : <FolderOpen size={16} />}
+                                <span className="tr-receipt-group-meta">
+                                  <strong>{row.title}</strong>
+                                  <small>
+                                    {row.dateLabel} · {row.items.length} {t('صنف', 'items')}
+                                  </small>
+                                </span>
+                                <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-receipt-group-edit-btn"
+                                onClick={() => openRenameGroupModal(row)}
+                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
+                                title={t('تعديل عنوان المجموعة', 'Rename group header')}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                            </div>
+                          </th>
+                          <td>{isReceiptGroup ? t('فاتورة', 'Receipt') : t('مجموعة', 'Group')}</td>
+                          <td>
+                            {row.items.length} {t('صنف', 'items')}
+                          </td>
+                          <td dir="ltr">{row.dateLabel}</td>
+                          <td dir="ltr" className="tr-receipt-group-total">
+                            {formatAmt(total, activeCurrency)} {activeCurrency}
+                          </td>
+                          <td>
+                            <div className="tr-row-actions">
+                              <button
+                                type="button"
+                                className="tr-icon-btn"
+                                onClick={() => openRenameGroupModal(row)}
+                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-icon-btn"
+                                onClick={() => toggleGroupExpanded(row.key)}
+                                aria-label={expanded ? t('طي المجموعة', 'Collapse group') : t('فتح المجموعة', 'Expand group')}
+                              >
+                                {expanded ? '−' : '+'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                      </Fragment>
+                    );
+                  })}
+                  <tr className="sp-row-net-total">
+                    <th scope="row" className="sp-sticky-col">
+                      {t('إجمالي البنود المعروضة', 'Total shown')}
+                    </th>
+                    <td>{visibleItems.length} {t('بند', 'items')}</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td dir="ltr">
+                      {formatAmt(
+                        visibleItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0),
+                        activeCurrency,
+                      )}{' '}
+                      {activeCurrency}
+                    </td>
+                    <td>{kpis.usedPct}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        <p className="sp-budget-note">
+          {t(
+            'اضغط ضغطة واحدة على خلية المبلغ لتأكيد الدفع أو تغييره إلى متوقع. يمكنك مسح فواتير الجمعية والسوبر ماركت والبنزين بالكاميرا أو PDF.',
+            'Tap any amount cell once to toggle paid status. Scan grocery, market, or fuel receipts via camera or PDF.',
+          )}
+        </p>
+      </section>
+
+      {/* Edit Budget Modal */}
+      {editingBudget && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditingBudget(false);
+          }}
+        >
+          <form className="aw-modal" onSubmit={saveBudget} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('ميزانية الشهر', 'MONTHLY BUDGET')}</span>
+                <h2>{t('ميزانية مصاريف البيت والسيارة · ', 'Household budget · ')}{formatMonthLabel(month)}</h2>
+              </div>
+              <button type="button" onClick={() => setEditingBudget(false)} aria-label={t('إغلاق', 'Close')}>
+                <X size={20} />
+              </button>
+            </header>
+            {detectedBudget.candidates.length > 0 && (
+              <div className="tr-salary-link-box">
+                <span className="tr-salary-link-title">
+                  {t('البنود المسحوبة تلقائياً من جدول الراتب لهذا الشهر:', 'Linked Salary Plan rows for this month:')}
+                </span>
+                <div className="tr-salary-link-list">
+                  {detectedBudget.candidates.map((cand) => {
+                    const checked = linkedIdsDraft.includes(cand.id);
+                    return (
+                      <label key={cand.id} className={'tr-salary-link-option' + (checked ? ' is-checked' : '')}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleLinkedSalaryCandidate(cand.id)}
+                        />
+                        <span className="tr-salary-link-name">
+                          {cand.title}{' '}
+                          <small>
+                            ({cand.usingActual ? t('فعلي', 'Actual') : t('متوقع', 'Expected')})
+                          </small>
+                        </span>
+                        <strong dir="ltr">{formatAmt(cand.amountKwd, 'KWD')} KWD</strong>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="aw-form-grid">
+              <label>
+                {t('إجمالي ميزانية البيت (شاملة السيارة)', 'Total monthly budget (incl. car)')}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={budgetAmountDraft}
+                  onChange={(e) => setBudgetAmountDraft(e.target.value)}
+                  placeholder="250"
+                />
+              </label>
+              <label>
+                {t('العملة', 'Currency')}
+                <select value={budgetCurrencyDraft} onChange={(e) => setBudgetCurrencyDraft(e.target.value)}>
+                  <option value="KWD">KWD</option>
+                  <option value="EGP">EGP</option>
+                  <option value="SAR">SAR</option>
+                  <option value="AED">AED</option>
+                  <option value="USD">USD</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              {t('الحد الشهري المقترح لمصاريف السيارة (اختياري)', 'Target monthly car budget (optional)')}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={carBudgetDraft}
+                onChange={(e) => setCarBudgetDraft(e.target.value)}
+                placeholder="45"
+              />
+            </label>
+            <footer>
+              {!isUsingSalaryAutoBudget && detectedBudget.totalBudget > 0 && (
+                <button type="button" className="aw-secondary" onClick={syncBudgetFromSalaryPlan}>
+                  {t('سحب تلقائي من جدول الراتب', 'Auto-sync from Salary Plan')}
+                </button>
+              )}
+              <button type="button" className="aw-secondary" onClick={() => setEditingBudget(false)}>
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button type="submit" className="aw-primary">
+                <Check size={16} />
+                <span>{t('حفظ الميزانية', 'Save budget')}</span>
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
+
+      {/* Manual Item Add / Edit Modal */}
+      {modalOpen && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setModalOpen(false);
+          }}
+        >
+          <form className="aw-modal" onSubmit={saveManualItem} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('مصروف منزلي / سيارة', 'HOUSEHOLD / CAR ITEM')}</span>
+                <h2>{editingId ? t('تعديل البند', 'Edit item') : t('إضافة بند جديد', 'Add expense item')}</h2>
+              </div>
+              <button type="button" onClick={() => setModalOpen(false)} aria-label={t('إغلاق', 'Close')}>
+                <X size={20} />
+              </button>
+            </header>
+            <label>
+              {t('اسم الصنف / البند', 'Item name')}
+              <input
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                placeholder={t('مثال: زيت عافية 1.5 لتر، سكر، بنزين خصوصي...', 'e.g. Cooking oil, sugar, petrol...')}
+                autoFocus
+              />
+            </label>
+            <div className="aw-form-grid">
+              <label>
+                <span className="tr-modal-cat-label-row">
+                  <span>{t('التصنيف', 'Category')}</span>
+                  <button
+                    type="button"
+                    className="tr-cat-inline-link"
+                    onClick={() => {
+                      setAddingCategoryInModal((v) => !v);
+                      setNewCategoryDraft('');
+                    }}
+                  >
+                    + {t('تصنيف جديد', 'New category')}
+                  </button>
+                </span>
+                <select
+                  value={draftCategory}
+                  onChange={(e) => setDraftCategory(e.target.value)}
+                >
+                  {allCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {rtl ? (cat.examples ? `${cat.ar} (${cat.examples})` : cat.ar) : cat.en}
+                    </option>
+                  ))}
+                </select>
+                {addingCategoryInModal && (
+                  <div className="tr-cat-add-row is-compact">
+                    <input
+                      type="text"
+                      value={newCategoryDraft}
+                      onChange={(e) => setNewCategoryDraft(e.target.value)}
+                      placeholder={t('اسم التصنيف الجديد...', 'New category name...')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomCategory(newCategoryDraft, true);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="aw-primary"
+                      onClick={() => handleAddCustomCategory(newCategoryDraft, true)}
+                    >
+                      <Check size={14} />
+                    </button>
+                  </div>
+                )}
+              </label>
+              <label>
+                {t('الكمية', 'Quantity')}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={draftQuantity}
+                  onChange={(e) => setDraftQuantity(e.target.value)}
+                  placeholder="1"
+                />
+              </label>
+            </div>
+            <div className="aw-form-grid">
+              <label>
+                {t(`المبلغ الإجمالي (${activeCurrency})`, `Total amount (${activeCurrency})`)}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={draftAmount}
+                  onChange={(e) => setDraftAmount(e.target.value)}
+                  placeholder="0.000"
+                />
+              </label>
+              <label>
+                {t('المتجر / المجموعة (اختياري)', 'Store / group (optional)')}
+                <input
+                  list="household-merchant-suggestions"
+                  value={draftMerchant}
+                  onChange={(e) => setDraftMerchant(e.target.value)}
+                  placeholder={t('مثال: البقالة، الجمعية، لولو، محطة ألفا', 'e.g. Grocery, Co-op, Fuel station')}
+                />
+                <datalist id="household-merchant-suggestions">
+                  {existingMerchants.map((merchant) => (
+                    <option key={merchant} value={merchant} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+            <div className="aw-form-grid">
+              <label>
+                {t('التاريخ', 'Date')}
+                <input type="date" value={draftDate} onChange={(e) => setDraftDate(e.target.value)} />
+              </label>
+              <label>
+                {t('الحالة', 'Status')}
+                <select value={draftStatus} onChange={(e) => setDraftStatus(e.target.value as 'paid' | 'planned')}>
+                  <option value="paid">{t('مدفوع فعلياً', 'Paid')}</option>
+                  <option value="planned">{t('متوقع / مخطط', 'Planned')}</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              {t('ملاحظات (اختياري)', 'Notes (optional)')}
+              <input value={draftNotes} onChange={(e) => setDraftNotes(e.target.value)} />
+            </label>
+            <footer>
+              <button type="button" className="aw-secondary" onClick={() => setModalOpen(false)}>
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button type="submit" className="aw-primary">
+                <Check size={16} />
+                <span>{editingId ? t('حفظ التعديل', 'Save changes') : t('إضافة البند', 'Save item')}</span>
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
+
+      {/* Camera / PDF Receipt Scanner Modal */}
+      {scannerOpen && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !scanning) setScannerOpen(false);
+          }}
+        >
+          <section className="aw-modal tr-receipt-modal" role="dialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('قراءة وتبنيد الفواتير تلقائياً', 'SMART RECEIPT ITEMIZER')}</span>
+                <h2>{t('مسح فاتورة بالكاميرا أو PDF', 'Scan receipt (Camera or PDF)')}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !scanning && setScannerOpen(false)}
+                aria-label={t('إغلاق', 'Close')}
+              >
+                <X size={20} />
+              </button>
+            </header>
+
+            {nativeIosCameraReady && (
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleReceiptFileSelected(e)}
+              />
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,application/pdf,.pdf"
+              style={{ display: 'none' }}
+              onChange={(e) => void handleReceiptFileSelected(e)}
+            />
+
+            <div className="tr-scan-upload-grid">
+              <button
+                type="button"
+                className="tr-scan-source-btn is-primary"
+                disabled={scanning}
+                onClick={() => {
+                  if (nativeIosCameraReady && cameraInputRef.current) {
+                    cameraInputRef.current.click();
+                  } else {
+                    fileInputRef.current?.click();
+                  }
+                }}
+              >
+                <Camera size={22} />
+                <strong>
+                  {nativeIosCameraReady
+                    ? t('تصوير فاتورة بالكاميرا', 'Take receipt photo')
+                    : t('اختيار صورة فاتورة من الصور', 'Pick receipt photo')}
+                </strong>
+                <span>
+                  {nativeIosCameraReady
+                    ? t('فاتورة جمعية، سوبر ماركت، بنزين، صيانة', 'Supermarket, fuel, or service receipt')
+                    : t('آمن على النسخة المثبتة — صوّر الفاتورة ثم اخترها من المعرض', 'Safe on installed iOS build — pick from Photo Library')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="tr-scan-source-btn"
+                disabled={scanning}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={22} />
+                <strong>{t('اختيار صورة أو ملف PDF', 'Upload photo or PDF')}</strong>
+                <span>{t('يدعم JPG / PNG / WEBP / PDF', 'Supports JPG, PNG, WEBP, PDF')}</span>
+              </button>
+            </div>
+
+            {isNativeIos && !nativeIosCameraReady && (
+              <p className="aw-notice" style={{ marginTop: 10 }}>
+                {t(
+                  'ملاحظة: نسخة iOS المثبتة حالياً لا تحتوي على إذن الكاميرا المباشر، لذلك تم تحويل الزر لاختيار الصور بأمان لمنع إغلاق التطبيق. بعد تثبيت ملف IPA المحدّث سيعمل فتح الكاميرا مباشرة.',
+                  'Note: Your currently installed iOS IPA does not include the camera permission yet, so this button safely opens the photo/file picker to prevent a crash. Install the updated IPA to enable direct camera capture.',
+                )}
+              </p>
+            )}
+
+            {scanning && (
+              <div className="tr-scan-loading" role="status">
+                <Loader2 size={24} className="tr-spin" />
+                <div>
+                  <strong>{t('جاري قراءة الفاتورة وتبنيد الأصناف...', 'Reading receipt & itemizing lines...')}</strong>
+                  <p>{t('يتم استخراج كل بند (زيت، سكر، خضار، بنزين...) وتصنيفه تلقائياً.', 'Extracting every item, quantity, price, and category.')}</p>
+                </div>
+              </div>
+            )}
+
+            {scanError && (
+              <p className="aw-notice tr-scan-error" role="alert">
+                {scanError}
+              </p>
+            )}
+
+            {scanItems.length > 0 && !scanning && (
+              <div className="tr-scan-results">
+                <div className="tr-scan-meta-bar">
+                  {scanPreviewUrl && (
+                    <img src={scanPreviewUrl} alt={t('معاينة الفاتورة', 'Receipt preview')} className="tr-scan-thumb" />
+                  )}
+                  <div className="tr-scan-meta-fields">
+                    <label>
+                      {t('المتجر / المحطة', 'Merchant')}
+                      <input
+                        value={scanMerchant}
+                        onChange={(e) => setScanMerchant(e.target.value)}
+                        placeholder={t('اسم المتجر', 'Store name')}
+                      />
+                    </label>
+                    <label>
+                      {t('تاريخ الفاتورة', 'Receipt date')}
+                      <input type="date" value={scanDate} onChange={(e) => setScanDate(e.target.value)} />
+                    </label>
+                    <label>
+                      {t('العملة', 'Currency')}
+                      <select value={scanCurrency} onChange={(e) => setScanCurrency(e.target.value)}>
+                        <option value="KWD">KWD</option>
+                        <option value="EGP">EGP</option>
+                        <option value="SAR">SAR</option>
+                        <option value="AED">AED</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="tr-scan-items-head">
+                  <strong>
+                    <Sparkles size={15} />
+                    <span>
+                      {t(`تم استخراج ${scanItems.length} بند — راجع وعدّل قبل الحفظ`, `Extracted ${scanItems.length} items — review before saving`)}
+                    </span>
+                  </strong>
+                  <button type="button" className="tr-add-scan-row-btn" onClick={addBlankScanItem}>
+                    + {t('بند إضافي', 'Add line')}
+                  </button>
+                </div>
+
+                <div className="tr-scan-items-list">
+                  {scanItems.map((item) => (
+                    <div key={item.id} className={'tr-scan-item-row' + (item.selected ? '' : ' is-unchecked')}>
+                      <input
+                        type="checkbox"
+                        checked={item.selected}
+                        onChange={(e) => updateScanItem(item.id, { selected: e.target.checked })}
+                        aria-label={t('تضمين البند', 'Include item')}
+                      />
+                      <input
+                        className="tr-scan-name-input"
+                        value={item.name}
+                        onChange={(e) => updateScanItem(item.id, { name: e.target.value })}
+                        placeholder={t('اسم الصنف', 'Item name')}
+                      />
+                      <select
+                        className="tr-scan-cat-select"
+                        value={item.category}
+                        onChange={(e) => updateScanItem(item.id, { category: e.target.value })}
+                      >
+                        {allCategories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {rtl ? cat.ar : cat.en}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        className="tr-scan-qty-input"
+                        type="text"
+                        inputMode="decimal"
+                        value={String(item.quantity)}
+                        onChange={(e) =>
+                          updateScanItem(item.id, { quantity: Math.max(0.01, parseFlexibleNumber(e.target.value) || 1) })
+                        }
+                        aria-label={t('الكمية', 'Quantity')}
+                      />
+                      <input
+                        className="tr-scan-price-input"
+                        type="text"
+                        inputMode="decimal"
+                        value={String(item.totalPrice)}
+                        onChange={(e) =>
+                          updateScanItem(item.id, { totalPrice: Math.max(0, parseFlexibleNumber(e.target.value)) })
+                        }
+                        aria-label={t('السعر', 'Price')}
+                      />
+                      <button
+                        type="button"
+                        className="tr-icon-btn is-danger"
+                        onClick={() => setScanItems((prev) => prev.filter((row) => row.id !== item.id))}
+                        aria-label={t('حذف السطر', 'Remove line')}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="tr-scan-summary-bar">
+                  <span>
+                    {t('البنود المختارة:', 'Selected items:')} {scanItems.filter((i) => i.selected).length}
+                  </span>
+                  <strong dir="ltr">
+                    {formatAmt(scanSelectedTotal, scanCurrency)} {scanCurrency}
+                  </strong>
+                </div>
+              </div>
+            )}
+
+            <footer>
+              <button type="button" className="aw-secondary" disabled={scanning} onClick={() => setScannerOpen(false)}>
+                {t('إغلاق', 'Close')}
+              </button>
+              {scanItems.length > 0 && !scanning && (
+                <button type="button" className="aw-primary" onClick={commitScannedItems}>
+                  <Check size={16} />
+                  <span>
+                    {t(
+                      `حفظ ${scanItems.filter((i) => i.selected).length} بند في مصاريف البيت`,
+                      `Save ${scanItems.filter((i) => i.selected).length} items`,
+                    )}
+                  </span>
+                </button>
+              )}
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {/* Rename Group Header Modal */}
+      {editingGroup && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditingGroup(null);
+          }}
+        >
+          <form className="aw-modal" onSubmit={saveRenamedGroup} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('تعديل عنوان المجموعة', 'RENAME EXPENSE GROUP')}</span>
+                <h2>{t('تغيير هيدر مجموعة المصروفات', 'Edit group header')}</h2>
+              </div>
+              <button type="button" onClick={() => setEditingGroup(null)} aria-label={t('إغلاق', 'Close')}>
+                <X size={20} />
+              </button>
+            </header>
+            <label>
+              {t('اسم الهيدر الجديد للمجموعة', 'New group header title')}
+              <input
+                value={groupTitleDraft}
+                onChange={(e) => setGroupTitleDraft(e.target.value)}
+                placeholder={t('مثال: البقالة، جمعية الجهراء، مقاضي الشهر...', 'e.g. Grocery, Co-op, Monthly shopping...')}
+                autoFocus
+              />
+            </label>
+            <p className="sp-budget-note" style={{ marginTop: 4 }}>
+              {t(
+                `سيتم تطبيق هذا العنوان على جميع البنود داخل المجموعة (${editingGroup.itemIds.length} صنف).`,
+                `This header will apply to all ${editingGroup.itemIds.length} items inside this group.`,
+              )}
+            </p>
+            <footer>
+              <button type="button" className="aw-secondary" onClick={() => setEditingGroup(null)}>
+                {t('إلغاء', 'Cancel')}
+              </button>
+              <button type="submit" className="aw-primary">
+                <Check size={16} />
+                <span>{t('حفظ العنوان', 'Save header')}</span>
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}
