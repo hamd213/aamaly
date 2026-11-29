@@ -676,3 +676,129 @@
     font-size: 21px;
   }
 }
+
+
+/* Approved Aamaly Figma authentication and Face ID lock visual system. */
+.auth-page{
+  background:
+    radial-gradient(circle at 10% 8%,rgba(217,180,108,.13),transparent 34%),
+    radial-gradient(circle at 90% 92%,rgba(113,56,67,.09),transparent 36%),
+    #FFF9ED!important;color:#493629!important
+}
+.auth-layout{
+  border:1px solid #E8DCC7!important;border-radius:28px!important;
+  background:#FFFCF6!important;box-shadow:0 24px 64px rgba(45,22,36,.10),0 4px 14px rgba(73,54,41,.04)!important
+}
+.auth-story{
+  background:linear-gradient(145deg,#2D1624 0%,#4B2635 58%,#713843 100%)!important;color:#FFF8ED!important
+}
+.auth-story::before{
+  background:
+    radial-gradient(circle at 82% 16%,rgba(217,180,108,.22),transparent 36%),
+    radial-gradient(circle at 12% 88%,rgba(36,79,65,.25),transparent 42%),
+    repeating-linear-gradient(-35deg,rgba(255,255,255,.035) 0 3px,transparent 3px 16px)!important
+}
+.auth-story-brand img{
+  background:rgba(217,180,108,.16)!important;border-color:rgba(217,180,108,.34)!important;
+  box-shadow:0 10px 24px rgba(0,0,0,.16)!important
+}
+.auth-story-brand small{color:rgba(255,248,237,.72)!important}
+.auth-story-copy>span{
+  background:rgba(217,180,108,.15)!important;border:1px solid rgba(217,180,108,.24)!important;
+  color:#E6C98E!important
+}
+.auth-story-copy h2{color:#FFF8ED!important}
+.auth-story-copy p{color:rgba(255,248,237,.78)!important}
+.auth-story-foot{color:#E6C98E!important}
+.auth-orbit{border-color:rgba(217,180,108,.15)!important}
+.auth-card{background:#FFFCF6!important;color:#493629!important}
+.auth-language{
+  border-color:#E8DCC7!important;border-radius:12px!important;background:#F7F1E6!important;
+  color:#705744!important
+}
+.auth-language:hover{border-color:#B8CBA8!important;background:#DDE7CD!important;color:#244F41!important}
+.auth-brand-mark{
+  background:linear-gradient(145deg,#2D1624,#713843)!important;
+  box-shadow:0 8px 20px rgba(45,22,36,.18)!important
+}
+.auth-brand strong,.auth-card h1{color:#493629!important}
+.auth-brand small{color:#806F5C!important}
+.auth-eyebrow{color:#80624B!important;letter-spacing:.06em!important}
+.auth-subtitle{color:#756246!important}
+.auth-card label{color:#705744!important}
+.auth-card input:not([type=checkbox]){
+  border:1px solid #E8DCC7!important;border-radius:12px!important;
+  background:#FFFCF4!important;color:#493629!important
+}
+.auth-card input:not([type=checkbox]):focus{
+  border-color:#9CB18B!important;box-shadow:0 0 0 3px rgba(156,177,139,.17)!important;background:#fff!important
+}
+.auth-card input:not([type=checkbox])::placeholder{color:#A18A70!important}
+.auth-submit,.auth-lock-button{
+  border:0!important;border-radius:15px!important;
+  background:linear-gradient(110deg,#713843,#5F2D38)!important;
+  color:#FFF8ED!important;box-shadow:0 9px 20px rgba(113,56,67,.18)!important
+}
+.auth-submit:hover:not(:disabled),.auth-lock-button:hover:not(:disabled){
+  filter:brightness(1.06)!important;box-shadow:0 12px 25px rgba(113,56,67,.22)!important
+}
+.auth-biometric-optin{
+  border:1px solid #E8DCC7!important;border-radius:13px!important;
+  background:#F7F1E6!important;color:#493629!important
+}
+.auth-biometric-optin input{accent-color:#713843!important}
+.auth-biometric-button{
+  border:1px solid #B8CBA8!important;border-radius:14px!important;
+  background:#EDF2E6!important;color:#315E50!important
+}
+.auth-biometric-button:hover:not(:disabled){background:#DDE7CD!important;border-color:#9CB18B!important}
+.auth-links button{color:#713843!important}
+.auth-links button:hover{color:#493629!important}
+.auth-error{background:#FBF0EC!important;border-color:#E9CFC9!important;color:#8A5148!important}
+.auth-notice{background:#EDF2E6!important;border-color:#D6E2CA!important;color:#315E50!important}
+.auth-privacy{border-color:#E8DCC7!important;color:#806F5C!important}
+.auth-lock-page{
+  background:
+    radial-gradient(circle at 14% 12%,rgba(217,180,108,.13),transparent 36%),
+    radial-gradient(circle at 86% 86%,rgba(113,56,67,.10),transparent 34%),
+    #FFF9ED!important;color:#493629!important
+}
+.auth-lock-card{
+  border:1px solid #E8DCC7!important;border-radius:25px!important;background:#FFFCF6!important;
+  box-shadow:0 24px 64px rgba(45,22,36,.11)!important
+}
+.auth-lock-card>img{background:linear-gradient(145deg,#2D1624,#713843)!important;box-shadow:0 12px 26px rgba(45,22,36,.2)!important}
+.auth-lock-kicker{color:#80624B!important}
+.auth-lock-card h1{color:#493629!important}
+.auth-lock-card>p:not(.auth-error){color:#756246!important}
+.auth-lock-note{color:#66875F!important}
+.auth-loading{background:#FFF9ED!important;color:#493629!important}
+.auth-spinner{border-color:#E8DCC7!important;border-top-color:#713843!important}
+@media(max-width:760px){
+ .auth-page{display:block!important;min-height:100dvh!important;padding:0!important;background:#FFF9ED!important}
+ .auth-layout{
+   display:flex!important;flex-direction:column!important;width:100%!important;min-height:100dvh!important;
+   border:0!important;border-radius:0!important;box-shadow:none!important;background:#FFF9ED!important;overflow:visible!important
+ }
+ .auth-story{display:none!important}
+ .auth-card{
+   width:100%!important;max-width:520px!important;box-sizing:border-box!important;align-self:stretch!important;
+   margin:0 auto!important;padding:calc(34px + env(safe-area-inset-top,0px)) 22px calc(28px + env(safe-area-inset-bottom,0px))!important;
+   background:#FFF9ED!important
+ }
+ .auth-language{inset-block-start:calc(16px + env(safe-area-inset-top,0px))!important;inset-inline-end:18px!important}
+ .auth-brand{display:flex!important;margin-bottom:18px!important}
+ .auth-brand-mark{width:44px!important;height:44px!important;border-radius:14px!important}
+ .auth-card h1{font-size:27px!important;margin:8px 0 7px!important}
+ .auth-subtitle{font-size:12px!important;margin-bottom:20px!important}
+ .auth-card form{gap:13px!important}
+ .auth-card input:not([type=checkbox]){height:52px!important;font-size:16px!important}
+ .auth-submit{height:52px!important;border-radius:16px!important;margin-top:3px!important}
+ .auth-biometric-button{min-height:50px!important}
+ .auth-links{justify-content:space-between!important;margin-top:16px!important;gap:8px 14px!important}
+ .auth-privacy{margin-top:19px!important;padding-top:14px!important}
+}
+@media(max-width:380px){
+ .auth-card{padding-inline:17px!important}
+ .auth-links button{font-size:11px!important}
+}
