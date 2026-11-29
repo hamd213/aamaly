@@ -2369,3 +2369,22 @@ textarea,
     top: auto !important;
   }
 }
+
+
+/* Correct vertical rhythm below the fixed iOS top bar.
+   The header already includes the safe-area inset, so page content uses the
+   exact same total height instead of adding extra clearance. */
+@media (max-width: 720px) {
+  .app-shell .main-area > .page-content {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .app-shell .main-area > .page-content:not(:has(.fg-home)):not(:has(.am-home)) {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .app-shell .main-area > .page-content:has(.fg-home),
+  .app-shell .main-area > .page-content:has(.am-home) {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  }
+}
