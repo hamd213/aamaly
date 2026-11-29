@@ -4875,9 +4875,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       }
       if (markDone && targetType === 'commitment' && eligible.length === 1) {
         const item = eligible[0];
+        setPlanningMonth(month);
+
+        // Installments shown in the salary projection are synthetic rows. Resolve their
+        // source schedule and open the installment payment dialog instead of toggling
+        // the projection occurrence directly.
+        if (item.sourceInstallmentId) {
+          togglePaid(item.sourceInstallmentId);
+          return;
+        }
+
+        // Down-payments and property charges are controlled by their source schedule.
+        // Never mark them paid here without opening their dedicated payment workflow.
+        if (item.sourceDownPaymentId || item.sourcePropertyChargeId) {
+          setNotice(text(c('هذا البند مرتبط بجدول قسط أو عقار. افتح تفاصيل الجدول وسجّل السداد من هناك حتى تُسجّل حركة الحساب بشكل صحيح.','This item belongs to an installment or property schedule. Open that schedule and record payment there so the account movement is posted correctly.')));
+          return;
+        }
+
         const stored = [...(all.salary ?? []), ...(all.commitments ?? [])].find(row => row.id === item.id);
-        if (stored && !item.sourceInstallmentId && !item.sourceDownPaymentId && !item.sourcePropertyChargeId) {
-          setPlanningMonth(month);
+        if (stored) {
           setEditing(stored);
           setSalaryDraft({
             ...defaultSalaryDraft,
@@ -4905,6 +4921,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           setModal(true);
           return;
         }
+
+        // A commitment without a resolvable source record must not be silently posted.
+        setNotice(text(c('تعذر تحديد الالتزام الأصلي لتسجيل السداد. لم يتم تغيير حالته.','Could not locate the source commitment to record payment. Its status was not changed.')));
+        return;
       }
       const updates = new Map<string, Array<{ occKey: string; amount: string; resetOnceStatus: boolean; lockedKwdAmount?: string; lockedFxRate?: number }>>();
       eligible.forEach(item => {
