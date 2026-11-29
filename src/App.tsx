@@ -298,7 +298,7 @@ function App() {
       goalsPreview: activeGoals.slice(0, 2).map(goal => ({
         id: goal.id,
         title: goal.title,
-        subtitle: goal.category || goal.note || '',
+        subtitle: goal.category || goal.details || '',
         target: parseFlexibleNumber(goal.amount || '0'),
         saved: parseFlexibleNumber(goal.goalSavedAmount || '0'),
         currency: goal.currency || 'KWD',
