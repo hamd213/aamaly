@@ -3,17 +3,17 @@ import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computeAccountBalances, computeMonthlyCashFlow, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { parseFlexibleNumber } from './domain/money';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
-  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock,
+  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, CalendarDays, CalendarClock,
   ChevronLeft, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
-  Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
+  Sparkles, Sun, Target, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
   Users, Eye, EyeOff, LogOut
@@ -217,24 +217,14 @@ function App() {
     const installmentRows = realRows('installments') as unknown as FinanceRecord[];
     const wealthGrossByCurrency: Record<string, number> = {};
     const wealthNetByCurrency: Record<string, number> = {};
-    let propertyNetKwdEq = 0;
-    let otherAssetsNetKwdEq = 0;
-    const fxEgpToKwd = fxInfo?.rate && fxInfo.rate > 0 ? fxInfo.rate : 0.0063;
     for (const asset of assetRows) {
       const currency = asset.currency || 'KWD';
       const share = Math.max(0, Math.min(100, parseFlexibleNumber(asset.ownershipSharePercent ?? '100'))) / 100;
       const linked = installmentRows.filter(row => row.scheduleType === 'property' && (row.assetId === asset.id || (row.related || '').trim().toLowerCase() === asset.title.trim().toLowerCase()));
       const property = computePropertyFinancials(asset, linked);
       const ownedValue = sumMoneyValues([property.propertyValue * share]);
-      const netVal = sumMoneyValues([ownedValue, -property.ownerLiability]);
       wealthGrossByCurrency[currency] = sumMoneyValues([wealthGrossByCurrency[currency] || 0, ownedValue]);
-      wealthNetByCurrency[currency] = sumMoneyValues([wealthNetByCurrency[currency] || 0, netVal]);
-      const netKwd = Math.max(0, currency === 'EGP' ? netVal * fxEgpToKwd : netVal);
-      if (asset.assetType === 'property' || linked.length > 0) {
-        propertyNetKwdEq += netKwd;
-      } else {
-        otherAssetsNetKwdEq += netKwd;
-      }
+      wealthNetByCurrency[currency] = sumMoneyValues([wealthNetByCurrency[currency] || 0, ownedValue, -property.ownerLiability]);
     }
     const cashFlowByCurrency: Record<string, { income: string[]; expense: string[] }> = {};
     for (const row of moneyRows) {
@@ -247,67 +237,8 @@ function App() {
     const cashFlowAlerts = Object.entries(cashFlowByCurrency)
       .map(([currency, totals]) => ({ currency, income: sumMoneyValues(totals.income), expense: sumMoneyValues(totals.expense) }))
       .filter(item => item.expense > item.income && item.expense > 0);
-    const monthlyCashFlow = computeMonthlyCashFlow(moneyRows).byCurrency;
-    const goalRows = realRows('goals') as unknown as FinanceRecord[];
-    const activeGoals = goalRows.filter(row => row.status !== 'completed');
-    const primaryGoalRow = activeGoals[0] ?? goalRows[0] ?? null;
-    const goalsTargetTotal = sumMoneyValues(goalRows.map(g => g.amount || '0'));
-    const goalsSavedTotal = sumMoneyValues(goalRows.map(g => g.goalSavedAmount || '0'));
-    const goalsPercent = goalsTargetTotal > 0
-      ? Math.min(100, Math.max(0, Math.round((goalsSavedTotal / goalsTargetTotal) * 100)))
-      : 0;
-    const primaryGoal = primaryGoalRow
-      ? {
-          title: primaryGoalRow.title,
-          target: parseFlexibleNumber(primaryGoalRow.amount || '0'),
-          saved: parseFlexibleNumber(primaryGoalRow.goalSavedAmount || '0'),
-          currency: primaryGoalRow.currency || 'KWD',
-          percent: parseFlexibleNumber(primaryGoalRow.amount || '0') > 0
-            ? Math.min(100, Math.max(0, Math.round((parseFlexibleNumber(primaryGoalRow.goalSavedAmount || '0') / parseFlexibleNumber(primaryGoalRow.amount || '0')) * 100)))
-            : 0,
-        }
-      : null;
-    const cashNetKwdEq = Math.max(0, kwdBalance) + Math.max(0, egpBalance) * fxEgpToKwd;
-    const allocationTotal = propertyNetKwdEq + otherAssetsNetKwdEq + cashNetKwdEq;
-    const wealthAllocation = {
-      propertyKwd: propertyNetKwdEq,
-      investmentsKwd: otherAssetsNetKwdEq,
-      cashKwd: cashNetKwdEq,
-      propertyPct: allocationTotal > 0 ? Math.round((propertyNetKwdEq / allocationTotal) * 100) : 0,
-      investmentsPct: allocationTotal > 0 ? Math.round((otherAssetsNetKwdEq / allocationTotal) * 100) : 0,
-      cashPct: allocationTotal > 0
-        ? Math.max(0, 100 - Math.round((propertyNetKwdEq / allocationTotal) * 100) - Math.round((otherAssetsNetKwdEq / allocationTotal) * 100))
-        : 0,
-      hasData: allocationTotal > 0,
-    };
-    return {
-      kwdBalance,
-      egpBalance,
-      counts,
-      installmentsCount: activeInstallments.length,
-      cashFlowAlerts,
-      totalObligationsCount: activeObligations.length,
-      goalsCount: counts.goals ?? 0,
-      nearestDue,
-      wealthGrossByCurrency,
-      wealthNetByCurrency,
-      wealthAllocation,
-      monthlyCashFlow,
-      goalsPercent,
-      primaryGoal,
-      goalsPreview: activeGoals.slice(0, 2).map(goal => ({
-        id: goal.id,
-        title: goal.title,
-        subtitle: goal.category || goal.details || '',
-        target: parseFlexibleNumber(goal.amount || '0'),
-        saved: parseFlexibleNumber(goal.goalSavedAmount || '0'),
-        currency: goal.currency || 'KWD',
-        percent: parseFlexibleNumber(goal.amount || '0') > 0
-          ? Math.min(100, Math.max(0, Math.round((parseFlexibleNumber(goal.goalSavedAmount || '0') / parseFlexibleNumber(goal.amount || '0')) * 100)))
-          : 0,
-      })),
-    };
-  }, [workspaceData, fxInfo]);
+    return { kwdBalance, egpBalance, counts, installmentsCount: activeInstallments.length, cashFlowAlerts, totalObligationsCount: activeObligations.length, goalsCount: counts.goals ?? 0, nearestDue, wealthGrossByCurrency, wealthNetByCurrency };
+  }, [workspaceData]);
   const smartAlerts = useMemo(() => {
     const list: { id: string; title: string; detail: string; section: Section }[] = [];
     if (dashboardStats.installmentsCount > 0) {
@@ -600,291 +531,48 @@ function App() {
   const navTitle = (id: Section) => id === 'wealth' ? (rtl ? 'الثروة والأصول' : 'Wealth & assets') : labels[id][rtl ? 0 : 1];
   const renderHome = () => {
     const cleanModules: { id: Section; ar: string; en: string; metricAr: string; metricEn: string; subAr: string; subEn: string; icon: typeof Home; tone: string }[] = [
-      { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', metricAr: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} records`, subAr: 'الحسابات والالتزامات والأقساط والرواتب', subEn: 'Accounts, obligations, installments and salary', icon: Wallet, tone: 'teal' },
-      { id: 'wealth', ar: 'الأصول', en: 'Assets', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والاستثمارات والممتلكات', subEn: 'Property, investments and assets', icon: Gem, tone: 'amber' },
-      { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', metricAr: `${dashboardStats.goalsCount} هدف`, metricEn: `${dashboardStats.goalsCount} goals`, subAr: 'الادخار ومتابعة الإنجاز', subEn: 'Savings and progress', icon: Target, tone: 'sky' },
-      { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', metricAr: `${dashboardStats.counts.people} جهة`, metricEn: `${dashboardStats.counts.people} entities`, subAr: 'ما لك وما عليك مع الآخرين', subEn: 'Receivables and payables', icon: Users, tone: 'coral' },
-      { id: 'family', ar: 'العائلة والحياة', en: 'Family & life', metricAr: `${dashboardStats.counts.family + dashboardStats.counts.life} بند`, metricEn: `${dashboardStats.counts.family + dashboardStats.counts.life} items`, subAr: 'العائلة والفواتير والتذكيرات', subEn: 'Family, bills and reminders', icon: Heart, tone: 'mint' },
-      { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'sky' },
-    ];
-    const quickTiles: { key: string; ar: string; en: string; icon: typeof Home; colorClass: string; onClick: () => void }[] = [
-      { key: 'goal', ar: 'هدف', en: 'Goal', icon: Target, colorClass: 'is-amber', onClick: () => switchTo('goals') },
-      { key: 'transfer', ar: 'تحويل', en: 'Transfer', icon: ArrowLeftRight, colorClass: 'is-teal', onClick: () => {
-        setQuickAddType('transfer'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
-      }},
-      { key: 'expense', ar: 'مصروف', en: 'Expense', icon: Receipt, colorClass: 'is-coral', onClick: () => {
-        setQuickAddType('expense'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
-      }},
+      { id: 'finance', ar: 'الإدارة المالية', en: 'Finance management', metricAr: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} سجل`, metricEn: `${dashboardStats.counts.money + dashboardStats.counts.commitments + dashboardStats.counts.installments + dashboardStats.counts.salary} records`, subAr: 'الحسابات والالتزامات والأقساط والرواتب', subEn: 'Accounts, obligations, installments and salary', icon: Wallet, tone: 'mint' },
+      { id: 'wealth', ar: 'الأصول', en: 'Assets', metricAr: `${dashboardStats.counts.wealth} أصل`, metricEn: `${dashboardStats.counts.wealth} assets`, subAr: 'العقارات والاستثمارات والممتلكات', subEn: 'Property, investments and assets', icon: Gem, tone: 'gold' },
+      { id: 'goals', ar: 'الأهداف المالية', en: 'Financial goals', metricAr: `${dashboardStats.goalsCount} هدف`, metricEn: `${dashboardStats.goalsCount} goals`, subAr: 'الادخار ومتابعة الإنجاز', subEn: 'Savings and progress', icon: Target, tone: 'blue' },
+      { id: 'people', ar: 'الأشخاص والجهات', en: 'People & entities', metricAr: `${dashboardStats.counts.people} جهة`, metricEn: `${dashboardStats.counts.people} entities`, subAr: 'ما لك وما عليك مع الآخرين', subEn: 'Receivables and payables', icon: Users, tone: 'gold' },
+      { id: 'family', ar: 'العائلة والحياة', en: 'Family & life', metricAr: `${dashboardStats.counts.family + dashboardStats.counts.life} بند`, metricEn: `${dashboardStats.counts.family + dashboardStats.counts.life} items`, subAr: 'العائلة والفواتير والتذكيرات', subEn: 'Family, bills and reminders', icon: Heart, tone: 'rose' },
+      { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'mint' },
     ];
     const due = dashboardStats.nearestDue;
-    const kwdMonthly = dashboardStats.monthlyCashFlow.KWD ?? { income: 0, expense: 0, net: 0 };
-    const egpMonthly = dashboardStats.monthlyCashFlow.EGP ?? { income: 0, expense: 0, net: 0 };
-    const formatNum = (val: number, cur: string) =>
-      val.toLocaleString('en-US', {
-        minimumFractionDigits: cur === 'KWD' ? 3 : 2,
-        maximumFractionDigits: cur === 'KWD' ? 3 : 2,
-      });
-
-    // Exact 3-segment donut proportions from real user wealth & liquidity
-    const alloc = dashboardStats.wealthAllocation;
-    const r = 36;
-    const circ = 2 * Math.PI * r;
-    const p1 = alloc.hasData ? Math.max(alloc.propertyPct > 0 ? 0.05 : 0, alloc.propertyPct / 100) : 0.55;
-    const p2 = alloc.hasData ? Math.max(alloc.investmentsPct > 0 ? 0.05 : 0, alloc.investmentsPct / 100) : 0.25;
-    const p3 = alloc.hasData ? Math.max(alloc.cashPct > 0 ? 0.05 : 0, alloc.cashPct / 100) : 0.20;
-    const pNorm = p1 + p2 + p3 || 1;
-    const d1 = (p1 / pNorm) * circ;
-    const d2 = (p2 / pNorm) * circ;
-    const d3 = (p3 / pNorm) * circ;
-
-    return <div className="am-home am-home-redesign fg-home screen-enter">
-      {/* 1. Hero Overlapping Liquidity Showcase — Exact Figma Make Composition */}
-      <section className="fg-hero-overlap" aria-label={t('السيولة المتوفرة','Available liquidity')}>
-        <button
-          type="button"
-          className="fg-plant-backdrop"
-          onClick={() => switchTo('wealth')}
-          aria-label={t('الأصول ونمو الثروة','Assets and wealth growth')}
-        >
-          <svg className="fg-plant-svg" viewBox="0 0 120 150" fill="none" aria-hidden="true">
-            <path d="M18 46L20 51L25 53L20 55L18 60L16 55L11 53L16 51Z" fill="#E8C66D"/>
-            <path d="M88 30L89.5 33.5L93 35L89.5 36.5L88 40L86.5 36.5L83 35L86.5 33.5Z" fill="#E8C66D"/>
-            <g transform="rotate(-14 66 24)">
-              <ellipse cx="66" cy="24" rx="12" ry="15" fill="#F0C75E"/>
-              <ellipse cx="66" cy="24" rx="8.5" ry="11" stroke="#C89226" strokeWidth="1.5"/>
-              <text x="66" y="28" textAnchor="middle" fontSize="11" fontWeight="800" fill="#9A690E">$</text>
-            </g>
-            <g transform="rotate(24 23 102)">
-              <ellipse cx="23" cy="102" rx="9" ry="7" fill="#F0C75E"/>
-              <text x="23" y="105" textAnchor="middle" fontSize="8" fontWeight="800" fill="#9A690E">$</text>
-            </g>
-            <path d="M62 112V48" stroke="#3E7C5D" strokeWidth="4.2" strokeLinecap="round"/>
-            <path d="M62 96C40 97 22 86 20 75C34 71 51 78 62 96Z" fill="#5DA87C"/>
-            <path d="M62 88C82 86 96 72 95 59C81 59 68 70 62 88Z" fill="#469268"/>
-            <path d="M62 72C44 68 32 55 34 43C48 44 58 55 62 72Z" fill="#77BE92"/>
-            <path d="M62 64C76 60 85 48 82 37C70 39 63 50 62 64Z" fill="#58A377"/>
-            <path d="M62 52C54 45 52 35 58 29C65 34 66 44 62 52Z" fill="#82C99E"/>
-            <ellipse cx="62" cy="113" rx="22" ry="5" fill="#8B6352"/>
-            <path d="M40 113H84L79 144C78.5 147 76 149 73 149H51C48 149 45.5 147 45 144L40 113Z" fill="#C7A58F"/>
-            <path d="M40 113H84L82.5 121H41.5L40 113Z" fill="#B59079"/>
-          </svg>
-        </button>
-
-        <div className="fg-hero-card am-wealth-card">
-          <div className="fg-hero-stripes" aria-hidden="true"/>
-          <div className="fg-hero-blob fg-blob-a" aria-hidden="true"/>
-          <div className="fg-hero-blob fg-blob-b" aria-hidden="true"/>
-          <button
-            type="button"
-            className="fg-eye-btn"
-            onClick={() => setShowBalance(v => !v)}
-            aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}
-          >
-            {showBalance ? <Eye size={15}/> : <EyeOff size={15}/>}
-          </button>
-          <span className="fg-hero-title">{t('السيولة المتوفرة','Available liquidity')}</span>
-          <button type="button" className="fg-hero-amount-btn" onClick={() => switchTo('finance')}>
-            <strong className="fg-hero-big">
-              {showBalance ? formatNum(dashboardStats.kwdBalance, 'KWD') : '••••••'}
-              <span className="fg-hero-cur"> {t('د.ك','KWD')}</span>
-            </strong>
-          </button>
-          <div className="fg-hero-egp-row">
-            <span className="fg-trend-arrow" aria-hidden="true">↗</span>
-            <strong>{showBalance ? formatNum(dashboardStats.egpBalance, 'EGP') : '••••••'}</strong>
-            <span>{t('ج.م','EGP')}</span>
-            <span className="fg-flag-badge" aria-hidden="true">🇰🇼</span>
-          </div>
+    return <div className="am-home am-home-redesign screen-enter">
+      <section className="am-wealth-card am-liquidity-card">
+        <div className="am-wealth-ornament am-ornament-one">✧</div><div className="am-wealth-ornament am-ornament-two">✦</div>
+        <div className="am-wealth-top"><span>{t('الرصيد المتاح المسجل','RECORDED AVAILABLE BALANCE')}</span><button className="am-visibility" onClick={() => setShowBalance(v => !v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>
+        <div className="am-dual-balances">
+          <div className="am-currency-box"><small>{t('الكويت','KUWAIT')} · KWD</small><strong>{showBalance ? dashboardStats.kwdBalance.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3}) : '••••••'} <span>د.ك</span></strong></div>
+          <div className="am-currency-divider"/>
+          <div className="am-currency-box"><small>{t('مصر','EGYPT')} · EGP</small><strong>{showBalance ? dashboardStats.egpBalance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '••••••'} <span>ج.م</span></strong></div>
         </div>
+        <div className="am-liquidity-note">{t('من أرصدة الحسابات البنكية والكاش المسجلة فقط','From recorded bank and cash account balances only')}</div>
       </section>
-
-      {/* 2. الدخل والمصاريف — Exact Mint & Coral Cards with Smooth Dark-Navy Wavy Sparkline */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <h2>{t('الدخل والمصاريف','Income & expenses')}</h2>
+      {!hiddenDashboardModules.includes('wealth') && <section className="am-wealth-card am-liquidity-card am-assets-summary-card">
+        <div className="am-wealth-top"><span>{t('صافي قيمة الأصول حسب نسبة ملكيتك','NET ASSET EQUITY BY OWNERSHIP')}</span><button type="button" className="am-visibility" onClick={() => switchTo('wealth')}>{t('عرض الأصول','View assets')} <ChevronLeft size={14}/></button></div>
+        <div className="am-dual-balances">
+          {Object.entries(dashboardStats.wealthNetByCurrency).length ? Object.entries(dashboardStats.wealthNetByCurrency).map(([currency,value])=><div className="am-currency-box" key={currency}><small>{currency}</small><strong>{showBalance ? value.toLocaleString('en-US',{minimumFractionDigits:currency==='KWD'?3:2,maximumFractionDigits:currency==='KWD'?3:2}) : '••••••'}</strong></div>) : <div className="am-currency-box"><small>{t('الأصول المسجلة','RECORDED ASSETS')}</small><strong>—</strong></div>}
         </div>
-        <div className="fg-cashflow-grid">
-          <button type="button" className="fg-cf-card is-income" onClick={() => switchTo('finance')}>
-            <span className="fg-cf-label">{t('الدخل','Income')}</span>
-            <strong className="fg-cf-amount">
-              {showBalance ? formatNum(kwdMonthly.income, 'KWD') : '••••'} <small>{t('د.ك','KWD')}</small>
-            </strong>
-            {egpMonthly.income > 0 && (
-              <span className="fg-cf-sub">
-                {showBalance ? `${formatNum(egpMonthly.income, 'EGP')} ${t('ج.م','EGP')}` : '••••'}
-              </span>
-            )}
-            <svg className="fg-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22 L 200 38 L 0 38 Z" fill="rgba(22,34,56,0.08)"/>
-              <path d="M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22" stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round"/>
-            </svg>
-          </button>
-
-          <button type="button" className="fg-cf-card is-expense" onClick={() => switchTo('finance')}>
-            <span className="fg-cf-label">{t('المصاريف','Expenses')}</span>
-            <strong className="fg-cf-amount">
-              {showBalance ? formatNum(kwdMonthly.expense, 'KWD') : '••••'} <small>{t('د.ك','KWD')}</small>
-            </strong>
-            {egpMonthly.expense > 0 && (
-              <span className="fg-cf-sub">
-                {showBalance ? `${formatNum(egpMonthly.expense, 'EGP')} ${t('ج.م','EGP')}` : '••••'}
-              </span>
-            )}
-            <svg className="fg-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28 L 200 38 L 0 38 Z" fill="rgba(22,34,56,0.10)"/>
-              <path d="M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28" stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round"/>
-            </svg>
-          </button>
-        </div>
+        <div className="am-liquidity-note">{t('القيمة محسوبة بعد نسبة الملكية والالتزامات العقارية المرتبطة.','Value reflects ownership share and linked property liabilities.')}</div>
+      </section>}
+      <section className="am-dashboard-strip am-dashboard-strip-redesign">
+        <button onClick={() => switchTo('commitments')}><strong>{dashboardStats.totalObligationsCount}</strong><span>{t('الالتزامات والأقساط','Obligations')}</span></button>
+        <button onClick={() => switchTo('goals')}><strong>{dashboardStats.goalsCount}</strong><span>{t('الأهداف المالية','Financial goals')}</span></button>
+        <button className="am-strip-ai" onClick={() => { setAssistantOpen(true); }}><strong><Sparkles size={17}/></strong><span>{t('اسأل أعمالي','Ask Aamaly')}</span></button>
       </section>
-
-      {/* 3. الوصول السريع — Exact 5 Overlapping Tilted Tiles (تحويل، حصالة، الفواتير، الاستثمار، التقارير) */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <h2>{t('الوصول السريع','Quick access')}</h2>
-        </div>
-        <div className="fg-quick-wave">
-          {quickTiles.map((tile, idx) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.key}
-                type="button"
-                className={`fg-quick-tile ${tile.colorClass} fg-wave-${idx + 1}`}
-                onClick={tile.onClick}
-              >
-                <Icon size={20} strokeWidth={2}/>
-                <strong>{t(tile.ar, tile.en)}</strong>
-              </button>
-            );
-          })}
-        </div>
+      <section className="am-next-due">
+        <div className="am-next-due-icon"><CalendarClock size={19}/></div>
+        <div className="am-next-due-copy"><span>{t('أقرب استحقاق','NEXT DUE')}</span><strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong><small>{due ? `${due.date} · ${due.amount ? due.amount + ' ' + (due.currency ?? '') : t('المبلغ غير مسجل','Amount not recorded')}` : t('ستظهر الأقساط والالتزامات هنا','Installments and commitments will appear here')}</small></div>
+        <button onClick={() => switchTo('commitments')} aria-label={t('عرض الالتزامات','View obligations')}><ChevronLeft size={17}/></button>
       </section>
-
-      {/* 4. الثروة والأصول — Exact Pure-White Card with Hollow 3-Color Donut & Square Icon Rows */}
-      {!hiddenDashboardModules.includes('wealth') && (
-        <section className="fg-wealth-card-shell">
-          <div className="fg-wealth-card-head">
-            <h2>{t('الثروة والأصول','Wealth & assets')}</h2>
-            <button type="button" className="fg-link-btn" onClick={() => switchTo('wealth')}>
-              <span>{t('عرض الكل','View all')}</span>
-              <ChevronLeft size={14}/>
-            </button>
-          </div>
-          <div className="fg-wealth-body">
-            <div className="fg-wealth-list">
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('wealth')}>
-                <span className="fg-wealth-sq is-teal"><Building2 size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('العقارات','Real estate')} {alloc.propertyPct}%</strong>
-                  {showBalance && alloc.propertyKwd > 0 && (
-                    <small>{formatNum(alloc.propertyKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('wealth')}>
-                <span className="fg-wealth-sq is-coral"><TrendingUp size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('الأسهم والأصول','Investments')} {alloc.investmentsPct}%</strong>
-                  {showBalance && alloc.investmentsKwd > 0 && (
-                    <small>{formatNum(alloc.investmentsKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('finance')}>
-                <span className="fg-wealth-sq is-emerald"><Banknote size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('الكاش','Cash')} {alloc.cashPct}%</strong>
-                  {showBalance && alloc.cashKwd > 0 && (
-                    <small>{formatNum(alloc.cashKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-            </div>
-
-            <div className="fg-donut-wrap" aria-hidden="true">
-              <svg viewBox="0 0 100 100" className="fg-donut-svg">
-                <circle cx="50" cy="50" r={r} fill="none" stroke="var(--surface-soft)" strokeWidth="18"/>
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#18BDC2" strokeWidth="18"
-                  strokeDasharray={`${d1} ${circ}`} strokeDashoffset={0}
-                  transform="rotate(-90 50 50)"
-                />
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#FF745C" strokeWidth="18"
-                  strokeDasharray={`${d2} ${circ}`} strokeDashoffset={-d1}
-                  transform="rotate(-90 50 50)"
-                />
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#FFD24C" strokeWidth="18"
-                  strokeDasharray={`${d3} ${circ}`} strokeDashoffset={-(d1 + d2)}
-                  transform="rotate(-90 50 50)"
-                />
-              </svg>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 5. Goals preview: show actual saved goals from the user's records */}
-      <section className="fg-section fg-goals-section">
-        <div className="fg-section-head">
-          <h2>{t('أهدافك تكبر','Your goals are growing')}</h2>
-          <button type="button" className="fg-link-btn" onClick={() => switchTo('goals')}>
-            <span>{t('كل الأهداف','All goals')}</span><ChevronLeft size={14}/>
-          </button>
-        </div>
-        {dashboardStats.goalsPreview.length ? (
-          <div className="fg-goals-preview">
-            {dashboardStats.goalsPreview.map((goal, index) => (
-              <button type="button" key={goal.id} className={`fg-goal-photo-card fg-goal-photo-${index + 1}`} onClick={() => switchTo('goals')}>
-                <span className="fg-goal-photo-icon"><Target size={17}/></span>
-                <span className="fg-goal-photo-copy">
-                  <strong>{goal.title}</strong>
-                  {goal.subtitle ? <small>{goal.subtitle}</small> : null}
-                  <span className="fg-goal-photo-progress"><span><i style={{ width: `${goal.percent}%` }}/></span><b>{goal.percent}%</b></span>
-                  <small>{showBalance ? `${formatNum(goal.saved, goal.currency)} / ${formatNum(goal.target, goal.currency)} ${goal.currency}` : '•••• / ••••'}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <button type="button" className="fg-goals-empty" onClick={() => switchTo('goals')}>
-            <span className="fg-goals-empty-icon"><Target size={21}/></span>
-            <span><strong>{t('ابدأ بأول هدف مالي','Start your first financial goal')}</strong><small>{t('حدد هدفك وتابع تقدمك خطوة بخطوة','Set a target and track your progress step by step')}</small></span>
-            <ChevronLeft size={17}/>
-          </button>
-        )}
-      </section>
-      <section className="fg-section fg-obligation-peek">
-        <div className="fg-section-head">
-          <h2>{t('الالتزامات القادمة','Upcoming obligations')}</h2>
-          <button type="button" className="fg-link-btn" onClick={() => switchTo('commitments')}><span>{t('إدارة الالتزامات','Manage')}</span><ChevronLeft size={14}/></button>
-        </div>
-        <button type="button" className="fg-obligation-row" onClick={() => switchTo('commitments')}>
-          <span className="fg-obligation-icon"><CalendarClock size={18}/></span>
-          <span className="fg-obligation-copy"><strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong><small>{due ? due.date : t('ستظهر هنا أقرب الأقساط والالتزامات','Your next installments and obligations will appear here')}</small></span>
-          <span className="fg-obligation-amount">{due?.amount ? `${due.amount} ${due.currency ?? ''}` : '—'}</span><ChevronLeft size={16}/>
-        </button>
-      </section>
-      {/* 6. Unified Aamaly Modules Directory — Keeps 100% of existing shortcuts accessible */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <div>
-            <span className="fg-eyebrow">{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span>
-            <h2>{t('أقسام أعمالي','Aamaly modules')}</h2>
-          </div>
-          <button type="button" className="fg-link-btn" onClick={() => switchTo('islamic')}>
-            <Moon size={14}/>
-            <span>{t('الصلاة والعبادات','Prayer & worship')}</span>
-          </button>
-        </div>
-        <div className="am-module-grid am-module-grid-redesign">
-          {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card fg-mod-card fg-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
-            <span className="am-medallion"><Icon size={19}/></span><span className="am-module-copy"><span className="am-module-tag">{rtl ? m.metricAr : m.metricEn}</span><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.subAr : m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
-          </button>; })}
-        </div>
-      </section>
+      <div className="am-section-heading am-home-modules-heading"><div><span>{t('مساحة العمل الموحدة','UNIFIED WORKSPACE')}</span><h2>{t('أقسام أعمالي','Aamaly modules')}</h2></div><button className="report-action-chip" onClick={() => switchTo('reports')}><ChartNoAxesCombined size={14}/> {t('التقارير','Reports')}</button></div>
+      <div className="am-module-grid am-module-grid-redesign">
+        {cleanModules.filter(m => !hiddenDashboardModules.includes(m.id)).map((m,i) => { const Icon=m.icon; return <button key={m.id} className={'am-module-card am-tone-'+m.tone} style={{animationDelay:(i*25)+'ms'}} onClick={() => switchTo(m.id)}>
+          <span className="am-medallion"><Icon size={19}/></span><span className="am-module-copy"><span className="am-module-tag">{rtl ? m.metricAr : m.metricEn}</span><strong>{rtl ? m.ar : m.en}</strong><small>{rtl ? m.subAr : m.subEn}</small></span><ChevronLeft className="am-module-arrow" size={15}/>
+        </button>; })}
+      </div>
     </div>;
   };
   const renderAssistant = () => <section className="assistant-page screen-enter"><div className="assistant-intro"><div className="assistant-orb"><Sparkles size={22}/></div><div><span className="eyebrow">{t('مساعدك الذكي','YOUR AI ASSISTANT')}</span><h2>{t('خلّينا نفكر في خطواتك المالية معًا','Let’s think through your finances together')}</h2><p>{t('اسأل عن التخطيط والميزانية والالتزامات والمفاهيم المالية.','Ask about planning, budgeting, commitments, and financial concepts.')}</p></div></div><div className="chat-disclosure"><ShieldCheck size={15}/><span>{t('عند إرسال سؤالك، نرسل للمساعد ملخصاً من بياناتك المالية المسجلة لمساعدتك في التحليل. لا ترسل كلمات مرور أو بيانات بطاقات كاملة أو معلومات شديدة الحساسية.','When you send a question, a summary of your saved financial data is sent to the Aamaly server and then to the Groq AI provider for analysis. Do not send passwords, full card details, or highly sensitive information.')}</span></div><div className="chat-window" aria-live="polite">{chatMessages.length === 0 ? <div className="chat-welcome"><div className="chat-welcome-icon"><Bot size={24}/></div><strong>{t('أهلاً بك في مساعد أعمالي','Welcome to Aamaly Assistant')}</strong><span>{t('ابدأ بسؤال، وسأساعدك في فهم الخيارات وترتيب أفكارك.','Start with a question and I’ll help you explore your options.')}</span><div className="chat-suggestions">{(rtl ? ['كيف أبدأ ميزانية شهرية؟','اشرح لي صافي الثروة','كيف أرتب الالتزامات؟'] : ['How do I start a budget?','Explain net worth','How should I prioritize commitments?']).map(s => <button key={s} onClick={() => setChatDraft(s)}>{s}</button>)}</div></div> : <div className="chat-thread">{chatMessages.map((m,i)=><div key={i} className={'chat-message '+m.role}><div className="chat-avatar">{m.role === 'assistant' ? <Bot size={16}/> : <User size={16}/>}</div><div className="chat-bubble">{m.content}</div></div>)}{chatSending && <div className="chat-message assistant"><div className="chat-avatar"><Bot size={16}/></div><div className="chat-bubble typing"><LoaderCircle size={15}/>{t('يفكر...','Thinking...')}</div></div>}</div>}</div>{chatError && <p className="chat-error" role="alert">{chatError}</p>}<form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendChat(); }}><textarea value={chatDraft} onChange={e => setChatDraft(e.target.value)} onKeyDown={e => { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void sendChat();} }} placeholder={t('اكتب سؤالك هنا...','Write your question...')} rows={2} disabled={chatSending}/><button type="submit" disabled={!chatDraft.trim()||chatSending} aria-label={t('إرسال','Send')}><Send size={17}/></button></form><div className="chat-footnote">{t('قد يخطئ الذكاء الاصطناعي. راجع المعلومات المهمة قبل اتخاذ قرارات مالية.','AI can make mistakes. Verify important information before making financial decisions.')}</div></section>;
@@ -936,7 +624,7 @@ function App() {
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><strong>{t('أهلاً، محمد! 👋','Welcome, Mohamed! 👋')}</strong><span>{t('يومك مبارك وسعيد','Have a blessed and joyful day')}</span></div></div></div>
+<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><span>{t('يومك مبارك ومشرق ✦','A bright and blessed day ✦')}</span><strong style={{ color: '#dc2626' }}>محمد حمدي</strong></div></div></div>
 <div className="top-actions">
 
 <button

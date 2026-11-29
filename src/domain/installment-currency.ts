@@ -227,12 +227,8 @@ const HOUSEHOLD_CAR_RE =
   /(?:مصاريف|مصروفات|مصروف|صيان[ةه])\s*ال?سيار|بنزين|وقود|بترول|غسيل\s*سيار|car\s*expense|fuel|petrol|gas/i;
 
 // Strict Arabic word boundaries so "مصر" NEVER matches inside "مصروف" / "مصروفات" / "مصرف".
-export const EGYPT_TRANSFER_RE =
+const EGYPT_TRANSFER_RE =
   /تحويل\s*(?:شهري\s*)?(?:ل|إلى|الى)?\s*مصر|تحويلات\s*مصر|(?:^|[\s\-–·/(])(?:ل|ب|إلى|الى)?مصر(?=$|[\s\-–·/)])|\begypt\b|\bremittance\b/i;
-
-export function isEgyptTransferTitle(title?: string, category?: string): boolean {
-  return EGYPT_TRANSFER_RE.test(`${title ?? ''} ${category ?? ''}`);
-}
 
 function isCardFeeRow(row: SalaryBudgetSourceRow): boolean {
   if (row.sourceCardFeeType) return true;

@@ -1,4 +1,4 @@
-import { z as WebPlugin } from "./index-fmtoQqho.js";
+import { R as WebPlugin } from "./index-FUHD7wlz.js";
 // node_modules/@otakit/capacitor-updater/dist/esm/web.js
 /**
 * Web implementation of the native bridge.

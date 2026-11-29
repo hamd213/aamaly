@@ -1,6 +1,43 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/html2canvas-Cx5CbT7f.js","assets/rolldown-runtime-BtDSRbSq.js","assets/jspdf.es.min-CHPU9ixH.js","assets/index-fmtoQqho.js","assets/index-flrcnBf2.css","assets/exceljs.min-DwcigpRM.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/html2canvas-Cx5CbT7f.js","assets/rolldown-runtime-BtDSRbSq.js","assets/jspdf.es.min-HQsg0Bsm.js","assets/index-FUHD7wlz.js","assets/index-DYzBoRsh.css","assets/exceljs.min-DwcigpRM.js"])))=>i.map(i=>d[i]);
 import { i as __toESM } from "./rolldown-runtime-BtDSRbSq.js";
-import { $ as getUpcomingPropertyCharges, A as CalendarDays, C as FileText, Ct as appendAuditEntries, D as ChevronLeft, Dt as isSupabaseConfigured, E as CircleCheck, Et as extractSupabaseFunctionError, F as Activity, G as computeCreditCardSummary, H as allocateKfhCardPayment, I as createLucideIcon, J as computeSalaryMonthKpis, K as computeInstallmentOwnerAmounts, L as __vitePreload, M as Building2, N as Banknote, O as ChevronDown, Ot as supabase, P as ArrowLeftRight, Q as getPropertyScheduleHeads, R as Capacitor, S as FolderOpen, St as AUDIT_LOG_KEY, T as Copy, Tt as readAuditLog, U as buildSyncedCardFeeCommitments, V as canUseDirectNativeIosCamera, W as computeAccountBalances, X as computeSmartGoalPlans, Y as computeSalaryVarianceReport, Z as getActiveCardRepaymentPlanRows, _ as Plus, _t as require_jsx_runtime, at as isZeroDebtCardRepaymentPlanRow, b as Heart, bt as buildWorkspaceUndoEntries, c as Users, ct as removeOrphanedGoalPlanRows, d as Sparkles, dt as shiftYearMonth, et as isBankImportedMoneyMovement, f as SlidersHorizontal, ft as sumMoneyValues, g as Receipt, gt as useCloudSync, h as Repeat, ht as restoreDeletedIds, it as isPersonalIncomeOrExpense, j as CalendarClock, k as Check, kt as require_react, l as Trash2, lt as resolveInstallmentOwnerShare, m as Search, mt as recordDeletedIds, n as NativeBiometric, nt as isDirectBankImportedRow, o as X, ot as readCreditCardStore, p as ShieldCheck, pt as parseFlexibleNumber, q as computePropertyFinancials, rt as isManagedCardFeeRecord, s as Wallet, st as removeDuplicateCardPlannerRows, t as OtaKit, tt as isCardFeeRecord, u as Target, ut as reverseCreditCardMove, v as LoaderCircle, vt as UNDO_HISTORY_KEY, w as Download, wt as buildWorkspaceAuditEntries, x as Gem, xt as readUndoHistory, y as House, yt as appendUndoEntries } from "./index-fmtoQqho.js";
+import { $ as isBankImportedMoneyMovement, A as CalendarDays, B as canUseDirectNativeIosCamera, C as FileText, Ct as buildWorkspaceAuditEntries, D as ChevronLeft, Dt as supabase, E as CircleCheck, Et as isSupabaseConfigured, F as createLucideIcon, G as computeInstallmentOwnerAmounts, H as buildSyncedCardFeeCommitments, I as __vitePreload, J as computeSalaryVarianceReport, K as computePropertyFinancials, L as Capacitor, M as Banknote, N as ArrowLeftRight, O as ChevronDown, Ot as require_react, P as Activity, Q as getUpcomingPropertyCharges, S as FolderOpen, St as appendAuditEntries, T as Copy, Tt as extractSupabaseFunctionError, U as computeAccountBalances, V as allocateKfhCardPayment, W as computeCreditCardSummary, X as getActiveCardRepaymentPlanRows, Y as computeSmartGoalPlans, Z as getPropertyScheduleHeads, _ as Plus, _t as UNDO_HISTORY_KEY, at as readCreditCardStore, b as Heart, bt as readUndoHistory, c as Users, ct as resolveInstallmentOwnerShare, d as Sparkles, dt as sumMoneyValues, et as isCardFeeRecord, f as SlidersHorizontal, ft as parseFlexibleNumber, g as Receipt, gt as require_jsx_runtime, h as Repeat, ht as useCloudSync, it as isZeroDebtCardRepaymentPlanRow, j as CalendarClock, k as Check, l as Trash2, lt as reverseCreditCardMove, m as Search, mt as restoreDeletedIds, n as NativeBiometric, nt as isManagedCardFeeRecord, o as X, ot as removeDuplicateCardPlannerRows, p as ShieldCheck, pt as recordDeletedIds, q as computeSalaryMonthKpis, rt as isPersonalIncomeOrExpense, s as Wallet, st as removeOrphanedGoalPlanRows, t as OtaKit, tt as isDirectBankImportedRow, u as Target, ut as shiftYearMonth, v as LoaderCircle, vt as appendUndoEntries, w as Download, wt as readAuditLog, x as Gem, xt as AUDIT_LOG_KEY, y as House, yt as buildWorkspaceUndoEntries } from "./index-FUHD7wlz.js";
+// node_modules/lucide-react/dist/esm/icons/building-2.js
+/**
+* @license lucide-react v0.468.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Building2 = createLucideIcon("Building2", [
+	["path", {
+		d: "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z",
+		key: "1b4qmf"
+	}],
+	["path", {
+		d: "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2",
+		key: "i71pzd"
+	}],
+	["path", {
+		d: "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2",
+		key: "10jefs"
+	}],
+	["path", {
+		d: "M10 6h4",
+		key: "1itunk"
+	}],
+	["path", {
+		d: "M10 10h4",
+		key: "tcdvrf"
+	}],
+	["path", {
+		d: "M10 14h4",
+		key: "kelpxr"
+	}],
+	["path", {
+		d: "M10 18h4",
+		key: "1ulq68"
+	}]
+]);
 // node_modules/lucide-react/dist/esm/icons/camera.js
 /**
 * @license lucide-react v0.468.0 - ISC
@@ -20641,7 +20678,7 @@ var statusStyleForText = (text) => {
 	return null;
 };
 var renderHtmlToPdfBlob = async (html, rtl, widthPx, options) => {
-	const [{ default: html2canvas }, { jsPDF }] = await Promise.all([__vitePreload(() => import("./html2canvas-Cx5CbT7f.js").then((m) => /* @__PURE__ */ __toESM(m.default, 1)), __vite__mapDeps([0,1])), __vitePreload(() => import("./jspdf.es.min-CHPU9ixH.js").then((n) => n.t), __vite__mapDeps([2,1,3,4]))]);
+	const [{ default: html2canvas }, { jsPDF }] = await Promise.all([__vitePreload(() => import("./html2canvas-Cx5CbT7f.js").then((m) => /* @__PURE__ */ __toESM(m.default, 1)), __vite__mapDeps([0,1])), __vitePreload(() => import("./jspdf.es.min-HQsg0Bsm.js").then((n) => n.t), __vite__mapDeps([2,1,3,4]))]);
 	const orientation = options?.orientation ?? "landscape";
 	const backgroundColor = options?.backgroundColor ?? "#FAF7F0";
 	const paddingPx = options?.paddingPx ?? 30;
@@ -23447,9 +23484,6 @@ var HOUSEHOLD_EXCLUDE_RE = /إيجار|ايجار|قسط|أقساط|اقساط|�
 var HOUSEHOLD_HOME_RE = /مصروفات\s*ال?بيت|مصاريف\s*ال?بيت|مصروف\s*ال?بيت|مصاريف\s*منزلي[ةه]|مصروفات\s*منزلي[ةه]|مصاريف\s*ال?منزل|مصروفات\s*ال?منزل|البيت|منزل|معيش[ةه]|الأسرة|الاسرة|أسرة|اسرة|تموين|مقاضي|أكل|اكل|غذاء|طعام|سوبر\s*ماركت|مشتريات\s*ال?بيت|احتياجات\s*ال?بيت|نثريات|household|grocer|living|home\s*expense|family\s*expense/i;
 var HOUSEHOLD_CAR_RE = /(?:مصاريف|مصروفات|مصروف|صيان[ةه])\s*ال?سيار|بنزين|وقود|بترول|غسيل\s*سيار|car\s*expense|fuel|petrol|gas/i;
 var EGYPT_TRANSFER_RE = /تحويل\s*(?:شهري\s*)?(?:ل|إلى|الى)?\s*مصر|تحويلات\s*مصر|(?:^|[\s\-–·/(])(?:ل|ب|إلى|الى)?مصر(?=$|[\s\-–·/)])|\begypt\b|\bremittance\b/i;
-function isEgyptTransferTitle(title, category) {
-	return EGYPT_TRANSFER_RE.test(`${title ?? ""} ${category ?? ""}`);
-}
 function isCardFeeRow(row) {
 	if (row.sourceCardFeeType) return true;
 	if (/^card-fee:/i.test(String(row.id ?? ""))) return true;
@@ -23756,10 +23790,7 @@ function resolveEgyptItemForMonth(item, targetMonth) {
 		actualEgp,
 		isPaid,
 		varianceEgp,
-		paidDate,
-		accountId: occ?.accountId,
-		accountName: occ?.accountName,
-		ledgerEntryId: occ?.ledgerEntryId
+		paidDate
 	};
 }
 function buildEgyptProjectionMonths(startMonth, count = 12) {
@@ -23775,170 +23806,6 @@ function createCustomEgyptCategory(label, existing) {
 		ar: clean,
 		en: clean,
 		isCustom: true
-	};
-}
-// src/domain/table-payment-posting.ts
-var EGYPT_BANK_HINT_RE = /مصر|الأهلي\s*المصري|الاهلي\s*المصري|بنك\s*مصر|\bcib\b|\bqnb\b|\bnbe\b|مصرف\s*أبو\s*ظبي\s*مصر|الاسكندرية|الإسكندرية|القاهرة|انستا\s*باي|instapay|فودافون\s*كاش|egypt/i;
-function isEgyptBankAccount(account) {
-	if (account.country === "EG") return true;
-	if ((account.currency || "").toUpperCase() === "EGP") return true;
-	return EGYPT_BANK_HINT_RE.test(`${account.title || ""} ${account.bankName || ""}`);
-}
-function isKuwaitBankAccount(account) {
-	if (account.country === "KW") return true;
-	if ((account.currency || "").toUpperCase() === "KWD") return true;
-	return false;
-}
-/**
-* Picks the smartest default bank/cash account for a payment or transfer modal.
-*/
-function pickDefaultBankAccount(accounts, options = {}) {
-	const pool = accounts.filter((acc) => !options.excludeAccountId || acc.id !== options.excludeAccountId);
-	if (!pool.length) return null;
-	if (options.preferredAccountId) {
-		const exact = pool.find((acc) => acc.id === options.preferredAccountId);
-		if (exact) return exact;
-	}
-	const targetCur = (options.preferredCurrency || "").toUpperCase();
-	if (options.preferredCountry === "EG") {
-		const egExact = pool.find((acc) => isEgyptBankAccount(acc) && (!targetCur || acc.currency.toUpperCase() === targetCur));
-		if (egExact) return egExact;
-		const egAny = pool.find((acc) => isEgyptBankAccount(acc));
-		if (egAny) return egAny;
-	}
-	if (options.preferredCountry === "KW") {
-		const kwExact = pool.find((acc) => isKuwaitBankAccount(acc) && (!targetCur || acc.currency.toUpperCase() === targetCur));
-		if (kwExact) return kwExact;
-		const kwAny = pool.find((acc) => isKuwaitBankAccount(acc));
-		if (kwAny) return kwAny;
-	}
-	if (targetCur) {
-		const curBank = pool.find((acc) => acc.currency.toUpperCase() === targetCur && acc.kind === "bank");
-		if (curBank) return curBank;
-		const curAny = pool.find((acc) => acc.currency.toUpperCase() === targetCur);
-		if (curAny) return curAny;
-	}
-	return pool.find((acc) => acc.kind === "bank") ?? pool[0] ?? null;
-}
-/**
-* Checks whether a salary planner row (or group of rows) represents the Egypt expenses / transfer item.
-*/
-function isSalaryEgyptTransferRow(items, linkedEgyptSalaryIds) {
-	const linkedSet = new Set((linkedEgyptSalaryIds || []).filter(Boolean));
-	return items.some((item) => {
-		if (item.id && linkedSet.has(item.id)) return true;
-		return isEgyptTransferTitle(item.title, item.plannerCategory || item.category);
-	});
-}
-function formatAmountForCurrency(amount, currency) {
-	const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
-	const cur = (currency || "KWD").toUpperCase();
-	if (cur === "KWD") return safe.toFixed(3);
-	if (cur === "EGP") return String(Math.round(safe));
-	return safe.toFixed(2);
-}
-/**
-* Builds a completed bank ledger movement (income, expense, or cross-currency transfer)
-* when a row in the Salary Planner table is confirmed as paid/received.
-*/
-function buildSalaryTableLedgerEntry(params) {
-	const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-	const safeAmount = Math.max(0, params.amount);
-	if (params.mode === "transfer" && params.toAccount) {
-		const fromCur = (params.fromAccount.currency || "KWD").toUpperCase();
-		const toCur = (params.toAccount.currency || fromCur).toUpperCase();
-		const isCrossCurrency = fromCur !== toCur;
-		const destAmount = isCrossCurrency ? Math.max(0, Number(params.convertedAmount ?? 0)) : safeAmount;
-		return {
-			id: `salary-transfer-${params.sourceSalaryId}-${params.month}`,
-			sourceSalaryId: params.sourceSalaryId,
-			sourceSalaryMonth: params.month,
-			title: params.title,
-			amount: formatAmountForCurrency(safeAmount, fromCur),
-			currency: fromCur,
-			date: params.date,
-			status: "completed",
-			details: params.rtl ? `تحويل تلقائي من ${params.fromAccount.title} إلى ${params.toAccount.title} من جدول الرواتب (${params.month}).` : `Automatic transfer from ${params.fromAccount.title} to ${params.toAccount.title} posted from Salary Planner (${params.month}).`,
-			related: params.title,
-			kind: "transfer",
-			category: params.category || (params.rtl ? "تحويل لمصر" : "Egypt transfer"),
-			fromAccountId: params.fromAccount.id,
-			fromAccount: params.fromAccount.title,
-			toAccountId: params.toAccount.id,
-			toAccount: params.toAccount.title,
-			toCurrency: toCur,
-			...isCrossCurrency && destAmount > 0 ? { convertedAmount: formatAmountForCurrency(destAmount, toCur) } : {},
-			updatedAt: nowIso
-		};
-	}
-	const cur = (params.fromAccount.currency || "KWD").toUpperCase();
-	const kind = params.mode === "income" ? "income" : "expense";
-	return {
-		id: `salary-${kind}-${params.sourceSalaryId}-${params.month}`,
-		sourceSalaryId: params.sourceSalaryId,
-		sourceSalaryMonth: params.month,
-		title: params.title,
-		amount: formatAmountForCurrency(safeAmount, cur),
-		currency: cur,
-		date: params.date,
-		status: "completed",
-		details: kind === "income" ? params.rtl ? `إيراد تم تسجيله تلقائياً من جدول الرواتب (${params.month}).` : `Income posted automatically from Salary Planner (${params.month}).` : params.rtl ? `مصروف تم تسجيله تلقائياً من جدول الرواتب (${params.month}).` : `Expense posted automatically from Salary Planner (${params.month}).`,
-		related: params.title,
-		kind,
-		category: params.category || (kind === "income" ? "راتب" : "التزامات"),
-		accountId: params.fromAccount.id,
-		accountName: params.fromAccount.title,
-		updatedAt: nowIso
-	};
-}
-/**
-* Builds a completed expense movement in the chosen Egypt (or other) bank account
-* when an item in the Egypt Expenses table is marked as paid.
-*/
-function buildEgyptExpenseLedgerEntry(params) {
-	const cur = (params.account.currency || "EGP").toUpperCase();
-	const amountVal = cur === "EGP" ? params.amountEgp : params.debitAmountInAccountCurrency;
-	const recipientSuffix = params.recipient?.trim() ? ` · ${params.recipient.trim()}` : "";
-	return {
-		id: `egypt-expense-${params.itemId}-${params.month}`,
-		sourceEgyptItemId: params.itemId,
-		sourceEgyptMonth: params.month,
-		title: params.title,
-		amount: formatAmountForCurrency(amountVal, cur),
-		currency: cur,
-		date: params.date,
-		status: "completed",
-		details: params.rtl ? `سداد مصروف من جدول مصر (${params.month})${recipientSuffix}` : `Payment posted from Egypt expenses table (${params.month})${recipientSuffix}`,
-		related: params.recipient?.trim() || params.title,
-		kind: "expense",
-		category: params.categoryLabel || (params.rtl ? "مصاريف مصر" : "Egypt expenses"),
-		accountId: params.account.id,
-		accountName: params.account.title,
-		updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-	};
-}
-/**
-* Builds a completed expense movement in the chosen bank/cash account
-* when an item in the Household Expenses table is marked as paid.
-*/
-function buildHouseholdExpenseLedgerEntry(params) {
-	const cur = (params.account.currency || "KWD").toUpperCase();
-	const merchantSuffix = params.merchant?.trim() ? ` · ${params.merchant.trim()}` : "";
-	return {
-		id: `household-expense-${params.itemId}`,
-		sourceHouseholdItemId: params.itemId,
-		title: params.title,
-		amount: formatAmountForCurrency(params.amountInAccountCurrency, cur),
-		currency: cur,
-		date: params.date,
-		status: "completed",
-		details: params.rtl ? `سداد مصروف من جدول مصاريف البيت (${params.month})${merchantSuffix}` : `Payment posted from Household expenses table (${params.month})${merchantSuffix}`,
-		related: params.merchant?.trim() || params.title,
-		kind: "expense",
-		category: params.categoryLabel || (params.rtl ? "مصاريف البيت" : "Household expenses"),
-		accountId: params.account.id,
-		accountName: params.account.title,
-		updatedAt: (/* @__PURE__ */ new Date()).toISOString()
 	};
 }
 // src/modules/EgyptTransferTracker.tsx
@@ -24019,7 +23886,7 @@ var formatShortFxDate = (raw, rtl) => {
 		month: "short"
 	}).format(parsed);
 };
-function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25, workspaceRecords, bankAccounts = [], onPostBankExpense, onRemoveBankExpense }) {
+function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25, workspaceRecords }) {
 	const rtl = language === "ar";
 	const t = (ar, en) => rtl ? ar : en;
 	const { syncNow } = useCloudSync();
@@ -24029,7 +23896,6 @@ function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25,
 	const [varianceFilter, setVarianceFilter] = (0, import_react.useState)("all");
 	const [notice, setNotice] = (0, import_react.useState)("");
 	const [editingBudget, setEditingBudget] = (0, import_react.useState)(false);
-	const [paymentTarget, setPaymentTarget] = (0, import_react.useState)(null);
 	const [editingVarianceId, setEditingVarianceId] = (0, import_react.useState)(null);
 	const [varianceActualDraft, setVarianceActualDraft] = (0, import_react.useState)("");
 	const [addingCategoryInCard, setAddingCategoryInCard] = (0, import_react.useState)(false);
@@ -24451,115 +24317,27 @@ function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25,
 		setNotice(editingId ? t("تم تحديث بند الصرف.", "Spending item updated.") : draftRecurrence === "monthly" ? t("تم إضافة بند صرف شهري متكرر إلى الجدول.", "Recurring monthly spending item added.") : t("تم إضافة بند الصرف إلى جدول تحويل مصر.", "Spending item added to Egypt transfer sheet."));
 	};
 	const toggleItemMonthStatus = (itemId, targetMonth) => {
-		const targetItem = store.items.find((item) => item.id === itemId);
-		if (!targetItem) return;
-		const resolved = resolveEgyptItemForMonth(targetItem, targetMonth);
-		if (Boolean(resolved?.isPaid)) {
-			persistStore((prev) => ({
-				...prev,
-				items: prev.items.map((item) => {
-					if (item.id !== itemId) return item;
-					const occurrences = { ...item.occurrences ?? {} };
-					delete occurrences[targetMonth];
-					return {
-						...item,
-						status: getItemRecurrence(item) === "once" ? "planned" : item.status,
-						occurrences,
-						updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-					};
-				})
-			}));
-			if (onRemoveBankExpense) onRemoveBankExpense({
-				ledgerEntryId: resolved?.ledgerEntryId,
-				sourceEgyptItemId: targetItem.id,
-				sourceEgyptMonth: targetMonth
-			});
-			setNotice(t("تم إلغاء السداد وحذف حركة المدفوعات المرتبطة من البنك.", "Payment reverted and linked bank payment entry removed."));
-			return;
-		}
-		const defaultAccount = pickDefaultBankAccount(bankAccounts, {
-			preferredCurrency: "EGP",
-			preferredCountry: "EG"
-		});
-		const plannedEgp = Math.round(targetItem.amountEgp);
-		const convertedDefault = defaultAccount && defaultAccount.currency.toUpperCase() === "KWD" && egpToKwd && egpToKwd > 0 ? (plannedEgp * egpToKwd).toFixed(3) : "";
-		setPaymentTarget({
-			item: targetItem,
-			targetMonth,
-			amountEgp: String(plannedEgp),
-			accountId: defaultAccount?.id ?? "",
-			convertedDebitAmount: convertedDefault,
-			paidDate: todayIso$1()
-		});
-	};
-	const confirmEgyptPayment = (e) => {
-		e.preventDefault();
-		if (!paymentTarget) return;
-		const parsedEgp = parseFlexibleNumber(paymentTarget.amountEgp);
-		if (!Number.isFinite(parsedEgp) || parsedEgp <= 0) {
-			setNotice(t("أدخل مبلغاً فعلياً صحيحاً أكبر من صفر.", "Enter a valid paid amount greater than zero."));
-			return;
-		}
-		if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentTarget.paidDate)) {
-			setNotice(t("أدخل تاريخ السداد الفعلي.", "Enter the actual payment date."));
-			return;
-		}
-		const actualEgp = Math.round(parsedEgp);
-		const selectedAccount = paymentTarget.accountId ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId) : void 0;
-		let debitInAccCurrency = actualEgp;
-		if (selectedAccount && selectedAccount.currency.toUpperCase() !== "EGP") {
-			const parsedDebit = parseFlexibleNumber(paymentTarget.convertedDebitAmount);
-			if (Number.isFinite(parsedDebit) && parsedDebit > 0) debitInAccCurrency = parsedDebit;
-			else if (selectedAccount.currency.toUpperCase() === "KWD" && egpToKwd && egpToKwd > 0) debitInAccCurrency = Number((actualEgp * egpToKwd).toFixed(3));
-			else {
-				setNotice(t(`أدخل قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency}).`, `Enter the actual debit amount in the account currency (${selectedAccount.currency}).`));
-				return;
-			}
-		}
-		let postedEntry = null;
-		if (selectedAccount && onPostBankExpense) {
-			const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
-			postedEntry = buildEgyptExpenseLedgerEntry({
-				itemId: paymentTarget.item.id,
-				month: paymentTarget.targetMonth,
-				title: paymentTarget.item.title,
-				categoryLabel: catDef ? rtl ? catDef.ar : catDef.en : t("مصاريف مصر", "Egypt expenses"),
-				recipient: paymentTarget.item.recipient,
-				amountEgp: actualEgp,
-				debitAmountInAccountCurrency: debitInAccCurrency,
-				date: paymentTarget.paidDate,
-				account: selectedAccount,
-				rtl
-			});
-			onPostBankExpense(postedEntry);
-		}
 		persistStore((prev) => ({
 			...prev,
 			items: prev.items.map((item) => {
-				if (item.id !== paymentTarget.item.id) return item;
-				const occurrences = {
-					...item.occurrences ?? {},
-					[paymentTarget.targetMonth]: {
-						status: "paid",
-						actualAmountEgp: actualEgp,
-						paidDate: paymentTarget.paidDate,
-						...selectedAccount ? {
-							accountId: selectedAccount.id,
-							accountName: selectedAccount.title
-						} : {},
-						...postedEntry ? { ledgerEntryId: postedEntry.id } : {}
-					}
+				if (item.id !== itemId) return item;
+				const resolved = resolveEgyptItemForMonth(item, targetMonth);
+				const currentlyPaid = Boolean(resolved?.isPaid);
+				const occurrences = { ...item.occurrences ?? {} };
+				if (currentlyPaid) delete occurrences[targetMonth];
+				else occurrences[targetMonth] = {
+					status: "paid",
+					actualAmountEgp: Math.round(item.amountEgp),
+					paidDate: todayIso$1()
 				};
 				return {
 					...item,
-					status: getItemRecurrence(item) === "once" ? "paid" : item.status,
+					status: getItemRecurrence(item) === "once" ? currentlyPaid ? "planned" : "paid" : item.status,
 					occurrences,
 					updatedAt: (/* @__PURE__ */ new Date()).toISOString()
 				};
 			})
 		}));
-		setPaymentTarget(null);
-		setNotice(selectedAccount && postedEntry ? t(`تم تأكيد السداد وتثبيت حركة مدفوعات داخل «${selectedAccount.title}».`, `Payment confirmed and expense posted inside "${selectedAccount.title}".`) : t("تم تحديث حالة البند إلى مدفوع.", "Item marked as paid."));
 	};
 	const saveVarianceActual = (itemId, targetMonth, rawVal) => {
 		const parsed = parseFlexibleNumber(rawVal);
@@ -24568,25 +24346,6 @@ function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25,
 			return;
 		}
 		const actualEgp = Math.round(parsed);
-		const existingItem = store.items.find((item) => item.id === itemId);
-		const existingOcc = existingItem?.occurrences?.[targetMonth];
-		const linkedAccount = existingOcc?.accountId ? bankAccounts.find((acc) => acc.id === existingOcc.accountId) : void 0;
-		if (existingItem && linkedAccount && onPostBankExpense && actualEgp > 0) {
-			const catDef = allCategories.find((cat) => cat.id === existingItem.category);
-			const debitVal = linkedAccount.currency.toUpperCase() === "KWD" && egpToKwd && egpToKwd > 0 ? Number((actualEgp * egpToKwd).toFixed(3)) : actualEgp;
-			onPostBankExpense(buildEgyptExpenseLedgerEntry({
-				itemId: existingItem.id,
-				month: targetMonth,
-				title: existingItem.title,
-				categoryLabel: catDef ? rtl ? catDef.ar : catDef.en : t("مصاريف مصر", "Egypt expenses"),
-				recipient: existingItem.recipient,
-				amountEgp: actualEgp,
-				debitAmountInAccountCurrency: debitVal,
-				date: existingOcc?.paidDate || todayIso$1(),
-				account: linkedAccount,
-				rtl
-			}));
-		}
 		persistStore((prev) => ({
 			...prev,
 			items: prev.items.map((item) => {
@@ -24614,7 +24373,6 @@ function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25,
 	};
 	const deleteItem = (id) => {
 		recordDeletedIds([id]);
-		if (onRemoveBankExpense) onRemoveBankExpense({ sourceEgyptItemId: id });
 		persistStore((prev) => ({
 			...prev,
 			items: prev.items.filter((item) => item.id !== id)
@@ -26117,120 +25875,7 @@ function EgyptTransferTracker({ language, egpToKwd, fxUpdatedAt, salaryDay = 25,
 						})] })
 					]
 				})
-			}),
-			paymentTarget && (() => {
-				const selectedAcc = paymentTarget.accountId ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId) : void 0;
-				const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== "EGP");
-				const sortedAccounts = [...bankAccounts].sort((a, b) => {
-					return (isEgyptBankAccount(a) ? 0 : 1) - (isEgyptBankAccount(b) ? 0 : 1);
-				});
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "aw-backdrop",
-					role: "presentation",
-					onMouseDown: (e) => {
-						if (e.target === e.currentTarget) setPaymentTarget(null);
-					},
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-						className: "aw-modal",
-						onSubmit: confirmEgyptPayment,
-						noValidate: true,
-						dir: rtl ? "rtl" : "ltr",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "aw-eyebrow",
-								children: t("تأكيد سداد مصروف في مصر", "CONFIRM EGYPT PAYMENT")
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-								t("مدفوع منين؟", "Paid from which account?"),
-								" — ",
-								paymentTarget.item.title
-							] })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setPaymentTarget(null),
-								"aria-label": t("إغلاق", "Close"),
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 20 })
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t("الحساب البنكي / الكاش (بنك في مصر)", "Bank / cash account (Egypt bank)"), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								value: paymentTarget.accountId,
-								onChange: (e) => {
-									const nextId = e.target.value;
-									const nextAcc = bankAccounts.find((acc) => acc.id === nextId);
-									const amtEgp = parseFlexibleNumber(paymentTarget.amountEgp);
-									const autoConverted = nextAcc && nextAcc.currency.toUpperCase() === "KWD" && egpToKwd && egpToKwd > 0 && amtEgp > 0 ? (amtEgp * egpToKwd).toFixed(3) : "";
-									setPaymentTarget({
-										...paymentTarget,
-										accountId: nextId,
-										convertedDebitAmount: autoConverted
-									});
-								},
-								children: [sortedAccounts.map((acc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-									value: acc.id,
-									children: [
-										acc.title,
-										" · ",
-										acc.currency,
-										isEgyptBankAccount(acc) ? rtl ? " (مصر)" : " (Egypt)" : ""
-									]
-								}, acc.id)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "",
-									children: t("بدون ربط بحساب (تحديث الجدول فقط)", "No account link (update table only)")
-								})]
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "aw-form-grid",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t("المبلغ المدفوع فعلياً (ج.م)", "Actual paid amount (EGP)"), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									required: true,
-									type: "text",
-									inputMode: "decimal",
-									value: paymentTarget.amountEgp,
-									onChange: (e) => {
-										const val = e.target.value;
-										const amt = parseFlexibleNumber(val);
-										const autoConv = selectedAcc && selectedAcc.currency.toUpperCase() === "KWD" && egpToKwd && egpToKwd > 0 && amt > 0 ? (amt * egpToKwd).toFixed(3) : paymentTarget.convertedDebitAmount;
-										setPaymentTarget({
-											...paymentTarget,
-											amountEgp: val,
-											convertedDebitAmount: autoConv
-										});
-									}
-								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t("تاريخ السداد الفعلي", "Actual payment date"), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									required: true,
-									type: "date",
-									value: paymentTarget.paidDate,
-									onChange: (e) => setPaymentTarget({
-										...paymentTarget,
-										paidDate: e.target.value
-									})
-								})] })]
-							}),
-							needsCrossCurrency && selectedAcc && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t(`قيمة الخصم الفعلية من الحساب بعملة (${selectedAcc.currency})`, `Actual debit from account in (${selectedAcc.currency})`), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								required: true,
-								type: "text",
-								inputMode: "decimal",
-								value: paymentTarget.convertedDebitAmount,
-								onChange: (e) => setPaymentTarget({
-									...paymentTarget,
-									convertedDebitAmount: e.target.value
-								}),
-								placeholder: "0.000"
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "aw-footnote",
-								children: selectedAcc ? t(`سيتم تثبيت حركة مدفوعات (مصروف) داخل «${selectedAcc.title}» وخصمها من رصيد الحساب فوراً.`, `A payment (expense) transaction will be posted inside "${selectedAcc.title}" and deducted from its balance immediately.`) : t("لم تختر حساباً؛ سيتم تحديث حالة البند في جدول مصر فقط دون قيد بنكي.", "No account selected; only the Egypt table status will be updated without a bank transaction.")
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "aw-secondary",
-								onClick: () => setPaymentTarget(null),
-								children: t("إلغاء", "Cancel")
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "submit",
-								className: "aw-primary",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 16 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("تأكيد السداد وتثبيت الحركة", "Confirm & post payment") })]
-							})] })
-						]
-					})
-				});
-			})()
+			})
 		]
 	});
 }
@@ -26553,7 +26198,7 @@ async function fileToBase64Payload(file) {
 		previewUrl: dataUrl
 	};
 }
-function HouseholdExpensesTracker({ language, egpToKwd, salaryDay = 25, workspaceRecords, bankAccounts = [], onPostBankExpense, onRemoveBankExpense }) {
+function HouseholdExpensesTracker({ language, egpToKwd, salaryDay = 25, workspaceRecords }) {
 	const rtl = language === "ar";
 	const t = (ar, en) => rtl ? ar : en;
 	const { syncNow } = useCloudSync();
@@ -26567,7 +26212,6 @@ function HouseholdExpensesTracker({ language, egpToKwd, salaryDay = 25, workspac
 	const [editingGroup, setEditingGroup] = (0, import_react.useState)(null);
 	const [groupTitleDraft, setGroupTitleDraft] = (0, import_react.useState)("");
 	const [notice, setNotice] = (0, import_react.useState)("");
-	const [paymentTarget, setPaymentTarget] = (0, import_react.useState)(null);
 	const [editingBudget, setEditingBudget] = (0, import_react.useState)(false);
 	const [budgetAmountDraft, setBudgetAmountDraft] = (0, import_react.useState)("");
 	const [carBudgetDraft, setCarBudgetDraft] = (0, import_react.useState)("");
@@ -26897,102 +26541,17 @@ function HouseholdExpensesTracker({ language, egpToKwd, salaryDay = 25, workspac
 		setNotice(editingId ? t("تم تحديث البند بنجاح.", "Item updated.") : t("تمت إضافة البند إلى مصاريف البيت.", "Item added to household expenses."));
 	};
 	const toggleItemStatus = (id) => {
-		const target = store.items.find((item) => item.id === id);
-		if (!target) return;
-		if (target.status === "paid") {
-			persistStore((prev) => ({
-				...prev,
-				items: prev.items.map((item) => item.id === id ? {
-					...item,
-					status: "planned",
-					accountId: void 0,
-					accountName: void 0,
-					ledgerEntryId: void 0,
-					updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-				} : item)
-			}));
-			if (onRemoveBankExpense) onRemoveBankExpense({
-				ledgerEntryId: target.ledgerEntryId,
-				sourceHouseholdItemId: target.id
-			});
-			setNotice(t("تم إلغاء السداد وحذف الحركة البنكية المرتبطة.", "Payment reverted and linked bank entry removed."));
-			return;
-		}
-		const defaultAccount = pickDefaultBankAccount(bankAccounts, {
-			preferredCurrency: target.currency || "KWD",
-			preferredCountry: (target.currency || "KWD").toUpperCase() === "EGP" ? "EG" : "KW"
-		});
-		const itemCur = (target.currency || "KWD").toUpperCase();
-		const accCur = (defaultAccount?.currency || itemCur).toUpperCase();
-		const autoConverted = defaultAccount && accCur !== itemCur && egpToKwd && egpToKwd > 0 ? itemCur === "EGP" && accCur === "KWD" ? (target.amount * egpToKwd).toFixed(3) : itemCur === "KWD" && accCur === "EGP" ? String(Math.round(target.amount / egpToKwd)) : "" : "";
-		setPaymentTarget({
-			item: target,
-			amount: String(target.amount),
-			accountId: defaultAccount?.id ?? "",
-			convertedDebitAmount: autoConverted,
-			paidDate: todayIso()
-		});
-	};
-	const confirmHouseholdPayment = (e) => {
-		e.preventDefault();
-		if (!paymentTarget) return;
-		const parsedAmount = parseFlexibleNumber(paymentTarget.amount);
-		if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-			setNotice(t("أدخل مبلغاً صحيحاً أكبر من صفر.", "Enter a valid amount greater than zero."));
-			return;
-		}
-		if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentTarget.paidDate)) {
-			setNotice(t("أدخل تاريخ السداد الفعلي.", "Enter the actual payment date."));
-			return;
-		}
-		const itemCur = (paymentTarget.item.currency || "KWD").toUpperCase();
-		const selectedAccount = paymentTarget.accountId ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId) : void 0;
-		let debitInAccCurrency = parsedAmount;
-		if (selectedAccount && selectedAccount.currency.toUpperCase() !== itemCur) {
-			const parsedConv = parseFlexibleNumber(paymentTarget.convertedDebitAmount);
-			if (Number.isFinite(parsedConv) && parsedConv > 0) debitInAccCurrency = parsedConv;
-			else {
-				setNotice(t(`أدخل قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency}).`, `Enter the actual debit amount in the account currency (${selectedAccount.currency}).`));
-				return;
-			}
-		}
-		let postedEntry = null;
-		if (selectedAccount && onPostBankExpense) {
-			const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
-			postedEntry = buildHouseholdExpenseLedgerEntry({
-				itemId: paymentTarget.item.id,
-				month: paymentTarget.item.month || month,
-				title: paymentTarget.item.name,
-				categoryLabel: catDef ? rtl ? catDef.ar : catDef.en : t("مصاريف البيت", "Household expenses"),
-				merchant: paymentTarget.item.merchant,
-				amountInAccountCurrency: debitInAccCurrency,
-				date: paymentTarget.paidDate,
-				account: selectedAccount,
-				rtl
-			});
-			onPostBankExpense(postedEntry);
-		}
-		const roundedItemAmount = Math.round(parsedAmount * 1e3) / 1e3;
 		persistStore((prev) => ({
 			...prev,
-			items: prev.items.map((item) => item.id === paymentTarget.item.id ? {
+			items: prev.items.map((item) => item.id === id ? {
 				...item,
-				amount: roundedItemAmount,
-				unitPrice: item.quantity > 0 ? Math.round(roundedItemAmount / item.quantity * 1e3) / 1e3 : roundedItemAmount,
-				date: paymentTarget.paidDate,
-				status: "paid",
-				accountId: selectedAccount?.id,
-				accountName: selectedAccount?.title,
-				ledgerEntryId: postedEntry?.id,
+				status: item.status === "paid" ? "planned" : "paid",
 				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
 			} : item)
 		}));
-		setPaymentTarget(null);
-		setNotice(selectedAccount && postedEntry ? t(`تم تأكيد السداد وتثبيت حركة المصروف داخل «${selectedAccount.title}».`, `Payment confirmed and expense posted inside "${selectedAccount.title}".`) : t("تم تحديث حالة البند إلى مدفوع.", "Item marked as paid."));
 	};
 	const deleteItem = (id) => {
 		recordDeletedIds([id]);
-		if (onRemoveBankExpense) onRemoveBankExpense({ sourceHouseholdItemId: id });
 		persistStore((prev) => ({
 			...prev,
 			items: prev.items.filter((item) => item.id !== id)
@@ -28461,112 +28020,7 @@ function HouseholdExpensesTracker({ language, egpToKwd, salaryDay = 25, workspac
 						})] })
 					]
 				})
-			}),
-			paymentTarget && (() => {
-				const itemCur = (paymentTarget.item.currency || "KWD").toUpperCase();
-				const selectedAcc = paymentTarget.accountId ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId) : void 0;
-				const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== itemCur);
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "aw-backdrop",
-					role: "presentation",
-					onMouseDown: (e) => {
-						if (e.target === e.currentTarget) setPaymentTarget(null);
-					},
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-						className: "aw-modal",
-						onSubmit: confirmHouseholdPayment,
-						noValidate: true,
-						dir: rtl ? "rtl" : "ltr",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "aw-eyebrow",
-								children: t("تأكيد سداد مصروف", "CONFIRM PAYMENT")
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-								t("مدفوع منين؟", "Paid from which account?"),
-								" — ",
-								paymentTarget.item.name
-							] })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setPaymentTarget(null),
-								"aria-label": t("إغلاق", "Close"),
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 20 })
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t("الحساب البنكي / الكاش", "Bank / cash account"), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								value: paymentTarget.accountId,
-								onChange: (e) => {
-									const nextId = e.target.value;
-									const nextAcc = bankAccounts.find((acc) => acc.id === nextId);
-									const amt = parseFlexibleNumber(paymentTarget.amount);
-									const nextCur = (nextAcc?.currency || itemCur).toUpperCase();
-									const autoConv = nextAcc && nextCur !== itemCur && egpToKwd && egpToKwd > 0 && amt > 0 ? itemCur === "EGP" && nextCur === "KWD" ? (amt * egpToKwd).toFixed(3) : itemCur === "KWD" && nextCur === "EGP" ? String(Math.round(amt / egpToKwd)) : "" : "";
-									setPaymentTarget({
-										...paymentTarget,
-										accountId: nextId,
-										convertedDebitAmount: autoConv
-									});
-								},
-								children: [bankAccounts.map((acc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-									value: acc.id,
-									children: [
-										acc.title,
-										" · ",
-										acc.currency
-									]
-								}, acc.id)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "",
-									children: t("بدون ربط بحساب (تحديث الجدول فقط)", "No account link (update table only)")
-								})]
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "aw-form-grid",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t(`المبلغ الفعلي (${itemCur})`, `Actual amount (${itemCur})`), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									required: true,
-									type: "text",
-									inputMode: "decimal",
-									value: paymentTarget.amount,
-									onChange: (e) => setPaymentTarget({
-										...paymentTarget,
-										amount: e.target.value
-									})
-								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t("تاريخ السداد الفعلي", "Actual payment date"), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									required: true,
-									type: "date",
-									value: paymentTarget.paidDate,
-									onChange: (e) => setPaymentTarget({
-										...paymentTarget,
-										paidDate: e.target.value
-									})
-								})] })]
-							}),
-							needsCrossCurrency && selectedAcc && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [t(`قيمة الخصم الفعلية من الحساب (${selectedAcc.currency})`, `Actual debit from account (${selectedAcc.currency})`), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								required: true,
-								type: "text",
-								inputMode: "decimal",
-								value: paymentTarget.convertedDebitAmount,
-								onChange: (e) => setPaymentTarget({
-									...paymentTarget,
-									convertedDebitAmount: e.target.value
-								}),
-								placeholder: "0.000"
-							})] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "aw-footnote",
-								children: selectedAcc ? t(`سيتم تثبيت حركة مصروف داخل «${selectedAcc.title}» وخصمها من رصيده تلقائياً.`, `An expense entry will be posted inside "${selectedAcc.title}" and deducted from its balance automatically.`) : t("لم تختر حساباً؛ سيتم تحديث حالة البند في الجدول فقط دون قيد بنكي.", "No account selected; only the table status will be updated without a bank entry.")
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "aw-secondary",
-								onClick: () => setPaymentTarget(null),
-								children: t("إلغاء", "Cancel")
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "submit",
-								className: "aw-primary",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 16 }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("تأكيد السداد وتثبيت الحركة", "Confirm & post payment") })]
-							})] })
-						]
-					})
-				});
-			})()
+			})
 		]
 	});
 }
@@ -29853,7 +29307,7 @@ function EmploymentDecisionPlanner({ all, language, salaryDay, egpToKwd }) {
 		const commitmentRows = removeOrphanedGoalPlanRows([...new Map([
 			...(all.commitments || []).filter((row) => row.plannerType !== "income"),
 			...(all.salary || []).filter((row) => row.plannerType === "commitment"),
-			...(all.money || []).filter((row) => row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId)
+			...(all.money || []).filter((row) => row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceCardMoveId)
 		].filter((row) => !row.isDemo && !isCardPrincipalPlanRow(row)).map((row) => [row.id, row])).values()], activeGoalsForProjection);
 		for (const row of commitmentRows) {
 			const recurrence = row.recurrence || "once";
@@ -31492,46 +30946,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 	}, [selectedScheduleId, selectedAssetId]);
 	const [installmentDeleteTarget, setInstallmentDeleteTarget] = (0, import_react.useState)(null);
 	const [installmentPaymentTarget, setInstallmentPaymentTarget] = (0, import_react.useState)(null);
-	const [salaryPaymentTarget, setSalaryPaymentTarget] = (0, import_react.useState)(null);
-	const bankAccountOptions = (0, import_react.useMemo)(() => (all.money ?? []).filter((row) => !row.isDemo && (row.kind === "bank" || row.kind === "cash")).map((row) => ({
-		id: row.id,
-		title: row.title,
-		currency: row.currency || "KWD",
-		kind: row.kind,
-		country: row.country,
-		bankName: row.bankName
-	})), [all.money]);
-	const postTableBankEntry = (0, import_react.useCallback)((entry) => {
-		const asRecord = {
-			...entry,
-			details: entry.details || "",
-			related: entry.related || entry.title
-		};
-		setAll((prev) => ({
-			...prev,
-			money: [...(prev.money ?? []).filter((row) => row.id !== entry.id), asRecord]
-		}));
-	}, [setAll]);
-	const removeTableBankEntry = (0, import_react.useCallback)((filter) => {
-		setAll((prev) => {
-			const removedIds = [];
-			const nextMoney = (prev.money ?? []).filter((row) => {
-				const matchesId = Boolean(filter.ledgerEntryId && row.id === filter.ledgerEntryId);
-				const matchesEgypt = Boolean(filter.sourceEgyptItemId && row.sourceEgyptItemId === filter.sourceEgyptItemId && (!filter.sourceEgyptMonth || row.sourceEgyptMonth === filter.sourceEgyptMonth));
-				const matchesHousehold = Boolean(filter.sourceHouseholdItemId && row.sourceHouseholdItemId === filter.sourceHouseholdItemId);
-				if (matchesId || matchesEgypt || matchesHousehold) {
-					removedIds.push(row.id);
-					return false;
-				}
-				return true;
-			});
-			if (removedIds.length) recordDeletedIds(removedIds);
-			return removedIds.length ? {
-				...prev,
-				money: nextMoney
-			} : prev;
-		});
-	}, [setAll]);
 	const [editingLinkedInstallment, setEditingLinkedInstallment] = (0, import_react.useState)(null);
 	const [installmentPaymentAccountId, setInstallmentPaymentAccountId] = (0, import_react.useState)("");
 	const [installmentPaymentAmount, setInstallmentPaymentAmount] = (0, import_react.useState)("");
@@ -31659,7 +31073,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 			category: row.category || row.plannerCategory || "أخرى",
 			status: row.status === "paid" ? "paid" : "due"
 		}))].map((row) => [row.id, row])).values(),
-		...(all.money ?? []).filter((row) => row.kind === "expense" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row)).map((row) => ({
+		...(all.money ?? []).filter((row) => row.kind === "expense" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !isBankImportedMoneyMovement(row)).map((row) => ({
 			...row,
 			status: row.status === "completed" ? "paid" : row.status
 		})),
@@ -32344,8 +31758,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 			setNotice(text(c("هذا القسط مرتبط بجدول العقار. افتح موديول جدول الأقساط لتعديل حالته أو بياناته.", "This installment belongs to a property schedule. Open Installment Schedules to edit its details or status.")));
 			return;
 		}
-		if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourcePropertyChargeId || record.sourceCardMoveId || record.sourceCardFeeType || record.sourceEgyptItemId || record.sourceHouseholdItemId) {
-			setNotice(text(c("هذه حركة تلقائية مرتبطة بجدول الراتب أو مصر أو مصاريف البيت أو الأقساط أو البطاقة. عدّل البند الأصلي حتى لا يختل الربط.", "This is an automatically generated table entry. Edit its source item to keep the ledger synchronized.")));
+		if (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourcePropertyChargeId || record.sourceCardMoveId || record.sourceCardFeeType) {
+			setNotice(text(c("هذه حركة تلقائية مرتبطة بالراتب أو الأقساط أو رسوم العقار أو البطاقة. عدّل البند الأصلي حتى لا يختل الربط.", "This is an automatically generated salary, installment, property-charge, or card entry. Edit its source item to keep the ledger synchronized.")));
 			return;
 		}
 		setCommitmentFormExtraOpen(Boolean((record.details || "").trim() || (record.related || "").trim()));
@@ -32582,7 +31996,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 				money: (prev.money ?? []).map((row) => {
 					if (row.id === editing.id) return record;
 					const matches = (value) => (value ?? "").trim().toLocaleLowerCase() === oldName;
-					if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId || row.sourceEgyptItemId || row.sourceHouseholdItemId) return {
+					if (row.sourceSalaryId || row.sourceInstallmentId || row.sourceDownPaymentId) return {
 						...row,
 						...row.accountId === editing.id || !row.accountId && matches(row.accountName ?? row.related) ? {
 							accountId: editing.id,
@@ -33253,8 +32667,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 			});
 			return;
 		}
-		if (section === "money" && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId || record.sourceEgyptItemId || record.sourceHouseholdItemId)) {
-			setNotice(text(c("لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو جدول مصر أو مصاريف البيت أو الأقساط أو بطاقة. ألغِها من البند الأصلي.", "This entry cannot be deleted directly because it is linked to a table item. Reverse it from its source row.")));
+		if (section === "money" && (record.sourceSalaryId || record.sourceInstallmentId || record.sourceDownPaymentId || record.sourceCardMoveId)) {
+			setNotice(text(c("لا يمكن حذف هذه الحركة مباشرة لأنها مرتبطة بالراتب أو الأقساط أو سداد بطاقة. ألغِها من البند الأصلي.", "This entry cannot be deleted directly because it is linked to salary, installments, or a card payment. Reverse it from its source item.")));
 			return;
 		}
 		if (section === "money" && (record.kind === "bank" || record.kind === "cash")) {
@@ -34137,14 +33551,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 		const { share } = resolveInstallmentOwnerShare(current, all.wealth ?? []);
 		const { ownerRemaining, isOwnerPaid } = computeInstallmentOwnerAmounts(current, share);
 		if (!isOwnerPaid) {
-			const defaultAcc = pickDefaultBankAccount(bankAccountOptions.filter((acc) => isCompatibleInstallmentAccount(acc.currency, current.currency)), {
-				preferredAccountId: current.accountId,
-				preferredCurrency: current.currency,
-				preferredCountry: (current.currency || "").toUpperCase() === "EGP" ? "EG" : "KW"
-			});
 			setInstallmentPaymentTarget(current);
-			setInstallmentPaymentAccountId(defaultAcc?.id ?? "");
-			setInstallmentPaymentConvertedAmount(defaultAcc && defaultAcc.currency !== current.currency ? convertInstallmentAmountForAccount(ownerRemaining, current.currency, defaultAcc.currency, egpToKwd)?.toFixed(3) ?? "" : "");
+			setInstallmentPaymentAccountId("");
+			setInstallmentPaymentConvertedAmount("");
 			setInstallmentPaymentDate(today());
 			setInstallmentPaymentAmount(String(ownerRemaining));
 			setInstallmentPaymentPayer("owner");
@@ -35471,19 +34880,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 		egpToKwd,
 		fxUpdatedAt,
 		salaryDay,
-		workspaceRecords: all,
-		bankAccounts: bankAccountOptions,
-		onPostBankExpense: postTableBankEntry,
-		onRemoveBankExpense: removeTableBankEntry
+		workspaceRecords: all
 	});
 	if (section === "salary" && salarySubview === "household") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HouseholdExpensesTracker, {
 		language,
 		egpToKwd,
 		salaryDay,
-		workspaceRecords: all,
-		bankAccounts: bankAccountOptions,
-		onPostBankExpense: postTableBankEntry,
-		onRemoveBankExpense: removeTableBankEntry
+		workspaceRecords: all
 	});
 	if (section === "salary" && salarySubview === "end-service") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "aw-workspace aw-" + cfg.accent + " sp-salary-screen",
@@ -35519,7 +34922,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 		})]
 	});
 	if (section === "salary") {
-		const ledgerExpenseItems = (all.money ?? []).filter((row) => !row.isDemo && row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row)).map((row) => ({
+		const ledgerExpenseItems = (all.money ?? []).filter((row) => !row.isDemo && row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !isBankImportedMoneyMovement(row)).map((row) => ({
 			...row,
 			plannerType: "commitment",
 			plannerCategory: row.category || "مصروف",
@@ -35966,179 +35369,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 			const eligible = candidates.filter((item) => targetType === "income" ? item.plannerType === "income" : item.plannerType === "commitment" && item.kind !== "expense");
 			if (!eligible.length) return;
 			const doneStatus = targetType === "income" ? "received" : "paid";
-			if (!!eligible.every((item) => item.status === doneStatus)) {
-				const updates = /* @__PURE__ */ new Map();
-				const sourceIds = /* @__PURE__ */ new Set();
-				const linkedLedgerIds = /* @__PURE__ */ new Set();
-				eligible.forEach((item) => {
-					const sourceId = sourceIdForItem(item);
-					const occKey = occurrenceKeyForItem(item, month);
-					sourceIds.add(sourceId);
-					sourceIds.add(item.id);
-					const existingOcc = item.occurrences?.[occKey] ?? item.occurrences?.[month];
-					if (existingOcc?.ledgerEntryId) linkedLedgerIds.add(existingOcc.ledgerEntryId);
-					const list = updates.get(sourceId) ?? [];
-					list.push({
-						occKey,
-						resetOnceStatus: item.recurrence === "once"
-					});
-					updates.set(sourceId, list);
-				});
-				const revertOccurrence = (row) => {
-					const specs = updates.get(row.id);
-					if (!specs?.length) return row;
-					const occurrences = { ...row.occurrences || {} };
-					let nextStatus = row.status;
-					let nextAccountId = row.accountId;
-					for (const spec of specs) {
-						if (occurrences[spec.occKey]?.ledgerEntryId) linkedLedgerIds.add(occurrences[spec.occKey].ledgerEntryId);
-						delete occurrences[spec.occKey];
-						if (spec.occKey !== month) delete occurrences[month];
-						if (spec.resetOnceStatus) {
-							nextStatus = "expected";
-							nextAccountId = void 0;
-						}
-					}
-					return {
-						...row,
-						status: nextStatus,
-						accountId: nextAccountId,
-						occurrences
-					};
-				};
-				setAll((prev) => {
-					const removedMoneyIds = [];
-					const nextMoney = (prev.money || []).filter((entry) => {
-						const matchesLedgerId = linkedLedgerIds.has(entry.id);
-						const matchesSourceSalary = Boolean(entry.sourceSalaryId && sourceIds.has(entry.sourceSalaryId) && (entry.sourceSalaryMonth ? entry.sourceSalaryMonth === month : (entry.date || "").slice(0, 7) === month));
-						if (matchesLedgerId || matchesSourceSalary) {
-							removedMoneyIds.push(entry.id);
-							return false;
-						}
-						return true;
-					});
-					if (removedMoneyIds.length) recordDeletedIds(removedMoneyIds);
-					return {
-						...prev,
-						salary: (prev.salary || []).map(revertOccurrence),
-						commitments: (prev.commitments || []).map(revertOccurrence),
-						installments: (prev.installments || []).map(revertOccurrence),
-						money: nextMoney
-					};
-				});
-				setNotice(text(c("تم إلغاء الحالة وحذف الحركة البنكية المرتبطة.", "Status reverted and linked bank entry removed.")));
-				return;
-			}
-			let linkedEgyptIds = [];
-			try {
-				const rawEgypt = localStorage.getItem("aamaly-egypt-transfer-v1");
-				if (rawEgypt) {
-					const parsedEgypt = JSON.parse(rawEgypt);
-					if (Array.isArray(parsedEgypt.linkedSalaryIds)) linkedEgyptIds = parsedEgypt.linkedSalaryIds;
-				}
-			} catch {
-				linkedEgyptIds = [];
-			}
-			const isEgyptTransfer = targetType === "commitment" && isSalaryEgyptTransferRow(eligible, linkedEgyptIds);
-			const totalPlanned = sumMoneyValues(eligible.map((item) => effectiveRowAmount(item)));
-			const rowCurrency = eligible[0]?.currency || "KWD";
-			const defaultFromAccount = pickDefaultBankAccount(bankAccountOptions, {
-				preferredAccountId: eligible[0]?.accountId,
-				preferredCurrency: rowCurrency,
-				preferredCountry: rowCurrency.toUpperCase() === "EGP" ? "EG" : "KW"
-			});
-			const defaultToAccount = isEgyptTransfer ? pickDefaultBankAccount(bankAccountOptions, {
-				preferredCurrency: "EGP",
-				preferredCountry: "EG",
-				excludeAccountId: defaultFromAccount?.id
-			}) : null;
-			const initialMode = targetType === "income" ? "income" : isEgyptTransfer ? "transfer" : "expense";
-			const fromCur = (defaultFromAccount?.currency || rowCurrency).toUpperCase();
-			const toCur = (defaultToAccount?.currency || "").toUpperCase();
-			const autoConverted = initialMode === "transfer" && defaultFromAccount && defaultToAccount && fromCur !== toCur && egpToKwd && egpToKwd > 0 ? fromCur === "KWD" && toCur === "EGP" ? String(Math.round(totalPlanned / egpToKwd)) : fromCur === "EGP" && toCur === "KWD" ? (totalPlanned * egpToKwd).toFixed(3) : "" : "";
-			setSalaryPaymentTarget({
-				month,
-				candidates: eligible,
-				targetType,
-				title: eligible[0]?.title || text(c("بند الراتب", "Salary item")),
-				category: eligible[0]?.plannerCategory || eligible[0]?.category || (targetType === "income" ? "راتب" : "التزامات"),
-				currency: rowCurrency,
-				isEgyptTransfer,
-				mode: initialMode,
-				amount: totalPlanned > 0 ? totalPlanned.toFixed(rowCurrency === "EGP" ? 0 : 3) : "0",
-				date: today(),
-				fromAccountId: defaultFromAccount?.id ?? "",
-				toAccountId: defaultToAccount?.id ?? "",
-				convertedAmount: autoConverted
-			});
-		};
-		const confirmSalaryPayment = (event) => {
-			event.preventDefault();
-			if (!salaryPaymentTarget) return;
-			const { month, candidates: eligible, targetType, title, category, mode, date } = salaryPaymentTarget;
-			const parsedAmount = parseFlexibleNumber(salaryPaymentTarget.amount);
-			if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-				setNotice(text(c("أدخل مبلغاً صحيحاً أكبر من صفر.", "Enter a valid amount greater than zero.")));
-				return;
-			}
-			if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-				setNotice(text(c("أدخل تاريخ العملية الفعلي.", "Enter the actual transaction date.")));
-				return;
-			}
-			const fromAccount = salaryPaymentTarget.fromAccountId ? bankAccountOptions.find((acc) => acc.id === salaryPaymentTarget.fromAccountId) : void 0;
-			const toAccount = mode === "transfer" && salaryPaymentTarget.toAccountId ? bankAccountOptions.find((acc) => acc.id === salaryPaymentTarget.toAccountId) : void 0;
-			if (mode === "transfer" && fromAccount) {
-				if (!toAccount) {
-					setNotice(text(c("اختر البنك المستلم في مصر لإتمام حركة التحويل، أو بدّل النوع إلى «مصروف مباشر».", "Select the receiving Egypt bank account for the transfer, or switch mode to Direct expense.")));
-					return;
-				}
-				if (toAccount.id === fromAccount.id) {
-					setNotice(text(c("حساب التحويل منه يجب أن يختلف عن الحساب المحول إليه.", "Source and destination accounts must be different.")));
-					return;
-				}
-			}
-			const isCrossCurrencyTransfer = Boolean(mode === "transfer" && fromAccount && toAccount && fromAccount.currency.toUpperCase() !== toAccount.currency.toUpperCase());
-			const parsedConverted = parseFlexibleNumber(salaryPaymentTarget.convertedAmount);
-			if (isCrossCurrencyTransfer && (!Number.isFinite(parsedConverted) || parsedConverted <= 0)) {
-				setNotice(text(c(`أدخل المبلغ المستلم بعملة الحساب المحوَّل إليه (${toAccount?.currency || "EGP"}).`, `Enter the received amount in the destination currency (${toAccount?.currency || "EGP"}).`)));
-				return;
-			}
-			const primarySourceId = sourceIdForItem(eligible[0]);
-			const postedEntry = fromAccount && (mode !== "transfer" || Boolean(toAccount)) ? buildSalaryTableLedgerEntry({
-				sourceSalaryId: primarySourceId,
-				month,
-				title,
-				category,
-				mode,
-				amount: parsedAmount,
-				date,
-				fromAccount,
-				toAccount,
-				convertedAmount: isCrossCurrencyTransfer ? parsedConverted : null,
-				rtl
-			}) : null;
-			const enteredCur = (fromAccount?.currency || salaryPaymentTarget.currency || "KWD").toUpperCase();
-			const amountInKwd = enteredCur === "KWD" ? parsedAmount : enteredCur === "EGP" && egpToKwd && egpToKwd > 0 ? Number((parsedAmount * egpToKwd).toFixed(3)) : parsedAmount;
-			const doneStatus = targetType === "income" ? "received" : "paid";
-			const totalPlanned = sumMoneyValues(eligible.map((item) => effectiveRowAmount(item)));
-			const sourceIds = /* @__PURE__ */ new Set();
+			const markDone = !eligible.every((item) => item.status === doneStatus);
 			const updates = /* @__PURE__ */ new Map();
-			eligible.forEach((item, idx) => {
+			eligible.forEach((item) => {
 				const sourceId = sourceIdForItem(item);
 				const occKey = occurrenceKeyForItem(item, month);
-				sourceIds.add(sourceId);
-				sourceIds.add(item.id);
-				const itemPlanned = effectiveRowAmount(item);
-				const allocatedKwd = eligible.length === 1 ? amountInKwd : idx === eligible.length - 1 ? Math.max(0, amountInKwd - eligible.slice(0, -1).reduce((s, other) => s + (totalPlanned > 0 ? Number((effectiveRowAmount(other) / totalPlanned * amountInKwd).toFixed(3)) : 0), 0)) : totalPlanned > 0 ? Number((itemPlanned / totalPlanned * amountInKwd).toFixed(3)) : 0;
+				const defaultAmount = item.originalCurrency ? (item.originalActualAmount || item.originalAmount || "0").toString() : (item.actualAmount && String(item.actualAmount).trim() !== "" ? item.actualAmount : item.amount || "0").toString();
 				const list = updates.get(sourceId) ?? [];
 				list.push({
 					occKey,
-					amount: toStorageAmount(item, allocatedKwd),
-					accountId: fromAccount?.id,
-					toAccountId: mode === "transfer" ? toAccount?.id : void 0,
-					ledgerEntryId: postedEntry?.id,
-					...item.originalCurrency === "USD" && usdToKwd ? {
-						lockedKwdAmount: allocatedKwd.toFixed(3),
+					amount: defaultAmount,
+					resetOnceStatus: !markDone && item.recurrence === "once" && !item.accountId,
+					...markDone && item.originalCurrency === "USD" && usdToKwd ? {
+						lockedKwdAmount: effectiveRowAmount(item).toFixed(3),
 						lockedFxRate: usdToKwd
 					} : {}
 				});
@@ -36148,20 +35391,24 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 				const specs = updates.get(row.id);
 				if (!specs?.length) return row;
 				const occurrences = { ...row.occurrences || {} };
-				for (const spec of specs) occurrences[spec.occKey] = {
+				let nextStatus = row.status;
+				for (const spec of specs) if (markDone) occurrences[spec.occKey] = {
 					status: doneStatus,
 					actualAmount: spec.amount,
-					paidDate: date,
-					...spec.accountId ? { accountId: spec.accountId } : {},
-					...spec.toAccountId ? { toAccountId: spec.toAccountId } : {},
-					...spec.ledgerEntryId ? { ledgerEntryId: spec.ledgerEntryId } : {},
+					paidDate: today(),
 					...spec.lockedKwdAmount ? {
 						lockedKwdAmount: spec.lockedKwdAmount,
 						lockedFxRate: spec.lockedFxRate
 					} : {}
 				};
+				else {
+					delete occurrences[spec.occKey];
+					if (spec.occKey !== month) delete occurrences[month];
+					if (spec.resetOnceStatus) nextStatus = "expected";
+				}
 				return {
 					...row,
+					status: nextStatus,
 					occurrences
 				};
 			};
@@ -36169,30 +35416,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 				const salaryRows = (prev.salary || []).map(applyOccurrence);
 				const existingIds = new Set(salaryRows.map((row) => row.id));
 				const eosAnchors = eligible.filter((item) => item.sourceSalaryId === "eos-profile" && !existingIds.has(item.id)).map((item) => applyOccurrence(item));
-				const cleanedMoney = (prev.money || []).filter((entry) => {
-					if (postedEntry && entry.id === postedEntry.id) return false;
-					if (entry.sourceSalaryId && sourceIds.has(entry.sourceSalaryId) && (entry.sourceSalaryMonth ? entry.sourceSalaryMonth === month : (entry.date || "").slice(0, 7) === month)) return false;
-					return true;
-				});
-				const nextMoney = postedEntry ? [...cleanedMoney, {
-					...postedEntry,
-					details: postedEntry.details || "",
-					related: postedEntry.related || postedEntry.title
-				}] : cleanedMoney;
 				return {
 					...prev,
 					salary: [...salaryRows, ...eosAnchors],
 					commitments: (prev.commitments || []).map(applyOccurrence),
-					installments: (prev.installments || []).map(applyOccurrence),
-					money: nextMoney
+					installments: (prev.installments || []).map(applyOccurrence)
 				};
 			});
-			setSalaryPaymentTarget(null);
-			if (postedEntry && fromAccount) {
-				if (mode === "transfer" && toAccount) setNotice(text(c(`تم تسجيل التحويل من «${fromAccount.title}» إلى «${toAccount.title}» وتحديث رصيد البنكين بنجاح.`, `Transfer posted from "${fromAccount.title}" to "${toAccount.title}" and both bank balances updated.`)));
-				else if (mode === "income") setNotice(text(c(`تم تسجيل الاستلام وتثبيت حركة الإيراد داخل «${fromAccount.title}».`, `Receipt confirmed and income posted inside "${fromAccount.title}".`)));
-				else setNotice(text(c(`تم تسجيل السداد وتثبيت حركة المصروف داخل «${fromAccount.title}».`, `Payment confirmed and expense posted inside "${fromAccount.title}".`)));
-			} else setNotice(text(c("تم تحديث حالة البند في جدول الرواتب.", "Salary planner item status updated.")));
 		};
 		const saveHouseholdVarianceActualAmount = (month, rawInput) => {
 			const parsed = parseFlexibleNumber(rawInput);
@@ -36466,7 +35696,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 		};
 		const salaryKpisFor = (cur) => computeSalaryMonthKpis(openingBalanceForMonth(cur), monthItems, cur);
 		const cardIdsInMonthPlan = new Set(monthItems.map((item) => item.sourceCardId).filter(Boolean));
-		const unplannedLedgerExpenses = (all.money ?? []).filter((row) => !row.isDemo && row.kind === "expense" && row.status !== "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row) && !(row.sourceCardMoveId && row.sourceCardId && cardIdsInMonthPlan.has(row.sourceCardId)) && salaryMonthForDueDate(row.date || "") === planningMonth).map(convertSalaryItemToKwd);
+		const unplannedLedgerExpenses = (all.money ?? []).filter((row) => !row.isDemo && row.kind === "expense" && row.status !== "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !isBankImportedMoneyMovement(row) && !(row.sourceCardMoveId && row.sourceCardId && cardIdsInMonthPlan.has(row.sourceCardId)) && salaryMonthForDueDate(row.date || "") === planningMonth).map(convertSalaryItemToKwd);
 		const detailMetaByKey = new Map(projectionDetailGroups.map((group) => [group.key, group]));
 		const varianceKeyMeta = (item) => {
 			const rec = item;
@@ -38077,193 +37307,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 							})] })
 						]
 					})
-				}),
-				salaryPaymentTarget && (() => {
-					const fromAcc = salaryPaymentTarget.fromAccountId ? bankAccountOptions.find((acc) => acc.id === salaryPaymentTarget.fromAccountId) : void 0;
-					const toAcc = salaryPaymentTarget.toAccountId ? bankAccountOptions.find((acc) => acc.id === salaryPaymentTarget.toAccountId) : void 0;
-					const destinationOptions = bankAccountOptions.filter((acc) => acc.id !== salaryPaymentTarget.fromAccountId).sort((a, b) => (isEgyptBankAccount(a) ? 0 : 1) - (isEgyptBankAccount(b) ? 0 : 1));
-					const isTransfer = salaryPaymentTarget.mode === "transfer";
-					const isIncome = salaryPaymentTarget.targetType === "income";
-					const needsConverted = Boolean(isTransfer && fromAcc && toAcc && fromAcc.currency.toUpperCase() !== toAcc.currency.toUpperCase());
-					const computeAutoConverted = (amtStr, nextFrom, nextTo) => {
-						const val = parseFlexibleNumber(amtStr);
-						if (!nextFrom || !nextTo || !Number.isFinite(val) || val <= 0 || !egpToKwd || egpToKwd <= 0) return "";
-						const fc = nextFrom.currency.toUpperCase();
-						const tc = nextTo.currency.toUpperCase();
-						if (fc === "KWD" && tc === "EGP") return String(Math.round(val / egpToKwd));
-						if (fc === "EGP" && tc === "KWD") return (val * egpToKwd).toFixed(3);
-						return "";
-					};
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "aw-backdrop",
-						role: "presentation",
-						onMouseDown: (e) => {
-							if (e.target === e.currentTarget) setSalaryPaymentTarget(null);
-						},
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-							className: "aw-modal",
-							onSubmit: confirmSalaryPayment,
-							dir: rtl ? "rtl" : "ltr",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "aw-eyebrow",
-									children: isIncome ? text(c("تأكيد استلام الدخل", "CONFIRM INCOME RECEIPT")) : isTransfer ? text(c("تحويل لمصر — تثبيت حركة بنكية", "EGYPT BANK TRANSFER")) : text(c("تأكيد السداد — مدفوع منين؟", "CONFIRM PAYMENT SOURCE"))
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-									isIncome ? text(c("مستلم في أي حساب؟", "Deposit into which account?")) : isTransfer ? text(c("تحويل لبنك في مصر أولاً", "Transfer to an Egypt bank first")) : text(c("مدفوع منين؟", "Paid from which account?")),
-									" ",
-									"— ",
-									salaryPaymentTarget.title
-								] })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setSalaryPaymentTarget(null),
-									"aria-label": text(c("إغلاق", "Close")),
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { size: 20 })
-								})] }),
-								!isIncome && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [text(c("نوع الحركة في البنك", "Bank transaction type")), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									value: salaryPaymentTarget.mode,
-									onChange: (e) => {
-										const nextMode = e.target.value;
-										const nextTo = nextMode === "transfer" ? toAcc ?? pickDefaultBankAccount(bankAccountOptions, {
-											preferredCurrency: "EGP",
-											preferredCountry: "EG",
-											excludeAccountId: salaryPaymentTarget.fromAccountId
-										}) : void 0;
-										setSalaryPaymentTarget({
-											...salaryPaymentTarget,
-											mode: nextMode,
-											toAccountId: nextTo?.id ?? "",
-											convertedAmount: nextMode === "transfer" ? computeAutoConverted(salaryPaymentTarget.amount, fromAcc, nextTo ?? void 0) : ""
-										});
-									},
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "transfer",
-										children: text(c("تحويل إلى بنك آخر (مثال: تحويل لمصر قبل الصرف من جدول مصر)", "Transfer to another bank (e.g. transfer to Egypt bank first)"))
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "expense",
-										children: text(c("مصروف مباشر من البنك / الكاش", "Direct expense from bank / cash"))
-									})]
-								})] }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [isIncome ? text(c("الحساب المستلم فيه", "Receiving bank / cash account")) : isTransfer ? text(c("تحويل من حساب (بنك الكويت)", "Transfer from account (Kuwait bank)")) : text(c("مدفوع من حساب / كاش", "Paid from bank / cash account")), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									value: salaryPaymentTarget.fromAccountId,
-									onChange: (e) => {
-										const nextFromId = e.target.value;
-										const nextFrom = bankAccountOptions.find((acc) => acc.id === nextFromId);
-										let nextToId = salaryPaymentTarget.toAccountId;
-										if (nextToId === nextFromId) nextToId = pickDefaultBankAccount(bankAccountOptions, {
-											preferredCurrency: "EGP",
-											preferredCountry: "EG",
-											excludeAccountId: nextFromId
-										})?.id ?? "";
-										const nextTo = bankAccountOptions.find((acc) => acc.id === nextToId);
-										setSalaryPaymentTarget({
-											...salaryPaymentTarget,
-											fromAccountId: nextFromId,
-											toAccountId: nextToId,
-											convertedAmount: isTransfer ? computeAutoConverted(salaryPaymentTarget.amount, nextFrom, nextTo) : ""
-										});
-									},
-									children: [bankAccountOptions.map((acc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: acc.id,
-										children: [
-											acc.title,
-											" · ",
-											acc.currency,
-											acc.country === "EG" ? rtl ? " (مصر)" : " (Egypt)" : acc.country === "KW" ? rtl ? " (الكويت)" : " (Kuwait)" : ""
-										]
-									}, acc.id)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: text(c("بدون ربط بحساب (تحديث جدول الرواتب فقط)", "No account link (update table only)"))
-									})]
-								})] }),
-								isTransfer && salaryPaymentTarget.fromAccountId && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [text(c("إلى حساب (بنك في مصر)", "To account (Egypt bank)")), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									required: true,
-									value: salaryPaymentTarget.toAccountId,
-									onChange: (e) => {
-										const nextToId = e.target.value;
-										const nextTo = bankAccountOptions.find((acc) => acc.id === nextToId);
-										setSalaryPaymentTarget({
-											...salaryPaymentTarget,
-											toAccountId: nextToId,
-											convertedAmount: computeAutoConverted(salaryPaymentTarget.amount, fromAcc, nextTo)
-										});
-									},
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: text(c("اختر البنك المحوَّل إليه (في مصر)", "Select destination bank (Egypt)"))
-									}), destinationOptions.map((acc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: acc.id,
-										children: [
-											acc.title,
-											" · ",
-											acc.currency,
-											isEgyptBankAccount(acc) ? rtl ? " (مصر)" : " (Egypt)" : ""
-										]
-									}, acc.id))]
-								})] }),
-								isTransfer && salaryPaymentTarget.fromAccountId && destinationOptions.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "aw-notice",
-									role: "status",
-									children: text(c("لا يوجد حساب بنكي آخر في مصر للتحويل إليه بعد. أضف حساب البنك المصري من قسم الحسابات، أو غيّر نوع الحركة أعلاه إلى «مصروف مباشر».", "No second bank account in Egypt found yet. Add your Egypt bank in Accounts, or switch the type above to Direct expense."))
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "aw-form-grid",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [text(c(`المبلغ الفعلي (${fromAcc?.currency || salaryPaymentTarget.currency})`, `Actual amount (${fromAcc?.currency || salaryPaymentTarget.currency})`)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										required: true,
-										type: "text",
-										inputMode: "decimal",
-										value: salaryPaymentTarget.amount,
-										onChange: (e) => {
-											const val = e.target.value;
-											setSalaryPaymentTarget({
-												...salaryPaymentTarget,
-												amount: val,
-												convertedAmount: isTransfer ? computeAutoConverted(val, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount : ""
-											});
-										}
-									})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [text(c("التاريخ الفعلي", "Actual date")), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										required: true,
-										type: "date",
-										value: salaryPaymentTarget.date,
-										onChange: (e) => setSalaryPaymentTarget({
-											...salaryPaymentTarget,
-											date: e.target.value
-										})
-									})] })]
-								}),
-								needsConverted && toAcc && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [text(c(`المبلغ الواصل إلى «${toAcc.title}» بعملة (${toAcc.currency})`, `Amount credited to "${toAcc.title}" in (${toAcc.currency})`)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									required: true,
-									type: "text",
-									inputMode: "decimal",
-									value: salaryPaymentTarget.convertedAmount,
-									onChange: (e) => setSalaryPaymentTarget({
-										...salaryPaymentTarget,
-										convertedAmount: e.target.value
-									}),
-									placeholder: toAcc.currency === "EGP" ? "0" : "0.000"
-								})] }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "aw-footnote",
-									children: !fromAcc ? text(c("لم تختر حساباً؛ سيتم تحديث حالة جدول الرواتب فقط دون تسجيل حركة بنكية.", "No account selected; only the salary table status will be updated without a bank transaction.")) : isTransfer && toAcc ? text(c(`سيتم تثبيت حركة تحويل بنكي من «${fromAcc.title}» إلى «${toAcc.title}» أولاً، ثم عند الضغط على «مدفوع» داخل جدول مصر سيتم خصم المدفوعات من بنك مصر.`, `A bank transfer from "${fromAcc.title}" to "${toAcc.title}" will be posted first; then marking items Paid inside the Egypt table will deduct payments from the Egypt bank.`)) : isIncome ? text(c(`سيتم تثبيت حركة إيراد وإضافة المبلغ تلقائياً إلى رصيد «${fromAcc.title}».`, `An income transaction will be posted and added to "${fromAcc.title}" automatically.`)) : text(c(`سيتم تثبيت حركة مصروف وخصم المبلغ تلقائياً من رصيد «${fromAcc.title}».`, `An expense transaction will be posted and deducted from "${fromAcc.title}" automatically.`))
-								}),
-								notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "aw-notice",
-									role: "alert",
-									children: notice
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "aw-secondary",
-									onClick: () => setSalaryPaymentTarget(null),
-									children: text(c("إلغاء", "Cancel"))
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "submit",
-									className: "aw-primary",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 16 }), isTransfer ? text(c("تأكيد التحويل وتثبيت الحركة", "Confirm & post transfer")) : isIncome ? text(c("تأكيد الاستلام وتثبيت الحركة", "Confirm & post receipt")) : text(c("تأكيد السداد وتثبيت الحركة", "Confirm & post payment"))]
-								})] })
-							]
-						})
-					});
-				})()
+				})
 			]
 		});
 	}
@@ -41606,7 +40650,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 										const pendingLabel = move.status === "pending" ? text(c("معلّق · ", "Pending · ")) : "";
 										const kindLabel = move.accountingType === "custody" || move.kind === "custody" ? text(c("أمانة للغير", "Custody")) : move.accountingType === "company" || move.kind === "company_funds" ? text(c("أموال شركة", "Company funds")) : move.accountingType === "person" || move.kind === "person_ledger" ? text(c("حساب شخص", "Person ledger")) : move.accountingType === "unclassified" || move.kind === "unclassified" ? text(c("غير مصنف", "Unclassified")) : move.kind === "income" ? text(c("إيراد شخصي", "Personal income")) : move.kind === "expense" ? text(c("مصروف شخصي", "Personal expense")) : isOutgoingTransfer ? text(c("تحويل صادر", "Transfer out")) : text(c("تحويل وارد", "Transfer in"));
 										const subMeta = [move.counterpartyName || move.category || "", move.bankStatementBalance !== void 0 && Number.isFinite(move.bankStatementBalance) ? `${text(c("رصيد الكشف: ", "Stmt bal: "))}${formatCardMoney(move.bankStatementBalance, displayCurrency)}` : ""].filter(Boolean).join(" · ");
-										const isSystemLinkedMove = Boolean(move.sourceSalaryId || move.sourceInstallmentId || move.sourceDownPaymentId || move.sourceEgyptItemId || move.sourceHouseholdItemId || move.sourceCardMoveId || move.sourcePropertyChargeId);
+										const isSystemLinkedMove = Boolean(move.sourceSalaryId || move.sourceInstallmentId || move.sourceDownPaymentId || move.sourceCardMoveId || move.sourcePropertyChargeId);
 										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: move.date || "—" }),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: move.title || move.category || "—" }), subMeta && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", {
