@@ -2286,3 +2286,67 @@ textarea,
     padding: 24px !important;
   }
 }
+
+
+/* ==========================================================================
+   AAMALY HOTFIX — Physical LEFT icon rail + non-overlapping iPhone header
+   2026-11-29. Presentation-only; no navigation or business logic changes.
+   ========================================================================== */
+@media (max-width: 720px) {
+  /* Keep the navigation rail on the physical left in both Arabic RTL and LTR. */
+  .app-shell .sidebar {
+    left: 0 !important;
+    right: auto !important;
+    inset-inline-start: auto !important;
+    inset-inline-end: auto !important;
+    width: 54px !important;
+    min-width: 54px !important;
+    max-width: 54px !important;
+    border-left: 0 !important;
+    border-right: 1px solid var(--line) !important;
+    box-shadow: 5px 0 18px rgba(80, 55, 42, 0.05) !important;
+  }
+
+  .app-shell.theme-dark .sidebar {
+    border-right-color: var(--line) !important;
+  }
+
+  /* Reserve exactly the fixed header's height in the content column. */
+  .app-shell .main-area {
+    width: calc(100% - 54px) !important;
+    max-width: calc(100% - 54px) !important;
+    min-width: 0 !important;
+    margin-left: 54px !important;
+    margin-right: 0 !important;
+    padding-top: calc(58px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+  }
+
+  /* Header stays above the page, but no longer spans over the left rail. */
+  .app-shell .main-area > header.topbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 54px !important;
+    right: 0 !important;
+    width: calc(100% - 54px) !important;
+    height: calc(58px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(58px + env(safe-area-inset-top, 0px)) !important;
+    max-height: calc(58px + env(safe-area-inset-top, 0px)) !important;
+    box-sizing: border-box !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px !important;
+    z-index: 200 !important;
+    transform: none !important;
+  }
+
+  .app-shell .page-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 0 !important;
+    padding: 12px 11px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-padding-top: 12px !important;
+  }
+}
