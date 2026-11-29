@@ -295,6 +295,17 @@ function App() {
       monthlyCashFlow,
       goalsPercent,
       primaryGoal,
+      goalsPreview: activeGoals.slice(0, 2).map(goal => ({
+        id: goal.id,
+        title: goal.title,
+        subtitle: goal.category || goal.note || '',
+        target: parseFlexibleNumber(goal.amount || '0'),
+        saved: parseFlexibleNumber(goal.goalSavedAmount || '0'),
+        currency: goal.currency || 'KWD',
+        percent: parseFlexibleNumber(goal.amount || '0') > 0
+          ? Math.min(100, Math.max(0, Math.round((parseFlexibleNumber(goal.goalSavedAmount || '0') / parseFlexibleNumber(goal.amount || '0')) * 100)))
+          : 0,
+      })),
     };
   }, [workspaceData, fxInfo]);
   const smartAlerts = useMemo(() => {
@@ -597,51 +608,13 @@ function App() {
       { id: 'documents', ar: 'المستندات والفواتير', en: 'Documents & receipts', metricAr: `${dashboardStats.counts.documents} ملف`, metricEn: `${dashboardStats.counts.documents} files`, subAr: 'العقود والإيصالات والفواتير', subEn: 'Contracts, receipts and invoices', icon: FolderOpen, tone: 'sky' },
     ];
     const quickTiles: { key: string; ar: string; en: string; icon: typeof Home; colorClass: string; onClick: () => void }[] = [
-      {
-        key: 'transfer',
-        ar: 'تحويل',
-        en: 'Transfer',
-        icon: ArrowLeftRight,
-        colorClass: 'is-teal',
-        onClick: () => {
-          setQuickAddType('transfer');
-          setActive('finance');
-          setQuickAddSignal(v => v + 1);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        },
-      },
-      {
-        key: 'savings',
-        ar: 'حصالة',
-        en: 'Savings',
-        icon: Banknote,
-        colorClass: 'is-coral',
-        onClick: () => switchTo('goals'),
-      },
-      {
-        key: 'bills',
-        ar: 'الفواتير',
-        en: 'Bills',
-        icon: FileText,
-        colorClass: 'is-amber',
-        onClick: () => switchTo('life'),
-      },
-      {
-        key: 'invest',
-        ar: 'الاستثمار',
-        en: 'Assets',
-        icon: PieChart,
-        colorClass: 'is-mint',
-        onClick: () => switchTo('wealth'),
-      },
-      {
-        key: 'reports',
-        ar: 'التقارير',
-        en: 'Reports',
-        icon: ChartNoAxesCombined,
-        colorClass: 'is-sky',
-        onClick: () => switchTo('reports'),
-      },
+      { key: 'goal', ar: 'هدف', en: 'Goal', icon: Target, colorClass: 'is-amber', onClick: () => switchTo('goals') },
+      { key: 'transfer', ar: 'تحويل', en: 'Transfer', icon: ArrowLeftRight, colorClass: 'is-teal', onClick: () => {
+        setQuickAddType('transfer'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
+      }},
+      { key: 'expense', ar: 'مصروف', en: 'Expense', icon: ShoppingBag, colorClass: 'is-coral', onClick: () => {
+        setQuickAddType('expense'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
+      }},
     ];
     const due = dashboardStats.nearestDue;
     const kwdMonthly = dashboardStats.monthlyCashFlow.KWD ?? { income: 0, expense: 0, net: 0 };
@@ -853,49 +826,47 @@ function App() {
         </section>
       )}
 
-      {/* 5. الالتزامات والأهداف — Exact Yellow + Turquoise Side-by-Side Cards */}
-      <section className="fg-section">
+      {/* 5. Goals preview: show actual saved goals from the user's records */}
+      <section className="fg-section fg-goals-section">
         <div className="fg-section-head">
-          <h2>{t('الالتزامات والأهداف','Obligations & goals')}</h2>
-        </div>
-        <div className="fg-duo-grid">
-          <button type="button" className="fg-duo-card is-amber" onClick={() => switchTo('commitments')}>
-            <div className="fg-duo-head">
-              <span className="fg-duo-badge">{dashboardStats.totalObligationsCount}</span>
-              <CalendarClock size={18}/>
-            </div>
-            <strong>{t('الأقساط القادمة','Upcoming obligations')}</strong>
-            <p>
-              {due
-                ? `${due.title}${due.amount ? ` · ${due.amount} ${due.currency ?? ''}` : ''}`
-                : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}
-            </p>
-            <small>{due ? due.date : t('اضغط لإدارة الالتزامات','Tap to manage obligations')}</small>
-          </button>
-
-          <button type="button" className="fg-duo-card is-teal" onClick={() => switchTo('goals')}>
-            <div className="fg-duo-head">
-              <span className="fg-duo-badge">{dashboardStats.goalsCount}</span>
-              <Target size={18}/>
-            </div>
-            <strong>{dashboardStats.primaryGoal ? dashboardStats.primaryGoal.title : t('الأهداف المالية','Financial goals')}</strong>
-            <p>
-              {dashboardStats.primaryGoal
-                ? (showBalance
-                    ? `${formatNum(dashboardStats.primaryGoal.saved, dashboardStats.primaryGoal.currency)} / ${formatNum(dashboardStats.primaryGoal.target, dashboardStats.primaryGoal.currency)} ${dashboardStats.primaryGoal.currency}`
-                    : '•••• / ••••')
-                : t('الادخار ومتابعة الإنجاز','Savings and target progress')}
-            </p>
-            <div className="fg-goal-progress">
-              <div className="fg-goal-track">
-                <span style={{ width: `${dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent}%` }}/>
-              </div>
-              <small>{dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent}%</small>
-            </div>
+          <h2>{t('أهدافك تكبر','Your goals are growing')}</h2>
+          <button type="button" className="fg-link-btn" onClick={() => switchTo('goals')}>
+            <span>{t('كل الأهداف','All goals')}</span><ChevronLeft size={14}/>
           </button>
         </div>
+        {dashboardStats.goalsPreview.length ? (
+          <div className="fg-goals-preview">
+            {dashboardStats.goalsPreview.map((goal, index) => (
+              <button type="button" key={goal.id} className={`fg-goal-photo-card fg-goal-photo-${index + 1}`} onClick={() => switchTo('goals')}>
+                <span className="fg-goal-photo-icon"><Target size={17}/></span>
+                <span className="fg-goal-photo-copy">
+                  <strong>{goal.title}</strong>
+                  {goal.subtitle ? <small>{goal.subtitle}</small> : null}
+                  <span className="fg-goal-photo-progress"><span><i style={{ width: `${goal.percent}%` }}/></span><b>{goal.percent}%</b></span>
+                  <small>{showBalance ? `${formatNum(goal.saved, goal.currency)} / ${formatNum(goal.target, goal.currency)} ${goal.currency}` : '•••• / ••••'}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button type="button" className="fg-goals-empty" onClick={() => switchTo('goals')}>
+            <span className="fg-goals-empty-icon"><Target size={21}/></span>
+            <span><strong>{t('ابدأ بأول هدف مالي','Start your first financial goal')}</strong><small>{t('حدد هدفك وتابع تقدمك خطوة بخطوة','Set a target and track your progress step by step')}</small></span>
+            <ChevronLeft size={17}/>
+          </button>
+        )}
       </section>
-
+      <section className="fg-section fg-obligation-peek">
+        <div className="fg-section-head">
+          <h2>{t('الالتزامات القادمة','Upcoming obligations')}</h2>
+          <button type="button" className="fg-link-btn" onClick={() => switchTo('commitments')}><span>{t('إدارة الالتزامات','Manage')}</span><ChevronLeft size={14}/></button>
+        </div>
+        <button type="button" className="fg-obligation-row" onClick={() => switchTo('commitments')}>
+          <span className="fg-obligation-icon"><CalendarClock size={18}/></span>
+          <span className="fg-obligation-copy"><strong>{due ? due.title : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}</strong><small>{due ? due.date : t('ستظهر هنا أقرب الأقساط والالتزامات','Your next installments and obligations will appear here')}</small></span>
+          <span className="fg-obligation-amount">{due?.amount ? `${due.amount} ${due.currency ?? ''}` : '—'}</span><ChevronLeft size={16}/>
+        </button>
+      </section>
       {/* 6. Unified Aamaly Modules Directory — Keeps 100% of existing shortcuts accessible */}
       <section className="fg-section">
         <div className="fg-section-head">
