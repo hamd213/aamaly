@@ -13056,3 +13056,101 @@
  .app-shell .gp-shell .gp-plan-item{padding:12px!important}
  .app-shell .gp-shell .gp-plan-actions{grid-template-columns:1fr!important}
 }
+
+
+/* Salary & planning — complete responsive visual pass on the existing planner components. */
+.app-shell .aw-workspace .sp-hero{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;border-radius:24px!important;color:#493629!important;
+  box-shadow:0 9px 22px rgba(116,76,49,.09)!important
+}
+.app-shell .aw-workspace .sp-hero-title-row h1,.app-shell .aw-workspace .sp-hero-copy h1{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .sp-hero-eyebrow,.app-shell .aw-workspace .sp-hero-copy p{color:#705744!important}
+.app-shell .aw-workspace .sp-hero-icon{background:rgba(255,255,255,.58)!important;color:#713843!important;border-radius:15px!important}
+.app-shell .aw-workspace .sp-hero-cta{background:#713843!important;color:#fff!important;border:0!important;border-radius:14px!important;font-weight:850!important}
+.app-shell .aw-workspace .sp-kpi-card{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:18px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.045)!important
+}
+.app-shell .aw-workspace .sp-kpi-label,.app-shell .aw-workspace .sp-kpi-sub{color:#756246!important}
+.app-shell .aw-workspace .sp-kpi-val{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .sp-budget-section,.app-shell .aw-workspace .sp-cashflow-card,.app-shell .aw-workspace .sp-variance-section{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:21px!important;
+  box-shadow:0 6px 18px rgba(73,54,41,.04)!important
+}
+.app-shell .aw-workspace .sp-budget-head h2,.app-shell .aw-workspace .sp-cashflow-head h2,.app-shell .aw-workspace .sp-variance-section h2{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .sp-budget-kicker,.app-shell .aw-workspace .sp-budget-note,.app-shell .aw-workspace .sp-fx-caption{color:#756246!important}
+.app-shell .aw-workspace .sp-budget-title-group{color:#493629!important}
+.app-shell .aw-workspace .sp-budget-currency{background:#F3EBDD!important;border:1px solid #E8DCC7!important;border-radius:13px!important;color:#705744!important}
+.app-shell .aw-workspace .sp-month-card{background:#F7F1E6!important;border:1px solid #E8DCC7!important;border-radius:15px!important}
+.app-shell .aw-workspace .sp-month-value,.app-shell .aw-workspace .sp-month-label{color:#493629!important}
+.app-shell .aw-workspace .sp-table-frame{background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:18px!important;overflow:auto!important}
+.app-shell .aw-workspace .sp-table th{background:#F3EBDD!important;color:#705744!important;font-weight:850!important}
+.app-shell .aw-workspace .sp-table td{border-color:#EFE5D5!important;color:#493629!important}
+.app-shell .aw-workspace .sp-row-net-total td{background:#DDE7CD!important;color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .sp-row-income-total td{background:#E8EEDC!important;color:#315E50!important}
+.app-shell .aw-workspace .sp-row-expense-total td{background:#F8E9E2!important;color:#8A5148!important}
+.app-shell .aw-workspace .sp-cell-tap-btn,.app-shell .aw-workspace .sp-inline-act,.app-shell .aw-workspace .sp-export-btn{
+  border-radius:11px!important;background:#F3EBDD!important;border:1px solid #E8DCC7!important;color:#493629!important;font-weight:800!important
+}
+.app-shell .aw-workspace .sp-variance-metric{background:#F7F1E6!important;border:1px solid #E8DCC7!important;border-radius:15px!important}
+.app-shell .aw-workspace .sp-variance-metric-label{color:#756246!important}
+.app-shell .aw-workspace .sp-variance-metric-val{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .sp-variance-pill{background:#DDE7CD!important;color:#244F41!important;border-radius:99px!important}
+@media(max-width:640px){
+ .app-shell .aw-workspace .sp-hero{padding:15px!important;border-radius:20px!important}
+ .app-shell .aw-workspace .sp-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .app-shell .aw-workspace .sp-kpi-card{padding:11px!important}
+ .app-shell .aw-workspace .sp-kpi-val{font-size:clamp(14px,4vw,19px)!important}
+ .app-shell .aw-workspace .sp-budget-section,.app-shell .aw-workspace .sp-cashflow-card,.app-shell .aw-workspace .sp-variance-section{padding:12px!important}
+ .app-shell .aw-workspace .sp-table-frame{border-radius:13px!important}
+ .app-shell .aw-workspace .sp-table{min-width:650px!important}
+}
+
+/* Reports, people/entity ledgers and shared workspace panels. */
+.app-shell .aw-workspace{
+  color:#493629!important;gap:14px!important
+}
+.app-shell .aw-workspace .aw-hero{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;border-radius:23px!important;
+  box-shadow:0 8px 20px rgba(116,76,49,.08)!important
+}
+.app-shell .aw-workspace .aw-icon{background:rgba(255,255,255,.58)!important;color:#713843!important;border-radius:15px!important}
+.app-shell .aw-workspace .aw-eyebrow{color:#80624B!important;font-weight:800!important}
+.app-shell .aw-workspace .aw-heading h1{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-heading p{color:#705744!important}
+.app-shell .aw-workspace .aw-metrics article{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:17px!important;
+  box-shadow:0 5px 15px rgba(73,54,41,.04)!important
+}
+.app-shell .aw-workspace .aw-metrics article span{color:#756246!important}
+.app-shell .aw-workspace .aw-metrics article strong{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-panel{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:20px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.04)!important
+}
+.app-shell .aw-workspace .aw-panel>h2,.app-shell .aw-workspace .aw-panel-heading h2{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-report-list>div{
+  border-bottom:1px solid rgba(117,98,70,.13)!important;padding:12px 0!important;gap:10px!important
+}
+.app-shell .aw-workspace .aw-report-list>div:last-child{border-bottom:0!important}
+.app-shell .aw-workspace .aw-report-list>div>span strong{color:#493629!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-report-list>div>span small{color:#756246!important;line-height:1.55!important}
+.app-shell .aw-workspace .aw-report-list>div>strong{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .aw-footnote{color:#92795F!important;line-height:1.7!important}
+.app-shell .aw-workspace .aw-toolbar{background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:16px!important}
+.app-shell .aw-workspace .aw-search input{background:#FFF9ED!important;border-color:#E8DCC7!important;border-radius:12px!important;color:#493629!important}
+.app-shell .aw-workspace .aw-status{border-radius:99px!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-primary{background:#713843!important;color:#fff!important;border:0!important;border-radius:14px!important;font-weight:850!important}
+.app-shell .aw-workspace .aw-secondary{background:#F3EBDD!important;border:1px solid #E8DCC7!important;border-radius:13px!important;color:#493629!important;font-weight:800!important}
+.app-shell .aw-workspace .aw-empty{background:#FFFCF6!important;border:1px dashed #DCC9AC!important;border-radius:20px!important}
+.app-shell .aw-workspace .aw-empty>div{background:#DDE7CD!important;color:#244F41!important;border-radius:15px!important}
+@media(max-width:640px){
+ .app-shell .aw-workspace .aw-hero{padding:14px!important;border-radius:19px!important}
+ .app-shell .aw-workspace .aw-metrics{gap:7px!important}
+ .app-shell .aw-workspace .aw-metrics article{padding:10px!important}
+ .app-shell .aw-workspace .aw-panel{padding:13px!important;border-radius:17px!important}
+ .app-shell .aw-workspace .aw-report-list>div{align-items:flex-start!important;flex-wrap:wrap!important}
+ .app-shell .aw-workspace .aw-report-list>div>strong{margin-inline-start:auto!important;text-align:end!important}
+}
