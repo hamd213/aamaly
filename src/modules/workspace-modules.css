@@ -13215,3 +13215,49 @@
  .app-shell .tr-tracker-screen .tr-cat-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  .app-shell .tr-tracker-screen .tr-receipt-modal{width:min(100%,calc(100vw - 20px))!important;max-height:88dvh!important;overflow-y:auto!important}
 }
+
+
+/* Credit cards & card repayment schedules — complete mobile-first Figma surface. */
+.app-shell .aw-finance-body .fc-header{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;border-radius:23px!important;box-shadow:0 8px 20px rgba(116,76,49,.08)!important
+}
+.app-shell .aw-finance-body .fc-eyebrow{color:#80624B!important;font-weight:850!important}
+.app-shell .aw-finance-body .fc-header-copy h1{color:#493629!important;font-weight:900!important}
+.app-shell .aw-finance-body .fc-header-copy p{color:#705744!important}
+.app-shell .aw-finance-body .fc-metric-box,.app-shell .aw-finance-body .fc-panel,.app-shell .aw-finance-body .fc-history-panel,.app-shell .aw-finance-body .fc-rules-panel,.app-shell .aw-finance-body .fc-form-panel{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:19px!important;
+  box-shadow:0 5px 16px rgba(73,54,41,.045)!important
+}
+.app-shell .aw-finance-body .fc-metric-box strong{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-finance-body .fc-metric-box span,.app-shell .aw-finance-body .fc-panel-head p{color:#756246!important}
+.app-shell .aw-finance-body .fc-panel-head h2,.app-shell .aw-finance-body .fc-section h2{color:#493629!important;font-weight:900!important}
+.app-shell .aw-finance-body .fc-card-inner{
+  border:1px solid rgba(217,180,108,.28)!important;border-radius:20px!important;
+  box-shadow:0 12px 26px rgba(45,22,36,.16)!important
+}
+.app-shell .aw-finance-body .fc-select-btn{border-radius:12px!important;background:#F3EBDD!important;border-color:#E8DCC7!important;color:#493629!important;font-weight:800!important}
+.app-shell .aw-finance-body .fc-select-btn.is-active{background:#DDE7CD!important;border-color:#B8CBA8!important;color:#244F41!important}
+.app-shell .aw-finance-body .fc-usage-track{background:#E8DCC7!important;border-radius:99px!important}
+.app-shell .aw-finance-body .fc-usage-track>span{background:linear-gradient(90deg,#66875F,#91A77D)!important;border-radius:99px!important}
+.app-shell .aw-finance-body .fc-table-wrap{border:1px solid #E8DCC7!important;border-radius:15px!important;overflow:auto!important}
+.app-shell .aw-finance-body .fc-table-wrap th{background:#F3EBDD!important;color:#705744!important}
+.app-shell .aw-finance-body .fc-table-wrap td{border-color:#EFE5D5!important;color:#493629!important}
+.app-shell .aw-finance-body .fc-add-btn,.app-shell .aw-finance-body .fc-submit-btn{
+  background:#713843!important;border:0!important;border-radius:13px!important;color:#fff!important;font-weight:850!important
+}
+.app-shell .aw-finance-body .fc-panel-edit-btn,.app-shell .aw-finance-body .fc-row-del-btn{
+  border-radius:11px!important;background:#F3EBDD!important;border-color:#E8DCC7!important;color:#493629!important
+}
+.app-shell .aw-finance-body .fc-form-panel input,.app-shell .aw-finance-body .fc-form-panel select,.app-shell .aw-finance-body .fc-form-panel textarea{
+  background:#FFF9ED!important;border:1px solid #E4D7C3!important;border-radius:12px!important;color:#493629!important
+}
+.app-shell .aw-finance-body .fc-modal-backdrop{backdrop-filter:blur(7px)!important;-webkit-backdrop-filter:blur(7px)!important}
+@media(max-width:640px){
+ .app-shell .aw-finance-body .fc-header{padding:15px!important;border-radius:20px!important}
+ .app-shell .aw-finance-body .fc-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .app-shell .aw-finance-body .fc-metric-box{padding:11px!important}
+ .app-shell .aw-finance-body .fc-panel,.app-shell .aw-finance-body .fc-history-panel,.app-shell .aw-finance-body .fc-rules-panel{padding:13px!important}
+ .app-shell .aw-finance-body .fc-card-inner{max-width:100%!important}
+ .app-shell .aw-finance-body .fc-table-wrap table{min-width:620px!important}
+}
