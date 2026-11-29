@@ -2352,15 +2352,17 @@ textarea,
     padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
   }
 
-  /* Finance/Salaries tabs remain in normal document flow on mobile.
-     This prevents the sticky two-row navigation from sitting over salary content. */
+  /* Keep the finance section tabs pinned below the fixed iOS app header
+     while the account/card/salary content scrolls underneath. */
   .app-shell .aw-finance-sticky-dock {
-    position: relative !important;
-    top: auto !important;
-    z-index: 1 !important;
+    position: -webkit-sticky !important;
+    position: sticky !important;
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    z-index: 40 !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
+    align-self: stretch !important;
   }
 
   .app-shell .aw-finance-sticky-dock > .aw-finance-main-tabs,
