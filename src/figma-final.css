@@ -331,3 +331,33 @@ input,select,textarea,.form-control,.field-control{
   color: var(--ink) !important;
   box-shadow: var(--shadow) !important;
 }
+
+
+/* Dashboard mobile composition aligned to the approved Figma home frame. */
+.fg-quick-wave{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important;align-items:start!important}
+.fg-quick-tile{min-width:0!important;min-height:78px!important;padding:12px 8px 10px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:7px!important;transform:none!important;box-shadow:none!important;border:0!important;border-radius:18px!important}
+.fg-quick-tile strong{font-size:13px!important;font-weight:800!important}
+.fg-quick-tile.is-amber{background:#F6E4A9!important;color:#70562D!important}
+.fg-quick-tile.is-teal{background:#E2EAD5!important;color:#315E50!important}
+.fg-quick-tile.is-coral{background:#F4CFBD!important;color:#704A40!important}
+.fg-goals-section{margin-top:4px!important}
+.fg-goals-preview{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+.fg-goal-photo-card{position:relative!important;isolation:isolate!important;overflow:hidden!important;min-width:0!important;min-height:222px!important;padding:12px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:space-between!important;text-align:start!important;border:0!important;border-radius:21px!important;color:#244F41!important;background:linear-gradient(155deg,#E8EDD9 0%,#D7E2C9 68%,#C7D8BD 100%)!important;box-shadow:0 8px 22px rgba(67,83,57,.10)!important}
+.fg-goal-photo-card:before{content:""!important;position:absolute!important;z-index:-1!important;inset:0 0 auto!important;height:112px!important;opacity:.8!important;background:radial-gradient(ellipse at 50% 110%,rgba(61,105,76,.18),transparent 55%),linear-gradient(135deg,rgba(255,255,255,.45),transparent)!important}
+.fg-goal-photo-1{background:linear-gradient(155deg,#E9EEDC 0%,#D9E5D0 65%,#C8D9C0 100%)!important}
+.fg-goal-photo-2{background:linear-gradient(155deg,#F6E2D2 0%,#EFD0BE 68%,#E6BFAE 100%)!important;color:#704A40!important}
+.fg-goal-photo-icon{width:36px!important;height:36px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:rgba(255,255,255,.68)!important}
+.fg-goal-photo-copy{display:flex!important;flex-direction:column!important;gap:7px!important;min-width:0!important}
+.fg-goal-photo-copy strong{font-size:15px!important;line-height:1.35!important;overflow-wrap:anywhere!important}
+.fg-goal-photo-copy small{font-size:11px!important;opacity:.82!important;overflow-wrap:anywhere!important}
+.fg-goal-photo-progress{display:flex!important;align-items:center!important;gap:7px!important}
+.fg-goal-photo-progress>span{flex:1!important;height:5px!important;overflow:hidden!important;border-radius:20px!important;background:rgba(49,94,80,.16)!important}
+.fg-goal-photo-progress i{display:block!important;height:100%!important;border-radius:inherit!important;background:currentColor!important}
+.fg-goal-photo-progress b{font-size:12px!important;font-variant-numeric:tabular-nums!important}
+.fg-goals-empty,.fg-obligation-row{width:100%!important;display:flex!important;align-items:center!important;gap:12px!important;padding:15px!important;border:1px solid var(--line)!important;border-radius:18px!important;background:var(--surface)!important;color:var(--ink)!important;text-align:start!important}
+.fg-goals-empty-icon,.fg-obligation-icon{width:42px!important;height:42px!important;flex:0 0 42px!important;display:grid!important;place-items:center!important;border-radius:14px!important;background:var(--aam-sage)!important;color:#315E50!important}
+.fg-goals-empty>span:nth-child(2),.fg-obligation-copy{display:flex!important;flex:1!important;min-width:0!important;flex-direction:column!important;gap:4px!important}
+.fg-goals-empty strong,.fg-obligation-copy strong{font-size:14px!important}
+.fg-goals-empty small,.fg-obligation-copy small{font-size:11px!important;color:var(--muted)!important}
+.fg-obligation-amount{font-size:12px!important;font-weight:800!important;white-space:nowrap!important}
+@media(max-width:380px){.fg-goals-preview{gap:8px!important}.fg-goal-photo-card{min-height:205px!important;padding:10px!important}.fg-goal-photo-copy strong{font-size:13px!important}}
