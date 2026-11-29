@@ -209,3 +209,23 @@ input,select,textarea,.form-control,.field-control{
  .auth-card{flex:1!important;width:100%!important;padding:26px 24px calc(24px + env(safe-area-inset-bottom))!important;border-radius:0!important;box-shadow:none!important}
  .auth-card h1{font-size:24px!important}
 }
+
+
+/* Mobile icon rail: reveal the selected label on tap/focus without widening the drawer. */
+@media(max-width:720px){
+  .sidebar .nav-item{position:relative!important;overflow:visible!important}
+  .sidebar .nav-item .drawer-label{
+    display:none!important;position:absolute!important;inset-inline-end:48px!important;
+    inset-inline-start:auto!important;top:50%!important;transform:translateY(-50%)!important;
+    width:max-content!important;max-width:min(220px,65vw)!important;
+    padding:9px 13px!important;border:1px solid var(--line)!important;
+    border-radius:12px!important;background:var(--surface)!important;
+    color:var(--ink)!important;font-size:12px!important;font-weight:800!important;
+    line-height:1.35!important;white-space:nowrap!important;box-shadow:var(--shadow)!important;
+    z-index:150!important;pointer-events:none!important
+  }
+  .sidebar .nav-item:focus .drawer-label,
+  .sidebar .nav-item:focus-visible .drawer-label{display:block!important}
+  .sidebar .nav-item:focus-visible{outline:2px solid var(--aam-burgundy)!important;outline-offset:2px!important}
+  [dir="ltr"] .sidebar .nav-item .drawer-label{inset-inline-end:auto!important;inset-inline-start:48px!important}
+}
