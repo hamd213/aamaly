@@ -2105,7 +2105,7 @@ export function HouseholdExpensesTracker({
                   </button>
                 </div>
               </div>
-            )}      </div>
+            )}
 
             {isNativeIos && !nativeIosCameraReady && (
               <p className="aw-notice" style={{ marginTop: 10 }}>
