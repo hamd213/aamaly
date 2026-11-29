@@ -2427,3 +2427,99 @@ textarea,
     display: none !important;
   }
 }
+
+
+/* Mobile: restore the full navigation as an off-canvas drawer opened by More.
+   The drawer overlays the page; it must not reserve a blank rail in the layout. */
+@media (max-width: 720px) {
+  .app-shell > .sidebar {
+    display: flex !important;
+    position: fixed !important;
+    top: env(safe-area-inset-top, 0px) !important;
+    bottom: 0 !important;
+    width: min(310px, 86vw) !important;
+    max-width: 86vw !important;
+    height: auto !important;
+    min-height: 0 !important;
+    z-index: 420 !important;
+    overflow: hidden !important;
+    flex-direction: column !important;
+    transform: translateX(110%) !important;
+    transition: transform .26s ease !important;
+    box-shadow: 0 12px 40px rgba(0,0,0,.22) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+
+  [dir="rtl"] .app-shell > .sidebar {
+    right: 0 !important;
+    left: auto !important;
+    border-left: 1px solid var(--line) !important;
+    border-right: 0 !important;
+    transform: translateX(110%) !important;
+  }
+
+  [dir="ltr"] .app-shell > .sidebar {
+    left: 0 !important;
+    right: auto !important;
+    border-right: 1px solid var(--line) !important;
+    border-left: 0 !important;
+    transform: translateX(-110%) !important;
+  }
+
+  .app-shell > .sidebar.sidebar-open,
+  [dir="rtl"] .app-shell > .sidebar.sidebar-open,
+  [dir="ltr"] .app-shell > .sidebar.sidebar-open {
+    transform: translateX(0) !important;
+  }
+
+  .app-shell > .sidebar .side-nav {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .app-shell > .sidebar .nav-item {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    padding: 8px 10px !important;
+  }
+
+  .app-shell > .sidebar .nav-item .drawer-label,
+  .app-shell > .sidebar .nav-item:hover .drawer-label,
+  .app-shell > .sidebar .nav-item:focus .drawer-label,
+  .app-shell > .sidebar .nav-item:focus-visible .drawer-label,
+  .app-shell > .sidebar .nav-item:active .drawer-label {
+    display: block !important;
+    position: static !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    white-space: normal !important;
+  }
+
+  .app-shell > .scrim {
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 410 !important;
+    background: rgba(8, 13, 20, .48) !important;
+    backdrop-filter: blur(2px) !important;
+  }
+
+  .app-shell > .main-area {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+}
