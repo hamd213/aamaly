@@ -884,6 +884,7 @@ export function HouseholdExpensesTracker({
     setScanError('');
     setScanFileName('');
     setScanPreviewUrl(null);
+    setPendingReceiptFile(null);
     setScanMerchant('');
     setScanDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
     setScanCurrency(activeCurrency);
