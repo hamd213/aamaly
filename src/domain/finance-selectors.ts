@@ -69,9 +69,13 @@ export interface FinanceRecord {
   goalDeadline?: string;
   sourceGoalId?: string;
   sourceSalaryId?: string;
+  sourceSalaryMonth?: string;
   sourceInstallmentId?: string;
   sourceDownPaymentId?: string;
-  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string }>;
+  sourceEgyptItemId?: string;
+  sourceEgyptMonth?: string;
+  sourceHouseholdItemId?: string;
+  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; toAccountId?: string; ledgerEntryId?: string }>;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
   payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
   sourceCardMoveId?: string;
@@ -1558,7 +1562,8 @@ export function computeSmartGoalPlans(
   (all.money || [])
     .filter(row => !row.isDemo && row.kind === 'expense' && row.status === 'pending' &&
       !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId &&
-      !row.sourcePropertyChargeId && !row.sourceCardMoveId)
+      !row.sourcePropertyChargeId && !row.sourceCardMoveId &&
+      !row.sourceEgyptItemId && !row.sourceHouseholdItemId)
     .forEach(row => {
       const rawDueMonth = salaryMonthForDueDate(row.date || '', salaryDay) || (row.date || '').slice(0, 7);
       const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
@@ -2063,7 +2068,8 @@ export function buildFinancialContextForAI(
   const pendingExpenseObligations: FinanceRecord[] = real('money')
     .filter(row => row.kind === 'expense' && row.status === 'pending' &&
       !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId &&
-      !row.sourcePropertyChargeId && !row.sourceCardMoveId)
+      !row.sourcePropertyChargeId && !row.sourceCardMoveId &&
+      !row.sourceEgyptItemId && !row.sourceHouseholdItemId)
     .map(row => ({
       ...row,
       plannerType: 'commitment',

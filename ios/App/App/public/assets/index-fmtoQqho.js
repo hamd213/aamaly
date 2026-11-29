@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-PrD9GVgl.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-Bq-oYOM0.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkspaceModule-CzZQUYlh.js","assets/rolldown-runtime-BtDSRbSq.js","assets/WorkspaceModule-Bq-oYOM0.css"])))=>i.map(i=>d[i]);
 import { i as __toESM, t as __commonJSMin } from "./rolldown-runtime-BtDSRbSq.js";
 // \0vite/modulepreload-polyfill.js
 (function polyfill() {
@@ -36176,7 +36176,7 @@ function computeSmartGoalPlans(all, availableBalances, cardStore = {
 		}
 		if (horizonMonths.includes(dueMonth)) addBudget(horizonObligationTotals, cur, amount, consolidateEgpToKwd);
 	});
-	(all.money || []).filter((row) => !row.isDemo && row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourcePropertyChargeId && !row.sourceCardMoveId).forEach((row) => {
+	(all.money || []).filter((row) => !row.isDemo && row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourcePropertyChargeId && !row.sourceCardMoveId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId).forEach((row) => {
 		const rawDueMonth = salaryMonthForDueDate(row.date || "", salaryDay) || (row.date || "").slice(0, 7);
 		const dueMonth = rawDueMonth && rawDueMonth < month ? month : rawDueMonth;
 		const cur = row.currency || "KWD";
@@ -36509,7 +36509,7 @@ function buildFinancialContextForAI(workspaceData, cardStore, language, referenc
 		if (propertyChargeObligations.some((item) => item.id === row.id)) return effectivePropertyChargeAmount(row);
 		return parseFlexibleNumber(row.amount || 0);
 	};
-	const pendingExpenseObligations = real("money").filter((row) => row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourcePropertyChargeId && !row.sourceCardMoveId).map((row) => ({
+	const pendingExpenseObligations = real("money").filter((row) => row.kind === "expense" && row.status === "pending" && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourcePropertyChargeId && !row.sourceCardMoveId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId).map((row) => ({
 		...row,
 		plannerType: "commitment",
 		recurrence: "once",
@@ -37508,7 +37508,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // node_modules/@capacitor/geolocation/dist/esm/index.js
-var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-zt5ElaEc.js").then((m) => new m.GeolocationWeb()), []) });
+var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => import("./web-v6N65g-I.js").then((m) => new m.GeolocationWeb()), []) });
 f();
 // node_modules/lucide-react/dist/esm/shared/src/utils.js
 /**
@@ -40994,7 +40994,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-Cc6SC_Pp.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-C7HbqDgC.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/domain/prayer/notifications-service.ts
 var PRAYER_NOTIF_ID_BASE = 71e3;
 var PRAYER_NOTIF_ID_MAX = 71999;
@@ -41905,7 +41905,7 @@ var Encoding;
 	Encoding["UTF16"] = "utf16";
 })(Encoding || (Encoding = {}));
 // node_modules/@capacitor/filesystem/dist/esm/index.js
-var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-CnODW02b.js").then((m) => new m.FilesystemWeb()), []) });
+var Filesystem = registerPlugin("Filesystem", { web: () => __vitePreload(() => import("./web-Dsm-nirr.js").then((m) => new m.FilesystemWeb()), []) });
 f();
 // src/domain/prayer/media-storage.ts
 var DB_NAME = "aamaly-prayer-media-db";
@@ -47040,7 +47040,7 @@ function PrayerModule({ language: _language = "ar" }) {
 	});
 }
 // src/App.tsx
-var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-PrD9GVgl.js"), __vite__mapDeps([0,1,2])));
+var WorkspaceModule = (0, import_react.lazy)(() => __vitePreload(() => import("./WorkspaceModule-CzZQUYlh.js"), __vite__mapDeps([0,1,2])));
 var APP_VERSION = "1.6.3";
 var APP_BUILD = "2026.11.25-02";
 var OTA_BUILD_ORIGIN = "local";
@@ -49873,7 +49873,7 @@ var BiometricAuthError;
 	BiometricAuthError[BiometricAuthError["NO_PROTECTED_CREDENTIALS_FOUND"] = 21] = "NO_PROTECTED_CREDENTIALS_FOUND";
 })(BiometricAuthError || (BiometricAuthError = {}));
 // node_modules/@capgo/capacitor-native-biometric/dist/esm/index.js
-var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-DkaF3bkN.js").then((m) => new m.NativeBiometricWeb()), []) });
+var NativeBiometric = registerPlugin("NativeBiometric", { web: () => __vitePreload(() => import("./web-BBJM6JD2.js").then((m) => new m.NativeBiometricWeb()), []) });
 // src/assets/aamaly-mark.svg
 var aamaly_mark_default = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOTAiIGhlaWdodD0iMTkwIiB2aWV3Qm94PSIwIDAgMTkwIDE5MCI+CiAgPHJlY3Qgd2lkdGg9IjE5MCIgaGVpZ2h0PSIxOTAiIHJ4PSI0MiIgZmlsbD0iIzEzMkEyNCIvPgogIDxyZWN0IHg9IjU0IiB5PSIwIiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjRDk3NzA2IiB0cmFuc2Zvcm09InJvdGF0ZSgtNDUgOTUgNDEpIi8+CiAgPHJlY3QgeD0iNTQiIHk9IjU0IiB3aWR0aD0iODIiIGhlaWdodD0iODIiIHJ4PSI3IiBmaWxsPSIjMDc3ODU3Ii8+CiAgPHRleHQgeD0iOTUiIHk9IjEyMSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI0ZBRjdGMCIgZm9udC1mYW1pbHk9IkNhaXJvLCBzYW5zLXNlcmlmIiBmb250LXNpemU9Ijc2IiBmb250LXdlaWdodD0iOTAwIj7YuTwvdGV4dD4KPC9zdmc+";
 // src/auth/AuthGate.tsx
@@ -50503,7 +50503,7 @@ var BundleStatus;
 	BundleStatus["ERROR"] = "error";
 })(BundleStatus || (BundleStatus = {}));
 // node_modules/@otakit/capacitor-updater/dist/esm/index.js
-var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-BWTYvRQM.js").then((m) => new m.OtaKitWeb()), []) });
+var NativeOtaKit = registerPlugin("OtaKit", { web: () => __vitePreload(() => import("./web-CD3wrMvj.js").then((m) => new m.OtaKitWeb()), []) });
 /**
 * Check if result is an empty object (iOS returns {} instead of null)
 */

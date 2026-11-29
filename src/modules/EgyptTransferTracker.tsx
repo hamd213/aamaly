@@ -31,6 +31,14 @@ import {
   type EgyptTransferRecurrence,
   type ResolvedEgyptTransferRow,
 } from '../domain/egypt-transfer';
+import {
+  buildEgyptExpenseLedgerEntry,
+  isEgyptBankAccount,
+  pickDefaultBankAccount,
+  type BankAccountOption,
+  type BankExpenseRemovalFilter,
+  type TableLedgerEntry,
+} from '../domain/table-payment-posting';
 import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
 import {
   buildStyledSheetsExcelBlob,
@@ -136,12 +144,18 @@ export function EgyptTransferTracker({
   fxUpdatedAt,
   salaryDay = 25,
   workspaceRecords,
+  bankAccounts = [],
+  onPostBankExpense,
+  onRemoveBankExpense,
 }: {
   language: 'ar' | 'en';
   egpToKwd: number | null;
   fxUpdatedAt?: string;
   salaryDay?: number;
   workspaceRecords: Record<string, WorkspaceLikeRecord[]>;
+  bankAccounts?: BankAccountOption[];
+  onPostBankExpense?: (entry: TableLedgerEntry) => void;
+  onRemoveBankExpense?: (filter: BankExpenseRemovalFilter) => void;
 }) {
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => (rtl ? ar : en);
@@ -153,6 +167,16 @@ export function EgyptTransferTracker({
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'paid' | 'planned' | 'variance'>('all');
   const [notice, setNotice] = useState<string>('');
   const [editingBudget, setEditingBudget] = useState(false);
+
+  // Payment confirmation modal ("مدفوع منين؟") to post a real expense movement into an Egypt bank account
+  const [paymentTarget, setPaymentTarget] = useState<{
+    item: EgyptTransferItem;
+    targetMonth: string;
+    amountEgp: string;
+    accountId: string;
+    convertedDebitAmount: string;
+    paidDate: string;
+  } | null>(null);
 
   // Inline actual-amount edit state inside the Planned vs Actual table
   const [editingVarianceId, setEditingVarianceId] = useState<string | null>(null);
@@ -637,32 +661,149 @@ export function EgyptTransferTracker({
     );
   };
 
-  // Single-tap toggle Paid <-> Planned for ANY specific month (works across all 12 months & Variance table!)
+  // Tap Paid <-> Planned for ANY specific month (prompts for Egypt bank account on Paid, reverses bank movement on Undo)
   const toggleItemMonthStatus = (itemId: string, targetMonth: string) => {
+    const targetItem = store.items.find((item) => item.id === itemId);
+    if (!targetItem) return;
+    const resolved = resolveEgyptItemForMonth(targetItem, targetMonth);
+    const currentlyPaid = Boolean(resolved?.isPaid);
+
+    if (currentlyPaid) {
+      persistStore((prev) => ({
+        ...prev,
+        items: prev.items.map((item) => {
+          if (item.id !== itemId) return item;
+          const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
+          delete occurrences[targetMonth];
+          return {
+            ...item,
+            status: getItemRecurrence(item) === 'once' ? 'planned' : item.status,
+            occurrences,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+      if (onRemoveBankExpense) {
+        onRemoveBankExpense({
+          ledgerEntryId: resolved?.ledgerEntryId,
+          sourceEgyptItemId: targetItem.id,
+          sourceEgyptMonth: targetMonth,
+        });
+      }
+      setNotice(
+        t(
+          'تم إلغاء السداد وحذف حركة المدفوعات المرتبطة من البنك.',
+          'Payment reverted and linked bank payment entry removed.',
+        ),
+      );
+      return;
+    }
+
+    const defaultAccount = pickDefaultBankAccount(bankAccounts, {
+      preferredCurrency: 'EGP',
+      preferredCountry: 'EG',
+    });
+    const plannedEgp = Math.round(targetItem.amountEgp);
+    const convertedDefault =
+      defaultAccount && defaultAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
+        ? (plannedEgp * egpToKwd).toFixed(3)
+        : '';
+
+    setPaymentTarget({
+      item: targetItem,
+      targetMonth,
+      amountEgp: String(plannedEgp),
+      accountId: defaultAccount?.id ?? '',
+      convertedDebitAmount: convertedDefault,
+      paidDate: todayIso(),
+    });
+  };
+
+  const confirmEgyptPayment = (e: FormEvent) => {
+    e.preventDefault();
+    if (!paymentTarget) return;
+    const parsedEgp = parseFlexibleNumber(paymentTarget.amountEgp);
+    if (!Number.isFinite(parsedEgp) || parsedEgp <= 0) {
+      setNotice(t('أدخل مبلغاً فعلياً صحيحاً أكبر من صفر.', 'Enter a valid paid amount greater than zero.'));
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentTarget.paidDate)) {
+      setNotice(t('أدخل تاريخ السداد الفعلي.', 'Enter the actual payment date.'));
+      return;
+    }
+    const actualEgp = Math.round(parsedEgp);
+    const selectedAccount = paymentTarget.accountId
+      ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+      : undefined;
+
+    let debitInAccCurrency = actualEgp;
+    if (selectedAccount && selectedAccount.currency.toUpperCase() !== 'EGP') {
+      const parsedDebit = parseFlexibleNumber(paymentTarget.convertedDebitAmount);
+      if (Number.isFinite(parsedDebit) && parsedDebit > 0) {
+        debitInAccCurrency = parsedDebit;
+      } else if (selectedAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0) {
+        debitInAccCurrency = Number((actualEgp * egpToKwd).toFixed(3));
+      } else {
+        setNotice(
+          t(
+            `أدخل قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency}).`,
+            `Enter the actual debit amount in the account currency (${selectedAccount.currency}).`,
+          ),
+        );
+        return;
+      }
+    }
+
+    let postedEntry: TableLedgerEntry | null = null;
+    if (selectedAccount && onPostBankExpense) {
+      const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
+      postedEntry = buildEgyptExpenseLedgerEntry({
+        itemId: paymentTarget.item.id,
+        month: paymentTarget.targetMonth,
+        title: paymentTarget.item.title,
+        categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
+        recipient: paymentTarget.item.recipient,
+        amountEgp: actualEgp,
+        debitAmountInAccountCurrency: debitInAccCurrency,
+        date: paymentTarget.paidDate,
+        account: selectedAccount,
+        rtl,
+      });
+      onPostBankExpense(postedEntry);
+    }
+
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) => {
-        if (item.id !== itemId) return item;
-        const resolved = resolveEgyptItemForMonth(item, targetMonth);
-        const currentlyPaid = Boolean(resolved?.isPaid);
-        const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
-        if (currentlyPaid) {
-          delete occurrences[targetMonth];
-        } else {
-          occurrences[targetMonth] = {
+        if (item.id !== paymentTarget.item.id) return item;
+        const occurrences: Record<string, EgyptTransferOccurrence> = {
+          ...(item.occurrences ?? {}),
+          [paymentTarget.targetMonth]: {
             status: 'paid',
-            actualAmountEgp: Math.round(item.amountEgp),
-            paidDate: todayIso(),
-          };
-        }
+            actualAmountEgp: actualEgp,
+            paidDate: paymentTarget.paidDate,
+            ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
+            ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
+          },
+        };
         return {
           ...item,
-          status: getItemRecurrence(item) === 'once' ? (currentlyPaid ? 'planned' : 'paid') : item.status,
+          status: getItemRecurrence(item) === 'once' ? 'paid' : item.status,
           occurrences,
           updatedAt: new Date().toISOString(),
         };
       }),
     }));
+
+    setPaymentTarget(null);
+    setNotice(
+      selectedAccount && postedEntry
+        ? t(
+            `تم تأكيد السداد وتثبيت حركة مدفوعات داخل «${selectedAccount.title}».`,
+            `Payment confirmed and expense posted inside "${selectedAccount.title}".`,
+          )
+        : t('تم تحديث حالة البند إلى مدفوع.', 'Item marked as paid.'),
+    );
   };
 
   // Save custom inline Actual EGP amount for a specific month in the Variance table
@@ -673,6 +814,34 @@ export function EgyptTransferTracker({
       return;
     }
     const actualEgp = Math.round(parsed);
+    const existingItem = store.items.find((item) => item.id === itemId);
+    const existingOcc = existingItem?.occurrences?.[targetMonth];
+    const linkedAccount = existingOcc?.accountId
+      ? bankAccounts.find((acc) => acc.id === existingOcc.accountId)
+      : undefined;
+
+    if (existingItem && linkedAccount && onPostBankExpense && actualEgp > 0) {
+      const catDef = allCategories.find((cat) => cat.id === existingItem.category);
+      const debitVal =
+        linkedAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
+          ? Number((actualEgp * egpToKwd).toFixed(3))
+          : actualEgp;
+      onPostBankExpense(
+        buildEgyptExpenseLedgerEntry({
+          itemId: existingItem.id,
+          month: targetMonth,
+          title: existingItem.title,
+          categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
+          recipient: existingItem.recipient,
+          amountEgp: actualEgp,
+          debitAmountInAccountCurrency: debitVal,
+          date: existingOcc?.paidDate || todayIso(),
+          account: linkedAccount,
+          rtl,
+        }),
+      );
+    }
+
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) => {
@@ -701,6 +870,9 @@ export function EgyptTransferTracker({
 
   const deleteItem = (id: string) => {
     recordDeletedIds([id]);
+    if (onRemoveBankExpense) {
+      onRemoveBankExpense({ sourceEgyptItemId: id });
+    }
     persistStore((prev) => ({
       ...prev,
       items: prev.items.filter((item) => item.id !== id),
@@ -2048,6 +2220,146 @@ export function EgyptTransferTracker({
           </form>
         </div>
       )}
+
+      {/* Payment Source Modal ("مدفوع منين؟") for Egypt Expenses */}
+      {paymentTarget && (() => {
+        const selectedAcc = paymentTarget.accountId
+          ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+          : undefined;
+        const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== 'EGP');
+        const sortedAccounts = [...bankAccounts].sort((a, b) => {
+          const aEg = isEgyptBankAccount(a) ? 0 : 1;
+          const bEg = isEgyptBankAccount(b) ? 0 : 1;
+          return aEg - bEg;
+        });
+        return (
+          <div
+            className="aw-backdrop"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setPaymentTarget(null);
+            }}
+          >
+            <form className="aw-modal" onSubmit={confirmEgyptPayment} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+              <header>
+                <div>
+                  <span className="aw-eyebrow">{t('تأكيد سداد مصروف في مصر', 'CONFIRM EGYPT PAYMENT')}</span>
+                  <h2>{t('مدفوع منين؟', 'Paid from which account?')} — {paymentTarget.item.title}</h2>
+                </div>
+                <button type="button" onClick={() => setPaymentTarget(null)} aria-label={t('إغلاق', 'Close')}>
+                  <X size={20} />
+                </button>
+              </header>
+
+              <label>
+                {t('الحساب البنكي / الكاش (بنك في مصر)', 'Bank / cash account (Egypt bank)')}
+                <select
+                  value={paymentTarget.accountId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextAcc = bankAccounts.find((acc) => acc.id === nextId);
+                    const amtEgp = parseFlexibleNumber(paymentTarget.amountEgp);
+                    const autoConverted =
+                      nextAcc && nextAcc.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0 && amtEgp > 0
+                        ? (amtEgp * egpToKwd).toFixed(3)
+                        : '';
+                    setPaymentTarget({
+                      ...paymentTarget,
+                      accountId: nextId,
+                      convertedDebitAmount: autoConverted,
+                    });
+                  }}
+                >
+                  {sortedAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.title} · {acc.currency}
+                      {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
+                    </option>
+                  ))}
+                  <option value="">
+                    {t('بدون ربط بحساب (تحديث الجدول فقط)', 'No account link (update table only)')}
+                  </option>
+                </select>
+              </label>
+
+              <div className="aw-form-grid">
+                <label>
+                  {t('المبلغ المدفوع فعلياً (ج.م)', 'Actual paid amount (EGP)')}
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    value={paymentTarget.amountEgp}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const amt = parseFlexibleNumber(val);
+                      const autoConv =
+                        selectedAcc && selectedAcc.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0 && amt > 0
+                          ? (amt * egpToKwd).toFixed(3)
+                          : paymentTarget.convertedDebitAmount;
+                      setPaymentTarget({
+                        ...paymentTarget,
+                        amountEgp: val,
+                        convertedDebitAmount: autoConv,
+                      });
+                    }}
+                  />
+                </label>
+                <label>
+                  {t('تاريخ السداد الفعلي', 'Actual payment date')}
+                  <input
+                    required
+                    type="date"
+                    value={paymentTarget.paidDate}
+                    onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              {needsCrossCurrency && selectedAcc && (
+                <label>
+                  {t(
+                    `قيمة الخصم الفعلية من الحساب بعملة (${selectedAcc.currency})`,
+                    `Actual debit from account in (${selectedAcc.currency})`,
+                  )}
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    value={paymentTarget.convertedDebitAmount}
+                    onChange={(e) =>
+                      setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
+                    }
+                    placeholder="0.000"
+                  />
+                </label>
+              )}
+
+              <p className="aw-footnote">
+                {selectedAcc
+                  ? t(
+                      `سيتم تثبيت حركة مدفوعات (مصروف) داخل «${selectedAcc.title}» وخصمها من رصيد الحساب فوراً.`,
+                      `A payment (expense) transaction will be posted inside "${selectedAcc.title}" and deducted from its balance immediately.`,
+                    )
+                  : t(
+                      'لم تختر حساباً؛ سيتم تحديث حالة البند في جدول مصر فقط دون قيد بنكي.',
+                      'No account selected; only the Egypt table status will be updated without a bank transaction.',
+                    )}
+              </p>
+
+              <footer>
+                <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
+                  {t('إلغاء', 'Cancel')}
+                </button>
+                <button type="submit" className="aw-primary">
+                  <Check size={16} />
+                  <span>{t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}</span>
+                </button>
+              </footer>
+            </form>
+          </div>
+        );
+      })()}
     </section>
   );
 }
