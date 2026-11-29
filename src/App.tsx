@@ -612,7 +612,7 @@ function App() {
       { key: 'transfer', ar: 'تحويل', en: 'Transfer', icon: ArrowLeftRight, colorClass: 'is-teal', onClick: () => {
         setQuickAddType('transfer'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
       }},
-      { key: 'expense', ar: 'مصروف', en: 'Expense', icon: ShoppingBag, colorClass: 'is-coral', onClick: () => {
+      { key: 'expense', ar: 'مصروف', en: 'Expense', icon: Receipt, colorClass: 'is-coral', onClick: () => {
         setQuickAddType('expense'); setActive('finance'); setQuickAddSignal(v => v + 1); window.scrollTo({ top: 0, behavior: 'smooth' });
       }},
     ];
