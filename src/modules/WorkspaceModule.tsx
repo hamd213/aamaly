@@ -7208,7 +7208,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         <div className="gp-search-row">
           <label className="gp-search-box">
             <Search size={18}/>
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث في السجلات...','Search records...'))}/>
+            <input type="search" aria-label={text(c('البحث في جميع تفاصيل السجلات','Search all record details'))} value={query} onChange={e => setQuery(e.target.value)} placeholder={text(c('ابحث بالاسم أو التفاصيل أو التصنيف أو الحساب...','Search by name, details, category, or account...'))}/>
             {query && (
               <button type="button" className="gp-search-clear" onClick={() => setQuery('')} aria-label={text(c('مسح البحث','Clear search'))}>
                 <X size={14}/>
