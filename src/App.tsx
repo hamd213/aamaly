@@ -12,7 +12,7 @@ const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock,
   ChevronLeft, FileText, Globe2, Heart,
-  Home, Menu, Moon, PieChart, Plus, Settings2, ShieldCheck,
+  Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
