@@ -7154,7 +7154,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           </Fragment>
         ));
       };
-      const totalRecordedEntries = Object.entries(totals);
+      const savedByCurrency = (all.goals ?? [])
+        .filter(goal => !goal.isDemo)
+        .reduce((acc, goal) => {
+          const currency = goal.currency || 'KWD';
+          const saved = Math.max(0, parseFlexibleNumber(goal.goalSavedAmount || '0'));
+          if (saved > 0) acc[currency] = (acc[currency] ?? 0) + saved;
+          return acc;
+        }, {} as Record<string, number>);
       return <div className="gp-shell">
         <header className="gp-hero">
           <div className="gp-hero-top">
@@ -7185,17 +7192,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             </article>
           </div>
           <article className="gp-kpi-total">
-            <span>{text(c('إجمالي القيم المسجلة','Total recorded value'))}</span>
-            <strong>
-              {totalRecordedEntries.length
-                ? totalRecordedEntries.map(([cur, amount], idx) => (
-                    <Fragment key={cur}>
-                      {idx > 0 ? ' · ' : null}
-                      <bdi dir="ltr">{currencyFormat(String(amount), cur, language)}</bdi>
-                    </Fragment>
-                  ))
-                : '—'}
-            </strong>
+            <span>{text(c('المدخر نحو الأهداف','Saved toward goals'))}</span>
+            <strong>{renderCurrencyMap(savedByCurrency)}</strong>
           </article>
         </section>
 
