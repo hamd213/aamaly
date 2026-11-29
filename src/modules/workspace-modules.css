@@ -12885,3 +12885,48 @@
  .app-shell .cm-workspace .cm-card-icon{width:36px!important;height:36px!important;flex-basis:36px!important}
  .app-shell .cm-workspace .cm-card-body{padding:12px!important}
 }
+
+
+/* Approved Figma treatment: installment schedules and repayment progress. */
+.app-shell .aw-workspace .ins-plan-card{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:24px!important;
+  box-shadow:0 8px 22px rgba(73,54,41,.055)!important;padding:18px!important
+}
+.app-shell .aw-workspace .ins-plan-title-group h1{color:#493629!important;font-weight:900!important}
+.app-shell .aw-workspace .ins-plan-brand{color:#92795F!important;letter-spacing:1.1px!important}
+.app-shell .aw-workspace .ins-progress-ring{background:#F4EBDD!important;border-radius:50%!important}
+.app-shell .aw-workspace .ins-ring-track{stroke:#E8DCC7!important}
+.app-shell .aw-workspace .ins-ring-center strong{color:#244F41!important;font-weight:900!important}
+.app-shell .aw-workspace .ins-seg-tabs{padding:5px!important;border-radius:17px!important;background:#F4EBDD!important;gap:4px!important}
+.app-shell .aw-workspace .ins-seg-btn{border-radius:13px!important;color:#756246!important;font-weight:800!important}
+.app-shell .aw-workspace .ins-seg-btn.is-active{background:#DDE7CD!important;color:#244F41!important;box-shadow:none!important}
+.app-shell .aw-workspace .ins-hero-banner{
+  background:linear-gradient(125deg,#F7D9B0 0%,#F2C8B7 100%)!important;
+  border:0!important;border-radius:23px!important;color:#493629!important;
+  box-shadow:0 9px 22px rgba(116,76,49,.09)!important
+}
+.app-shell .aw-workspace .ins-hero-banner h2,.app-shell .aw-workspace .ins-hero-banner strong{color:#493629!important}
+.app-shell .aw-workspace .ins-hero-banner p{color:#705744!important}
+.app-shell .aw-workspace .ins-card{
+  background:#FFFCF6!important;border:1px solid #E8DCC7!important;border-radius:20px!important;
+  box-shadow:0 5px 17px rgba(73,54,41,.05)!important
+}
+.app-shell .aw-workspace .ins-card::after{width:4px!important;background:linear-gradient(180deg,#D9B46C,#713843)!important}
+.app-shell .aw-workspace .ins-card.is-olive::after,.app-shell .aw-workspace .ins-card.is-blue::after,.app-shell .aw-workspace .ins-card.is-gold::after,.app-shell .aw-workspace .ins-card.is-terracotta::after,.app-shell .aw-workspace .ins-card.is-bronze::after{background:linear-gradient(180deg,#D9B46C,#713843)!important}
+.app-shell .aw-workspace .ins-card-badge{background:#DDE7CD!important;color:#244F41!important;box-shadow:none!important}
+.app-shell .aw-workspace .ins-card-badge.is-blue,.app-shell .aw-workspace .ins-card-badge.is-gold,.app-shell .aw-workspace .ins-card-badge.is-terracotta,.app-shell .aw-workspace .ins-card-badge.is-bronze{background:#F3DCCF!important;color:#8A5148!important}
+.app-shell .aw-workspace .ins-card-title,.app-shell .aw-workspace .ins-card-ident h3{color:#493629!important}
+.app-shell .aw-workspace .ins-progress-track{background:#E8DCC7!important;border-radius:99px!important}
+.app-shell .aw-workspace .ins-progress-bar{background:#78936B!important;border-radius:99px!important}
+.app-shell .aw-workspace .ins-amounts-line{color:#756246!important}
+.app-shell .aw-workspace .ins-amounts-line strong{color:#244F41!important}
+.app-shell .aw-workspace .ins-tool-btn{border-radius:12px!important;background:#F3EBDD!important;border-color:#E8DCC7!important;color:#493629!important;font-weight:800!important}
+.app-shell .aw-workspace .ins-tool-btn.is-danger{background:#F7E5E1!important;border-color:#EBD0C8!important;color:#914F4A!important}
+.app-shell .aw-workspace .ins-bottom-note{color:#92795F!important}
+@media(max-width:640px){
+ .app-shell .aw-workspace .ins-plan-card{padding:14px!important;border-radius:20px!important}
+ .app-shell .aw-workspace .ins-card{padding:13px!important;padding-inline-end:16px!important}
+ .app-shell .aw-workspace .ins-card-top{align-items:flex-start!important}
+ .app-shell .aw-workspace .ins-card-tools{gap:6px!important;flex-wrap:wrap!important}
+ .app-shell .aw-workspace .ins-tool-btn{padding:7px 9px!important;font-size:11px!important}
+}
