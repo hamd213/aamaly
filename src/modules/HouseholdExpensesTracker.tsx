@@ -73,8 +73,13 @@ export interface HouseholdExpenseItem {
   accountId?: string;
   accountName?: string;
   ledgerEntryId?: string;
+  payments?: Array<{ id: string; amount: number; accountDebitAmount: number; accountCurrency: string; accountId?: string; accountName?: string; date: string; ledgerEntryId?: string }>;
   updatedAt?: string;
 }
+
+const householdPaidTotal = (item: HouseholdExpenseItem) => item.payments?.length
+  ? item.payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)
+  : item.status === 'paid' ? Number(item.amount) || 0 : 0;
 
 export interface HouseholdCategoryDef {
   id: string;
@@ -431,9 +436,7 @@ export function HouseholdExpensesTracker({
 
   const kpis = useMemo(() => {
     const totalLogged = monthItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
-    const totalPaid = monthItems
-      .filter((item) => item.status === 'paid')
-      .reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
+    const totalPaid = monthItems.reduce((sum, item) => sum + toActiveCurrency(householdPaidTotal(item), item.currency), 0);
     const carTotal = monthItems
       .filter((item) => item.category === 'car')
       .reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
@@ -769,8 +772,12 @@ export function HouseholdExpensesTracker({
   const toggleItemStatus = (id: string) => {
     const target = store.items.find((item) => item.id === id);
     if (!target) return;
-
-    if (target.status === 'paid') {
+    const paidSoFar = householdPaidTotal(target);
+    const remaining = Math.max(0, Number(target.amount) - paidSoFar);
+    if (remaining <= 0.0005) {
+      setNotice(t('تم سداد هذا البند بالكامل بالفعل.', 'This item is already fully paid.'));
+      return;
+    }
       persistStore((prev) => ({
         ...prev,
         items: prev.items.map((item) =>
@@ -818,7 +825,7 @@ export function HouseholdExpensesTracker({
 
     setPaymentTarget({
       item: target,
-      amount: String(target.amount),
+      amount: String(remaining),
       accountId: defaultAccount?.id ?? '',
       convertedDebitAmount: autoConverted,
       paidDate: todayIso(),
@@ -858,11 +865,13 @@ export function HouseholdExpensesTracker({
       }
     }
 
+    const paymentId = `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
       postedEntry = buildHouseholdExpenseLedgerEntry({
         itemId: paymentTarget.item.id,
+        paymentId,
         month: paymentTarget.item.month || month,
         title: paymentTarget.item.name,
         categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف البيت', 'Household expenses'),
@@ -876,16 +885,16 @@ export function HouseholdExpensesTracker({
     }
 
     const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
+    const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === paymentTarget.item.id
           ? {
               ...item,
-              amount: roundedItemAmount,
-              unitPrice: item.quantity > 0 ? Math.round((roundedItemAmount / item.quantity) * 1000) / 1000 : roundedItemAmount,
+              payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment],
               date: paymentTarget.paidDate,
-              status: 'paid',
+              status: householdPaidTotal({ ...item, payments: [...(item.payments ?? []), payment] }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
               accountId: selectedAccount?.id,
               accountName: selectedAccount?.title,
               ledgerEntryId: postedEntry?.id,
@@ -1236,7 +1245,9 @@ export function HouseholdExpensesTracker({
   };
 
   const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
-    const isPaid = item.status === 'paid';
+    const paidAmount = householdPaidTotal(item);
+    const isPaid = paidAmount + 0.0005 >= Number(item.amount);
+    const isPartial = paidAmount > 0.0005 && !isPaid;
     return (
       <tr key={item.id} className="sp-row-expense-item">
         <th scope="row" className="sp-sticky-col">
@@ -1250,8 +1261,8 @@ export function HouseholdExpensesTracker({
         <td dir="ltr">{item.date || '—'}</td>
         <td className="is-expense sp-tap-cell">
           <button type="button" className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')} onClick={() => toggleItemStatus(item.id)} aria-pressed={isPaid}>
-            <span className="sp-cell-val" dir="ltr">{formatAmt(item.amount, item.currency)} {item.currency}</span>
-            <span className="sp-cell-state">{isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}</span>
+            <span className="sp-cell-val" dir="ltr">{formatAmt(paidAmount, item.currency)} / {formatAmt(item.amount, item.currency)} {item.currency}</span>
+            <span className="sp-cell-state">{isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t(`متبقي ${formatAmt(Number(item.amount) - paidAmount, item.currency)}`, `Remaining ${formatAmt(Number(item.amount) - paidAmount, item.currency)}`) : t('متوقع', 'Planned')}</span>
           </button>
         </td>
         <td>
