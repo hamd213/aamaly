@@ -290,62 +290,6 @@ const formatCardMoney = (value: number, currency: string) => {
   }
 };
 
-function LuxuryCardWaveArt({ idPrefix }: { idPrefix: string }) {
-  const goldGradId = `fcGoldWave-${idPrefix}`;
-  const shadowGradId = `fcShadowWave-${idPrefix}`;
-  return (
-    <svg className="fc-wave-svg" viewBox="0 0 360 150" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={goldGradId} x1="0%" y1="50%" x2="100%" y2="20%">
-          <stop offset="0%" stopColor="#6D4B28" stopOpacity="0.45" />
-          <stop offset="32%" stopColor="#C9A26B" stopOpacity="0.92" />
-          <stop offset="68%" stopColor="#E6CBA0" stopOpacity="0.98" />
-          <stop offset="100%" stopColor="#A67C46" stopOpacity="0.88" />
-        </linearGradient>
-        <linearGradient id={shadowGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.14" />
-          <stop offset="50%" stopColor="#D6B27E" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.22" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M-10,82 C75,118 148,18 242,22 C298,24 335,44 370,66 L370,150 L-10,150 Z"
-        fill={`url(#${shadowGradId})`}
-      />
-      <path
-        d="M-10,86 C78,120 148,18 246,16 C296,15 335,34 370,54 L370,74 C334,52 296,35 246,36 C152,38 82,126 -10,94 Z"
-        fill={`url(#${goldGradId})`}
-      />
-      <path
-        d="M-10,94 C92,130 172,56 268,54 C312,53 344,68 370,84"
-        fill="none"
-        stroke="#E6CBA0"
-        strokeOpacity="0.28"
-        strokeWidth="1.2"
-      />
-    </svg>
-  );
-}
-
-function EmvChipSvg({ idPrefix }: { idPrefix: string }) {
-  const chipGrad = `fcChipGrad-${idPrefix}`;
-  return (
-    <svg className="fc-chip-svg" viewBox="0 0 48 36" aria-hidden="true">
-      <defs>
-        <linearGradient id={chipGrad} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#6D635B" />
-          <stop offset="45%" stopColor="#463E39" />
-          <stop offset="100%" stopColor="#2B2421" />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="46" height="34" rx="7" fill={`url(#${chipGrad})`} stroke="rgba(226, 198, 152, 0.34)" strokeWidth="1.2" />
-      <path d="M16 1V35 M32 1V35 M1 12H16 M32 12H47 M1 24H16 M32 24H47 M16 18H32" stroke="rgba(17, 11, 14, 0.72)" strokeWidth="1.25" fill="none" />
-      <rect x="17" y="11" width="14" height="14" rx="2.5" fill="none" stroke="rgba(226, 198, 152, 0.22)" strokeWidth="0.9" />
-    </svg>
-  );
-}
-
-
 type KuwaitOfficialHoliday = { id: string; startDate: string; endDate: string; days: string; type: 'official'; name: string };
 const KUWAIT_OFFICIAL_HOLIDAYS: KuwaitOfficialHoliday[] = [
   { id: 'kw-holiday-2027-01-01', startDate: '2027-01-01', endDate: '2027-01-01', days: '1', type: 'official', name: 'رأس السنة الميلادية' },
@@ -8569,17 +8513,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
       return visible.length ? <>
         <div className="fc-carousel" role="list" aria-label={text(c('بطاقات الحسابات','Account cards'))}>
-          {visible.map((record, idx) => {
+          {visible.map(record => {
             const stats = accountStatsFor(record);
             const isSelected = activeAccount?.id === record.id;
             const isCash = record.kind === 'cash';
-            const toneClass = isCash
-              ? 'fc-tone-walnut'
-              : idx % 3 === 0
-                ? 'fc-tone-espresso'
-                : idx % 3 === 1
-                  ? 'fc-tone-plum'
-                  : 'fc-tone-aubergine';
             const statusText = text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status));
             const typeText = isCash
               ? text(c('محفظة نقدية','Cash wallet'))
@@ -9413,7 +9350,7 @@ function CreditCardsPanel({ language }: { language: Lang }) {
     ) : (
       <>
     <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية','Credit cards')}>
-      {cards.map((card, idx) => {
+      {cards.map(card => {
         const outstanding = Math.max(0, balanceFor(card.id));
         const available = Math.max(0, card.limit - outstanding);
         const isActive = card.active !== false;
