@@ -4502,7 +4502,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       })()}
     </section>;
   }
-  if (section === 'salary' && salarySubview === 'egypt-transfer') {
+  if ((section === 'salary' || section === 'commitments') && salarySubview === 'egypt-transfer') {
     return (
       <EgyptTransferTracker
         language={language}
@@ -4516,7 +4516,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       />
     );
   }
-  if (section === 'salary' && salarySubview === 'household') {
+  if ((section === 'salary' || section === 'commitments') && salarySubview === 'household') {
     return (
       <HouseholdExpensesTracker
         language={language}
@@ -9879,12 +9879,12 @@ function FinanceHub({ language, openCreateSignal = 0, quickAddType = '', onCreat
       <nav className="aw-finance-tabs aw-finance-main-tabs" aria-label={rtl ? 'أقسام الإدارة المالية' : 'Finance sections'}>{tabs.map(item => <button type="button" key={item.id} className={(item.id === 'commitments' ? obligationsActive : tab === item.id) ? 'is-active' : ''} onClick={() => setTab(item.id)}>{rtl ? item.ar : item.en}</button>)}</nav>
       {tab === 'salary' && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أقسام الراتب والتخطيط' : 'Salary & planning sections'}>
         <button type="button" className={salarySubview === 'planning' ? 'is-active' : ''} onClick={() => setSalarySubview('planning')}>{rtl ? 'الراتب والتخطيط' : 'Salary & planning'}</button>
-        <button type="button" className={salarySubview === 'egypt-transfer' ? 'is-active' : ''} onClick={() => setSalarySubview('egypt-transfer')}>{rtl ? 'تحويل مصر' : 'Egypt transfer'}</button>
-        <button type="button" className={salarySubview === 'household' ? 'is-active' : ''} onClick={() => setSalarySubview('household')}>{rtl ? 'مصاريف البيت' : 'Household & car'}</button>
         <button type="button" className={salarySubview === 'end-service' ? 'is-active' : ''} onClick={() => setSalarySubview('end-service')}>{rtl ? 'نهاية الخدمة' : 'End of service'}</button>
       </nav>}
       {obligationsActive && <nav className="aw-finance-tabs aw-finance-subtabs" aria-label={rtl ? 'أنواع الالتزامات' : 'Obligation types'}>
-        <button type="button" className={tab === 'commitments' ? 'is-active' : ''} onClick={() => setTab('commitments')}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
+        <button type="button" className={tab === 'commitments' && salarySubview === 'planning' ? 'is-active' : ''} onClick={() => { setTab('commitments'); setSalarySubview('planning'); }}>{rtl ? 'المصروفات والالتزامات' : 'Expenses & obligations'}</button>
+        <button type="button" className={tab === 'commitments' && salarySubview === 'egypt-transfer' ? 'is-active' : ''} onClick={() => { setTab('commitments'); setSalarySubview('egypt-transfer'); }}>{rtl ? 'تحويل مصر' : 'Egypt transfer'}</button>
+        <button type="button" className={tab === 'commitments' && salarySubview === 'household' ? 'is-active' : ''} onClick={() => { setTab('commitments'); setSalarySubview('household'); }}>{rtl ? 'مصاريف البيت' : 'Household & car'}</button>
         <button type="button" className={tab === 'installments' ? 'is-active' : ''} onClick={() => setTab('installments')}>{rtl ? 'الأقساط والجداول' : 'Installments & schedules'}</button>
       </nav>}
     </div>
