@@ -1,0 +1,63 @@
+workflows:
+  aamaly-ios:
+    name: Aamaly iOS (unsigned IPA for AltStore)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        BUNDLE_ID: "com.aamaly.app"
+      xcode: latest
+      node: 22
+    scripts:
+      - name: Install JavaScript dependencies
+        script: npm install --no-audit --no-fund
+      - name: Run regression tests
+        script: npm test
+      - name: Build web application
+        script: npm run build
+      - name: Sync Capacitor iOS project
+        script: npx cap sync ios
+      - name: Resolve iOS Swift packages
+        script: xcodebuild -resolvePackageDependencies -project "$XCODE_PROJECT" -scheme "$XCODE_SCHEME"
+      - name: Archive unsigned iOS app
+        script: |
+          set -e
+          xcodebuild archive \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$CM_BUILD_DIR/build/ios/Aamaly.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA for AltStore
+        script: |
+          set -e
+          APP_PATH="$CM_BUILD_DIR/build/ios/Aamaly.xcarchive/Products/Applications/App.app"
+          test -d "$APP_PATH"
+          mkdir -p "$CM_BUILD_DIR/build/ios/ipa" "$CM_BUILD_DIR/build/ios/package/Payload"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/build/ios/package/Payload/App.app"
+          cd "$CM_BUILD_DIR/build/ios/package"
+          /usr/bin/zip -r "$CM_BUILD_DIR/build/ios/ipa/Aamaly-unsigned.ipa" Payload
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+  aamaly-ota:
+    name: Aamaly OTA release (web assets only)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - otakit
+      node: 22
+    scripts:
+      - name: Install JavaScript dependencies
+        script: npm install --no-audit --no-fund
+      - name: Run regression tests
+        script: npm test
+      - name: Build web assets
+        script: npm run build
+      - name: Upload and release OTA bundle
+        script: npx --yes @otakit/cli@latest upload --release
