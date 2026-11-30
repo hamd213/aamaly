@@ -112,6 +112,7 @@ export interface HouseholdExpenseLike {
   accountId?: string;
   accountName?: string;
   ledgerEntryId?: string;
+  payments?: Array<{ amount: number | string; accountDebitAmount?: number | string; date?: string; accountId?: string; ledgerEntryId?: string }>;
 }
 
 export interface ProjectedCommitmentRow extends FinanceRecord {
@@ -1304,7 +1305,7 @@ export function buildExternalTableCommitments(params: {
       list.push({
         id: `egypt-commit-${item.id}`,
         title: item.title || 'مصروف مصر',
-        amount: String(amt),
+        amount: String(Math.max(0, amt - resolved.actualEgp)),
         currency: 'EGP',
         date: dueDate,
         status: dueDate < todayIso ? 'overdue' : 'due',
@@ -1319,17 +1320,17 @@ export function buildExternalTableCommitments(params: {
         sourceEgyptItemId: item.id,
         sourceEgyptMonth: startMonth,
         sourceModule: 'egypt',
-        remainingAmount: amt,
-        paidAmount: 0,
+        remainingAmount: Math.max(0, amt - resolved.actualEgp),
+        paidAmount: resolved.actualEgp,
       });
     } else {
       // Recurring Egypt transfer -> keep as periodic schedule with real per-month occurrences
       const mappedOccurrences: NonNullable<FinanceRecord['occurrences']> = {};
       if (item.occurrences) {
         for (const [m, occ] of Object.entries(item.occurrences)) {
-          if (occ.status === 'paid') {
+          if (occ.status === 'paid' || occ.status === 'partial') {
             mappedOccurrences[m] = {
-              status: 'paid',
+              status: occ.status,
               actualAmount: String(
                 typeof occ.actualAmountEgp === 'number' && Number.isFinite(occ.actualAmountEgp)
                   ? Math.round(occ.actualAmountEgp)
@@ -1374,10 +1375,14 @@ export function buildExternalTableCommitments(params: {
   }
 
   for (const item of params.householdItems) {
-    // Display rule: Paid household expenses stay in Household history and NEVER appear as open commitments
-    if (item.status === 'paid') continue;
     const amt = parseFlexibleNumber(item.amount ?? 0);
-    if (amt <= EPSILON) continue;
+    const paidAmount = item.payments?.length
+      ? Math.min(amt, sumMoneyValues(item.payments.map(payment => payment.amount)))
+      : item.status === 'paid' ? amt : 0;
+    // Fully paid household expenses stay in Household history and NEVER appear as open commitments
+    if (paidAmount + EPSILON >= amt) continue;
+    const remainingAmount = Math.max(0, amt - paidAmount);
+    if (remainingAmount <= EPSILON) continue;
     const targetMonth = item.month && /^\d{4}-\d{2}$/.test(item.month)
       ? item.month
       : (item.date || '').slice(0, 7) || currentMonth;
@@ -1388,10 +1393,10 @@ export function buildExternalTableCommitments(params: {
     list.push({
       id: `household-commit-${item.id}`,
       title: item.title || 'مصروف البيت',
-      amount: String(amt),
+      amount: String(remainingAmount),
       currency: String(item.currency || 'KWD').toUpperCase(),
       date: dueDate,
-      status: dueDate < todayIso ? 'overdue' : 'due',
+      status: paidAmount > EPSILON ? 'partial' : dueDate < todayIso ? 'overdue' : 'due',
       details: item.notes || 'من جدول مصاريف البيت',
       related: item.merchant || 'مصاريف البيت',
       category: 'مصاريف البيت',
@@ -1402,8 +1407,8 @@ export function buildExternalTableCommitments(params: {
       dueDay: Number(dueDate.slice(8, 10)) || 1,
       sourceHouseholdItemId: item.id,
       sourceModule: 'household',
-      remainingAmount: amt,
-      paidAmount: 0,
+      remainingAmount,
+      paidAmount,
     });
   }
 
