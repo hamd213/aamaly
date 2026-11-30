@@ -843,7 +843,13 @@ export function HouseholdExpensesTracker({
       }
     }
 
-    const paymentId = `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
+    const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
+    const duplicatePayment = (paymentTarget.item.payments ?? []).find(payment =>
+      Math.abs(payment.amount - roundedItemAmount) <= 0.0005 &&
+      payment.date === paymentTarget.paidDate &&
+      (payment.accountId || '') === (selectedAccount?.id || '')
+    );
+    const paymentId = duplicatePayment?.id || `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
@@ -862,7 +868,6 @@ export function HouseholdExpensesTracker({
       onPostBankExpense(postedEntry);
     }
 
-    const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
     const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
     persistStore((prev) => ({
       ...prev,
@@ -870,7 +875,9 @@ export function HouseholdExpensesTracker({
         item.id === paymentTarget.item.id
           ? {
               ...item,
-              payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment],
+              payments: (item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])).some(existingPayment => existingPayment.id === payment.id)
+                ? (item.payments ?? []).map(existingPayment => existingPayment.id === payment.id ? payment : existingPayment)
+                : [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment],
               date: paymentTarget.paidDate,
               status: householdPaidTotal({ ...item, payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment] }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
               accountId: selectedAccount?.id,
