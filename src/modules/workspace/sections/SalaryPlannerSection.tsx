@@ -1329,15 +1329,26 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
   const projectionRows = projectionCurrencies.map(currency => {
     const projectedMonthSet = new Set(projectionMonths);
-    const linkedPostedSalaryMoves = (all.money ?? []).filter(
-      move =>
-        !move.isDemo &&
-        move.sourceSalaryId &&
-        move.status !== 'pending' &&
-        move.currency === currency &&
-        (projectedMonthSet.has(move.sourceSalaryMonth || '') ||
-          (!move.sourceSalaryMonth && projectedMonthSet.has((move.date || '').slice(0, 7))))
-    );
+    const linkedPostedSalaryMoves = (all.money ?? []).filter(move => {
+      if (move.isDemo || move.status === 'pending' || move.currency !== currency) return false;
+
+      // Regular salary-plan rows carry sourceSalaryId/sourceSalaryMonth. Installments
+      // paid from this table are posted by applyInstallmentPayment instead, so their
+      // ledger rows carry sourceInstallmentPaymentId = salary-inst-<id>-<salary month>.
+      // Include both kinds when reversing posted movements from the live balance;
+      // otherwise a paid installment (e.g. the 174 KWD debit) is counted in opening
+      // balance and again in the salary table's commitment row.
+      const salaryMonth = move.sourceSalaryMonth || (move.date || '').slice(0, 7);
+      const paymentId = String(move.sourceInstallmentPaymentId || '');
+      const installmentSalaryMonth = paymentId.startsWith('salary-inst-') ? paymentId.slice(-7) : '';
+
+      return (
+        (Boolean(move.sourceSalaryId) && projectedMonthSet.has(salaryMonth)) ||
+        (Boolean(move.sourceInstallmentId) &&
+          /^salary-inst-.+-\\d{4}-\\d{2}$/.test(paymentId) &&
+          projectedMonthSet.has(installmentSalaryMonth))
+      );
+    });
     // The live bank balance already includes posted salary-plan movements. Reverse
     // those movements from the starting figure so they remain visible in their
     // own income/commitment rows instead of being absorbed into "opening balance".
