@@ -779,35 +779,7 @@ export function HouseholdExpensesTracker({
       setNotice(t('تم سداد هذا البند بالكامل بالفعل.', 'This item is already fully paid.'));
       return;
     }
-      persistStore((prev) => ({
-        ...prev,
-        items: prev.items.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: 'planned',
-                accountId: undefined,
-                accountName: undefined,
-                ledgerEntryId: undefined,
-                updatedAt: new Date().toISOString(),
-              }
-            : item,
-        ),
-      }));
-      if (onRemoveBankExpense) {
-        onRemoveBankExpense({
-          ledgerEntryId: target.ledgerEntryId,
-          sourceHouseholdItemId: target.id,
-        });
-      }
-      setNotice(
-        t(
-          'تم إلغاء السداد وحذف الحركة البنكية المرتبطة.',
-          'Payment reverted and linked bank entry removed.',
-        ),
-      );
-      return;
-    }
+
 
     const defaultAccount = pickDefaultBankAccount(bankAccounts, {
       preferredCurrency: target.currency || 'KWD',
