@@ -9,8 +9,20 @@ export interface EgyptTransferCategoryDef {
   isCustom?: boolean;
 }
 
+export interface EgyptTransferPayment {
+  id: string;
+  amountEgp: number;
+  accountDebitAmount: number;
+  accountCurrency: string;
+  paidDate: string;
+  accountId?: string;
+  accountName?: string;
+  ledgerEntryId?: string;
+}
+
 export interface EgyptTransferOccurrence {
-  status: 'paid' | 'planned';
+  status: 'paid' | 'partial' | 'planned';
+  payments?: EgyptTransferPayment[];
   actualAmountEgp?: number;
   paidDate?: string;
   accountId?: string;
@@ -107,12 +119,18 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
   let paidDate: string | undefined;
 
   if (occ) {
-    isPaid = occ.status === 'paid';
-    if (isPaid) {
-      const hasCustomActual =
-        typeof occ.actualAmountEgp === 'number' && Number.isFinite(occ.actualAmountEgp) && occ.actualAmountEgp >= 0;
-      actualEgp = hasCustomActual ? Math.round(occ.actualAmountEgp!) : plannedEgp;
-      paidDate = occ.paidDate;
+    if (Array.isArray(occ.payments) && occ.payments.length) {
+      actualEgp = Math.round(occ.payments.reduce((sum, payment) => sum + Math.max(0, Number(payment.amountEgp) || 0), 0));
+      isPaid = actualEgp + 0.5 >= plannedEgp;
+      paidDate = occ.payments[occ.payments.length - 1]?.paidDate || occ.paidDate;
+    } else {
+      isPaid = occ.status === 'paid';
+      if (isPaid) {
+        const hasCustomActual =
+          typeof occ.actualAmountEgp === 'number' && Number.isFinite(occ.actualAmountEgp) && occ.actualAmountEgp >= 0;
+        actualEgp = hasCustomActual ? Math.round(occ.actualAmountEgp!) : plannedEgp;
+        paidDate = occ.paidDate;
+      }
     }
   } else if (recurrence === 'once' && item.status === 'paid') {
     isPaid = true;
