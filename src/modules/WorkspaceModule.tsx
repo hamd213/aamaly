@@ -1726,6 +1726,87 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   }, [commitmentCategories, syncNow]);
   const calculatedLastDate = calculateScheduleLastDate(draft.date, Math.max(1, Number(schedule.count) || 1), schedule.frequency);
   const [notice, setNotice] = useState('');
+  const [externalTableRevision, setExternalTableRevision] = useState(0);
+  useEffect(() => {
+    const refreshExternalCommitments = () => setExternalTableRevision(value => value + 1);
+    window.addEventListener('aamaly-egypt-transfer-updated', refreshExternalCommitments);
+    window.addEventListener('aamaly-household-expenses-updated', refreshExternalCommitments);
+    window.addEventListener('aamaly-cloud-data-updated', refreshExternalCommitments);
+    return () => {
+      window.removeEventListener('aamaly-egypt-transfer-updated', refreshExternalCommitments);
+      window.removeEventListener('aamaly-household-expenses-updated', refreshExternalCommitments);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshExternalCommitments);
+    };
+  }, []);
+  const externalTableCommitments = useMemo<RecordItem[]>(() => {
+    const rows: RecordItem[] = [];
+    const currentMonth = today().slice(0, 7);
+    const monthAt = (offset: number) => {
+      const [year, month] = currentMonth.split('-').map(Number);
+      const date = new Date(year, month - 1 + offset, 1);
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+    };
+    try {
+      const egyptRaw = localStorage.getItem('aamaly-egypt-transfer-v1');
+      const egypt = egyptRaw ? JSON.parse(egyptRaw) as { items?: Array<Record<string, unknown>> } : {};
+      for (const item of Array.isArray(egypt.items) ? egypt.items : []) {
+        const id = typeof item.id === 'string' ? item.id : '';
+        const title = typeof item.title === 'string' ? item.title : '';
+        if (!id || !title) continue;
+        const recurrence = item.recurrence === 'monthly' || item.recurrence === 'yearly' ? item.recurrence : 'once';
+        const startMonth = String(item.startMonth || item.month || String(item.date || '').slice(0, 7));
+        const endMonth = String(item.endMonth || '');
+        const dueDay = Math.max(1, Math.min(31, Number(String(item.date || '').slice(-2)) || 1));
+        const months = recurrence === 'once' ? [startMonth] : Array.from({ length: 13 }, (_, index) => monthAt(index)).filter(target => target >= startMonth && (!endMonth || target <= endMonth) && (recurrence !== 'yearly' || target.slice(5, 7) === startMonth.slice(5, 7)));
+        for (const targetMonth of months) {
+          if (!/^\\d{4}-\\d{2}$/.test(targetMonth)) continue;
+          const occurrences = item.occurrences && typeof item.occurrences === 'object' ? item.occurrences as Record<string, Record<string, unknown>> : {};
+          const occurrence = occurrences[targetMonth];
+          const isPaid = occurrence?.status === 'paid' || (!occurrence && recurrence === 'once' && item.status === 'paid');
+          const dueDate = targetMonth + '-' + String(Math.min(dueDay, new Date(Number(targetMonth.slice(0, 4)), Number(targetMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
+          const actualAmount = Number(occurrence?.actualAmountEgp);
+          rows.push({
+            id: 'external-egypt-' + id + '-' + targetMonth,
+            title,
+            amount: String(isPaid && Number.isFinite(actualAmount) && actualAmount >= 0 ? actualAmount : Number(item.amountEgp) || 0),
+            currency: 'EGP',
+            date: dueDate,
+            status: isPaid ? 'paid' : dueDate < today() ? 'overdue' : 'due',
+            category: typeof item.category === 'string' ? item.category : 'تحويل لمصر',
+            plannerCategory: typeof item.category === 'string' ? item.category : 'تحويل لمصر',
+            sourceEgyptItemId: id,
+            sourceEgyptMonth: targetMonth,
+            recurrence: 'once',
+            details: typeof item.notes === 'string' ? item.notes : '',
+          });
+        }
+      }
+    } catch { /* Keep commitments usable if an auxiliary tracker store is malformed. */ }
+    try {
+      const householdRaw = localStorage.getItem('aamaly-household-expenses-v1');
+      const household = householdRaw ? JSON.parse(householdRaw) as { items?: Array<Record<string, unknown>> } : {};
+      for (const item of Array.isArray(household.items) ? household.items : []) {
+        const id = typeof item.id === 'string' ? item.id : '';
+        const title = typeof item.name === 'string' ? item.name : '';
+        if (!id || !title) continue;
+        const date = typeof item.date === 'string' && item.date ? item.date : String(item.month || currentMonth) + '-01';
+        const isPaid = item.status === 'paid';
+        rows.push({
+          id: 'external-household-' + id,
+          title,
+          amount: String(Number(item.amount) || 0),
+          currency: typeof item.currency === 'string' ? item.currency : 'KWD',
+          date,
+          status: isPaid ? 'paid' : date < today() ? 'overdue' : 'due',
+          category: 'مصاريف البيت',
+          plannerCategory: 'مصاريف البيت',
+          sourceHouseholdItemId: id,
+          recurrence: 'once',
+        });
+      }
+    } catch { /* Keep commitments usable if an auxiliary tracker store is malformed. */ }
+    return rows;
+  }, [externalTableRevision]);
   const records = section === 'money'
     ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash')
     : section === 'commitments'
@@ -1772,7 +1853,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               status: 'due',
               details: (row.details || '').trim()
             }];
-          })
+          }),
+          ...externalTableCommitments,
         ]
       : all[section] ?? [];
   const didMountWorkspaceRef = useRef(false);
