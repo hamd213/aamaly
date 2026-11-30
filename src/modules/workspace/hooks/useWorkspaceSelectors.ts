@@ -101,6 +101,7 @@ export function useWorkspaceSelectors({
             currency: typeof item.currency === 'string' ? item.currency : 'KWD',
             date: typeof item.date === 'string' ? item.date : undefined,
             status: typeof item.status === 'string' ? item.status : undefined,
+            payments: Array.isArray(item.payments) ? item.payments as Array<{ amount: number | string; accountDebitAmount?: number | string; date?: string; accountId?: string; ledgerEntryId?: string }> : undefined,
             notes: typeof item.notes === 'string' ? item.notes : undefined,
           }))
           .filter(item => Boolean(item.id && item.title));
