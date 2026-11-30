@@ -890,6 +890,46 @@ describe('selected financial regression coverage', () => {
     expect(plans.deployableCash.EGP).toBeCloseTo(100000, 2);
   });
 
+  it('recognizes owner-paid installments when collected tranches and payment ledger coexist', () => {
+    const asset: FinanceRecord = {
+      id: 'property-mixed-ledger',
+      title: 'Property with mixed payment history',
+      assetType: 'property',
+      amount: '100',
+      currency: 'EGP',
+      date: '2026-01-01',
+      status: 'owned',
+      ownershipSharePercent: '50',
+    };
+    const installment: FinanceRecord = {
+      id: 'mixed-paid-installment',
+      title: 'Shared installment',
+      amount: '100',
+      currency: 'EGP',
+      date: '2026-11-28',
+      status: 'upcoming',
+      scheduleId: 'mixed-schedule',
+      scheduleType: 'property',
+      assetId: asset.id,
+      tranches: [
+        { id: 'tranche-paid', amount: '100', date: '2026-11-28', status: 'collected' },
+      ],
+      // A partner payment can coexist with tranche collection records.
+      payments: [{ id: 'partner-payment', amount: '50', payer: 'partner', date: '2026-11-20' }],
+    };
+
+    const ownerAmounts = computeInstallmentOwnerAmounts(installment, 0.5);
+    expect(ownerAmounts.ownerAmount).toBe(50);
+    expect(ownerAmounts.ownerPaid).toBe(50);
+    expect(ownerAmounts.ownerRemaining).toBe(0);
+    expect(ownerAmounts.isOwnerPaid).toBe(true);
+
+    const property = computePropertyFinancials(asset, [installment]);
+    expect(property.installmentsPaidTotal).toBe(100);
+    expect(property.ownerPaidInstallments).toBe(50);
+    expect(property.ownerLiability).toBe(0);
+  });
+
   it('excludes zero-debt card repayment plans and uses owner remaining amounts in buildFinancialContextForAI', () => {
     const sharedAsset: FinanceRecord = {
       id: 'shared-unit',

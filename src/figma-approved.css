@@ -3152,3 +3152,99 @@ body,.app-shell,.main-area{background:var(--bg);color:var(--ink)}
   .sidebar .sidebar-bottom { padding-top: 7px !important; }
   .sidebar .profile-chip { min-height: 46px !important; }
 }
+
+
+/* Final approved Pearl & Plum palette — overrides the earlier Financy experiment. */
+:root {
+  --bg: #F8F7F4;
+  --surface: #FFFFFF;
+  --surface-soft: #F1ECE7;
+  --ink: #2A2027;
+  --muted: #7D7279;
+  --line: #E8DFD1;
+  --green: #A77F50;
+  --green-deep: #2D1624;
+  --teal: #A77F50;
+  --gold: #C9A16B;
+  --shadow: 0 2px 6px rgba(45, 22, 36, .045), 0 9px 24px rgba(45, 22, 36, .075);
+}
+.theme-dark {
+  --bg: #171319;
+  --surface: #211B22;
+  --surface-soft: #302630;
+  --ink: #F8F7F4;
+  --muted: #B7AAA9;
+  --line: #493B45;
+  --green: #D8B98F;
+  --green-deep: #21131B;
+  --teal: #D8B98F;
+  --gold: #E8C99E;
+  --shadow: 0 6px 22px rgba(0, 0, 0, .24);
+}
+.app-shell, .main-area { background: var(--bg) !important; color: var(--ink); }
+.sidebar { background: var(--surface); border-inline-end-color: var(--line); }
+.brand { background: var(--green-deep); }
+.brand-mark { background: linear-gradient(145deg, #D8B98F, #A77F50); color: #2D1624; }
+.topbar { background: var(--surface); border-bottom-color: var(--line); }
+.breadcrumb-brand { color: var(--green) !important; }
+.nav-item { color: var(--muted); }
+.nav-item > svg, .nav-item .drawer-icon {
+  background: var(--surface-soft); border-color: var(--line); color: var(--green); filter: none;
+}
+.nav-item.active {
+  background: rgba(167, 127, 80, .12); color: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(167, 127, 80, .18);
+}
+.nav-item.active > svg, .nav-item.active .drawer-icon {
+  background: rgba(201, 161, 107, .18); border-color: rgba(201, 161, 107, .35); color: var(--green);
+}
+.nav-indicator { background: var(--gold); box-shadow: none; }
+.profile-chip, .am-profile-button { background: var(--surface); border-color: var(--line); }
+.am-greeting-copy span, .am-section-heading > div > span,
+.am-cashflow > div:first-child > span { color: var(--muted); }
+.am-avatar { background: #F1ECE7; color: #2D1624; border-color: rgba(201, 161, 107, .55); }
+.am-wealth-card {
+  background: linear-gradient(112deg, #2D1624 0%, #49313F 58%, #795C43 100%) !important;
+  border: 1px solid rgba(201, 161, 107, .68) !important;
+  box-shadow: 0 5px 18px rgba(45, 22, 36, .16) !important;
+}
+.am-wealth-card:before {
+  background: repeating-linear-gradient(135deg, transparent 0 19px, rgba(232, 201, 158, .24) 20px 21px, transparent 22px 39px);
+}
+.am-module-card, .am-cashflow, .aw-hero, .aw-metrics article, .aw-record, .aw-panel {
+  border-color: var(--line); box-shadow: var(--shadow);
+}
+.am-module-card { border-radius: 18px; }
+.am-medallion { background: var(--surface-soft); border-color: rgba(201, 161, 107, .34); box-shadow: none; color: #8D6942; }
+.am-medallion:before { border-color: rgba(167, 127, 80, .22); }
+.am-module-tag { background: #F4EDE4; color: #795C43; }
+.am-cashflow, .aw-hero { border-radius: 18px; }
+.aw-metrics article, .aw-record, .aw-panel { border-radius: 15px; }
+.aw-primary {
+  background: #2D1624 !important;
+  color: #FFF9F1 !important;
+  box-shadow: 0 4px 12px rgba(45, 22, 36, .18) !important;
+}
+.assistant-fab { color: #2D1624; border-color: rgba(201, 161, 107, .48); }
+.quick-add-sheet { border-color: var(--line); }
+.quick-add-grid > button { background: var(--bg); border-color: var(--line); }
+.quick-add-grid > button > span { background: #F1ECE7; color: #8D6942; }
+.mobile-tabbar {
+  background: rgba(255, 255, 255, .97);
+  border-top-color: var(--line);
+  box-shadow: 0 -5px 18px rgba(45, 22, 36, .06);
+}
+.mobile-tabbar button.selected { color: #8D6942; background: rgba(201, 161, 107, .10); }
+.mobile-tabbar button.selected:before { background: rgba(201, 161, 107, .15); }
+.theme-dark .mobile-tabbar { background: rgba(33, 27, 34, .97); }
+.theme-dark .mobile-tabbar button.selected:before { background: rgba(216, 185, 143, .16); }
+.theme-dark .am-module-tag { background: rgba(216, 185, 143, .14); color: #E8C99E; }
+.theme-dark .am-cashflow-mark, .theme-dark .am-avatar,
+.theme-dark .am-medallion { background: var(--surface-soft); color: #E8C99E; }
+.theme-dark .brand { background: #21131B; }
+@media (max-width: 720px) {
+  .mobile-tabbar { background: rgba(255, 255, 255, .97); }
+  .theme-dark .mobile-tabbar { background: rgba(33, 27, 34, .97); }
+  .sidebar { background: #21131B !important; color: #FFFAF2 !important; }
+  .sidebar .brand { background: #301C26 !important; }
+}

@@ -13,6 +13,9 @@ export interface EgyptTransferOccurrence {
   status: 'paid' | 'planned';
   actualAmountEgp?: number;
   paidDate?: string;
+  accountId?: string;
+  accountName?: string;
+  ledgerEntryId?: string;
 }
 
 export interface EgyptTransferItem {
@@ -43,6 +46,9 @@ export interface ResolvedEgyptTransferRow {
   /** Positive = saved vs plan, Negative = overspent vs plan, 0 = unpaid or exact match */
   varianceEgp: number;
   paidDate?: string;
+  accountId?: string;
+  accountName?: string;
+  ledgerEntryId?: string;
 }
 
 export const DEFAULT_EGYPT_CATEGORIES: EgyptTransferCategoryDef[] = [
@@ -125,6 +131,9 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
     isPaid,
     varianceEgp,
     paidDate,
+    accountId: occ?.accountId,
+    accountName: occ?.accountName,
+    ledgerEntryId: occ?.ledgerEntryId,
   };
 }
 

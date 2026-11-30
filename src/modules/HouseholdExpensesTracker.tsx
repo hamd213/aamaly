@@ -34,6 +34,13 @@ import {
   type ParsedReceiptItem,
   type SalaryBudgetSourceRow,
 } from '../domain/installment-currency';
+import {
+  buildHouseholdExpenseLedgerEntry,
+  pickDefaultBankAccount,
+  type BankAccountOption,
+  type BankExpenseRemovalFilter,
+  type TableLedgerEntry,
+} from '../domain/table-payment-posting';
 import { Capacitor } from '@capacitor/core';
 import { OtaKit } from '@otakit/capacitor-updater';
 import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
@@ -63,6 +70,9 @@ export interface HouseholdExpenseItem {
   status: 'paid' | 'planned';
   source: 'manual' | 'receipt';
   notes?: string;
+  accountId?: string;
+  accountName?: string;
+  ledgerEntryId?: string;
   updatedAt?: string;
 }
 
@@ -244,11 +254,17 @@ export function HouseholdExpensesTracker({
   egpToKwd,
   salaryDay = 25,
   workspaceRecords,
+  bankAccounts = [],
+  onPostBankExpense,
+  onRemoveBankExpense,
 }: {
   language: 'ar' | 'en';
   egpToKwd: number | null;
   salaryDay?: number;
   workspaceRecords: Record<string, WorkspaceLikeRecord[]>;
+  bankAccounts?: BankAccountOption[];
+  onPostBankExpense?: (entry: TableLedgerEntry) => void;
+  onRemoveBankExpense?: (filter: BankExpenseRemovalFilter) => void;
 }) {
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => (rtl ? ar : en);
@@ -269,6 +285,15 @@ export function HouseholdExpensesTracker({
   } | null>(null);
   const [groupTitleDraft, setGroupTitleDraft] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Payment source confirmation modal ("مدفوع منين؟")
+  const [paymentTarget, setPaymentTarget] = useState<{
+    item: HouseholdExpenseItem;
+    amount: string;
+    accountId: string;
+    convertedDebitAmount: string;
+    paidDate: string;
+  } | null>(null);
 
   // Budget modal state
   const [editingBudget, setEditingBudget] = useState(false);
@@ -668,22 +693,150 @@ export function HouseholdExpensesTracker({
   };
 
   const toggleItemStatus = (id: string) => {
+    const target = store.items.find((item) => item.id === id);
+    if (!target) return;
+
+    if (target.status === 'paid') {
+      persistStore((prev) => ({
+        ...prev,
+        items: prev.items.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: 'planned',
+                accountId: undefined,
+                accountName: undefined,
+                ledgerEntryId: undefined,
+                updatedAt: new Date().toISOString(),
+              }
+            : item,
+        ),
+      }));
+      if (onRemoveBankExpense) {
+        onRemoveBankExpense({
+          ledgerEntryId: target.ledgerEntryId,
+          sourceHouseholdItemId: target.id,
+        });
+      }
+      setNotice(
+        t(
+          'تم إلغاء السداد وحذف الحركة البنكية المرتبطة.',
+          'Payment reverted and linked bank entry removed.',
+        ),
+      );
+      return;
+    }
+
+    const defaultAccount = pickDefaultBankAccount(bankAccounts, {
+      preferredCurrency: target.currency || 'KWD',
+      preferredCountry: (target.currency || 'KWD').toUpperCase() === 'EGP' ? 'EG' : 'KW',
+    });
+    const itemCur = (target.currency || 'KWD').toUpperCase();
+    const accCur = (defaultAccount?.currency || itemCur).toUpperCase();
+    const autoConverted =
+      defaultAccount && accCur !== itemCur && egpToKwd && egpToKwd > 0
+        ? itemCur === 'EGP' && accCur === 'KWD'
+          ? (target.amount * egpToKwd).toFixed(3)
+          : itemCur === 'KWD' && accCur === 'EGP'
+            ? String(Math.round(target.amount / egpToKwd))
+            : ''
+        : '';
+
+    setPaymentTarget({
+      item: target,
+      amount: String(target.amount),
+      accountId: defaultAccount?.id ?? '',
+      convertedDebitAmount: autoConverted,
+      paidDate: todayIso(),
+    });
+  };
+
+  const confirmHouseholdPayment = (e: FormEvent) => {
+    e.preventDefault();
+    if (!paymentTarget) return;
+    const parsedAmount = parseFlexibleNumber(paymentTarget.amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setNotice(t('أدخل مبلغاً صحيحاً أكبر من صفر.', 'Enter a valid amount greater than zero.'));
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentTarget.paidDate)) {
+      setNotice(t('أدخل تاريخ السداد الفعلي.', 'Enter the actual payment date.'));
+      return;
+    }
+    const itemCur = (paymentTarget.item.currency || 'KWD').toUpperCase();
+    const selectedAccount = paymentTarget.accountId
+      ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+      : undefined;
+
+    let debitInAccCurrency = parsedAmount;
+    if (selectedAccount && selectedAccount.currency.toUpperCase() !== itemCur) {
+      const parsedConv = parseFlexibleNumber(paymentTarget.convertedDebitAmount);
+      if (Number.isFinite(parsedConv) && parsedConv > 0) {
+        debitInAccCurrency = parsedConv;
+      } else {
+        setNotice(
+          t(
+            `أدخل قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency}).`,
+            `Enter the actual debit amount in the account currency (${selectedAccount.currency}).`,
+          ),
+        );
+        return;
+      }
+    }
+
+    let postedEntry: TableLedgerEntry | null = null;
+    if (selectedAccount && onPostBankExpense) {
+      const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
+      postedEntry = buildHouseholdExpenseLedgerEntry({
+        itemId: paymentTarget.item.id,
+        month: paymentTarget.item.month || month,
+        title: paymentTarget.item.name,
+        categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف البيت', 'Household expenses'),
+        merchant: paymentTarget.item.merchant,
+        amountInAccountCurrency: debitInAccCurrency,
+        date: paymentTarget.paidDate,
+        account: selectedAccount,
+        rtl,
+      });
+      onPostBankExpense(postedEntry);
+    }
+
+    const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
-        item.id === id
+        item.id === paymentTarget.item.id
           ? {
               ...item,
-              status: item.status === 'paid' ? 'planned' : 'paid',
+              amount: roundedItemAmount,
+              unitPrice: item.quantity > 0 ? Math.round((roundedItemAmount / item.quantity) * 1000) / 1000 : roundedItemAmount,
+              date: paymentTarget.paidDate,
+              status: 'paid',
+              accountId: selectedAccount?.id,
+              accountName: selectedAccount?.title,
+              ledgerEntryId: postedEntry?.id,
               updatedAt: new Date().toISOString(),
             }
           : item,
       ),
     }));
+
+    setPaymentTarget(null);
+    setNotice(
+      selectedAccount && postedEntry
+        ? t(
+            `تم تأكيد السداد وتثبيت حركة المصروف داخل «${selectedAccount.title}».`,
+            `Payment confirmed and expense posted inside "${selectedAccount.title}".`,
+          )
+        : t('تم تحديث حالة البند إلى مدفوع.', 'Item marked as paid.'),
+    );
   };
 
   const deleteItem = (id: string) => {
     recordDeletedIds([id]);
+    if (onRemoveBankExpense) {
+      onRemoveBankExpense({ sourceHouseholdItemId: id });
+    }
     persistStore((prev) => ({
       ...prev,
       items: prev.items.filter((item) => item.id !== id),
@@ -2115,6 +2268,134 @@ export function HouseholdExpensesTracker({
           </form>
         </div>
       )}
+
+      {/* Payment Source Modal ("مدفوع منين؟") */}
+      {paymentTarget && (() => {
+        const itemCur = (paymentTarget.item.currency || 'KWD').toUpperCase();
+        const selectedAcc = paymentTarget.accountId
+          ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+          : undefined;
+        const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== itemCur);
+        return (
+          <div
+            className="aw-backdrop"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setPaymentTarget(null);
+            }}
+          >
+            <form className="aw-modal" onSubmit={confirmHouseholdPayment} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+              <header>
+                <div>
+                  <span className="aw-eyebrow">{t('تأكيد سداد مصروف', 'CONFIRM PAYMENT')}</span>
+                  <h2>{t('مدفوع منين؟', 'Paid from which account?')} — {paymentTarget.item.name}</h2>
+                </div>
+                <button type="button" onClick={() => setPaymentTarget(null)} aria-label={t('إغلاق', 'Close')}>
+                  <X size={20} />
+                </button>
+              </header>
+
+              <label>
+                {t('الحساب البنكي / الكاش', 'Bank / cash account')}
+                <select
+                  value={paymentTarget.accountId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextAcc = bankAccounts.find((acc) => acc.id === nextId);
+                    const amt = parseFlexibleNumber(paymentTarget.amount);
+                    const nextCur = (nextAcc?.currency || itemCur).toUpperCase();
+                    const autoConv =
+                      nextAcc && nextCur !== itemCur && egpToKwd && egpToKwd > 0 && amt > 0
+                        ? itemCur === 'EGP' && nextCur === 'KWD'
+                          ? (amt * egpToKwd).toFixed(3)
+                          : itemCur === 'KWD' && nextCur === 'EGP'
+                            ? String(Math.round(amt / egpToKwd))
+                            : ''
+                        : '';
+                    setPaymentTarget({
+                      ...paymentTarget,
+                      accountId: nextId,
+                      convertedDebitAmount: autoConv,
+                    });
+                  }}
+                >
+                  {bankAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.title} · {acc.currency}
+                    </option>
+                  ))}
+                  <option value="">
+                    {t('بدون ربط بحساب (تحديث الجدول فقط)', 'No account link (update table only)')}
+                  </option>
+                </select>
+              </label>
+
+              <div className="aw-form-grid">
+                <label>
+                  {t(`المبلغ الفعلي (${itemCur})`, `Actual amount (${itemCur})`)}
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    value={paymentTarget.amount}
+                    onChange={(e) => setPaymentTarget({ ...paymentTarget, amount: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {t('تاريخ السداد الفعلي', 'Actual payment date')}
+                  <input
+                    required
+                    type="date"
+                    value={paymentTarget.paidDate}
+                    onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              {needsCrossCurrency && selectedAcc && (
+                <label>
+                  {t(
+                    `قيمة الخصم الفعلية من الحساب (${selectedAcc.currency})`,
+                    `Actual debit from account (${selectedAcc.currency})`,
+                  )}
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    value={paymentTarget.convertedDebitAmount}
+                    onChange={(e) =>
+                      setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
+                    }
+                    placeholder="0.000"
+                  />
+                </label>
+              )}
+
+              <p className="aw-footnote">
+                {selectedAcc
+                  ? t(
+                      `سيتم تثبيت حركة مصروف داخل «${selectedAcc.title}» وخصمها من رصيده تلقائياً.`,
+                      `An expense entry will be posted inside "${selectedAcc.title}" and deducted from its balance automatically.`,
+                    )
+                  : t(
+                      'لم تختر حساباً؛ سيتم تحديث حالة البند في الجدول فقط دون قيد بنكي.',
+                      'No account selected; only the table status will be updated without a bank entry.',
+                    )}
+              </p>
+
+              <footer>
+                <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
+                  {t('إلغاء', 'Cancel')}
+                </button>
+                <button type="submit" className="aw-primary">
+                  <Check size={16} />
+                  <span>{t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}</span>
+                </button>
+              </footer>
+            </form>
+          </div>
+        );
+      })()}
     </section>
   );
 }
