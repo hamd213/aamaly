@@ -1083,13 +1083,18 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
   const isIncome = sourceRecord.plannerType === 'income';
   const plannedAmount = Math.max(0, parseFlexibleNumber(sourceRecord.amount || 0));
   const safeActual = Math.max(0, roundAmount(Number(params.actualAmount) || 0));
-  const targetStatus = params.isPartial && safeActual < plannedAmount - EPSILON
-    ? 'partial'
-    : isIncome
-      ? 'received'
-      : 'paid';
+  const existingRow = workspace.salary.find((row) => row.id === sourceRecord.id) ?? workspace.commitments.find((row) => row.id === sourceRecord.id);
+  const previousOccurrence = existingRow?.occurrences?.[month];
+  const legacyPrevious = previousOccurrence && !previousOccurrence.payments?.length && parseFlexibleNumber(previousOccurrence.actualAmount || 0) > 0
+    ? [{ id: previousOccurrence.ledgerEntryId || `legacy-${sourceRecord.id}-${month}`, amount: previousOccurrence.actualAmount || '0', date: previousOccurrence.paidDate || dateIso, accountId: previousOccurrence.accountId, ledgerEntryId: previousOccurrence.ledgerEntryId }]
+    : [];
+  const priorPayments = previousOccurrence?.payments ?? legacyPrevious;
+  const paymentId = `salary-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const totalPaid = roundAmount(priorPayments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0) + safeActual);
+  const targetStatus = totalPaid < plannedAmount - EPSILON ? 'partial' : isIncome ? 'received' : 'paid';
   const rowCur = (sourceRecord.currency || params.fromAccount?.currency || 'KWD').toUpperCase();
-  const formattedActual = formatAmountForCurrency(safeActual, rowCur);
+  const formattedActual = formatAmountForCurrency(totalPaid, rowCur);
+  const paymentHistory = [...priorPayments, { id: paymentId, amount: formatAmountForCurrency(safeActual, rowCur), date: dateIso, ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}) }];
 
   let nextMoney = workspace.money;
   let removedMoneyIds: string[] = [];
@@ -1103,6 +1108,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
         : 'expense';
     const entry = buildSalaryTableLedgerEntry({
       sourceSalaryId: sourceRecord.id,
+      paymentId,
       month,
       title: sourceRecord.title,
       category: sourceRecord.plannerCategory || sourceRecord.category || '',
@@ -1119,8 +1125,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
       nextMoney,
       entry,
       (m) =>
-        m.id === entry.id ||
-        (m.sourceSalaryId === sourceRecord.id && (!m.sourceSalaryMonth || m.sourceSalaryMonth === month)),
+        m.id === entry.id,
     );
     nextMoney = upserted.nextMoney;
     removedMoneyIds = upserted.removedIds;
@@ -1135,6 +1140,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
         [month]: {
           status: targetStatus,
           actualAmount: formattedActual,
+          payments: paymentHistory,
           paidDate: dateIso,
           ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}),
           ...(params.toAccount?.id ? { toAccountId: params.toAccount.id } : {}),
