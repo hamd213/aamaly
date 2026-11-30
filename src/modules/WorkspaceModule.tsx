@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
-  Activity, Banknote, BarChart2, Building2, CalendarClock, CalendarDays, Car, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, FileSpreadsheet, FileText,
+  Activity, Banknote, BarChart2, Building2, CalendarClock, CalendarDays, Car, Check, CheckCircle2, CreditCard, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, FileSpreadsheet, FileText,
   Gem, Heart, Home, List, Pencil, Plus, Receipt, Repeat, Search, ShieldCheck, Star, Target, Trash2,
   Users, Wallet, X, Download, Upload, GripVertical, type LucideIcon
 } from 'lucide-react';
