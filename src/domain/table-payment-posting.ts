@@ -255,6 +255,7 @@ export function buildEgyptExpenseLedgerEntry(params: {
  */
 export function buildHouseholdExpenseLedgerEntry(params: {
   itemId: string;
+  paymentId?: string;
   month: string;
   title: string;
   categoryLabel: string;
@@ -267,7 +268,7 @@ export function buildHouseholdExpenseLedgerEntry(params: {
   const cur = (params.account.currency || 'KWD').toUpperCase();
   const merchantSuffix = params.merchant?.trim() ? ` · ${params.merchant.trim()}` : '';
   return {
-    id: `household-expense-${params.itemId}`,
+    id: params.paymentId ? `household-expense-${params.itemId}-${params.paymentId}` : `household-expense-${params.itemId}`,
     sourceHouseholdItemId: params.itemId,
     title: params.title,
     amount: formatAmountForCurrency(params.amountInAccountCurrency, cur),
