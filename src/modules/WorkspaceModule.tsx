@@ -2056,8 +2056,16 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
   const commitmentOccurrences = (record: RecordItem) => {
     if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
       const month = (record.date || '').slice(0, 7);
+      const occurrence = month ? record.occurrences?.[month] : undefined;
       const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === record.id && (row.sourceSalaryMonth ? row.sourceSalaryMonth === month : (row.date || '').slice(0, 7) === month));
-      return [{ id: record.id + '-' + (record.date || 'once'), date: record.date || '', amount: legacyLedger?.amount ?? record.amount, status: record.status === 'paid' || legacyLedger ? 'paid' : record.status, record }];
+      const paid = occurrence?.status === 'paid' || record.status === 'paid' || Boolean(legacyLedger);
+      return [{
+        id: record.id + '-' + (record.date || 'once'),
+        date: occurrence?.paidDate || record.date || '',
+        amount: occurrence?.actualAmount ?? legacyLedger?.amount ?? record.amount,
+        status: paid ? 'paid' : occurrence?.status ?? record.status,
+        record,
+      }];
     }
     const startValue = record.startDate || record.date;
     if (!startValue) return [{ id: record.id + '-undated', date: '', amount: record.amount, status: record.status, record }];
