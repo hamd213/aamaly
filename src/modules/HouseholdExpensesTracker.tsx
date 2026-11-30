@@ -729,6 +729,7 @@ export function HouseholdExpensesTracker({
       status: needsBankPosting ? 'planned' : draftStatus,
       source: existing?.source || 'manual',
       notes: draftNotes.trim(),
+      ...(existing?.payments?.length ? { payments: existing.payments } : {}),
       ...(nextAccountId ? { accountId: nextAccountId, accountName: nextAccountName, ledgerEntryId: nextLedgerEntryId } : {}),
       updatedAt: new Date().toISOString(),
     };
