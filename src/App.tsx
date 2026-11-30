@@ -4,6 +4,7 @@ import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
 import { buildFinancialContextForAI, computeAccountBalances, computeInstallmentOwnerAmounts, computeMonthlyCashFlow, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, resolveInstallmentOwnerShare, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { resolveOccurrenceForDueDate } from './domain/payment-sync';
 import { parseFlexibleNumber } from './domain/money';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
@@ -209,12 +210,19 @@ function App() {
     const egpBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'EGP').map(row => accountBalances[row.id] ?? 0));
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const wealthRows = realRows('wealth') as unknown as FinanceRecord[];
+    const todayIso = localDate();
+    const salaryDay = (() => {
+      const salaryRow = (realRows('salary') as unknown as FinanceRecord[]).find(r => r.plannerType === 'income' && Number(r.dueDay) >= 1 && Number(r.dueDay) <= 31);
+      return salaryRow?.dueDay ? Number(salaryRow.dueDay) : 25;
+    })();
     const closedDueStatuses = ['settled', 'repaid'];
     const activeCommitments = (realRows('commitments') as unknown as FinanceRecord[]).filter(row => {
-      const month = String(row.date || '').slice(0, 7);
-      const occurrencePaid = Boolean(month && row.occurrences?.[month]?.status === 'paid');
       const status = String(row.status || '').trim().toLowerCase();
-      return isRecordOpen(row) && !closedDueStatuses.includes(status) && !occurrencePaid;
+      if (!isRecordOpen(row) || closedDueStatuses.includes(status)) return false;
+      const isRecurring = row.recurrence === 'monthly' || row.recurrence === 'yearly';
+      if (isRecurring) return true;
+      const resolved = resolveOccurrenceForDueDate(row, String(row.date || ''), salaryDay, todayIso, moneyRows);
+      return !resolved.isPaid;
     });
     const activeInstallments = (realRows('installments') as unknown as FinanceRecord[]).filter(row => {
       if (!isRecordOpen(row) || closedDueStatuses.includes(String(row.status || '').trim().toLowerCase())) return false;

@@ -623,6 +623,11 @@ export function EgyptTransferTracker({
     // This prevents the item being marked paid without reducing the selected bank balance.
     const needsBankPosting =
       draftStatus === 'paid' && (!existingOccurrence?.ledgerEntryId || !existingOccurrence?.accountId);
+    const shouldRemoveExistingBank =
+      Boolean(editingId && existingOccurrence?.status === 'paid' && draftStatus === 'planned');
+    const shouldUpdateExistingBank =
+      Boolean(editingId && draftStatus === 'paid' && !needsBankPosting && existingOccurrence?.accountId);
+
     if (draftStatus === 'paid' && !needsBankPosting) {
       nextOccurrences[occTargetMonth] = {
         ...existingOccurrence,
@@ -646,11 +651,48 @@ export function EgyptTransferTracker({
       amountEgp,
       amountKwd,
       date: draftDate || `${startMonth}-05`,
-      status: draftRecurrence === 'once' ? draftStatus : 'planned',
+      status: draftRecurrence === 'once' ? (needsBankPosting ? 'planned' : draftStatus) : 'planned',
       occurrences: nextOccurrences,
       notes: draftNotes.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
+
+    if (shouldRemoveExistingBank && onRemoveBankExpense && editingId) {
+      onRemoveBankExpense({
+        ledgerEntryId: existingOccurrence?.ledgerEntryId,
+        sourceEgyptItemId: editingId,
+        sourceEgyptMonth: occTargetMonth,
+      });
+    } else if (shouldUpdateExistingBank && onPostBankExpense && existingOccurrence?.accountId) {
+      const linkedAccount = bankAccounts.find((acc) => acc.id === existingOccurrence.accountId);
+      if (linkedAccount) {
+        const catDef = allCategories.find((cat) => cat.id === record.category);
+        const debitVal =
+          linkedAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
+            ? Number((actualEgpForMonth * egpToKwd).toFixed(3))
+            : actualEgpForMonth;
+        const updatedEntry = buildEgyptExpenseLedgerEntry({
+          itemId: record.id,
+          month: occTargetMonth,
+          title: record.title,
+          categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
+          recipient: record.recipient,
+          amountEgp: actualEgpForMonth,
+          debitAmountInAccountCurrency: debitVal,
+          date: existingOccurrence.paidDate || record.date || todayIso(),
+          account: linkedAccount,
+          rtl,
+        });
+        record.occurrences = {
+          ...(record.occurrences ?? {}),
+          [occTargetMonth]: {
+            ...nextOccurrences[occTargetMonth],
+            ledgerEntryId: updatedEntry.id,
+          },
+        };
+        onPostBankExpense(updatedEntry);
+      }
+    }
 
     persistStore((prev) => ({
       ...prev,
@@ -848,26 +890,55 @@ export function EgyptTransferTracker({
       ? bankAccounts.find((acc) => acc.id === existingOcc.accountId)
       : undefined;
 
-    if (existingItem && linkedAccount && onPostBankExpense && actualEgp > 0) {
+    if (actualEgp <= 0) {
+      if (onRemoveBankExpense) {
+        onRemoveBankExpense({
+          ledgerEntryId: existingOcc?.ledgerEntryId,
+          sourceEgyptItemId: itemId,
+          sourceEgyptMonth: targetMonth,
+        });
+      }
+      persistStore((prev) => ({
+        ...prev,
+        items: prev.items.map((item) => {
+          if (item.id !== itemId) return item;
+          const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
+          delete occurrences[targetMonth];
+          return {
+            ...item,
+            status: getItemRecurrence(item) === 'once' ? 'planned' : item.status,
+            occurrences,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+      setEditingVarianceId(null);
+      setVarianceActualDraft('');
+      setNotice(t('تم التراجع عن سداد هذا الشهر وحذف الحركة البنكية المرتبطة.', 'Month payment reverted and linked bank entry removed.'));
+      return;
+    }
+
+    let postedEntryId = existingOcc?.ledgerEntryId;
+    if (existingItem && linkedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === existingItem.category);
       const debitVal =
         linkedAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
           ? Number((actualEgp * egpToKwd).toFixed(3))
           : actualEgp;
-      onPostBankExpense(
-        buildEgyptExpenseLedgerEntry({
-          itemId: existingItem.id,
-          month: targetMonth,
-          title: existingItem.title,
-          categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
-          recipient: existingItem.recipient,
-          amountEgp: actualEgp,
-          debitAmountInAccountCurrency: debitVal,
-          date: existingOcc?.paidDate || todayIso(),
-          account: linkedAccount,
-          rtl,
-        }),
-      );
+      const entry = buildEgyptExpenseLedgerEntry({
+        itemId: existingItem.id,
+        month: targetMonth,
+        title: existingItem.title,
+        categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
+        recipient: existingItem.recipient,
+        amountEgp: actualEgp,
+        debitAmountInAccountCurrency: debitVal,
+        date: existingOcc?.paidDate || todayIso(),
+        account: linkedAccount,
+        rtl,
+      });
+      postedEntryId = entry.id;
+      onPostBankExpense(entry);
     }
 
     persistStore((prev) => ({
@@ -881,6 +952,7 @@ export function EgyptTransferTracker({
             status: 'paid',
             actualAmountEgp: actualEgp,
             paidDate: item.occurrences?.[targetMonth]?.paidDate || todayIso(),
+            ...(postedEntryId ? { ledgerEntryId: postedEntryId } : {}),
           },
         };
         return {

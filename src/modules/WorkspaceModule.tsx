@@ -10,7 +10,7 @@ import './workspace-modules.css';
 import { parseFlexibleNumber } from '../domain/money';
 import { parseWarbaSms } from '../domain/warba-sms';
 import WarbaStatementImporter from './WarbaStatementImporter';
-import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isBankImportedMoneyMovement, isCardFeeRecord, isDirectBankImportedRow, isManagedCardFeeRecord, isPersonalIncomeOrExpense, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, getUpcomingPropertyCharges, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
+import { allocateKfhCardPayment, buildSyncedCardFeeCommitments, computeAccountBalances, computeInstallmentOwnerAmounts, computeSalaryMonthKpis, computeSalaryVarianceReport, isBankImportedMoneyMovement, isCardFeeRecord, isDirectBankImportedRow, isManagedCardFeeRecord, isPersonalIncomeOrExpense, isZeroDebtCardRepaymentPlanRow, resolveInstallmentOwnerShare, sumMoneyValues, computePropertyFinancials, computeSmartGoalPlans, getPropertyScheduleHeads, readCreditCardStore, computeCreditCardSummary, getActiveCardRepaymentPlanRows, removeDuplicateCardPlannerRows, removeOrphanedGoalPlanRows, reverseCreditCardMove, shiftYearMonth, type FinanceRecord, type KfhCommitmentAllocation, type SalaryVarianceRow, type SmartGoalOption, type SmartGoalPlan } from '../domain/finance-selectors';
 import {
   applyStatementImport,
   computeAccountingLedgers,
@@ -49,7 +49,6 @@ import { EgyptTransferTracker } from './EgyptTransferTracker';
 import { HouseholdExpensesTracker } from './HouseholdExpensesTracker';
 import { convertInstallmentAmountForAccount, isCompatibleInstallmentAccount } from '../domain/installment-currency';
 import {
-  buildSalaryTableLedgerEntry,
   isEgyptBankAccount,
   isSalaryEgyptTransferRow,
   pickDefaultBankAccount,
@@ -57,6 +56,21 @@ import {
   type BankExpenseRemovalFilter,
   type TableLedgerEntry,
 } from '../domain/table-payment-posting';
+import {
+  applyInstallmentPayment,
+  applySalaryPlannerPayment,
+  buildCommitmentRecords,
+  buildExternalTableCommitments,
+  computeCommitmentSummaryTotals,
+  computeInstallmentPaymentState,
+  computePropertyCompletionState,
+  resolveOccurrenceForDueDate,
+  reverseInstallmentPayment,
+  reverseSalaryPlannerPayment,
+  type ProjectedCommitmentRow,
+  type WorkspacePaymentSlice,
+} from '../domain/payment-sync';
+import type { EgyptTransferItem } from '../domain/egypt-transfer';
 
 type ModuleSection = 'money' | 'people' | 'commitments' | 'installments' | 'salary' | 'wealth' | 'goals' | 'family' | 'life' | 'documents' | 'reports' | 'settings';
 type Section = ModuleSection | 'finance';
@@ -1738,132 +1752,75 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       window.removeEventListener('aamaly-cloud-data-updated', refreshExternalCommitments);
     };
   }, []);
-  const externalTableCommitments = useMemo<RecordItem[]>(() => {
-    const rows: RecordItem[] = [];
-    const currentMonth = today().slice(0, 7);
-    const monthAt = (offset: number) => {
-      const [year, month] = currentMonth.split('-').map(Number);
-      const date = new Date(year, month - 1 + offset, 1);
-      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-    };
+  const workspaceSalaryDay = useMemo(() => {
+    const row = (all.salary ?? []).find(r => !r.isDemo && r.plannerType === 'income' && Number(r.dueDay) >= 1 && Number(r.dueDay) <= 31);
+    return row?.dueDay ? Number(row.dueDay) : 25;
+  }, [all.salary]);
+  const externalTableCommitments = useMemo<ProjectedCommitmentRow[]>(() => {
+    let egyptItems: EgyptTransferItem[] = [];
+    let householdItems: Array<{ id: string; month?: string; title?: string; merchant?: string; category?: string; amount?: number | string; currency?: string; date?: string; status?: string; notes?: string }> = [];
     try {
       const egyptRaw = localStorage.getItem('aamaly-egypt-transfer-v1');
-      const egypt = egyptRaw ? JSON.parse(egyptRaw) as { items?: Array<Record<string, unknown>> } : {};
-      for (const item of Array.isArray(egypt.items) ? egypt.items : []) {
-        const id = typeof item.id === 'string' ? item.id : '';
-        const title = typeof item.title === 'string' ? item.title : '';
-        if (!id || !title) continue;
-        const recurrence = item.recurrence === 'monthly' || item.recurrence === 'yearly' ? item.recurrence : 'once';
-        const startMonth = String(item.startMonth || item.month || String(item.date || '').slice(0, 7));
-        const endMonth = String(item.endMonth || '');
-        const dueDay = Math.max(1, Math.min(31, Number(String(item.date || '').slice(-2)) || 1));
-        const months = recurrence === 'once' ? [startMonth] : Array.from({ length: 13 }, (_, index) => monthAt(index)).filter(target => target >= startMonth && (!endMonth || target <= endMonth) && (recurrence !== 'yearly' || target.slice(5, 7) === startMonth.slice(5, 7)));
-        for (const targetMonth of months) {
-          if (!/^\\d{4}-\\d{2}$/.test(targetMonth)) continue;
-          const occurrences = item.occurrences && typeof item.occurrences === 'object' ? item.occurrences as Record<string, Record<string, unknown>> : {};
-          const occurrence = occurrences[targetMonth];
-          const isPaid = occurrence?.status === 'paid' || (!occurrence && recurrence === 'once' && item.status === 'paid');
-          // A paid one-off transfer is history, not an outstanding commitment.
-          // Recurring transfers stay in the schedule so each paid occurrence remains visible.
-          if (recurrence === 'once' && isPaid) continue;
-          const dueDate = targetMonth + '-' + String(Math.min(dueDay, new Date(Number(targetMonth.slice(0, 4)), Number(targetMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
-          const actualAmount = Number(occurrence?.actualAmountEgp);
-          rows.push({
-            id: 'external-egypt-' + id + '-' + targetMonth,
-            title,
-            amount: String(isPaid && Number.isFinite(actualAmount) && actualAmount >= 0 ? actualAmount : Number(item.amountEgp) || 0),
-            currency: 'EGP',
-            date: dueDate,
-            status: isPaid ? 'paid' : dueDate < today() ? 'overdue' : 'due',
-            category: typeof item.category === 'string' ? item.category : 'تحويل لمصر',
-            plannerCategory: typeof item.category === 'string' ? item.category : 'تحويل لمصر',
-            sourceEgyptItemId: id,
-            sourceEgyptMonth: targetMonth,
-            recurrence: 'once',
-            details: typeof item.notes === 'string' ? item.notes : '',
-            related: '',
-          });
-        }
-      }
+      const egypt = egyptRaw ? JSON.parse(egyptRaw) as { items?: EgyptTransferItem[] } : {};
+      if (Array.isArray(egypt.items)) egyptItems = egypt.items;
     } catch { /* Keep commitments usable if an auxiliary tracker store is malformed. */ }
     try {
       const householdRaw = localStorage.getItem('aamaly-household-expenses-v1');
       const household = householdRaw ? JSON.parse(householdRaw) as { items?: Array<Record<string, unknown>> } : {};
-      for (const item of Array.isArray(household.items) ? household.items : []) {
-        const id = typeof item.id === 'string' ? item.id : '';
-        const title = typeof item.name === 'string' ? item.name : '';
-        if (!id || !title) continue;
-        const date = typeof item.date === 'string' && item.date ? item.date : String(item.month || currentMonth) + '-01';
-        const isPaid = item.status === 'paid';
-        // Household purchases remain in the household table as paid history, not as commitments.
-        if (isPaid) continue;
-        rows.push({
-          id: 'external-household-' + id,
-          title,
-          amount: String(Number(item.amount) || 0),
-          currency: typeof item.currency === 'string' ? item.currency : 'KWD',
-          date,
-          status: isPaid ? 'paid' : date < today() ? 'overdue' : 'due',
-          category: 'مصاريف البيت',
-          plannerCategory: 'مصاريف البيت',
-          sourceHouseholdItemId: id,
-          recurrence: 'once',
-          details: '',
-          related: '',
-        });
+      if (Array.isArray(household.items)) {
+        householdItems = household.items
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .map(item => ({
+            id: typeof item.id === 'string' ? item.id : '',
+            month: typeof item.month === 'string' ? item.month : undefined,
+            title: typeof item.name === 'string' ? item.name : typeof item.title === 'string' ? item.title : '',
+            merchant: typeof item.merchant === 'string' ? item.merchant : undefined,
+            category: typeof item.category === 'string' ? item.category : undefined,
+            amount: typeof item.amount === 'number' || typeof item.amount === 'string' ? item.amount : 0,
+            currency: typeof item.currency === 'string' ? item.currency : 'KWD',
+            date: typeof item.date === 'string' ? item.date : undefined,
+            status: typeof item.status === 'string' ? item.status : undefined,
+            notes: typeof item.notes === 'string' ? item.notes : undefined,
+          }))
+          .filter(item => Boolean(item.id && item.title));
       }
     } catch { /* Keep commitments usable if an auxiliary tracker store is malformed. */ }
-    return rows;
+    return buildExternalTableCommitments({ egyptItems, householdItems, todayIso: today() });
   }, [externalTableRevision]);
   const records = section === 'money'
     ? (all.money ?? []).filter(row => row.kind === 'bank' || row.kind === 'cash')
     : section === 'commitments'
-      ? [
-          ...new Map([
-            ...(all.commitments ?? []).filter(row => (row.recurrence || 'once') !== 'once' || (row.status !== 'paid' && row.status !== 'completed')),
-            ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment' && ((row.recurrence || 'once') !== 'once' || (row.status !== 'paid' && row.status !== 'completed'))).map(row => ({
-              ...row,
-              category: row.category || row.plannerCategory || 'أخرى',
-              status: row.status === 'paid' ? 'paid' : 'due'
-            }))
-          ].map(row => [row.id, row] as const)).values(),
-          ...(all.money ?? []).filter(row => row.kind === 'expense' && row.status !== 'paid' && row.status !== 'completed' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row)).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
-          ...(all.installments ?? []).flatMap(row => {
-            if (row.isDemo) return [];
-            const { share } = resolveInstallmentOwnerShare(
-              row as unknown as FinanceRecord,
-              (all.wealth ?? []) as unknown as FinanceRecord[],
-            );
-            const { ownerRemaining: outstanding } = computeInstallmentOwnerAmounts(
-              row as unknown as FinanceRecord,
-              share,
-            );
-            if (outstanding <= 0.0005) return [];
-            const hay = `${row.related || ''} ${row.title || ''} ${row.category || ''}`.toLocaleLowerCase();
-            const resolvedCategory = row.rowType === 'maintenance'
-              ? 'وديعة صيانة'
-              : /سيار|عربي|مركب|موتوسيكل|car|vehicle|auto/.test(hay)
-                ? 'قسط سيارة'
-                : row.scheduleType === 'association' || /جمعي|association/.test(hay)
-                  ? 'جمعية'
-                  : (/مصاريف السكن|إيجار|ايجار|كهرباء|مياه|إنترنت|انترنت|housing|rent/.test(hay) || (/سكن/.test(hay) && row.scheduleType !== 'property'))
-                    ? 'سكن'
-                    : row.scheduleType === 'property' || /عقار|شقة|شقه|فيلا|وحدة|أرض|ارض|property|apartment|villa/.test(hay)
-                      ? 'قسط عقاري'
-                      : (row.category || 'أقساط أخرى');
-            return [{
-              ...row,
-              amount: outstanding.toFixed(3),
-              id: 'commitment-installment-' + row.id,
-              sourceInstallmentId: row.id,
-              category: resolvedCategory,
-              plannerCategory: resolvedCategory,
-              status: 'due',
-              details: (row.details || '').trim()
-            }];
-          }),
-          ...externalTableCommitments,
-        ]
+      ? buildCommitmentRecords({
+          workspace: {
+            money: (all.money ?? []).filter(row => !isBankImportedMoneyMovement(row as unknown as FinanceRecord)) as unknown as FinanceRecord[],
+            commitments: (all.commitments ?? []) as unknown as FinanceRecord[],
+            installments: (all.installments ?? []) as unknown as FinanceRecord[],
+            salary: (all.salary ?? []) as unknown as FinanceRecord[],
+            wealth: (all.wealth ?? []) as unknown as FinanceRecord[],
+          },
+          externalCommitments: externalTableCommitments,
+          salaryDay: workspaceSalaryDay,
+          todayIso: today(),
+        }).map(row => {
+          if (!row.sourceInstallmentId) return row as unknown as RecordItem;
+          const hay = `${row.related || ''} ${row.title || ''} ${row.category || ''}`.toLocaleLowerCase();
+          const resolvedCategory = row.rowType === 'maintenance'
+            ? 'وديعة صيانة'
+            : /سيار|عربي|مركب|موتوسيكل|car|vehicle|auto/.test(hay)
+              ? 'قسط سيارة'
+              : row.scheduleType === 'association' || /جمعي|association/.test(hay)
+                ? 'جمعية'
+                : (/مصاريف السكن|إيجار|ايجار|كهرباء|مياه|إنترنت|انترنت|housing|rent/.test(hay) || (/سكن/.test(hay) && row.scheduleType !== 'property'))
+                  ? 'سكن'
+                  : row.scheduleType === 'property' || /عقار|شقة|شقه|فيلا|وحدة|أرض|ارض|property|apartment|villa/.test(hay)
+                    ? 'قسط عقاري'
+                    : (row.category || 'أقساط أخرى');
+          return {
+            ...(row as unknown as RecordItem),
+            category: resolvedCategory,
+            plannerCategory: resolvedCategory,
+          };
+        })
       : all[section] ?? [];
   const didMountWorkspaceRef = useRef(false);
   const lastAuditSnapshotRef = useRef('');
@@ -2062,35 +2019,74 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     setNotice(text(c('تم اعتماد الخطة وإضافتها إلى جدول الالتزامات والادخار.','Plan adopted and added to the commitments and savings table.')));
   };
   const commitmentOccurrences = (record: RecordItem) => {
-    if (record.sourceInstallmentId || record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
-      const month = (record.date || '').slice(0, 7);
-      const occurrence = month ? record.occurrences?.[month] : undefined;
-      const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === record.id && (row.sourceSalaryMonth ? row.sourceSalaryMonth === month : (row.date || '').slice(0, 7) === month));
-      const paid = occurrence?.status === 'paid' || record.status === 'paid' || Boolean(legacyLedger);
+    const projected = record as unknown as ProjectedCommitmentRow;
+    const moneyRows = (all.money ?? []) as unknown as FinanceRecord[];
+    const todayIso = today();
+    if (record.sourceInstallmentId) {
+      const paidAmt = typeof projected.paidAmount === 'number' ? projected.paidAmount : 0;
+      const remAmt = typeof projected.remainingAmount === 'number' ? projected.remainingAmount : parseFlexibleNumber(record.amount || 0);
       return [{
         id: record.id + '-' + (record.date || 'once'),
-        date: occurrence?.paidDate || record.date || '',
-        amount: occurrence?.actualAmount ?? legacyLedger?.amount ?? record.amount,
-        status: paid ? 'paid' : occurrence?.status ?? record.status,
+        date: record.date || '',
+        amount: record.amount,
+        status: record.status,
+        paidAmount: paidAmt,
+        remainingAmount: record.status === 'paid' ? 0 : remAmt,
+        record,
+      }];
+    }
+    if (record.sourceDownPaymentId || !record.recurrence || record.recurrence === 'once') {
+      const resolved = resolveOccurrenceForDueDate(
+        record as unknown as FinanceRecord,
+        record.date || '',
+        workspaceSalaryDay,
+        todayIso,
+        moneyRows,
+      );
+      return [{
+        id: record.id + '-' + (record.date || 'once'),
+        date: resolved.paidDate || record.date || '',
+        amount: resolved.isPaid ? String(resolved.paidAmount) : String(resolved.remainingAmount),
+        status: resolved.status,
+        paidAmount: resolved.paidAmount,
+        remainingAmount: resolved.remainingAmount,
         record,
       }];
     }
     const startValue = record.startDate || record.date;
-    if (!startValue) return [{ id: record.id + '-undated', date: '', amount: record.amount, status: record.status, record }];
+    if (!startValue) {
+      const amt = parseFlexibleNumber(record.amount || 0);
+      return [{ id: record.id + '-undated', date: '', amount: record.amount, status: record.status, paidAmount: 0, remainingAmount: record.status === 'paid' ? 0 : amt, record }];
+    }
     const start = new Date(startValue + 'T12:00:00');
-    if (!Number.isFinite(start.getTime())) return [{ id: record.id + '-undated', date: startValue, amount: record.amount, status: record.status, record }];
+    if (!Number.isFinite(start.getTime())) {
+      const amt = parseFlexibleNumber(record.amount || 0);
+      return [{ id: record.id + '-undated', date: startValue, amount: record.amount, status: record.status, paidAmount: 0, remainingAmount: record.status === 'paid' ? 0 : amt, record }];
+    }
     const end = record.endDate ? new Date(record.endDate + 'T12:00:00') : new Date(new Date().getFullYear(), new Date().getMonth() + 12, 1);
     const step = record.recurrence === 'yearly' ? 12 : 1;
     const dueDay = Math.max(1, Math.min(31, Number(record.dueDay) || start.getDate()));
-    const rows: { id: string; date: string; amount: string; status: string; record: RecordItem }[] = [];
+    const rows: { id: string; date: string; amount: string; status: string; paidAmount: number; remainingAmount: number; record: RecordItem }[] = [];
     for (let cursor = new Date(start.getFullYear(), start.getMonth(), 1); cursor <= end && rows.length < 120; cursor = new Date(cursor.getFullYear(), cursor.getMonth() + step, 1)) {
       const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
       const date = cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(dueDay, lastDay)).padStart(2, '0');
       const month = date.slice(0, 7);
-      const occurrence = record.occurrences?.[month];
-      const legacyLedger = (all.money ?? []).find(row => row.sourceSalaryId === record.id && (row.sourceSalaryMonth ? row.sourceSalaryMonth === month : (row.date || '').slice(0, 7) === month));
-      const status = occurrence?.status ?? (legacyLedger ? 'paid' : date < today() ? 'overdue' : 'due');
-      rows.push({ id: record.id + '-' + month, date, amount: occurrence?.actualAmount ?? legacyLedger?.amount ?? record.amount, status, record });
+      const resolved = resolveOccurrenceForDueDate(
+        record as unknown as FinanceRecord,
+        date,
+        workspaceSalaryDay,
+        todayIso,
+        moneyRows,
+      );
+      rows.push({
+        id: record.id + '-' + month,
+        date,
+        amount: resolved.isPaid ? String(resolved.paidAmount) : String(resolved.remainingAmount),
+        status: resolved.status,
+        paidAmount: resolved.paidAmount,
+        remainingAmount: resolved.remainingAmount,
+        record,
+      });
     }
     return rows;
   };
@@ -3282,12 +3278,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const { share: ownerShare, ownershipPercent, asset } = resolveInstallmentOwnerShare(head as unknown as FinanceRecord, wealthList);
       const totalAmount = rows.reduce((sum, r) => sum + (r.tranches?.length ? r.tranches.reduce((v, t) => v + parseFlexibleNumber(t.amount || 0), 0) : parseFlexibleNumber(r.amount || 0)), 0);
       const paidAmount = rows.reduce((sum, r) => sum + (r.payments?.length ? r.payments.reduce((v, p) => v + parseFlexibleNumber(p.amount || 0), 0) : r.tranches?.length ? r.tranches.filter(t => t.status === 'collected').reduce((v, t) => v + parseFlexibleNumber(t.amount || 0), 0) : r.status === 'paid' ? parseFlexibleNumber(r.amount || 0) : 0), 0);
-      const ownerTotalAmount = sumMoneyValues(rows.map(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).ownerAmount));
-      const ownerPaidAmount = sumMoneyValues(rows.map(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).ownerPaid));
-      const ownerCompletedCount = rows.filter(r => computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, ownerShare).isOwnerPaid).length;
-      return { id, rows, head, paidAmount, totalAmount, ownerShare, ownershipPercent, linkedAssetId: asset?.id, ownerTotalAmount, ownerPaidAmount, ownerCompletedCount };
+      const rowStates = rows.map(r => computeInstallmentPaymentState(r as unknown as FinanceRecord, ownerShare, today(), workspaceSalaryDay));
+      const ownerTotalAmount = sumMoneyValues(rowStates.map(s => s.ownerAmount));
+      const ownerPaidAmount = sumMoneyValues(rowStates.map(s => s.ownerPaid));
+      const ownerCompletedCount = rowStates.filter(s => s.isOwnerPaid).length;
+      const fullyCompletedCount = rowStates.filter(s => s.isFullyPaid).length;
+      const partnerRemainingAmount = sumMoneyValues(rowStates.map(s => s.partnerRemaining));
+      return { id, rows, head, paidAmount, totalAmount, ownerShare, ownershipPercent, linkedAssetId: asset?.id, ownerTotalAmount, ownerPaidAmount, ownerCompletedCount, fullyCompletedCount, partnerRemainingAmount };
     });
-  }, [records, all.wealth]);
+  }, [records, all.wealth, workspaceSalaryDay]);
   const selectedGroup = scheduleGroups.find(group => group.id === selectedScheduleId);
   const linkedProperty = selectedGroup
     ? ((all.wealth ?? []).find(asset => asset.id === (selectedGroup.head.assetId || selectedGroup.linkedAssetId)))
@@ -3905,19 +3904,20 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     setAll(prev => {
-    const latest = (prev.installments ?? []).find(row => row.id === rowId);
-    if (!latest) return prev;
-    const currentRow = latest;
-    const nextRow = {
-      ...currentRow,
-      status: 'upcoming',
-      paidDate: '',
-      tranches: currentRow.tranches?.map(tranche => ({ ...tranche, status: 'expected' as const, actualDate: undefined })),
-      payments: []
-    };
-    const ledgerEntries: RecordItem[] = [];
-    return { ...prev, installments: (prev.installments ?? []).map(row => row.id === rowId ? nextRow : row), money: [...(prev.money ?? []).filter(row => row.sourceInstallmentId !== currentRow.id), ...ledgerEntries] };
+      const result = reverseInstallmentPayment(prev as unknown as WorkspacePaymentSlice, {
+        installmentId: rowId,
+        mode: 'owner',
+        salaryDay: workspaceSalaryDay,
+      });
+      if (result.removedMoneyIds.length) recordDeletedIds(result.removedMoneyIds);
+      return {
+        ...prev,
+        installments: result.nextWorkspace.installments as unknown as RecordItem[],
+        wealth: result.nextWorkspace.wealth as unknown as RecordItem[],
+        money: result.nextWorkspace.money as unknown as RecordItem[],
+      };
     });
+    setNotice(text(c('تم التراجع عن سداد القسط وتحديث كافة الجداول المرتبطة.','Installment payment reversed across all linked tables.')));
   };
   const confirmInstallmentPayment = () => {
     const target = installmentPaymentTarget;
@@ -3931,12 +3931,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const isShared = Boolean(asset && share < 1);
     const payer = isShared ? installmentPaymentPayer : 'owner';
     const amount = parseFlexibleNumber(installmentPaymentAmount);
-    const total = parseFlexibleNumber(current.amount || 0);
-    const payments = current.payments ?? [];
-    const alreadyPaid = payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
-    const payerPaid = payments.filter(payment => (payment.payer ?? 'owner') === payer).reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0);
-    const payerLimit = payer === 'owner' ? total * share : total * (1 - share);
-    const payerRemaining = Math.max(0, payerLimit - payerPaid);
+    const state = computeInstallmentPaymentState(current as unknown as FinanceRecord, share, today(), workspaceSalaryDay);
+    const payerRemaining = payer === 'owner' ? state.ownerRemaining : state.partnerRemaining;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(installmentPaymentDate)) { setNotice(text(c('أدخل تاريخ السداد الفعلي.','Enter the actual payment date.'))); return; }
     if (!Number.isFinite(amount) || amount <= 0 || amount > payerRemaining + 0.0005) {
       setNotice(text(c('المبلغ يتجاوز المتبقي من حصة هذا الشريك أو غير صحيح.','Amount exceeds this partner’s remaining share or is invalid.')));
@@ -3965,48 +3961,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       return;
     }
     const paymentMethod = payer === 'partner' ? (asset?.partnerName || 'Partner') : (account?.title || current.paymentMethod || '');
-    const payment = { id: 'payment-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())), amount: amount.toFixed(3), payer, date: installmentPaymentDate, accountId: account?.id, paymentMethod } as const;
-    const nextPayments = [...payments, payment];
-    const nextPaid = alreadyPaid + amount;
-    const nextOwnerPaid = nextPayments.filter(p => (p.payer ?? 'owner') === 'owner').reduce((sum, p) => sum + parseFlexibleNumber(p.amount || 0), 0);
-    const fullyPaid = nextPaid + 0.0005 >= total;
-    const ownerPaidNow = nextOwnerPaid + 0.0005 >= total * share;
+    const paymentId = 'payment-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()));
+    const accountOption: BankAccountOption | null = account
+      ? { id: account.id, title: account.title, currency: account.currency, kind: account.kind, country: account.country, bankName: account.bankName }
+      : null;
+
     setAll(prev => {
-      const nextRow = {
-        ...current,
-        payments: nextPayments,
-        status: fullyPaid ? 'paid' : 'upcoming',
-        paidDate: fullyPaid || (isShared && ownerPaidNow) ? installmentPaymentDate : '',
-        accountId: payer === 'owner' && account ? account.id : current.accountId,
-        accountName: payer === 'owner' && account ? account.title : current.accountName,
-        paymentMethod: payer === 'partner' ? paymentMethod : (account?.title || current.paymentMethod),
-        tranches: fullyPaid ? current.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: installmentPaymentDate })) : current.tranches,
-      };
-      const funding = payment.accountId ? (prev.money ?? []).find(row => row.id === payment.accountId) : undefined;
-      const ledgerCurrency = funding?.currency || current.currency;
-      const ledgerEntry: RecordItem | null = payment.payer === 'owner' && payment.accountId ? {
-        id: 'installment-payment-ledger-' + payment.id,
-        sourceInstallmentId: current.id,
-        sourceInstallmentPaymentId: payment.id,
-        title: current.title + ' · ' + payment.amount + (isCrossCurrencyAccount ? ` ${current.currency}` : ''),
-        amount: deductedAmount.toFixed(3),
-        currency: ledgerCurrency,
-        ...(isCrossCurrencyAccount ? { originalAmount: payment.amount, originalCurrency: current.currency } : {}),
-        date: payment.date,
-        status: 'completed',
-        details: isCrossCurrencyAccount
-          ? `Cross-currency installment payment (${payment.amount} ${current.currency} from ${funding?.title || ''} ${ledgerCurrency})`
-          : 'Owner share payment posted from selected funding account',
-        related: current.title,
-        kind: 'expense',
-        category: current.scheduleType === 'association' ? 'جمعية' : 'قسط',
-        accountId: payment.accountId,
-        accountName: funding?.title || '',
-      } : null;
+      const result = applyInstallmentPayment(prev as unknown as WorkspacePaymentSlice, {
+        installmentId: current.id,
+        amount,
+        payer,
+        date: installmentPaymentDate,
+        account: accountOption,
+        accountDebitAmount: deductedAmount,
+        paymentId,
+        salaryDay: workspaceSalaryDay,
+        rtl,
+        paymentMethod,
+      });
+      if (result.removedMoneyIds.length) recordDeletedIds(result.removedMoneyIds);
+      const nextInstallments = (result.nextWorkspace.installments as unknown as RecordItem[]).map(row => {
+        if (row.id !== current.id) return row;
+        const updatedState = computeInstallmentPaymentState(row as unknown as FinanceRecord, share, today(), workspaceSalaryDay);
+        return {
+          ...row,
+          accountId: payer === 'owner' && account ? account.id : row.accountId,
+          accountName: payer === 'owner' && account ? account.title : row.accountName,
+          paymentMethod: payer === 'partner' ? paymentMethod : (account?.title || row.paymentMethod),
+          tranches: updatedState.isFullyPaid ? row.tranches?.map(tranche => ({ ...tranche, status: 'collected' as const, actualDate: installmentPaymentDate })) : row.tranches,
+        };
+      });
       return {
         ...prev,
-        installments: (prev.installments ?? []).map(row => row.id === current.id ? nextRow : row),
-        money: ledgerEntry ? [...(prev.money ?? []), ledgerEntry] : prev.money,
+        installments: nextInstallments,
+        wealth: result.nextWorkspace.wealth as unknown as RecordItem[],
+        money: result.nextWorkspace.money as unknown as RecordItem[],
       };
     });
     setInstallmentPaymentTarget(null); setInstallmentPaymentAccountId(''); setInstallmentPaymentAmount(''); setInstallmentPaymentConvertedAmount(''); setInstallmentPaymentDate(today()); setInstallmentPaymentPayer('owner');
@@ -4132,26 +4121,25 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const isExtraCharge = row.kind === 'property-charge';
       const isInstallmentRow = row.kind === 'installment' || row.kind === 'maintenance-row';
       const fullAmount = parseFlexibleNumber(row.amount);
-      const ownerCalc = isInstallmentRow
-        ? computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, ownerShare)
-        : {
-            fullAmount,
-            ownerAmount: sumMoneyValues([fullAmount * ownerShare]),
-            ownerPaid: row.status === 'paid' ? sumMoneyValues([fullAmount * ownerShare]) : 0,
-            ownerRemaining: row.status === 'paid' ? 0 : sumMoneyValues([fullAmount * ownerShare]),
-            isOwnerPaid: row.status === 'paid',
-          };
-      const amount = ownerCalc.ownerAmount;
-      const isPaid = ownerCalc.isOwnerPaid;
-      const isOverdue = !isPaid && Boolean(row.date) && row.date < todayIso;
+      const ownerState = isInstallmentRow
+        ? computeInstallmentPaymentState(row as unknown as FinanceRecord, ownerShare, todayIso, workspaceSalaryDay)
+        : null;
+      const amount = ownerState ? ownerState.ownerAmount : sumMoneyValues([fullAmount * ownerShare]);
+      const ownerPaid = ownerState ? ownerState.ownerPaid : (row.status === 'paid' ? amount : 0);
+      const ownerRemaining = ownerState ? ownerState.ownerRemaining : (row.status === 'paid' ? 0 : amount);
+      const partnerRemaining = ownerState ? ownerState.partnerRemaining : 0;
+      const isPaid = ownerState ? ownerState.isOwnerPaid : row.status === 'paid';
+      const isFullyPaid = ownerState ? ownerState.isFullyPaid : isPaid;
+      const isPartial = ownerState ? ownerState.isOwnerPartial : false;
+      const isOverdue = !isPaid && !isPartial && Boolean(row.date) && row.date < todayIso;
       let remainingAfter: number;
       if (isProperty && (isMaintenance || isExtraCharge)) {
-        remainingAfter = isPaid ? 0 : ownerCalc.ownerRemaining;
+        remainingAfter = isPaid ? 0 : ownerRemaining;
       } else {
         unitRunningRemaining = Math.max(0, Math.round((unitRunningRemaining - amount) * 1000) / 1000);
         remainingAfter = unitRunningRemaining;
       }
-      return { row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance, isExtraCharge };
+      return { row, index, amount, fullAmount, ownerPaid, ownerRemaining, partnerRemaining, remainingAfter, isPaid, isFullyPaid, isPartial, isOverdue, isMaintenance, isExtraCharge };
     });
     const paidRowsCount = computedRows.filter(item => item.isPaid).length;
     const unpaidRowsCount = computedRows.length - paidRowsCount;
@@ -4159,7 +4147,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       ledgerFilter === 'all' ? true : ledgerFilter === 'paid' ? item.isPaid : !item.isPaid
     );
     const displayedAmountTotal = filteredRows.reduce((sum, item) => sum + item.amount, 0);
-    const closingRemaining = filteredRows.reduce((sum, item) => sum + (item.isPaid ? 0 : item.amount), 0);
+    const closingRemaining = filteredRows.reduce((sum, item) => sum + (item.isPaid ? 0 : item.ownerRemaining), 0);
 
     return <section className="sch-page" dir={rtl ? 'rtl' : 'ltr'}>
       <header className="sch-hero">
@@ -4334,7 +4322,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
               </tr>
             </thead>
             <tbody>
-              {filteredRows.length ? filteredRows.map(({ row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance }) => {
+              {filteredRows.length ? filteredRows.map(({ row, index, amount, fullAmount, ownerPaid, ownerRemaining, partnerRemaining, remainingAfter, isPaid, isFullyPaid, isPartial, isOverdue, isMaintenance }) => {
                 const rowKind = row.kind;
                 const typeLabel = rowKind === 'down'
                   ? text(c('مقدم','Down'))
@@ -4347,7 +4335,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
                   row.paidDate || (isPaid ? row.date : ''),
                 ].filter(Boolean);
-                const paymentNote = isPaid ? paymentDetailParts.join(' - ') : '';
+                const partialNote = isPartial
+                  ? text(c(`مدفوع ${fmtCompact(ownerPaid)} · متبقي ${fmtCompact(ownerRemaining)}`, `Paid ${fmtCompact(ownerPaid)} · Rem. ${fmtCompact(ownerRemaining)}`))
+                  : '';
+                const partnerDueNote = isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
+                  ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
+                  : '';
+                const paymentNote = isPartial
+                  ? partialNote
+                  : [isPaid ? paymentDetailParts.join(' - ') : '', partnerDueNote].filter(Boolean).join(' · ');
                 const handleEditRow = () => {
                   if (rowKind === 'installment' || rowKind === 'maintenance-row') openEdit(row);
                   else openEditSchedule(selectedGroup);
@@ -4374,11 +4370,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       <div className="sch-stat-stack">
                         {rowKind === 'maintenance' || rowKind === 'down' ? (
                           <button type="button" className={'sch-status-pill ' + (isPaid ? 'is-paid' : 'is-unpaid')} onClick={() => openEditSchedule(selectedGroup)}>
-                            {isPaid ? text(c('مدفوع ✓','Paid ✓')) : text(c('غير مدفوع','Unpaid'))}
+                            {isPaid ? text(c('تم الدفع ✓','Paid ✓')) : text(c('مستحق','Due'))}
                           </button>
                         ) : (
                           <button type="button" className={'sch-status-pill ' + (isPaid ? 'is-paid' : isOverdue ? 'is-overdue' : 'is-unpaid')} onClick={() => togglePaid(row.id)}>
-                            {isPaid ? text(c('مدفوع ✓','Paid ✓')) : isOverdue ? text(c('متأخر','Overdue')) : text(c('غير مدفوع','Unpaid'))}
+                            {isPaid ? text(c(isSharedAsset && !isFullyPaid ? 'تم الدفع (حصتك) ✓' : 'تم الدفع ✓', isSharedAsset && !isFullyPaid ? 'Paid (your share) ✓' : 'Paid ✓')) : isPartial ? text(c('مدفوع جزئياً','Partial')) : isOverdue ? text(c('متأخر','Overdue')) : text(c('مستحق','Due'))}
                           </button>
                         )}
                         {isOverdue && rowKind !== 'maintenance' && rowKind !== 'down' && (
@@ -4398,7 +4394,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       {isMaintenance ? (
                         isPaid
                           ? <span className="sch-settled">{text(c('مسددة','Settled'))}</span>
-                          : <div className="sch-maint-rem-stack"><strong>{fmtCompact(amount)}</strong><small className="sch-maint-rem-sub">{text(c('وديعة صيانة','Maintenance'))}</small></div>
+                          : <div className="sch-maint-rem-stack"><strong>{fmtCompact(ownerRemaining)}</strong><small className="sch-maint-rem-sub">{text(c('وديعة صيانة','Maintenance'))}</small></div>
                       ) : remainingAfter > 0
                         ? <strong>{fmtCompact(remainingAfter)}</strong>
                         : <span className="sch-settled">{text(c('مكتمل','Settled'))}</span>}
@@ -4687,34 +4683,41 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const dueMonth = salaryMonthForDueDate(date);
       return dueMonth === targetMonth || (targetMonth === planningMonth && Boolean(dueMonth) && dueMonth < planningMonth);
     };
-    const propertyHeadsBySchedule = new Map(
-      getPropertyScheduleHeads(all.installments ?? []).map(head => [head.scheduleId || head.id, head] as const)
-    );
     const getInstallmentSalaryItems = (targetMonth: string): RecordItem[] => {
       const wealthList = (all.wealth ?? []) as unknown as FinanceRecord[];
+      const todayIso = today();
       const scheduled = (all.installments ?? []).filter(row => !row.isDemo).flatMap(row => {
-        const matchesMonth = isCardFeeRecord(row)
-          ? (row.date || '').slice(0, 7) === targetMonth
-          : isDueInPlanningMonthOrOverdue(row.date, targetMonth);
-        if (!matchesMonth) return [];
+        const dueMonth = isCardFeeRecord(row)
+          ? (row.date || '').slice(0, 7)
+          : salaryMonthForDueDate(row.date);
+        const isExactMonth = dueMonth === targetMonth;
+        const isOverdueCarry = targetMonth === planningMonth && Boolean(dueMonth) && dueMonth < planningMonth;
+        if (!isExactMonth && !isOverdueCarry) return [];
         const { share, ownershipPercent } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthList);
-        const { ownerAmount, ownerRemaining: outstanding } = computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share);
+        const state = computeInstallmentPaymentState(row as unknown as FinanceRecord, share, todayIso, salaryDay);
         const paidOccurrence = row.occurrences?.[targetMonth];
-        if (outstanding <= 0 && paidOccurrence?.status !== 'paid') return [];
-        const plannedAmount = outstanding > 0 ? outstanding : ownerAmount;
+        // Carry over prior overdue installments ONLY while still unpaid; always show exact-month installments (paid/partial/due)
+        if (!isExactMonth && state.isOwnerPaid && paidOccurrence?.status !== 'paid') return [];
+        const isPaid = state.isOwnerPaid || paidOccurrence?.status === 'paid';
+        const isPartial = !isPaid && (state.isOwnerPartial || paidOccurrence?.status === 'partial');
+        const resolvedActual = isPaid
+          ? (paidOccurrence?.actualAmount || state.ownerPaid.toFixed(3))
+          : isPartial
+            ? (state.ownerPaid > 0.0005 ? state.ownerPaid.toFixed(3) : paidOccurrence?.actualAmount)
+            : undefined;
         return [{
           ...row,
           sourceInstallmentId: row.id,
-          amount: plannedAmount.toFixed(3),
-          actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || plannedAmount.toFixed(3)) : undefined,
-          paidDate: paidOccurrence?.paidDate,
-          accountId: paidOccurrence?.accountId,
+          amount: state.ownerAmount.toFixed(3),
+          actualAmount: resolvedActual,
+          paidDate: paidOccurrence?.paidDate || (isPaid ? row.paidDate : undefined),
+          accountId: paidOccurrence?.accountId || (isPaid || isPartial ? row.accountId : undefined),
           plannerType: 'commitment' as const,
           plannerCategory: row.scheduleType === 'association' ? 'جمعية' : 'قسط',
           recurrence: 'once' as const,
           startDate: row.date,
           dueDay: Number(row.date.slice(-2)) || 1,
-          status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
+          status: isPaid ? 'paid' : isPartial ? 'partial' : 'expected',
           details: [row.details, share < 1 ? `نصيبك ${ownershipPercent}%` : '', 'مُدرج تلقائياً من جدول الأقساط'].filter(Boolean).join(' · ')
         }];
       });
@@ -4723,16 +4726,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthList);
         const amount = sumMoneyValues([parseFlexibleNumber(row.downPayment || 0) * share]);
         const paidOccurrence = row.occurrences?.['dp:' + targetMonth] ?? row.occurrences?.[targetMonth];
-        // Skip historically paid down payments unless explicitly toggled for this planning month
-        if (!date || !isDueInPlanningMonthOrOverdue(date, targetMonth) || amount <= 0 || (row.downPaymentStatus === 'paid' && paidOccurrence?.status !== 'paid')) return [];
+        const dueMonth = date ? salaryMonthForDueDate(date) : '';
+        const isExactMonth = dueMonth === targetMonth;
+        const isPaid = row.downPaymentStatus === 'paid' || paidOccurrence?.status === 'paid';
+        if (!date || !isDueInPlanningMonthOrOverdue(date, targetMonth) || amount <= 0) return [];
+        if (isPaid && !isExactMonth && paidOccurrence?.status !== 'paid') return [];
         return [{
           ...row,
           related: row.related || row.title,
           id: 'down-payment-plan-' + row.id,
           title: 'مقدم العقار · ' + row.title,
           amount: amount.toFixed(3),
-          actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || amount.toFixed(3)) : undefined,
-          paidDate: paidOccurrence?.paidDate,
+          actualAmount: isPaid ? (paidOccurrence?.actualAmount || amount.toFixed(3)) : undefined,
+          paidDate: paidOccurrence?.paidDate || (isPaid ? date : undefined),
           accountId: paidOccurrence?.accountId,
           date,
           plannerType: 'commitment' as const,
@@ -4740,31 +4746,55 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           recurrence: 'once' as const,
           startDate: date,
           dueDay: Number(date.slice(-2)) || 1,
-          status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
-          sourceDownPaymentId: row.id,
+          status: isPaid ? 'paid' : 'expected',
+          sourceDownPaymentId: row.scheduleId || row.id,
           details: 'مُدرج تلقائياً من مقدم جدول الأقساط'
         }];
       });
-      const propertyChargeItems: RecordItem[] = getUpcomingPropertyCharges(all.installments ?? [])
-        .filter(row => row.sourcePropertyChargeType !== 'downPayment' &&
-          Boolean(row.scheduleId) && isDueInPlanningMonthOrOverdue(row.date || '', targetMonth))
-        .map((row): RecordItem => {
-          const headRow = propertyHeadsBySchedule.get(row.sourcePropertyChargeId || row.scheduleId || row.id);
-          const { share } = resolveInstallmentOwnerShare((headRow ?? row) as unknown as FinanceRecord, wealthList);
-          const scaledChargeAmount = sumMoneyValues([parseFlexibleNumber(row.amount || 0) * share]).toFixed(3);
-          const chargeOccKey = 'charge:' + (row.sourcePropertyChargeType || 'fee') + ':' + targetMonth;
-          const paidOccurrence = headRow?.occurrences?.[chargeOccKey] ?? row.occurrences?.[chargeOccKey] ?? row.occurrences?.[targetMonth];
-          return {
-            ...row,
-            amount: scaledChargeAmount,
-            sourcePropertyChargeId: headRow?.id || row.sourcePropertyChargeId || row.id,
-            related: row.related || row.title,
-            status: paidOccurrence?.status === 'paid' ? 'paid' : 'expected',
-            actualAmount: paidOccurrence?.status === 'paid' ? (paidOccurrence.actualAmount || scaledChargeAmount) : undefined,
-            paidDate: paidOccurrence?.paidDate,
-            accountId: paidOccurrence?.accountId,
-            details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
-          };
+      const propertyChargeItems: RecordItem[] = getPropertyScheduleHeads(all.installments ?? [])
+        .filter(row => Boolean(row.scheduleId))
+        .flatMap(headRow => {
+          const scheduleId = headRow.scheduleId || headRow.id;
+          const hasExplicitMaintenanceRow = (all.installments ?? []).some(item =>
+            (item.scheduleId || item.id) === scheduleId && item.rowType === 'maintenance'
+          );
+          const { share } = resolveInstallmentOwnerShare(headRow as unknown as FinanceRecord, wealthList);
+          const charges = [
+            { type: 'adminFees' as const, amount: headRow.adminFees, date: headRow.adminFeesDate || headRow.date, status: headRow.adminFeesStatus || 'paid', title: 'المصاريف الإدارية للعقار', category: 'مصاريف إدارية للعقار' },
+            { type: 'insurance' as const, amount: headRow.insuranceFee, date: headRow.insuranceDate || headRow.date, status: headRow.insuranceStatus || 'upcoming', title: 'تأمين العقار', category: 'تأمين عقار' },
+            { type: 'maintenanceDeposit' as const, amount: headRow.maintenanceDeposit, date: headRow.maintenanceDate || headRow.date, status: headRow.maintenanceDepositStatus || 'upcoming', title: 'وديعة الصيانة', category: 'وديعة صيانة' },
+          ];
+          return charges.flatMap(charge => {
+            if (charge.type === 'maintenanceDeposit' && hasExplicitMaintenanceRow) return [];
+            const rawAmt = parseFlexibleNumber(charge.amount || 0);
+            if (rawAmt <= 0 || !charge.date || !isDueInPlanningMonthOrOverdue(charge.date, targetMonth)) return [];
+            const chargeOccKey = 'charge:' + charge.type + ':' + targetMonth;
+            const paidOccurrence = headRow.occurrences?.[chargeOccKey] ?? headRow.occurrences?.[targetMonth];
+            const isPaid = charge.status === 'paid' || paidOccurrence?.status === 'paid';
+            const isExactMonth = salaryMonthForDueDate(charge.date) === targetMonth;
+            if (isPaid && !isExactMonth && paidOccurrence?.status !== 'paid') return [];
+            const scaledChargeAmount = sumMoneyValues([rawAmt * share]).toFixed(3);
+            return [{
+              ...headRow,
+              id: 'property-charge-plan-' + charge.type + '-' + scheduleId,
+              title: charge.title + ' · ' + headRow.title,
+              amount: scaledChargeAmount,
+              date: charge.date,
+              startDate: charge.date,
+              dueDay: Number(charge.date.slice(-2)) || 1,
+              plannerType: 'commitment' as const,
+              plannerCategory: charge.category,
+              recurrence: 'once' as const,
+              sourcePropertyChargeId: scheduleId,
+              sourcePropertyChargeType: charge.type,
+              related: headRow.related || headRow.title,
+              status: isPaid ? 'paid' : 'expected',
+              actualAmount: isPaid ? (paidOccurrence?.actualAmount || scaledChargeAmount) : undefined,
+              paidDate: paidOccurrence?.paidDate || (isPaid ? charge.date : undefined),
+              accountId: paidOccurrence?.accountId,
+              details: 'مُدرج تلقائياً من تفاصيل تكاليف العقار',
+            }];
+          });
         });
       // Warba has a flexible monthly repayment, not a pre-generated fixed installment schedule.
       // Forecast the monthly cap against the rolling balance, carrying forward any extra payment.
@@ -4917,7 +4947,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const legacyLedger = (all.money ?? []).find(entry => entry.sourceSalaryId === row.id && !entry.sourceSalaryMonth && (entry.date || '').slice(0, 7) === targetMonth);
           const resolvedStatus = occurrence?.status
             ?? (legacyLedger ? (row.plannerType === 'income' ? 'received' : 'paid') : (row.recurrence === 'once' ? row.status : 'expected'));
-          const isPosted = resolvedStatus === 'received' || resolvedStatus === 'paid';
+          const isPosted = resolvedStatus === 'received' || resolvedStatus === 'paid' || resolvedStatus === 'partial';
           const occActualRaw = occurrence?.actualAmount;
           const occActual = occActualRaw !== undefined && occActualRaw !== null && String(occActualRaw).trim() !== ''
             ? (row.originalCurrency === 'EGP' && egpToKwd ? (parseFlexibleNumber(occActualRaw) * egpToKwd).toFixed(3) : String(occActualRaw))
@@ -5014,66 +5044,54 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       const markDone = !eligible.every(item => item.status === doneStatus);
 
       if (!markDone) {
-        const updates = new Map<string, Array<{ occKey: string; resetOnceStatus: boolean }>>();
-        const sourceIds = new Set<string>();
-        const linkedLedgerIds = new Set<string>();
-        eligible.forEach(item => {
-          const sourceId = sourceIdForItem(item);
-          const occKey = occurrenceKeyForItem(item, month);
-          sourceIds.add(sourceId);
-          sourceIds.add(item.id);
-          const existingOcc = item.occurrences?.[occKey] ?? item.occurrences?.[month];
-          if (existingOcc?.ledgerEntryId) linkedLedgerIds.add(existingOcc.ledgerEntryId);
-          const list = updates.get(sourceId) ?? [];
-          list.push({ occKey, resetOnceStatus: item.recurrence === 'once' });
-          updates.set(sourceId, list);
-        });
-        const revertOccurrence = (row: RecordItem): RecordItem => {
-          const specs = updates.get(row.id);
-          if (!specs?.length) return row;
-          const occurrences = { ...(row.occurrences || {}) };
-          let nextStatus = row.status;
-          let nextAccountId = row.accountId;
-          for (const spec of specs) {
-            if (occurrences[spec.occKey]?.ledgerEntryId) linkedLedgerIds.add(occurrences[spec.occKey].ledgerEntryId!);
-            delete occurrences[spec.occKey];
-            if (spec.occKey !== month) delete occurrences[month];
-            if (spec.resetOnceStatus) {
-              nextStatus = 'expected';
-              nextAccountId = undefined;
+        setAll(prev => {
+          let working: WorkspacePaymentSlice = {
+            money: (prev.money ?? []) as unknown as FinanceRecord[],
+            commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
+            installments: (prev.installments ?? []) as unknown as FinanceRecord[],
+            salary: (prev.salary ?? []) as unknown as FinanceRecord[],
+            wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
+          };
+          const allRemovedIds = new Set<string>();
+          for (const item of eligible) {
+            const res = reverseSalaryPlannerPayment(working, {
+              sourceRecord: item as unknown as FinanceRecord,
+              month,
+              salaryDay,
+            });
+            working = res.nextWorkspace;
+            res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+            // Also clean any legacy dp:/charge: occurrence keys on schedule head
+            const occKey = occurrenceKeyForItem(item, month);
+            if (occKey !== month) {
+              const sid = sourceIdForItem(item);
+              working = {
+                ...working,
+                installments: working.installments.map(row => {
+                  if (row.id !== sid && row.scheduleId !== sid) return row;
+                  const nextOcc = { ...(row.occurrences ?? {}) };
+                  delete nextOcc[occKey];
+                  delete nextOcc[month];
+                  return { ...row, occurrences: nextOcc };
+                }),
+              };
             }
           }
-          return { ...row, status: nextStatus, accountId: nextAccountId, occurrences };
-        };
-        setAll(prev => {
-          const removedMoneyIds: string[] = [];
-          const nextMoney = (prev.money || []).filter(entry => {
-            const matchesLedgerId = linkedLedgerIds.has(entry.id);
-            const matchesSourceSalary = Boolean(
-              entry.sourceSalaryId &&
-                sourceIds.has(entry.sourceSalaryId) &&
-                (entry.sourceSalaryMonth ? entry.sourceSalaryMonth === month : (entry.date || '').slice(0, 7) === month),
-            );
-            if (matchesLedgerId || matchesSourceSalary) {
-              removedMoneyIds.push(entry.id);
-              return false;
-            }
-            return true;
-          });
-          if (removedMoneyIds.length) recordDeletedIds(removedMoneyIds);
+          if (allRemovedIds.size) recordDeletedIds([...allRemovedIds]);
           return {
             ...prev,
-            salary: (prev.salary || []).map(revertOccurrence),
-            commitments: (prev.commitments || []).map(revertOccurrence),
-            installments: (prev.installments || []).map(revertOccurrence),
-            money: nextMoney,
+            salary: working.salary as unknown as RecordItem[],
+            commitments: working.commitments as unknown as RecordItem[],
+            installments: working.installments as unknown as RecordItem[],
+            wealth: working.wealth as unknown as RecordItem[],
+            money: working.money as unknown as RecordItem[],
           };
         });
         setNotice(
           text(
             c(
-              'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة.',
-              'Status reverted and linked bank entry removed.',
+              'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة وتحديث كافة الجداول.',
+              'Status reverted, linked bank entry removed, and all tables synced.',
             ),
           ),
         );
@@ -5140,7 +5158,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     const confirmSalaryPayment = (event: FormEvent) => {
       event.preventDefault();
       if (!salaryPaymentTarget) return;
-      const { month, candidates: eligible, targetType, title, category, mode, date } = salaryPaymentTarget;
+      const { month, candidates: eligible, targetType, mode, date } = salaryPaymentTarget;
       const parsedAmount = parseFlexibleNumber(salaryPaymentTarget.amount);
       if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
         setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر.', 'Enter a valid amount greater than zero.')));
@@ -5203,25 +5221,6 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         return;
       }
 
-      const primarySourceId = sourceIdForItem(eligible[0]);
-      const postedEntry: TableLedgerEntry | null =
-        fromAccount && (mode !== 'transfer' || Boolean(toAccount))
-          ? buildSalaryTableLedgerEntry({
-              sourceSalaryId: primarySourceId,
-              month,
-              title,
-              category,
-              mode,
-              amount: parsedAmount,
-              date,
-              fromAccount,
-              toAccount,
-              convertedAmount: isCrossCurrencyTransfer ? parsedConverted : null,
-              rtl,
-            })
-          : null;
-
-      // Convert entered amount to KWD display value for proportional allocation across eligible rows
       const enteredCur = (fromAccount?.currency || salaryPaymentTarget.currency || 'KWD').toUpperCase();
       const amountInKwd =
         enteredCur === 'KWD'
@@ -5229,112 +5228,127 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : enteredCur === 'EGP' && egpToKwd && egpToKwd > 0
             ? Number((parsedAmount * egpToKwd).toFixed(3))
             : parsedAmount;
-      const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const totalPlanned = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
-      const sourceIds = new Set<string>();
-      const updates = new Map<
-        string,
-        Array<{
-          occKey: string;
-          amount: string;
-          accountId?: string;
-          toAccountId?: string;
-          ledgerEntryId?: string;
-          lockedKwdAmount?: string;
-          lockedFxRate?: number;
-        }>
-      >();
-
-      eligible.forEach((item, idx) => {
-        const sourceId = sourceIdForItem(item);
-        const occKey = occurrenceKeyForItem(item, month);
-        sourceIds.add(sourceId);
-        sourceIds.add(item.id);
-        const itemPlanned = effectiveRowAmount(item);
-        const allocatedKwd =
-          eligible.length === 1
-            ? amountInKwd
-            : idx === eligible.length - 1
-              ? Math.max(
-                  0,
-                  amountInKwd -
-                    eligible
-                      .slice(0, -1)
-                      .reduce(
-                        (s, other) =>
-                          s +
-                          (totalPlanned > 0
-                            ? Number(((effectiveRowAmount(other) / totalPlanned) * amountInKwd).toFixed(3))
-                            : 0),
-                        0,
-                      ),
-                )
-              : totalPlanned > 0
-                ? Number(((itemPlanned / totalPlanned) * amountInKwd).toFixed(3))
-                : 0;
-        const list = updates.get(sourceId) ?? [];
-        list.push({
-          occKey,
-          amount: toStorageAmount(item, allocatedKwd),
-          accountId: fromAccount?.id,
-          toAccountId: mode === 'transfer' ? toAccount?.id : undefined,
-          ledgerEntryId: postedEntry?.id,
-          ...(item.originalCurrency === 'USD' && usdToKwd
-            ? { lockedKwdAmount: allocatedKwd.toFixed(3), lockedFxRate: usdToKwd }
-            : {}),
-        });
-        updates.set(sourceId, list);
-      });
-
-      const applyOccurrence = (row: RecordItem): RecordItem => {
-        const specs = updates.get(row.id);
-        if (!specs?.length) return row;
-        const occurrences = { ...(row.occurrences || {}) };
-        for (const spec of specs) {
-          occurrences[spec.occKey] = {
-            status: doneStatus,
-            actualAmount: spec.amount,
-            paidDate: date,
-            ...(spec.accountId ? { accountId: spec.accountId } : {}),
-            ...(spec.toAccountId ? { toAccountId: spec.toAccountId } : {}),
-            ...(spec.ledgerEntryId ? { ledgerEntryId: spec.ledgerEntryId } : {}),
-            ...(spec.lockedKwdAmount ? { lockedKwdAmount: spec.lockedKwdAmount, lockedFxRate: spec.lockedFxRate } : {}),
-          };
-        }
-        return { ...row, occurrences };
-      };
+      const useSingleTransferEntry = mode === 'transfer' && Boolean(fromAccount && toAccount);
 
       setAll(prev => {
-        const salaryRows = (prev.salary || []).map(applyOccurrence);
-        const existingIds = new Set(salaryRows.map(row => row.id));
+        let working: WorkspacePaymentSlice = {
+          money: (prev.money ?? []) as unknown as FinanceRecord[],
+          commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
+          installments: (prev.installments ?? []) as unknown as FinanceRecord[],
+          salary: (prev.salary ?? []) as unknown as FinanceRecord[],
+          wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
+        };
+        const existingSalaryIds = new Set(working.salary.map(row => row.id));
         const eosAnchors = eligible
-          .filter(item => item.sourceSalaryId === 'eos-profile' && !existingIds.has(item.id))
-          .map(item => applyOccurrence(item));
-        const cleanedMoney = (prev.money || []).filter(entry => {
-          if (postedEntry && entry.id === postedEntry.id) return false;
-          if (
-            entry.sourceSalaryId &&
-            sourceIds.has(entry.sourceSalaryId) &&
-            (entry.sourceSalaryMonth ? entry.sourceSalaryMonth === month : (entry.date || '').slice(0, 7) === month)
-          ) {
-            return false;
+          .filter(item => item.sourceSalaryId === 'eos-profile' && !existingSalaryIds.has(item.id))
+          .map(item => item as unknown as FinanceRecord);
+        if (eosAnchors.length) {
+          working = { ...working, salary: [...working.salary, ...eosAnchors] };
+        }
+        const allRemovedIds = new Set<string>();
+
+        eligible.forEach((item, idx) => {
+          const itemPlanned = effectiveRowAmount(item);
+          const allocatedKwd =
+            eligible.length === 1
+              ? amountInKwd
+              : idx === eligible.length - 1
+                ? Math.max(
+                    0,
+                    amountInKwd -
+                      eligible
+                        .slice(0, -1)
+                        .reduce(
+                          (s, other) =>
+                            s +
+                            (totalPlanned > 0
+                              ? Number(((effectiveRowAmount(other) / totalPlanned) * amountInKwd).toFixed(3))
+                              : 0),
+                          0,
+                        ),
+                  )
+                : totalPlanned > 0
+                  ? Number(((itemPlanned / totalPlanned) * amountInKwd).toFixed(3))
+                  : 0;
+          const allocatedInEnteredCur =
+            eligible.length === 1
+              ? parsedAmount
+              : totalPlanned > 0
+                ? Number(((itemPlanned / totalPlanned) * parsedAmount).toFixed(enteredCur === 'EGP' ? 0 : 3))
+                : 0;
+          const instCurAmount = parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
+          const attachBankToThisItem = !useSingleTransferEntry || idx === 0;
+          const res = applySalaryPlannerPayment(working, {
+            sourceRecord: item as unknown as FinanceRecord,
+            month,
+            actualAmount: useSingleTransferEntry && idx === 0 ? parsedAmount : allocatedInEnteredCur,
+            installmentCurrencyAmount: instCurAmount > 0 ? instCurAmount : allocatedInEnteredCur,
+            date,
+            fromAccount: attachBankToThisItem ? (fromAccount ?? null) : null,
+            toAccount: attachBankToThisItem && mode === 'transfer' ? (toAccount ?? null) : null,
+            convertedAmount: attachBankToThisItem && isCrossCurrencyTransfer ? parsedConverted : null,
+            isTransfer: attachBankToThisItem && mode === 'transfer',
+            salaryDay,
+            rtl,
+          });
+          working = res.nextWorkspace;
+          res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+
+          // Preserve USD FX lock metadata & dp:/charge: occurrence keys when applicable
+          const occKey = occurrenceKeyForItem(item, month);
+          if (item.originalCurrency === 'USD' && usdToKwd) {
+            const patchUsd = (rows: FinanceRecord[]) => rows.map(row => {
+              if (row.id !== item.id) return row;
+              const prevOcc = row.occurrences?.[month];
+              if (!prevOcc) return row;
+              return {
+                ...row,
+                occurrences: {
+                  ...(row.occurrences ?? {}),
+                  [month]: { ...prevOcc, lockedKwdAmount: allocatedKwd.toFixed(3), lockedFxRate: usdToKwd },
+                },
+              };
+            });
+            working = { ...working, salary: patchUsd(working.salary), commitments: patchUsd(working.commitments) };
           }
-          return true;
+          if (occKey !== month) {
+            const sid = sourceIdForItem(item);
+            working = {
+              ...working,
+              installments: working.installments.map(row => {
+                if (row.id !== sid && row.scheduleId !== sid) return row;
+                return {
+                  ...row,
+                  occurrences: {
+                    ...(row.occurrences ?? {}),
+                    [occKey]: {
+                      status: targetType === 'income' ? 'received' : 'paid',
+                      actualAmount: toStorageAmount(item, allocatedKwd),
+                      paidDate: date,
+                      ...(fromAccount?.id ? { accountId: fromAccount.id } : {}),
+                      ...(res.ledgerEntryId ? { ledgerEntryId: res.ledgerEntryId } : {}),
+                    },
+                  },
+                };
+              }),
+            };
+          }
         });
-        const nextMoney = postedEntry
-          ? [...cleanedMoney, { ...postedEntry, details: postedEntry.details || '', related: postedEntry.related || postedEntry.title } as RecordItem]
-          : cleanedMoney;
+
+        if (allRemovedIds.size) recordDeletedIds([...allRemovedIds]);
         return {
           ...prev,
-          salary: [...salaryRows, ...eosAnchors],
-          commitments: (prev.commitments || []).map(applyOccurrence),
-          installments: (prev.installments || []).map(applyOccurrence),
-          money: nextMoney,
+          salary: working.salary as unknown as RecordItem[],
+          commitments: working.commitments as unknown as RecordItem[],
+          installments: working.installments as unknown as RecordItem[],
+          wealth: working.wealth as unknown as RecordItem[],
+          money: working.money as unknown as RecordItem[],
         };
       });
 
       setSalaryPaymentTarget(null);
-      if (postedEntry && fromAccount) {
+      if (fromAccount && (mode !== 'transfer' || Boolean(toAccount))) {
         if (mode === 'transfer' && toAccount) {
           setNotice(
             text(
@@ -5357,8 +5371,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           setNotice(
             text(
               c(
-                `تم تسجيل السداد وتثبيت حركة المصروف داخل «${fromAccount.title}».`,
-                `Payment confirmed and expense posted inside "${fromAccount.title}".`,
+                `تم تسجيل السداد وتثبيت حركة المصروف داخل «${fromAccount.title}» ومزامنة الجداول المرتبطة.`,
+                `Payment confirmed, expense posted inside "${fromAccount.title}", and linked tables synced.`,
               ),
             ),
           );
@@ -5367,8 +5381,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         setNotice(
           text(
             c(
-              'تم تحديث حالة البند في جدول الرواتب.',
-              'Salary planner item status updated.',
+              'تم تحديث حالة البند ومزامنة الجداول المرتبطة.',
+              'Item status updated and linked tables synced.',
             ),
           ),
         );
@@ -5397,43 +5411,60 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           : item.plannerType === 'commitment' && item.kind !== 'expense'
       );
       if (!eligible.length) return;
-      const doneStatus = targetType === 'income' ? 'received' : 'paid';
       const totalPlanned = sumMoneyValues(eligible.map(item => item.amount || 0));
-      const updates = new Map<string, Array<{ occKey: string; amount: string }>>();
-      eligible.forEach((item, idx) => {
-        const sourceId = sourceIdForItem(item);
-        const occKey = occurrenceKeyForItem(item, month);
-        const itemPlanned = parseFlexibleNumber(item.amount || 0);
-        const allocatedKwd = eligible.length === 1
-          ? parsed
-          : idx === eligible.length - 1
-            ? Math.max(0, parsed - eligible.slice(0, -1).reduce((s, other) => s + (totalPlanned > 0 ? Number(((parseFlexibleNumber(other.amount || 0) / totalPlanned) * parsed).toFixed(3)) : 0), 0))
-            : (totalPlanned > 0 ? Number(((itemPlanned / totalPlanned) * parsed).toFixed(3)) : 0);
-        const list = updates.get(sourceId) ?? [];
-        list.push({ occKey, amount: toStorageAmount(item, allocatedKwd) });
-        updates.set(sourceId, list);
+      setAll(prev => {
+        let working: WorkspacePaymentSlice = {
+          money: (prev.money ?? []) as unknown as FinanceRecord[],
+          commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
+          installments: (prev.installments ?? []) as unknown as FinanceRecord[],
+          salary: (prev.salary ?? []) as unknown as FinanceRecord[],
+          wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
+        };
+        const allRemovedIds = new Set<string>();
+        eligible.forEach((item, idx) => {
+          if (parsed <= 0.0005) {
+            const res = reverseSalaryPlannerPayment(working, {
+              sourceRecord: item as unknown as FinanceRecord,
+              month,
+              salaryDay,
+            });
+            working = res.nextWorkspace;
+            res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+            return;
+          }
+          const itemPlanned = parseFlexibleNumber(item.amount || 0);
+          const allocatedKwd = eligible.length === 1
+            ? parsed
+            : idx === eligible.length - 1
+              ? Math.max(0, parsed - eligible.slice(0, -1).reduce((s, other) => s + (totalPlanned > 0 ? Number(((parseFlexibleNumber(other.amount || 0) / totalPlanned) * parsed).toFixed(3)) : 0), 0))
+              : (totalPlanned > 0 ? Number(((itemPlanned / totalPlanned) * parsed).toFixed(3)) : 0);
+          const existingAccount = item.accountId
+            ? bankAccountOptions.find(acc => acc.id === item.accountId) ?? null
+            : null;
+          const storageAmt = parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
+          const res = applySalaryPlannerPayment(working, {
+            sourceRecord: item as unknown as FinanceRecord,
+            month,
+            actualAmount: allocatedKwd,
+            installmentCurrencyAmount: storageAmt > 0 ? storageAmt : allocatedKwd,
+            date: item.paidDate || today(),
+            fromAccount: existingAccount,
+            salaryDay,
+            rtl,
+          });
+          working = res.nextWorkspace;
+          res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+        });
+        if (allRemovedIds.size) recordDeletedIds([...allRemovedIds]);
+        return {
+          ...prev,
+          salary: working.salary as unknown as RecordItem[],
+          commitments: working.commitments as unknown as RecordItem[],
+          installments: working.installments as unknown as RecordItem[],
+          wealth: working.wealth as unknown as RecordItem[],
+          money: working.money as unknown as RecordItem[],
+        };
       });
-      const applyOccurrence = (row: RecordItem): RecordItem => {
-        const specs = updates.get(row.id);
-        if (!specs?.length) return row;
-        const occurrences = { ...(row.occurrences || {}) };
-        for (const spec of specs) {
-          occurrences[spec.occKey] = {
-            ...(occurrences[spec.occKey] || {}),
-            status: doneStatus,
-            actualAmount: spec.amount,
-            ...(row.currency === 'USD' && usdToKwd ? { lockedKwdAmount: (parseFlexibleNumber(spec.amount) * usdToKwd).toFixed(3), lockedFxRate: usdToKwd } : {}),
-            paidDate: occurrences[spec.occKey]?.paidDate || today(),
-          };
-        }
-        return { ...row, occurrences };
-      };
-      setAll(prev => ({
-        ...prev,
-        salary: (prev.salary || []).map(applyOccurrence),
-        commitments: (prev.commitments || []).map(applyOccurrence),
-        installments: (prev.installments || []).map(applyOccurrence),
-      }));
       setEditingVarianceKey(null);
       setVarianceActualDraft('');
       setNotice('');
@@ -6925,32 +6956,21 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     {section === 'commitments' ? (() => {
       const currentMonth = today().slice(0, 7);
       const allOccurrences = commitmentGroups.flatMap(g => g.occurrences);
-      const thisMonthByCurrency = allOccurrences
-        .filter(item => (item.date || '').slice(0, 7) === currentMonth)
-        .reduce((acc, item) => {
-          const cur = item.record.currency || 'KWD';
-          const amt = parseFlexibleNumber(item.amount || 0);
-          if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
-          return acc;
-        }, {} as Record<string, number>);
-      const futureUnpaidByCurrency = allOccurrences
-        .filter(item => item.status !== 'paid' && (!item.date || item.date.slice(0, 7) > currentMonth))
-        .reduce((acc, item) => {
-          const cur = item.record.currency || 'KWD';
-          const amt = parseFlexibleNumber(item.amount || 0);
-          if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
-          return acc;
-        }, {} as Record<string, number>);
+      const summaryTotals = computeCommitmentSummaryTotals(
+        allOccurrences.map(item => ({
+          currency: item.record.currency || 'KWD',
+          amount: parseFlexibleNumber(item.amount || 0),
+          remainingAmount: typeof item.remainingAmount === 'number' ? item.remainingAmount : parseFlexibleNumber(item.amount || 0),
+          status: item.status,
+          month: (item.date || '').slice(0, 7),
+        })),
+        currentMonth,
+      );
+      const thisMonthByCurrency = summaryTotals.thisMonthByCurrency;
+      const futureUnpaidByCurrency = summaryTotals.futureUnpaidByCurrency;
       const fallbackUnpaidByCurrency = Object.keys(futureUnpaidByCurrency).length
         ? futureUnpaidByCurrency
-        : allOccurrences
-            .filter(item => item.status !== 'paid')
-            .reduce((acc, item) => {
-              const cur = item.record.currency || 'KWD';
-              const amt = parseFlexibleNumber(item.amount || 0);
-              if (amt > 0) acc[cur] = (acc[cur] ?? 0) + amt;
-              return acc;
-            }, {} as Record<string, number>);
+        : summaryTotals.totalUnpaidByCurrency;
       const fmtBannerTotal = (map: Record<string, number>) => {
         const entries = Object.entries(map).filter(([, val]) => val > 0.0001);
         if (!entries.length) return '0 KWD';
@@ -7609,25 +7629,31 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       let unitRunningRemaining = isPropertyAsset
         ? displayUnitVal
         : sortedLinkedRows.reduce((s, r) => s + computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, share).ownerAmount, 0);
+      const completionState = computePropertyCompletionState(propertyFinancials);
       const computedRows = rawLedgerRows.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).map((row, index) => {
         const isSynthetic = row.kind === 'down' || row.kind === 'property-charge' || row.kind === 'maintenance';
-        const ownerAmounts = isSynthetic
+        const ownerState = isSynthetic
           ? null
-          : computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share);
-        const fullAmount = ownerAmounts ? ownerAmounts.fullAmount : parseFlexibleNumber(row.amount);
-        const amount = ownerAmounts ? ownerAmounts.ownerAmount : Math.round(fullAmount * share * 1000) / 1000;
+          : computeInstallmentPaymentState(row as unknown as FinanceRecord, share, todayIso, workspaceSalaryDay);
+        const fullAmount = ownerState ? ownerState.fullAmount : parseFlexibleNumber(row.amount);
+        const amount = ownerState ? ownerState.ownerAmount : Math.round(fullAmount * share * 1000) / 1000;
+        const ownerPaid = ownerState ? ownerState.ownerPaid : (row.status === 'paid' ? amount : 0);
+        const ownerRemaining = ownerState ? ownerState.ownerRemaining : (row.status === 'paid' ? 0 : amount);
+        const partnerRemaining = ownerState ? ownerState.partnerRemaining : 0;
         const isMaintenance = row.kind === 'maintenance' || row.kind === 'maintenance-row';
         const isExtraCharge = row.kind === 'property-charge';
-        const isPaid = ownerAmounts ? ownerAmounts.isOwnerPaid : row.status === 'paid';
-        const isOverdue = !isPaid && Boolean(row.date) && row.date < todayIso;
+        const isPaid = ownerState ? ownerState.isOwnerPaid : row.status === 'paid';
+        const isFullyPaid = ownerState ? ownerState.isFullyPaid : isPaid;
+        const isPartial = ownerState ? ownerState.isOwnerPartial : false;
+        const isOverdue = !isPaid && !isPartial && Boolean(row.date) && row.date < todayIso;
         let remainingAfter: number;
         if (isPropertyAsset && (isMaintenance || isExtraCharge)) {
-          remainingAfter = isPaid ? 0 : amount;
+          remainingAfter = isPaid ? 0 : ownerRemaining;
         } else {
           unitRunningRemaining = Math.max(0, Math.round((unitRunningRemaining - amount) * 1000) / 1000);
           remainingAfter = unitRunningRemaining;
         }
-        return { row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance, isExtraCharge };
+        return { row, index, amount, fullAmount, ownerPaid, ownerRemaining, partnerRemaining, remainingAfter, isPaid, isFullyPaid, isPartial, isOverdue, isMaintenance, isExtraCharge };
       });
       const paidRowsCount = computedRows.filter(item => item.isPaid).length;
       const unpaidRowsCount = computedRows.length - paidRowsCount;
@@ -7635,7 +7661,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ledgerFilter === 'all' ? true : ledgerFilter === 'paid' ? item.isPaid : !item.isPaid
       );
       const displayedAmountTotal = filteredRows.reduce((sum, item) => sum + item.amount, 0);
-      const closingRemaining = filteredRows.reduce((sum, item) => sum + (item.isPaid ? 0 : item.amount), 0);
+      const closingRemaining = filteredRows.reduce((sum, item) => sum + (item.isPaid ? 0 : item.ownerRemaining), 0);
+      const isWholePropertySettled = completionState.isPropertyFullyPaid;
 
       const handleExportAssetPdf = () => void createAndShareTablePdf({
         title: asset.title,
@@ -7933,7 +7960,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRows.length ? filteredRows.map(({ row, index, amount, fullAmount, remainingAfter, isPaid, isOverdue, isMaintenance }) => {
+                  {filteredRows.length ? filteredRows.map(({ row, index, amount, fullAmount, ownerPaid, ownerRemaining, partnerRemaining, remainingAfter, isPaid, isFullyPaid, isPartial, isOverdue, isMaintenance }) => {
                     const rowKind = row.kind;
                     const typeLabel = rowKind === 'down'
                       ? text(c('مقدم','Down'))
@@ -7946,7 +7973,15 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
                       row.paidDate || (isPaid ? row.date : ''),
                     ].filter(Boolean);
-                    const paymentNote = isPaid ? paymentDetailParts.join(' - ') : '';
+                    const partialNote = isPartial
+                      ? text(c(`مدفوع ${fmtCompact(ownerPaid)} · متبقي ${fmtCompact(ownerRemaining)}`, `Paid ${fmtCompact(ownerPaid)} · Rem. ${fmtCompact(ownerRemaining)}`))
+                      : '';
+                    const partnerDueNote = isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
+                      ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
+                      : '';
+                    const paymentNote = isPartial
+                      ? partialNote
+                      : [isPaid ? paymentDetailParts.join(' - ') : '', partnerDueNote].filter(Boolean).join(' · ');
                     const handleEditRow = () => {
                       if (rowKind === 'installment' || rowKind === 'maintenance-row') setEditingLinkedInstallment(row);
                       else if (linkedGroup) openEditSchedule(linkedGroup);
@@ -7974,11 +8009,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           <div className="sch-stat-stack">
                             {rowKind === 'maintenance' || rowKind === 'down' || rowKind === 'property-charge' ? (
                               <button type="button" className={'sch-status-pill ' + (isPaid ? 'is-paid' : 'is-unpaid')} onClick={() => linkedGroup ? openEditSchedule(linkedGroup) : openEdit(asset)}>
-                                {isPaid ? text(c('مدفوع ✓','Paid ✓')) : text(c('غير مدفوع','Unpaid'))}
+                                {isPaid ? text(c('تم الدفع ✓','Paid ✓')) : text(c('مستحق','Due'))}
                               </button>
                             ) : (
                               <button type="button" className={'sch-status-pill ' + (isPaid ? 'is-paid' : isOverdue ? 'is-overdue' : 'is-unpaid')} onClick={() => togglePaid(row.id)}>
-                                {isPaid ? text(c('مدفوع ✓','Paid ✓')) : isOverdue ? text(c('متأخر','Overdue')) : text(c('غير مدفوع','Unpaid'))}
+                                {isPaid ? text(c(isSharedAsset && !isFullyPaid ? 'تم الدفع (حصتك) ✓' : 'تم الدفع ✓', isSharedAsset && !isFullyPaid ? 'Paid (your share) ✓' : 'Paid ✓')) : isPartial ? text(c('مدفوع جزئياً','Partial')) : isOverdue ? text(c('متأخر','Overdue')) : text(c('مستحق','Due'))}
                               </button>
                             )}
                             {isOverdue && rowKind !== 'maintenance' && rowKind !== 'down' && rowKind !== 'property-charge' && (
@@ -7998,7 +8033,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                           {isMaintenance ? (
                             isPaid
                               ? <span className="sch-settled">{text(c('مسددة','Settled'))}</span>
-                              : <div className="sch-maint-rem-stack"><strong>{fmtCompact(amount)}</strong><small className="sch-maint-rem-sub">{text(c('وديعة صيانة','Maintenance'))}</small></div>
+                              : <div className="sch-maint-rem-stack"><strong>{fmtCompact(ownerRemaining)}</strong><small className="sch-maint-rem-sub">{text(c('وديعة صيانة','Maintenance'))}</small></div>
                           ) : remainingAfter > 0
                             ? <strong>{fmtCompact(remainingAfter)}</strong>
                             : <span className="sch-settled">{text(c('مكتمل','Settled'))}</span>}
@@ -8020,7 +8055,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       <td colSpan={2} className="sch-foot-label">{text(c(`الإجمالي (${filteredRows.length})`,`Total (${filteredRows.length})`))}</td>
                       <td className="sch-td-amt"><strong>{fmtCompact(displayedAmountTotal)}</strong></td>
                       <td className="sch-foot-meta">{text(c(`${paidRowsCount} مدفوع · ${unpaidRowsCount} متبقي`,`${paidRowsCount} paid · ${unpaidRowsCount} unpaid`))}</td>
-                      <td className="sch-td-rem">{closingRemaining > 0 ? <strong>{fmtCompact(closingRemaining)}</strong> : <span className="sch-settled">{text(c('مكتمل','Settled'))}</span>}</td>
+                      <td className="sch-td-rem">{closingRemaining > 0 ? <strong>{fmtCompact(closingRemaining)}</strong> : isSharedAsset && !isWholePropertySettled ? <span className="sch-settled">{text(c('حصتك مكتملة','Your share settled'))}</span> : <span className="sch-settled">{text(c('مكتمل','Settled'))}</span>}</td>
                     </tr>
                   </tfoot>
                 )}
@@ -8182,7 +8217,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const isSharedGroup = group.ownerShare < 0.9999;
             const completedRows = group.ownerCompletedCount;
             const pct = totalRows > 0 ? Math.min(100, Math.round((completedRows / totalRows) * 100)) : 0;
-            const isAllCompleted = totalRows > 0 && completedRows >= totalRows;
+            const isOwnerCompleted = totalRows > 0 && completedRows >= totalRows;
+            const isAllCompleted = isSharedGroup
+              ? isOwnerCompleted && group.partnerRemainingAmount <= 0.0005
+              : isOwnerCompleted;
             const sortedDates = group.rows.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
             const nextDue = sortedDates.find(r => !computeInstallmentOwnerAmounts(r as unknown as FinanceRecord, group.ownerShare).isOwnerPaid);
             const keyDate = nextDue?.date || sortedDates[sortedDates.length - 1]?.date || group.head.date;
@@ -8210,7 +8248,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                         {group.head.isDemo && <span className="aw-demo-tag">{text(c('تجريبي','DEMO'))}</span>}
                       </div>
                       <span className="ins-card-sub">
-                        {isAllCompleted
+                        {isOwnerCompleted
                           ? text(c(`${completedRows} من ${totalRows} مكتملة`,`${completedRows} of ${totalRows} completed`))
                           : `${totalRows} ${text(c('أقساط/شهر','installments/mo'))}`}
                       </span>
@@ -8227,9 +8265,13 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
 
                 <div className="ins-card-bottom">
                   <div className="ins-card-meta-col">
-                    {isAllCompleted ? (
+                    {isOwnerCompleted ? (
                       <div className="ins-completed-row">
-                        <span className="ins-pill-done">{text(c('مكتملة','Completed'))}</span>
+                        <span className="ins-pill-done">
+                          {isAllCompleted
+                            ? text(c('مكتملة','Completed'))
+                            : text(c('حصتك مكتملة · متبقي على الشريك','Your share paid · partner due'))}
+                        </span>
                         {keyDate && <span className="ins-card-date">{keyDate}</span>}
                       </div>
                     ) : (
@@ -8439,13 +8481,19 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
                       : item.record.recurrence === 'monthly'
                         ? text(c('تكرار شهري','Monthly'))
                         : `${text(c('دفعة','Due'))} #${occIdx + 1}`;
+                  const partialSummary = item.status === 'partial' && typeof item.paidAmount === 'number' && typeof item.remainingAmount === 'number'
+                    ? ` · ${text(c(`مدفوع ${currencyFormat(String(item.paidAmount), item.record.currency, language)} · متبقي ${currencyFormat(String(item.remainingAmount), item.record.currency, language)}`, `Paid ${currencyFormat(String(item.paidAmount), item.record.currency, language)} · Rem. ${currencyFormat(String(item.remainingAmount), item.record.currency, language)}`))}`
+                    : '';
                   return <div key={item.id}>
                     <span>
                       <strong>{formatShortDate(item.date)}</strong>
-                      <small>{occLabel}</small>
+                      <small>{occLabel}{partialSummary}</small>
                     </span>
                     <div className="aw-commitment-occ-right">
-                      <span className={'aw-status ' + item.status}>{text(c(item.status === 'paid' ? 'مدفوع' : item.status === 'overdue' ? 'متأخر' : 'مستحق', item.status === 'paid' ? 'Paid' : item.status === 'overdue' ? 'Overdue' : 'Due'))}</span>
+                      <span className={'aw-status ' + item.status}>{text(c(
+                        item.status === 'paid' ? 'تم الدفع' : item.status === 'partial' ? 'مدفوع جزئياً' : item.status === 'overdue' ? 'متأخر' : 'مستحق',
+                        item.status === 'paid' ? 'Paid' : item.status === 'partial' ? 'Partial' : item.status === 'overdue' ? 'Overdue' : 'Due'
+                      ))}</span>
                       <strong>{currencyFormat(item.amount, item.record.currency, language)}</strong>
                     </div>
                   </div>;

@@ -664,20 +664,69 @@ export function HouseholdExpensesTracker({
       return;
     }
 
+    const existing = editingId ? store.items.find((i) => i.id === editingId) : undefined;
+    const roundedAmount = Math.round(amount * 1000) / 1000;
+    const itemDate = draftDate || `${month}-01`;
+    const needsBankPosting =
+      draftStatus === 'paid' && (!existing?.ledgerEntryId || !existing?.accountId) && bankAccounts.length > 0 && Boolean(onPostBankExpense);
+    const shouldRemoveExistingBank = Boolean(existing && existing.status === 'paid' && draftStatus === 'planned');
+    const shouldUpdateExistingBank = Boolean(existing && draftStatus === 'paid' && !needsBankPosting && existing.accountId && onPostBankExpense);
+
+    let nextAccountId = draftStatus === 'paid' && !needsBankPosting ? existing?.accountId : undefined;
+    let nextAccountName = draftStatus === 'paid' && !needsBankPosting ? existing?.accountName : undefined;
+    let nextLedgerEntryId = draftStatus === 'paid' && !needsBankPosting ? existing?.ledgerEntryId : undefined;
+
+    const recordId = editingId || `hh-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`;
+
+    if (shouldRemoveExistingBank && onRemoveBankExpense && existing) {
+      onRemoveBankExpense({
+        ledgerEntryId: existing.ledgerEntryId,
+        sourceHouseholdItemId: existing.id,
+      });
+    } else if (shouldUpdateExistingBank && existing?.accountId && onPostBankExpense) {
+      const linkedAccount = bankAccounts.find((acc) => acc.id === existing.accountId);
+      if (linkedAccount) {
+        const itemCur = activeCurrency.toUpperCase();
+        const accCur = (linkedAccount.currency || itemCur).toUpperCase();
+        let debitInAcc = roundedAmount;
+        if (accCur !== itemCur && egpToKwd && egpToKwd > 0) {
+          if (itemCur === 'EGP' && accCur === 'KWD') debitInAcc = Number((roundedAmount * egpToKwd).toFixed(3));
+          else if (itemCur === 'KWD' && accCur === 'EGP') debitInAcc = Math.round(roundedAmount / egpToKwd);
+        }
+        const catDef = allCategories.find((cat) => cat.id === draftCategory);
+        const updatedEntry = buildHouseholdExpenseLedgerEntry({
+          itemId: recordId,
+          month,
+          title: name,
+          categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف البيت', 'Household expenses'),
+          merchant: draftMerchant.trim(),
+          amountInAccountCurrency: debitInAcc,
+          date: itemDate,
+          account: linkedAccount,
+          rtl,
+        });
+        nextAccountId = linkedAccount.id;
+        nextAccountName = linkedAccount.title;
+        nextLedgerEntryId = updatedEntry.id;
+        onPostBankExpense(updatedEntry);
+      }
+    }
+
     const record: HouseholdExpenseItem = {
-      id: editingId || `hh-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`,
+      id: recordId,
       month,
       name,
       category: draftCategory,
       quantity: qty,
-      unitPrice: Math.round((amount / qty) * 1000) / 1000,
-      amount: Math.round(amount * 1000) / 1000,
+      unitPrice: Math.round((roundedAmount / qty) * 1000) / 1000,
+      amount: roundedAmount,
       currency: activeCurrency,
-      date: draftDate || `${month}-01`,
+      date: itemDate,
       merchant: draftMerchant.trim(),
-      status: draftStatus,
-      source: editingId ? store.items.find((i) => i.id === editingId)?.source || 'manual' : 'manual',
+      status: needsBankPosting ? 'planned' : draftStatus,
+      source: existing?.source || 'manual',
       notes: draftNotes.trim(),
+      ...(nextAccountId ? { accountId: nextAccountId, accountName: nextAccountName, ledgerEntryId: nextLedgerEntryId } : {}),
       updatedAt: new Date().toISOString(),
     };
 
@@ -689,6 +738,31 @@ export function HouseholdExpensesTracker({
     }));
 
     setModalOpen(false);
+    if (needsBankPosting) {
+      const defaultAccount = pickDefaultBankAccount(bankAccounts, {
+        preferredCurrency: record.currency || 'KWD',
+        preferredCountry: (record.currency || 'KWD').toUpperCase() === 'EGP' ? 'EG' : 'KW',
+      });
+      const itemCur = (record.currency || 'KWD').toUpperCase();
+      const accCur = (defaultAccount?.currency || itemCur).toUpperCase();
+      const autoConverted =
+        defaultAccount && accCur !== itemCur && egpToKwd && egpToKwd > 0
+          ? itemCur === 'EGP' && accCur === 'KWD'
+            ? (record.amount * egpToKwd).toFixed(3)
+            : itemCur === 'KWD' && accCur === 'EGP'
+              ? String(Math.round(record.amount / egpToKwd))
+              : ''
+          : '';
+      setPaymentTarget({
+        item: record,
+        amount: String(record.amount),
+        accountId: defaultAccount?.id ?? '',
+        convertedDebitAmount: autoConverted,
+        paidDate: itemDate || todayIso(),
+      });
+      setNotice(t('تم حفظ البند. أكّد حساب الخصم لتسجيل السداد في البنك.', 'Item saved. Confirm the debit account to post the payment to the bank.'));
+      return;
+    }
     setNotice(editingId ? t('تم تحديث البند بنجاح.', 'Item updated.') : t('تمت إضافة البند إلى مصاريف البيت.', 'Item added to household expenses.'));
   };
 
