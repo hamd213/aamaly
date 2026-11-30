@@ -215,6 +215,7 @@ export function buildSalaryTableLedgerEntry(params: {
  */
 export function buildEgyptExpenseLedgerEntry(params: {
   itemId: string;
+  paymentId?: string;
   month: string;
   title: string;
   categoryLabel: string;
@@ -229,7 +230,7 @@ export function buildEgyptExpenseLedgerEntry(params: {
   const amountVal = cur === 'EGP' ? params.amountEgp : params.debitAmountInAccountCurrency;
   const recipientSuffix = params.recipient?.trim() ? ` · ${params.recipient.trim()}` : '';
   return {
-    id: `egypt-expense-${params.itemId}-${params.month}`,
+    id: params.paymentId ? `egypt-expense-${params.itemId}-${params.month}-${params.paymentId}` : `egypt-expense-${params.itemId}-${params.month}`,
     sourceEgyptItemId: params.itemId,
     sourceEgyptMonth: params.month,
     title: params.title,
