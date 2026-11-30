@@ -669,6 +669,10 @@ export function HouseholdExpensesTracker({
 
     const existing = editingId ? store.items.find((i) => i.id === editingId) : undefined;
     const roundedAmount = Math.round(amount * 1000) / 1000;
+    if (existing && householdPaidTotal(existing) > roundedAmount + 0.0005) {
+      setNotice(t('لا يمكن تخفيض إجمالي البند إلى أقل من المبلغ الذي تم سداده بالفعل.', 'The total cannot be reduced below the amount already paid.'));
+      return;
+    }
     const itemDate = draftDate || `${month}-01`;
     const needsBankPosting =
       draftStatus === 'paid' && (!existing?.ledgerEntryId || !existing?.accountId) && bankAccounts.length > 0 && Boolean(onPostBankExpense);
