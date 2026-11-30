@@ -8588,71 +8588,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             const last4 = (record.accountNumber || '').replace(/\D/g, '').slice(-4) || (isCash ? record.currency : '••••');
 
             return (
-              <article
-                key={record.id}
-                role="listitem"
-                className={`fc-card ${toneClass}${isSelected ? ' is-selected' : ''}`}
-                onClick={() => setSelectedAccountId(record.id)}
-              >
-                <LuxuryCardWaveArt idPrefix={`acc-${record.id}`} />
-                <div className="fc-card-inner">
-                  <div className="fc-card-top">
-                    <h2 className="fc-card-title">{record.title}</h2>
-                    <span className="fc-card-type">{[typeText, countryLabel].filter(Boolean).join(' · ')}</span>
-                  </div>
-
-                  <div className="fc-card-chip-row">
-                    <EmvChipSvg idPrefix={`acc-${record.id}`} />
-                    <span className="fc-card-currency-code">{record.currency}</span>
-                  </div>
-
-                  <div className="fc-card-digits" dir="ltr">
-                    <span className="fc-digits-last4">{last4}</span>
-                    <span className="fc-digits-dots" aria-hidden="true">•••• &nbsp; •••• &nbsp; ••••</span>
-                  </div>
-
-                  <div className="fc-metrics-grid">
-                    <div className="fc-metric-box is-emphasis">
-                      <span>{text(c('الرصيد المتاح','Available balance'))}</span>
-                      <strong dir="ltr">{formatCardMoney(stats.current, record.currency)}</strong>
-                    </div>
-                    <div className="fc-metric-box">
-                      <span>{text(c('الرصيد الافتتاحي','Opening balance'))}</span>
-                      <strong dir="ltr">{formatCardMoney(stats.opening, record.currency)}</strong>
-                    </div>
-                    <div className="fc-metric-box">
-                      <span>{text(c('إجمالي الإيداعات','Total inflows'))}</span>
-                      <strong dir="ltr">{formatCardMoney(stats.inflow, record.currency)}</strong>
-                    </div>
-                    <div className="fc-metric-box">
-                      <span>{text(c('إجمالي المصروفات','Total outflows'))}</span>
-                      <strong dir="ltr">{formatCardMoney(stats.outflow, record.currency)}</strong>
-                    </div>
-                  </div>
-
-                  <div className="fc-card-footer">
-                    <p className="fc-card-meta-line">
-                      {statusText} · {stats.movements.length} {text(c('حركة مرتبطة','linked moves'))}{record.date ? ` · ${record.date}` : ''}
-                    </p>
-                    <div className="fc-card-footer-actions">
-                      <button
-                        type="button"
-                        className={'fc-select-btn' + (isSelected ? ' is-selected' : '')}
-                        onClick={e => { e.stopPropagation(); setSelectedAccountId(record.id); }}
-                      >
-                        {isSelected ? text(c('محدد للتفاصيل','Selected')) : text(c('عرض التفاصيل','View details'))}
-                      </button>
-                      <div className="fc-card-mini-tools" onClick={e => e.stopPropagation()}>
-                        <button type="button" className="fc-mini-icon-btn" aria-label={text(c('تعديل الحساب','Edit account'))} title={text(c('تعديل','Edit'))} onClick={() => openEdit(record)}>
-                          <Pencil size={14} />
-                        </button>
-                        <button type="button" className="fc-mini-icon-btn is-danger" aria-label={text(c('حذف الحساب','Delete account'))} title={text(c('حذف','Delete'))} onClick={() => remove(record)}>
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <article key={record.id} role="listitem" className={`fc-widget fc-account-widget${isSelected ? " is-selected" : ""}`} onClick={() => setSelectedAccountId(record.id)}>
+                <div className="fc-widget-head"><div className="fc-widget-identity"><span className="fc-widget-icon"><Wallet size={17}/></span><div><h2>{record.title}</h2><p>{[typeText, countryLabel, last4 !== "••••" ? "•••• " + last4 : ""].filter(Boolean).join(" · ")}</p></div></div><span className="fc-widget-currency">{record.currency}</span></div>
+                <div className="fc-widget-primary"><span>{text(c("الرصيد المتاح","Available balance"))}</span><strong dir="ltr">{formatCardMoney(stats.current, record.currency)}</strong></div>
+                <div className="fc-widget-stats"><div><span>{text(c("الرصيد الافتتاحي","Opening balance"))}</span><strong dir="ltr">{formatCardMoney(stats.opening, record.currency)}</strong></div><div><span>{text(c("إجمالي الإيداعات","Total inflows"))}</span><strong dir="ltr">{formatCardMoney(stats.inflow, record.currency)}</strong></div><div><span>{text(c("إجمالي المصروفات","Total outflows"))}</span><strong dir="ltr">{formatCardMoney(stats.outflow, record.currency)}</strong></div></div>
+                <div className="fc-widget-foot"><span>{statusText} · {stats.movements.length} {text(c("حركة مرتبطة","linked moves"))}{record.date ? " · " + record.date : ""}</span><div className="fc-widget-actions"><button type="button" className={isSelected ? "is-selected" : ""} onClick={e=>{e.stopPropagation();setSelectedAccountId(record.id);}}>{isSelected ? text(c("محدد للتفاصيل","Selected")) : text(c("عرض التفاصيل","Details"))}</button><button type="button" aria-label={text(c("تعديل الحساب","Edit account"))} onClick={e=>{e.stopPropagation();openEdit(record);}}><Pencil size={14}/></button><button type="button" className="is-danger" aria-label={text(c("حذف الحساب","Delete account"))} onClick={e=>{e.stopPropagation();remove(record);}}><Trash2 size={14}/></button></div></div>
               </article>
             );
           })}
@@ -9493,78 +9433,12 @@ function CreditCardsPanel({ language }: { language: Lang }) {
         const feeText = text('رسوم شهرية: ','Monthly fee: ') + fmt(card.monthlyFee) + ' · ' + text('رسوم سنوية: ','Annual fee: ') + fmt(card.annualFee) + ' · ' + text('شهر الاستحقاق: ','Due month: ') + annualMonth;
 
         return (
-          <article
-            key={card.id}
-            role="listitem"
-            className={`fc-card fc-credit-compact ${isKfh ? 'fc-kfh-classic' : isWarba ? 'fc-warba-world' : (idx % 2 === 0 ? 'fc-tone-espresso' : 'fc-tone-plum')}${isSelected ? ' is-selected' : ''}${!isActive ? ' is-card-closed' : ''}`}
-            onClick={() => setSelected(card.id)}
-          >
-            <LuxuryCardWaveArt idPrefix={`cc-${card.id}`} />
-            <div className="fc-card-inner">
-              <div className="fc-card-top">
-                <h2 className="fc-card-title">{card.bank}</h2>
-                <span className="fc-card-type">{text(isActive ? 'بطاقة ائتمانية · نشطة' : 'بطاقة مغلقة',isActive ? 'Credit card · Active' : 'Card closed')}</span>
-              </div>
-
-              <div className="fc-card-chip-row fc-credit-brand-row">
-                <div className="fc-credit-wordmark">
-                  {isKfh ? <><strong>KFH</strong><span>{text('التيسير الكلاسيكية','AL TAYSEER CLASSIC')}</span></> : isWarba ? <><strong>warba</strong><span>MASTERCARD WORLD</span></> : <><strong>{card.bank}</strong><span>{text('بطاقة ائتمانية','CREDIT CARD')}</span></>}
-                </div>
-                <EmvChipSvg idPrefix={`cc-${card.id}`} />
-              </div>
-
-              <div className="fc-card-digits fc-card-product-label" dir="ltr">
-                <span>{isKfh ? 'CLASSIC' : isWarba ? 'WORLD' : text('بطاقة ائتمانية','CREDIT CARD')}</span>
-                {isWarba && <span className="fc-mastercard-mark" aria-label="Mastercard"><i /><i /></span>}
-              </div>
-
-              <div className="fc-metrics-grid">
-                <div className="fc-metric-box">
-                  <span>{text('الحد الائتماني','Credit limit')}</span>
-                  <strong dir="ltr">{fmt(card.limit)}</strong>
-                </div>
-                <div className="fc-metric-box is-emphasis">
-                  <span>{text('المتاح','Available')}</span>
-                  <strong dir="ltr">{fmt(available)}</strong>
-                </div>
-                <div className="fc-metric-box">
-                  <span>{text('المستخدم','Used')}</span>
-                  <strong dir="ltr">{fmt(outstanding)}</strong>
-                </div>
-                <div className="fc-metric-box">
-                  <span>{text('السداد المطلوب','Repayment due')}</span>
-                  <strong dir="ltr">{fmt(due)}</strong>
-                </div>
-              </div>
-
-              {usedPct > 0 && (
-                <div className="fc-usage-track" aria-hidden="true">
-                  <span style={{ width: `${Math.max(4, usedPct)}%` }} />
-                </div>
-              )}
-
-              <div className="fc-card-footer">
-                <p className="fc-card-meta-line">
-                  {feeText}{Number(card.annualFeeMonth) === Number(currentMonth) && card.annualFee > 0 ? ' · ' + text('مستحقة هذا الشهر','due this month') : ''}
-                </p>
-                <div className="fc-card-footer-actions">
-                  <button
-                    type="button"
-                    className="fc-select-btn"
-                    onClick={e => { e.stopPropagation(); setEditingCardId(card.id); setNewCardName(card.bank); setNewCardLimit(String(card.limit)); setNewCardRepayment(card.repayment); setNewCardMonthlyCap(String(card.monthlyCap || '')); setNewCardMonthlyFee(String(card.monthlyFee || 0)); setNewCardAnnualFee(String(card.annualFee || 0)); setNewCardAnnualFeeMonth(String(card.annualFeeMonth || 0)); setNewCardOneTimeFee(String(card.oneTimeFee || 0)); setNewCardOneTimeFeeDate(card.oneTimeFeeDate || today()); setShowAddCard(true); }}
-                  >
-                    {text('تعديل البيانات','Edit details')}
-                  </button>
-                  <button
-                    type="button"
-                    className={'fc-select-btn' + (isSelected ? ' is-selected' : '')}
-                    onClick={e => { e.stopPropagation(); setSelected(card.id); }}
-                  >
-                    {!isActive ? text('مغلقة','Closed') : isSelected ? text('محدد للتسجيل','Selected') : text('تسجيل حركة','Record activity')}
-                  </button>
-                </div>
-              </div>
-            </div>
+          <article key={card.id} role="listitem" className={`fc-widget fc-visa-widget${isSelected ? " is-selected" : ""}${!isActive ? " is-card-closed" : ""}`} onClick={() => setSelected(card.id)}>
+            <div className="fc-widget-head"><div className="fc-widget-identity"><span className="fc-widget-icon fc-visa-icon"><CreditCard size={17}/></span><div><h2>{card.bank}</h2><p>{text(isActive ? "بطاقة ائتمانية · نشطة" : "بطاقة مغلقة", isActive ? "Credit card · Active" : "Card closed")} · {isKfh ? "KFH" : isWarba ? "Mastercard World" : text("ائتمانية","Credit")}</p></div></div><span className="fc-widget-currency">KWD</span></div>
+            <div className="fc-widget-primary"><span>{text("السداد المطلوب","Repayment due")}</span><strong dir="ltr">{fmt(due)}</strong></div>
+            <div className="fc-widget-stats fc-visa-stats"><div><span>{text("الحد الائتماني","Credit limit")}</span><strong dir="ltr">{fmt(card.limit)}</strong></div><div><span>{text("المتاح","Available")}</span><strong dir="ltr">{fmt(available)}</strong></div><div><span>{text("المستخدم","Used")}</span><strong dir="ltr">{fmt(outstanding)}</strong></div></div>
+            <div className="fc-widget-usage" aria-label={text("نسبة استخدام الحد الائتماني","Credit utilization")}><span style={{width:`${Math.max(0,Math.min(100,usedPct))}%`}}/></div>
+            <div className="fc-widget-foot"><span>{feeText}{Number(card.annualFeeMonth) === Number(currentMonth) && card.annualFee > 0 ? " · " + text("مستحقة هذا الشهر","due this month") : ""}</span><div className="fc-widget-actions"><button type="button" onClick={e=>{e.stopPropagation();setEditingCardId(card.id);setNewCardName(card.bank);setNewCardLimit(String(card.limit));setNewCardRepayment(card.repayment);setNewCardMonthlyCap(String(card.monthlyCap||""));setNewCardMonthlyFee(String(card.monthlyFee||0));setNewCardAnnualFee(String(card.annualFee||0));setNewCardAnnualFeeMonth(String(card.annualFeeMonth||0));setNewCardOneTimeFee(String(card.oneTimeFee||0));setNewCardOneTimeFeeDate(card.oneTimeFeeDate||today());setShowAddCard(true);}}>{text("تعديل البيانات","Edit")}</button><button type="button" className={isSelected ? "is-selected" : ""} onClick={e=>{e.stopPropagation();setSelected(card.id);}}>{!isActive ? text("مغلقة","Closed") : isSelected ? text("محدد","Selected") : text("تسجيل حركة","Record activity")}</button></div></div>
           </article>
         );
       })}
