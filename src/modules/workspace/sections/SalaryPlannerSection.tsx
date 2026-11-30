@@ -880,9 +880,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const autoConverted =
       initialMode === 'transfer' && defaultFromAccount && defaultToAccount && fromCur !== toCur && egpToKwd && egpToKwd > 0
         ? fromCur === 'KWD' && toCur === 'EGP'
-          ? String(Math.round(totalPlanned / egpToKwd))
+          ? String(Math.round(remainingPlanned / egpToKwd))
           : fromCur === 'EGP' && toCur === 'KWD'
-            ? (totalPlanned * egpToKwd).toFixed(3)
+            ? (remainingPlanned * egpToKwd).toFixed(3)
             : ''
         : '';
 
