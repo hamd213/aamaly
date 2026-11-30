@@ -61,14 +61,18 @@ export const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | n
             status?: string;
             amount?: number | string;
             currency?: string;
+            payments?: Array<{ amount?: number | string }>;
           }>;
         })
       : {};
     return sumMoneyValues(
       (parsed.items ?? [])
-        .filter(item => item.month === month && item.status === 'paid')
+        .filter(item => item.month === month)
         .map(item => {
-          const amount = parseFlexibleNumber(item.amount ?? 0);
+          const plannedAmount = parseFlexibleNumber(item.amount ?? 0);
+          const amount = item.payments?.length
+            ? item.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount ?? 0), 0)
+            : item.status === 'paid' ? plannedAmount : 0;
           const currency = String(item.currency || 'KWD').toUpperCase();
           if (currency === 'KWD') return amount;
           if (currency === 'EGP' && egpToKwd && egpToKwd > 0) return amount * egpToKwd;
