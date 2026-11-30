@@ -76,9 +76,29 @@ export interface FinanceRecord {
   sourceEgyptItemId?: string;
   sourceEgyptMonth?: string;
   sourceHouseholdItemId?: string;
-  occurrences?: Record<string, { status: string; actualAmount?: string; paidDate?: string; accountId?: string; toAccountId?: string; ledgerEntryId?: string }>;
+  occurrences?: Record<
+    string,
+    {
+      status: string;
+      actualAmount?: string;
+      paidDate?: string;
+      accountId?: string;
+      toAccountId?: string;
+      ledgerEntryId?: string;
+      lockedKwdAmount?: string;
+      lockedFxRate?: number;
+    }
+  >;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
-  payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string }[];
+  payments?: {
+    id: string;
+    amount: string;
+    payer: 'owner' | 'partner';
+    date: string;
+    accountId?: string;
+    accountCurrency?: string;
+    accountDebitAmount?: string;
+  }[];
   sourceCardMoveId?: string;
   sourceCardId?: string;
   sourceCardFeeType?: 'monthly+annual' | 'one-time';
