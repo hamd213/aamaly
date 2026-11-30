@@ -1778,6 +1778,7 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
             sourceEgyptMonth: targetMonth,
             recurrence: 'once',
             details: typeof item.notes === 'string' ? item.notes : '',
+            related: '',
           });
         }
       }
@@ -1802,6 +1803,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           plannerCategory: 'مصاريف البيت',
           sourceHouseholdItemId: id,
           recurrence: 'once',
+          details: '',
+          related: '',
         });
       }
     } catch { /* Keep commitments usable if an auxiliary tracker store is malformed. */ }
