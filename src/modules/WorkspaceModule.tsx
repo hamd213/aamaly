@@ -2146,14 +2146,10 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         const linkedRows = (all.installments ?? []).filter(row => row.assetId === asset.id);
         if (linkedRows.length) {
           remaining = linkedRows.reduce((sum, row) => {
-            const total = row.tranches?.length
-              ? row.tranches.reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0)
-              : parseFlexibleNumber(row.amount || 0);
-            const outstandingOwnerShare = row.payments?.length
-              ? Math.max(0, parseFlexibleNumber(row.amount || 0) * share - row.payments.filter(payment => payment.payer === 'owner').reduce((value, payment) => sumMoneyValues([value, payment.amount || 0]), 0))
-              : row.tranches?.length
-                ? row.tranches.filter(tranche => tranche.status !== 'collected').reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0) * share
-                : row.status === 'paid' ? 0 : total * share;
+            const outstandingOwnerShare = computeInstallmentOwnerAmounts(
+              row as unknown as FinanceRecord,
+              share,
+            ).ownerRemaining;
             return sumMoneyValues([sum, outstandingOwnerShare]);
           }, 0);
         } else {
@@ -7483,9 +7479,11 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         ? propertyFinancials.ownerLiability
         : linkedRows.length
           ? linkedRows.reduce((sum, row) => {
-              const total = row.tranches?.length ? row.tranches.reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0) : parseFlexibleNumber(row.amount || 0);
-              const paid = row.payments?.length ? row.payments.filter(payment => payment.payer === 'owner').reduce((value, payment) => sumMoneyValues([value, payment.amount || 0]), 0) : row.tranches?.length ? row.tranches.filter(tranche => tranche.status === 'collected').reduce((value, tranche) => sumMoneyValues([value, tranche.amount || 0]), 0) * share : row.status === 'paid' ? total * share : 0;
-              return sumMoneyValues([sum, Math.max(0, total * share - paid)]);
+              const ownerRemaining = computeInstallmentOwnerAmounts(
+                row as unknown as FinanceRecord,
+                share,
+              ).ownerRemaining;
+              return sumMoneyValues([sum, ownerRemaining]);
             }, 0)
           : Math.max(0, parseFlexibleNumber(asset.liabilityAmount || 0)) * share;
 
