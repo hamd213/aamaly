@@ -1820,8 +1820,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     : section === 'commitments'
       ? [
           ...new Map([
-            ...(all.commitments ?? []).filter(row => (row.recurrence || 'once') !== 'once' || row.status !== 'paid'),
-            ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment' && ((row.recurrence || 'once') !== 'once' || row.status !== 'paid')).map(row => ({
+            ...(all.commitments ?? []).filter(row => (row.recurrence || 'once') !== 'once' || (row.status !== 'paid' && row.status !== 'completed')),
+            ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment' && ((row.recurrence || 'once') !== 'once' || (row.status !== 'paid' && row.status !== 'completed'))).map(row => ({
               ...row,
               category: row.category || row.plannerCategory || 'أخرى',
               status: row.status === 'paid' ? 'paid' : 'due'
