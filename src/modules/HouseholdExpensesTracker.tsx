@@ -790,9 +790,9 @@ export function HouseholdExpensesTracker({
     const autoConverted =
       defaultAccount && accCur !== itemCur && egpToKwd && egpToKwd > 0
         ? itemCur === 'EGP' && accCur === 'KWD'
-          ? (target.amount * egpToKwd).toFixed(3)
+          ? (remaining * egpToKwd).toFixed(3)
           : itemCur === 'KWD' && accCur === 'EGP'
-            ? String(Math.round(target.amount / egpToKwd))
+            ? String(Math.round(remaining / egpToKwd))
             : ''
         : '';
 
