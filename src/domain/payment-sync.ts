@@ -1031,7 +1031,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
   if (sourceRecord.sourceInstallmentId) {
     const instRow = workspace.installments.find((r) => r.id === sourceRecord.sourceInstallmentId);
     if (instRow) {
-      const paymentId = `salary-inst-${instRow.id}-${month}`;
+      const paymentId = `salary-inst-${instRow.id}-${Date.now()}-${month}`;
       const rowAmount =
         typeof params.installmentCurrencyAmount === 'number' && params.installmentCurrencyAmount > 0
           ? params.installmentCurrencyAmount
