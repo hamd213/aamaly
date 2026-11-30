@@ -1763,6 +1763,9 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
           const occurrences = item.occurrences && typeof item.occurrences === 'object' ? item.occurrences as Record<string, Record<string, unknown>> : {};
           const occurrence = occurrences[targetMonth];
           const isPaid = occurrence?.status === 'paid' || (!occurrence && recurrence === 'once' && item.status === 'paid');
+          // A paid one-off transfer is history, not an outstanding commitment.
+          // Recurring transfers stay in the schedule so each paid occurrence remains visible.
+          if (recurrence === 'once' && isPaid) continue;
           const dueDate = targetMonth + '-' + String(Math.min(dueDay, new Date(Number(targetMonth.slice(0, 4)), Number(targetMonth.slice(5, 7)), 0).getDate())).padStart(2, '0');
           const actualAmount = Number(occurrence?.actualAmountEgp);
           rows.push({
@@ -1792,6 +1795,8 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
         if (!id || !title) continue;
         const date = typeof item.date === 'string' && item.date ? item.date : String(item.month || currentMonth) + '-01';
         const isPaid = item.status === 'paid';
+        // Household purchases remain in the household table as paid history, not as commitments.
+        if (isPaid) continue;
         rows.push({
           id: 'external-household-' + id,
           title,
@@ -1815,14 +1820,14 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
     : section === 'commitments'
       ? [
           ...new Map([
-            ...(all.commitments ?? []),
-            ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment').map(row => ({
+            ...(all.commitments ?? []).filter(row => (row.recurrence || 'once') !== 'once' || row.status !== 'paid'),
+            ...(all.salary ?? []).filter(row => !row.isDemo && row.plannerType === 'commitment' && ((row.recurrence || 'once') !== 'once' || row.status !== 'paid')).map(row => ({
               ...row,
               category: row.category || row.plannerCategory || 'أخرى',
               status: row.status === 'paid' ? 'paid' : 'due'
             }))
           ].map(row => [row.id, row] as const)).values(),
-          ...(all.money ?? []).filter(row => row.kind === 'expense' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row)).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
+          ...(all.money ?? []).filter(row => row.kind === 'expense' && row.status !== 'paid' && row.status !== 'completed' && !row.sourceSalaryId && !row.sourceInstallmentId && !row.sourceDownPaymentId && !row.sourceEgyptItemId && !row.sourceHouseholdItemId && !isBankImportedMoneyMovement(row)).map(row => ({ ...row, status: row.status === 'completed' ? 'paid' : row.status })),
           ...(all.installments ?? []).flatMap(row => {
             if (row.isDemo) return [];
             const { share } = resolveInstallmentOwnerShare(
