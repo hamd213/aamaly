@@ -409,7 +409,7 @@ export function EgyptTransferTracker({
     for (const r of monthRows) {
       const prev = map.get(r.item.category) ?? { total: 0, paid: 0, count: 0 };
       prev.total += r.isPaid ? r.actualEgp : r.plannedEgp;
-      if (r.isPaid) prev.paid += r.actualEgp;
+      if (r.actualEgp > 0) prev.paid += r.actualEgp;
       prev.count += 1;
       map.set(r.item.category, prev);
     }
@@ -1658,7 +1658,7 @@ export function EgyptTransferTracker({
                               </td>
                             );
                           }
-                          const val = resolved.isPaid ? resolved.actualEgp : resolved.plannedEgp;
+                          const val = resolved.actualEgp > 0 ? resolved.actualEgp : resolved.plannedEgp;
                           return (
                             <td key={m} className="sp-tap-cell is-expense">
                               <button
