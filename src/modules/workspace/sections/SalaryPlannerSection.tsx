@@ -855,6 +855,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     }
     const isEgyptTransfer = targetType === 'commitment' && isSalaryEgyptTransferRow(eligible, linkedEgyptIds);
     const totalPlanned = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
+    const alreadyPaid = sumMoneyValues(eligible.map(item => {
+      const occurrencePaid = item.occurrences?.[month]?.actualAmount;
+      return occurrencePaid || (item.status === 'partial' ? item.actualAmount : 0) || 0;
+    }));
+    const remainingPlanned = Math.max(0, totalPlanned - alreadyPaid);
     const rowCurrency = eligible[0]?.currency || 'KWD';
     const defaultFromAccount = pickDefaultBankAccount(bankAccountOptions, {
       preferredAccountId: eligible[0]?.accountId,
@@ -890,7 +895,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       currency: rowCurrency,
       isEgyptTransfer,
       mode: initialMode,
-      amount: totalPlanned > 0 ? totalPlanned.toFixed(rowCurrency === 'EGP' ? 0 : 3) : '0',
+      amount: remainingPlanned > 0 ? remainingPlanned.toFixed(rowCurrency === 'EGP' ? 0 : 3) : '0',
       date: today(),
       fromAccountId: defaultFromAccount?.id ?? '',
       toAccountId: defaultToAccount?.id ?? '',
