@@ -28,6 +28,7 @@ import {
   type EgyptTransferCategoryDef,
   type EgyptTransferItem,
   type EgyptTransferOccurrence,
+  type EgyptTransferPayment,
   type EgyptTransferRecurrence,
   type ResolvedEgyptTransferRow,
 } from '../domain/egypt-transfer';
@@ -773,7 +774,7 @@ export function EgyptTransferTracker({
       preferredCurrency: 'EGP',
       preferredCountry: 'EG',
     });
-    const plannedEgp = Math.round(targetItem.amountEgp);
+    const plannedEgp = Math.max(0, Math.round(targetItem.amountEgp - (resolved?.actualEgp || 0)));
     const convertedDefault =
       defaultAccount && defaultAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
         ? (plannedEgp * egpToKwd).toFixed(3)
@@ -802,6 +803,12 @@ export function EgyptTransferTracker({
       return;
     }
     const actualEgp = Math.round(parsedEgp);
+    const currentResolved = resolveEgyptItemForMonth(paymentTarget.item, paymentTarget.targetMonth);
+    const remainingEgp = Math.max(0, (currentResolved?.plannedEgp || paymentTarget.item.amountEgp) - (currentResolved?.actualEgp || 0));
+    if (actualEgp > remainingEgp + 0.5) {
+      setNotice(t(`المبلغ أكبر من المتبقي (${remainingEgp.toLocaleString('en-US')} ج.م).`, `Amount exceeds the remaining balance (${remainingEgp.toLocaleString('en-US')} EGP).`));
+      return;
+    }
     const selectedAccount = paymentTarget.accountId
       ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
       : undefined;
@@ -824,11 +831,13 @@ export function EgyptTransferTracker({
       }
     }
 
+    const paymentId = `egypt-payment-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
       postedEntry = buildEgyptExpenseLedgerEntry({
         itemId: paymentTarget.item.id,
+        paymentId,
         month: paymentTarget.targetMonth,
         title: paymentTarget.item.title,
         categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف مصر', 'Egypt expenses'),
@@ -846,11 +855,27 @@ export function EgyptTransferTracker({
       ...prev,
       items: prev.items.map((item) => {
         if (item.id !== paymentTarget.item.id) return item;
+        const previous = item.occurrences?.[paymentTarget.targetMonth];
+        const legacyPayment: EgyptTransferPayment[] = previous && !previous.payments?.length && previous.status === 'paid'
+          ? [{ id: `legacy-${item.id}-${paymentTarget.targetMonth}`, amountEgp: Number(previous.actualAmountEgp ?? item.amountEgp) || 0, accountDebitAmount: Number(previous.actualAmountEgp ?? item.amountEgp) || 0, accountCurrency: 'EGP', paidDate: previous.paidDate || item.date, accountId: previous.accountId, accountName: previous.accountName, ledgerEntryId: previous.ledgerEntryId }]
+          : [];
+        const payment: EgyptTransferPayment = {
+          id: paymentId,
+          amountEgp: actualEgp,
+          accountDebitAmount: debitInAccCurrency,
+          accountCurrency: selectedAccount?.currency || 'EGP',
+          paidDate: paymentTarget.paidDate,
+          ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
+          ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
+        };
+        const payments = [...(previous?.payments ?? legacyPayment), payment];
+        const totalPaid = payments.reduce((sum, entry) => sum + entry.amountEgp, 0);
         const occurrences: Record<string, EgyptTransferOccurrence> = {
           ...(item.occurrences ?? {}),
           [paymentTarget.targetMonth]: {
-            status: 'paid',
-            actualAmountEgp: actualEgp,
+            status: totalPaid + 0.5 >= item.amountEgp ? 'paid' : 'partial',
+            payments,
+            actualAmountEgp: totalPaid,
             paidDate: paymentTarget.paidDate,
             ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
             ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
