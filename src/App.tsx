@@ -214,10 +214,11 @@ function App() {
     const commitmentDueRows = (realRows('commitments') as unknown as FinanceRecord[]).filter(row => {
       const month = String(row.date || '').slice(0, 7);
       const occurrencePaid = Boolean(month && row.occurrences?.[month]?.status === 'paid');
-      return row.date && isRecordOpen(row) && !occurrencePaid;
+      const status = String(row.status || '').trim().toLowerCase();
+      return row.date && isRecordOpen(row) && !['settled', 'repaid'].includes(status) && !occurrencePaid;
     });
     const installmentDueRows = (realRows('installments') as unknown as FinanceRecord[]).filter(row => {
-      if (!row.date || !isRecordOpen(row)) return false;
+      if (!row.date || !isRecordOpen(row) || ['settled', 'repaid'].includes(String(row.status || '').trim().toLowerCase())) return false;
       const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthRows);
       return !computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).isOwnerPaid;
     });
