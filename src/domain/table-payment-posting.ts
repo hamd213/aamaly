@@ -132,6 +132,7 @@ export function formatAmountForCurrency(amount: number, currency: string): strin
  */
 export function buildSalaryTableLedgerEntry(params: {
   sourceSalaryId: string;
+  paymentId?: string;
   month: string;
   title: string;
   category: string;
@@ -155,7 +156,7 @@ export function buildSalaryTableLedgerEntry(params: {
       : safeAmount;
 
     return {
-      id: `salary-transfer-${params.sourceSalaryId}-${params.month}`,
+      id: params.paymentId ? `salary-transfer-${params.sourceSalaryId}-${params.month}-${params.paymentId}` : `salary-transfer-${params.sourceSalaryId}-${params.month}`,
       sourceSalaryId: params.sourceSalaryId,
       sourceSalaryMonth: params.month,
       title: params.title,
