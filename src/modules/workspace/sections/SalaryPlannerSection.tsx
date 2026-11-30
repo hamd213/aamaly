@@ -1345,7 +1345,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       return (
         (Boolean(move.sourceSalaryId) && projectedMonthSet.has(salaryMonth)) ||
         (Boolean(move.sourceInstallmentId) &&
-          /^salary-inst-.+-\\d{4}-\\d{2}$/.test(paymentId) &&
+          /^salary-inst-.+-\d{4}-\d{2}$/.test(paymentId) &&
           projectedMonthSet.has(installmentSalaryMonth))
       );
     });
