@@ -1339,6 +1339,15 @@ export function buildExternalTableCommitments(params: {
               paidDate: occ.paidDate,
               accountId: occ.accountId,
               ledgerEntryId: occ.ledgerEntryId,
+              payments: occ.payments?.map(payment => ({
+                id: payment.id,
+                amount: String(payment.amountEgp),
+                payer: 'owner' as const,
+                date: payment.paidDate,
+                ...(payment.accountId ? { accountId: payment.accountId } : {}),
+                accountCurrency: payment.accountCurrency,
+                accountDebitAmount: String(payment.accountDebitAmount),
+              })),
             };
           }
         }
