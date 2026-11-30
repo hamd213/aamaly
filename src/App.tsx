@@ -3,7 +3,7 @@ import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
-import { buildFinancialContextForAI, computeAccountBalances, computeMonthlyCashFlow, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
+import { buildFinancialContextForAI, computeAccountBalances, computeInstallmentOwnerAmounts, computeMonthlyCashFlow, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, resolveInstallmentOwnerShare, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { parseFlexibleNumber } from './domain/money';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
@@ -210,8 +210,18 @@ function App() {
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const activeInstallments = realRows('installments').filter(isRecordOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
-    const dueRows = [...realRows('commitments'), ...realRows('installments')]
-      .filter(row => row.date && isRecordOpen(row) && !['paid', 'collected', 'settled', 'repaid', 'completed', 'done'].includes(String(row.status || '').trim().toLowerCase()))
+    const wealthRows = realRows('wealth') as unknown as FinanceRecord[];
+    const commitmentDueRows = realRows('commitments').filter(row => {
+      const month = String(row.date || '').slice(0, 7);
+      const occurrencePaid = Boolean(month && row.occurrences?.[month]?.status === 'paid');
+      return row.date && isRecordOpen(row) && !occurrencePaid;
+    });
+    const installmentDueRows = realRows('installments').filter(row => {
+      if (!row.date || !isRecordOpen(row)) return false;
+      const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthRows);
+      return !computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).isOwnerPaid;
+    });
+    const dueRows = [...commitmentDueRows, ...installmentDueRows]
       .sort((a,b) => a.date.localeCompare(b.date));
     const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
