@@ -12841,9 +12841,76 @@
 .fc-widget-usage > span { display: block; height: 100%; border-radius: inherit; background: var(--aw-accent, #9a7950); }
 .fc-visa-widget .fc-widget-primary > strong { color: var(--aw-accent, #8d6b45); }
 .fc-dots:has(+ .fc-lower) { margin-top: 0; }
-@media (max-width: 520px) {
-  .fc-carousel:has(.fc-widget) { grid-template-columns: minmax(0,1fr); gap: 9px !important; }
-  .fc-widget { padding: 11px 12px; gap: 8px; border-radius: 14px; }
-  .fc-widget-primary > strong { font-size: 17px; }
-  .fc-widget-stats > div > strong { font-size: 11px; }
+/* Compact two-column finance cards, including narrow iPhone screens. */
+.fc-carousel:has(.fc-account-widget),
+.fc-carousel:has(.fc-visa-widget) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+.fc-account-widget:nth-child(4n + 1) {
+  --aw-accent: #397D72;
+  --aw-border: rgba(57,125,114,.24);
+  background: linear-gradient(145deg, #EAF5F0, #F7FAF8);
+}
+.fc-account-widget:nth-child(4n + 2) {
+  --aw-accent: #98703D;
+  --aw-border: rgba(152,112,61,.24);
+  background: linear-gradient(145deg, #F8F0E2, #FCF9F3);
+}
+.fc-account-widget:nth-child(4n + 3) {
+  --aw-accent: #6479A5;
+  --aw-border: rgba(100,121,165,.24);
+  background: linear-gradient(145deg, #EDF1F9, #F8F9FC);
+}
+.fc-account-widget:nth-child(4n) {
+  --aw-accent: #A15F70;
+  --aw-border: rgba(161,95,112,.24);
+  background: linear-gradient(145deg, #F8EDF0, #FCF8F9);
+}
+.fc-visa-widget:nth-child(4n + 1) {
+  --aw-accent: #8B6B3F;
+  --aw-border: rgba(139,107,63,.25);
+  background: linear-gradient(145deg, #F6EBDD, #FBF7F0);
+}
+.fc-visa-widget:nth-child(4n + 2) {
+  --aw-accent: #526F91;
+  --aw-border: rgba(82,111,145,.25);
+  background: linear-gradient(145deg, #EAF0F7, #F7F9FC);
+}
+.fc-visa-widget:nth-child(4n + 3) {
+  --aw-accent: #477D70;
+  --aw-border: rgba(71,125,112,.25);
+  background: linear-gradient(145deg, #E8F3EF, #F7FAF8);
+}
+.fc-visa-widget:nth-child(4n) {
+  --aw-accent: #946276;
+  --aw-border: rgba(148,98,118,.25);
+  background: linear-gradient(145deg, #F5EAF0, #FBF7F9);
+}
+.fc-widget {
+  padding: 10px 11px;
+  gap: 8px;
+  border-radius: 15px;
+}
+.fc-widget-identity { gap: 7px; }
+.fc-widget-identity h2 { font-size: 12px; }
+.fc-widget-identity p { font-size: 9px; }
+.fc-widget-icon { width: 29px; height: 29px; flex-basis: 29px; border-radius: 9px; }
+.fc-widget-currency { padding: 3px 6px; font-size: 10px; }
+.fc-widget-primary { padding: 8px; gap: 5px; }
+.fc-widget-primary > span { font-size: 9px; }
+.fc-widget-primary > strong { font-size: 14px; }
+.fc-widget-stats { gap: 5px; }
+.fc-widget-stats > div > span { font-size: 8px; }
+.fc-widget-stats > div > strong { font-size: 10px; }
+.fc-widget-foot { flex-direction: column; align-items: stretch; gap: 7px; }
+.fc-widget-foot > span { font-size: 9px; }
+.fc-widget-actions { justify-content: flex-end; flex-wrap: wrap; }
+.fc-widget-actions button { min-height: 27px; padding: 4px 6px; font-size: 9px; }
+@media (max-width: 360px) {
+  .fc-carousel:has(.fc-account-widget),
+  .fc-carousel:has(.fc-visa-widget) { gap: 7px !important; }
+  .fc-widget { padding: 9px 8px; }
+  .fc-widget-primary > strong { font-size: 12px; }
+  .fc-widget-stats > div > strong { font-size: 9px; }
 }
