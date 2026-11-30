@@ -765,10 +765,11 @@ export function computePropertyFinancials(
 
   const installmentsTotal = sumMoneyValues(regularRows.flatMap(row =>
     row.tranches?.length ? row.tranches.map(tranche => tranche.amount || 0) : [row.amount || 0]));
-  const installmentsPaidTotal = sumMoneyValues(regularRows.flatMap(row => {
-    if (row.payments?.length) return row.payments.map(payment => payment.amount || 0);
-    if (row.tranches?.length) return row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0);
-    return row.status === 'paid' ? [row.amount || 0] : [];
+  const installmentsPaidTotal = sumMoneyValues(regularRows.map(row => {
+    const paymentPaid = sumMoneyValues((row.payments ?? []).map(payment => payment.amount || 0));
+    const tranchePaid = sumMoneyValues((row.tranches ?? []).filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0));
+    const statusPaid = row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) : 0;
+    return Math.min(row.tranches?.length ? sumMoneyValues(row.tranches.map(tranche => tranche.amount || 0)) : parseFlexibleNumber(row.amount || 0), Math.max(paymentPaid, tranchePaid, statusPaid));
   }));
 
   const area = parseFlexibleNumber(head?.area || asset?.area || 0);
@@ -825,9 +826,8 @@ export function computePropertyFinancials(
     : Math.max(0, totalCost);
 
   const ownerPaidInstallments = sumMoneyValues(regularRows.map(row => {
-    if (row.payments?.length) return sumMoneyValues(row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0));
-    if (row.tranches?.length) return sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare;
-    return row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0;
+    const rowAmounts = computeInstallmentOwnerAmounts(row, ownerShare);
+    return rowAmounts.ownerPaid;
   }));
 
   const ownerTotalCost = sumMoneyValues([totalCost * ownerShare]);
@@ -907,20 +907,19 @@ export function computeInstallmentOwnerAmounts(
     : parseFlexibleNumber(row.amount || 0);
   const ownerAmount = sumMoneyValues([fullAmount * safeShare]);
 
-  let ownerPaid: number;
-  if (row.payments?.length) {
-    ownerPaid = sumMoneyValues(
-      row.payments
-        .filter(payment => (payment.payer ?? 'owner') === 'owner')
-        .map(payment => payment.amount || 0)
-    );
-  } else if (row.tranches?.length) {
-    ownerPaid = sumMoneyValues([
-      sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * safeShare,
-    ]);
-  } else {
-    ownerPaid = row.status === 'paid' ? ownerAmount : 0;
-  }
+  // Payments and collected tranches are two representations of the same real-world
+  // collection. Use the strongest confirmed owner-paid signal instead of ignoring
+  // tranche collection whenever a partial-payment ledger also exists.
+  const paymentOwnerPaid = sumMoneyValues(
+    (row.payments ?? [])
+      .filter(payment => (payment.payer ?? 'owner') === 'owner')
+      .map(payment => payment.amount || 0)
+  );
+  const trancheOwnerPaid = sumMoneyValues([
+    sumMoneyValues((row.tranches ?? []).filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * safeShare,
+  ]);
+  const statusOwnerPaid = row.status === 'paid' ? ownerAmount : 0;
+  const ownerPaid = Math.min(ownerAmount, Math.max(paymentOwnerPaid, trancheOwnerPaid, statusOwnerPaid));
 
   const ownerRemaining = Math.max(0, sumMoneyValues([ownerAmount, -ownerPaid]));
   const isOwnerPaid = ownerAmount > 0 ? ownerRemaining <= 0.0005 : row.status === 'paid';
