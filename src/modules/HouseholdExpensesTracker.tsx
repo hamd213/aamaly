@@ -869,17 +869,19 @@ export function HouseholdExpensesTracker({
     }
 
     const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
+    const existingPaymentHistory = paymentTarget.item.payments ?? [];
+    const paymentHistory = existingPaymentHistory.some(existingPayment => existingPayment.id === paymentId)
+      ? existingPaymentHistory.map(existingPayment => existingPayment.id === paymentId ? payment : existingPayment)
+      : [...existingPaymentHistory, payment];
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === paymentTarget.item.id
           ? {
               ...item,
-              payments: (item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])).some(existingPayment => existingPayment.id === payment.id)
-                ? (item.payments ?? []).map(existingPayment => existingPayment.id === payment.id ? payment : existingPayment)
-                : [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment],
+              payments: paymentHistory,
               date: paymentTarget.paidDate,
-              status: householdPaidTotal({ ...item, payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment] }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
+              status: householdPaidTotal({ ...item, payments: paymentHistory }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
               accountId: selectedAccount?.id,
               accountName: selectedAccount?.title,
               ledgerEntryId: postedEntry?.id,
