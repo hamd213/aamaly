@@ -776,10 +776,16 @@ export function HouseholdExpensesTracker({
     const paidSoFar = householdPaidTotal(target);
     const remaining = Math.max(0, Number(target.amount) - paidSoFar);
     if (remaining <= 0.0005) {
-      setNotice(t('تم سداد هذا البند بالكامل بالفعل.', 'This item is already fully paid.'));
+      persistStore(prev => ({
+        ...prev,
+        items: prev.items.map(item => item.id === id
+          ? { ...item, status: 'planned', payments: undefined, accountId: undefined, accountName: undefined, ledgerEntryId: undefined, updatedAt: new Date().toISOString() }
+          : item),
+      }));
+      onRemoveBankExpense?.({ sourceHouseholdItemId: id });
+      setNotice(t('تم التراجع عن جميع دفعات هذا البند وإعادته لمتوقع.', 'All payments were reversed and the item returned to planned.'));
       return;
     }
-
 
     const defaultAccount = pickDefaultBankAccount(bankAccounts, {
       preferredCurrency: target.currency || 'KWD',
