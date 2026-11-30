@@ -1096,12 +1096,20 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
     ? [{ id: previousOccurrence.ledgerEntryId || `legacy-${sourceRecord.id}-${month}`, amount: previousOccurrence.actualAmount || '0', date: previousOccurrence.paidDate || dateIso, accountId: previousOccurrence.accountId, ledgerEntryId: previousOccurrence.ledgerEntryId }]
     : [];
   const priorPayments = previousOccurrence?.payments ?? legacyPrevious;
-  const paymentId = `salary-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const totalPaid = roundAmount(priorPayments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0) + safeActual);
-  const targetStatus = totalPaid < plannedAmount - EPSILON ? 'partial' : isIncome ? 'received' : 'paid';
   const rowCur = (sourceRecord.currency || params.fromAccount?.currency || 'KWD').toUpperCase();
+  const duplicatePayment = priorPayments.find(payment =>
+    Math.abs(parseFlexibleNumber(payment.amount || 0) - safeActual) <= EPSILON &&
+    payment.date === dateIso &&
+    (payment.accountId || '') === (params.fromAccount?.id || '')
+  );
+  const paymentId = duplicatePayment?.id || `salary-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const nextPayment = { id: paymentId, amount: formatAmountForCurrency(safeActual, rowCur), date: dateIso, ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}) };
+  const paymentHistory = priorPayments.some(payment => payment.id === paymentId)
+    ? priorPayments.map(payment => payment.id === paymentId ? nextPayment : payment)
+    : [...priorPayments, nextPayment];
+  const totalPaid = roundAmount(paymentHistory.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0));
+  const targetStatus = totalPaid < plannedAmount - EPSILON ? 'partial' : isIncome ? 'received' : 'paid';
   const formattedActual = formatAmountForCurrency(totalPaid, rowCur);
-  const paymentHistory = [...priorPayments, { id: paymentId, amount: formatAmountForCurrency(safeActual, rowCur), date: dateIso, ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}) }];
 
   let nextMoney = workspace.money;
   let removedMoneyIds: string[] = [];
