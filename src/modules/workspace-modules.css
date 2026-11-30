@@ -12767,3 +12767,83 @@
 
 
 
+
+
+/* Compact finance widgets: replace oversized physical-card visuals while preserving all figures/actions. */
+.fc-carousel:has(.fc-widget) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px !important;
+  align-items: stretch;
+  overflow: visible !important;
+  padding: 2px 1px 8px !important;
+  scroll-snap-type: none !important;
+}
+.fc-widget {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--aw-border, rgba(120,105,115,.22));
+  border-radius: 16px;
+  background: var(--aw-surface, rgba(255,255,255,.72));
+  color: var(--aw-text, inherit);
+  box-shadow: 0 3px 12px rgba(25,18,22,.045);
+  cursor: pointer;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.fc-widget.is-selected {
+  border-color: var(--aw-accent, #9a7950);
+  box-shadow: 0 0 0 1px var(--aw-accent, #9a7950), 0 5px 16px rgba(25,18,22,.07);
+}
+.fc-widget-head, .fc-widget-identity, .fc-widget-foot, .fc-widget-actions {
+  display: flex;
+  align-items: center;
+}
+.fc-widget-head, .fc-widget-foot { justify-content: space-between; gap: 9px; }
+.fc-widget-identity { gap: 9px; min-width: 0; }
+.fc-widget-identity > div { min-width: 0; }
+.fc-widget-identity h2 { margin: 0; font-size: 14px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.fc-widget-identity p { margin: 2px 0 0; font-size: 11px; opacity: .68; line-height: 1.35; }
+.fc-widget-icon {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  display: grid; place-items: center; border-radius: 11px;
+  background: rgba(130,105,78,.12); color: var(--aw-accent, #8d6b45);
+}
+.fc-widget-currency {
+  flex: 0 0 auto; padding: 4px 8px; border-radius: 8px;
+  background: rgba(130,105,78,.09); font-size: 11px; font-weight: 800;
+}
+.fc-widget-primary {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 9px 11px; border-radius: 11px; background: rgba(130,105,78,.075);
+}
+.fc-widget-primary > span { font-size: 11px; opacity: .72; }
+.fc-widget-primary > strong { font-size: 19px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.fc-widget-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px;
+}
+.fc-widget-stats > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fc-widget-stats > div > span { font-size: 10px; line-height: 1.3; opacity: .65; }
+.fc-widget-stats > div > strong { font-size: 12px; line-height: 1.35; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fc-widget-foot { padding-top: 7px; border-top: 1px solid rgba(120,105,115,.14); }
+.fc-widget-foot > span { min-width: 0; font-size: 10px; line-height: 1.4; opacity: .68; overflow-wrap: anywhere; }
+.fc-widget-actions { gap: 5px; flex: 0 0 auto; }
+.fc-widget-actions button {
+  min-height: 30px; min-width: 31px; padding: 5px 8px; border: 1px solid rgba(120,105,115,.2);
+  border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 10px; font-weight: 700;
+}
+.fc-widget-actions button.is-selected { background: rgba(130,105,78,.12); border-color: var(--aw-accent, #9a7950); }
+.fc-widget-actions button.is-danger { color: #b64a4a; }
+.fc-widget-usage { height: 4px; border-radius: 10px; overflow: hidden; background: rgba(120,105,115,.14); }
+.fc-widget-usage > span { display: block; height: 100%; border-radius: inherit; background: var(--aw-accent, #9a7950); }
+.fc-visa-widget .fc-widget-primary > strong { color: var(--aw-accent, #8d6b45); }
+.fc-dots:has(+ .fc-lower) { margin-top: 0; }
+@media (max-width: 520px) {
+  .fc-carousel:has(.fc-widget) { grid-template-columns: minmax(0,1fr); gap: 9px !important; }
+  .fc-widget { padding: 11px 12px; gap: 8px; border-radius: 14px; }
+  .fc-widget-primary > strong { font-size: 17px; }
+  .fc-widget-stats > div > strong { font-size: 11px; }
+}
