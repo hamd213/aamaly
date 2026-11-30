@@ -87,6 +87,37 @@ function makeBaseWorkspace(): WorkspacePaymentSlice<FinanceRecord> {
 }
 
 describe('payment-sync Single Source of Truth', () => {
+  it('locks the actual KWD debit for a foreign-currency installment payment', () => {
+    const ws = makeBaseWorkspace();
+    ws.installments = [{
+      id: 'inst-egp-1',
+      title: 'جمعية حسام',
+      amount: '30000.000',
+      currency: 'EGP',
+      date: '2026-11-26',
+      status: 'upcoming',
+      scheduleType: 'association',
+    }];
+
+    const result = applyInstallmentPayment(ws, {
+      installmentId: 'inst-egp-1',
+      amount: 30000,
+      date: '2026-11-26',
+      account: { ...bankKwd, currency: 'KWD' },
+      accountDebitAmount: 174,
+      paymentId: 'pay-egp-174',
+      salaryDay: 25,
+    });
+
+    const paid = result.nextWorkspace.installments[0];
+    expect(paid.occurrences?.['2026-11']?.actualAmount).toBe('30000.000');
+    expect(paid.occurrences?.['2026-11']?.lockedKwdAmount).toBe('174.000');
+    expect(paid.occurrences?.['2026-11']?.lockedFxRate).toBeCloseTo(30000 / 174, 8);
+    expect(paid.payments?.[0]?.accountCurrency).toBe('KWD');
+    expect(paid.payments?.[0]?.accountDebitAmount).toBe('174.000');
+    expect(result.nextWorkspace.money[0].amount).toBe('174.000');
+  });
+
   it('1. Full installment payment syncs installment, schedule, commitments, salary occurrence, and bank balance', () => {
     const ws = makeBaseWorkspace();
     ws.installments = [
