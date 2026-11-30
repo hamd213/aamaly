@@ -211,12 +211,12 @@ function App() {
     const activeInstallments = realRows('installments').filter(isRecordOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
     const wealthRows = realRows('wealth') as unknown as FinanceRecord[];
-    const commitmentDueRows = realRows('commitments').filter(row => {
+    const commitmentDueRows = (realRows('commitments') as unknown as FinanceRecord[]).filter(row => {
       const month = String(row.date || '').slice(0, 7);
       const occurrencePaid = Boolean(month && row.occurrences?.[month]?.status === 'paid');
       return row.date && isRecordOpen(row) && !occurrencePaid;
     });
-    const installmentDueRows = realRows('installments').filter(row => {
+    const installmentDueRows = (realRows('installments') as unknown as FinanceRecord[]).filter(row => {
       if (!row.date || !isRecordOpen(row)) return false;
       const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthRows);
       return !computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).isOwnerPaid;
