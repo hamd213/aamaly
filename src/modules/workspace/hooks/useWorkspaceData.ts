@@ -232,6 +232,9 @@ export function useWorkspaceData({
         details: [row.details, 'القيمة الأصلية: ' + originalAmount + ' جنيه مصري'].filter(Boolean).join(' · '),
       };
       if (originalActualAmount) converted.actualAmount = (parseFlexibleNumber(originalActualAmount) * egpToKwd).toFixed(3);
+      // Preserve the actual KWD debit recorded when this installment was paid.
+      // Do not revalue a posted payment using today's EGP/KWD exchange rate.
+      if (row.actualAmountKwd) converted.actualAmount = parseFlexibleNumber(row.actualAmountKwd).toFixed(3);
       return converted;
     },
     [egpToKwd]
