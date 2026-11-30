@@ -1032,11 +1032,17 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
   if (sourceRecord.sourceInstallmentId) {
     const instRow = workspace.installments.find((r) => r.id === sourceRecord.sourceInstallmentId);
     if (instRow) {
-      const paymentId = `salary-inst-${instRow.id}-${Date.now()}-${month}`;
       const rowAmount =
         typeof params.installmentCurrencyAmount === 'number' && params.installmentCurrencyAmount > 0
           ? params.installmentCurrencyAmount
           : params.actualAmount;
+      const duplicatePayment = (instRow.payments ?? []).find(payment =>
+        payment.payer === 'owner' &&
+        Math.abs(parseFlexibleNumber(payment.amount || 0) - rowAmount) <= EPSILON &&
+        payment.date === dateIso &&
+        (payment.accountId || '') === (params.fromAccount?.id || '')
+      );
+      const paymentId = duplicatePayment?.id || `salary-inst-${instRow.id}-${Date.now()}-${month}`;
       return applyInstallmentPayment(workspace, {
         installmentId: instRow.id,
         amount: rowAmount,
