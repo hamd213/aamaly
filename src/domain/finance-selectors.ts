@@ -87,6 +87,7 @@ export interface FinanceRecord {
       ledgerEntryId?: string;
       lockedKwdAmount?: string;
       lockedFxRate?: number;
+      payments?: { id: string; amount: string; date: string; accountId?: string; ledgerEntryId?: string }[];
     }
   >;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
