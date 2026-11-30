@@ -788,18 +788,16 @@ export function computePropertyFinancials(
   const maintenanceIsPaid = !hasExplicitMaintenanceRow &&
     (head?.maintenanceDepositStatus === 'paid' || asset?.maintenanceDepositStatus === 'paid');
   const maintenancePaid = hasExplicitMaintenanceRow
-    ? sumMoneyValues(maintenanceRows.flatMap(row => {
-        if (row.payments?.length) return row.payments.map(payment => payment.amount || 0);
-        if (row.tranches?.length) return row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0);
-        return row.status === 'paid' ? [row.amount || 0] : [];
+    ? sumMoneyValues(maintenanceRows.map(row => {
+        const cap = row.tranches?.length ? sumMoneyValues(row.tranches.map(tranche => tranche.amount || 0)) : parseFlexibleNumber(row.amount || 0);
+        const paymentsPaid = sumMoneyValues((row.payments ?? []).map(payment => payment.amount || 0));
+        const tranchesPaid = sumMoneyValues((row.tranches ?? []).filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0));
+        const statusPaid = row.status === 'paid' ? cap : 0;
+        return Math.min(cap, Math.max(paymentsPaid, tranchesPaid, statusPaid));
       }))
     : maintenanceIsPaid ? maintenanceDeposit : 0;
   const maintenanceOwnerPaid = hasExplicitMaintenanceRow
-    ? sumMoneyValues(maintenanceRows.map(row => {
-        if (row.payments?.length) return sumMoneyValues(row.payments.filter(payment => payment.payer === 'owner').map(payment => payment.amount || 0));
-        if (row.tranches?.length) return sumMoneyValues(row.tranches.filter(tranche => tranche.status === 'collected').map(tranche => tranche.amount || 0)) * ownerShare;
-        return row.status === 'paid' ? parseFlexibleNumber(row.amount || 0) * ownerShare : 0;
-      }))
+    ? sumMoneyValues(maintenanceRows.map(row => computeInstallmentOwnerAmounts(row, ownerShare).ownerPaid))
     : sumMoneyValues([maintenancePaid * ownerShare]);
 
   const downPaymentIsPaid = head?.downPaymentStatus === 'paid' || asset?.downPaymentStatus === 'paid';
