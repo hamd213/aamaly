@@ -208,21 +208,22 @@ function App() {
     const kwdBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'KWD').map(row => accountBalances[row.id] ?? 0));
     const egpBalance = sumMoneyValues(balanceRows.filter(row => row.currency === 'EGP').map(row => accountBalances[row.id] ?? 0));
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
-    const activeInstallments = realRows('installments').filter(isRecordOpen);
-    const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
     const wealthRows = realRows('wealth') as unknown as FinanceRecord[];
-    const commitmentDueRows = (realRows('commitments') as unknown as FinanceRecord[]).filter(row => {
+    const closedDueStatuses = ['settled', 'repaid'];
+    const activeCommitments = (realRows('commitments') as unknown as FinanceRecord[]).filter(row => {
       const month = String(row.date || '').slice(0, 7);
       const occurrencePaid = Boolean(month && row.occurrences?.[month]?.status === 'paid');
       const status = String(row.status || '').trim().toLowerCase();
-      return row.date && isRecordOpen(row) && !['settled', 'repaid'].includes(status) && !occurrencePaid;
+      return isRecordOpen(row) && !closedDueStatuses.includes(status) && !occurrencePaid;
     });
-    const installmentDueRows = (realRows('installments') as unknown as FinanceRecord[]).filter(row => {
-      if (!row.date || !isRecordOpen(row) || ['settled', 'repaid'].includes(String(row.status || '').trim().toLowerCase())) return false;
-      const { share } = resolveInstallmentOwnerShare(row as unknown as FinanceRecord, wealthRows);
-      return !computeInstallmentOwnerAmounts(row as unknown as FinanceRecord, share).isOwnerPaid;
+    const activeInstallments = (realRows('installments') as unknown as FinanceRecord[]).filter(row => {
+      if (!isRecordOpen(row) || closedDueStatuses.includes(String(row.status || '').trim().toLowerCase())) return false;
+      const { share } = resolveInstallmentOwnerShare(row, wealthRows);
+      return !computeInstallmentOwnerAmounts(row, share).isOwnerPaid;
     });
-    const dueRows = [...commitmentDueRows, ...installmentDueRows]
+    const activeObligations = [...activeCommitments, ...activeInstallments];
+    const dueRows = activeObligations
+      .filter(row => Boolean(row.date))
       .sort((a,b) => a.date.localeCompare(b.date));
     const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
