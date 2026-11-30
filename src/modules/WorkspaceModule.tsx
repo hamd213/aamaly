@@ -7427,10 +7427,23 @@ function WorkspaceSection({ section, language, openCreateSignal = 0, quickAddTyp
       if (!asset) return null;
       const isPropertyAsset = asset.assetType === 'property';
       const normalizedTitle = asset.title.trim().toLowerCase();
-      const byAssetId = (all.installments ?? []).filter(row => !row.isDemo && row.assetId === asset.id);
+      const propertyScheduleRows = (all.installments ?? []).filter(row => !row.isDemo && row.scheduleType === 'property');
+      const byAssetId = propertyScheduleRows.filter(row => row.assetId === asset.id);
+      // A schedule can contain legacy/imported rows without assetId even when other
+      // rows in the same schedule are linked directly to this property. Resolve the
+      // whole schedule by scheduleId so the property ledger cannot show stale/missing
+      // payment states for those rows.
+      const linkedScheduleIds = new Set(byAssetId.map(row => row.scheduleId || row.id));
+      const legacyTitleRows = propertyScheduleRows.filter(row =>
+        !row.assetId &&
+        ((row.related || '').trim().toLowerCase() === normalizedTitle ||
+          (row.title || '').trim().toLowerCase() === normalizedTitle)
+      );
       const linkedRows = byAssetId.length
-        ? byAssetId
-        : (all.installments ?? []).filter(row => !row.isDemo && isPropertyAsset && row.scheduleType === 'property' && ((row.related || '').trim().toLowerCase() === normalizedTitle || (row.title || '').trim().toLowerCase() === normalizedTitle));
+        ? propertyScheduleRows.filter(row =>
+            row.assetId === asset.id || linkedScheduleIds.has(row.scheduleId || row.id)
+          )
+        : legacyTitleRows;
       const sortedLinkedRows = linkedRows.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       const linkedHead = sortedLinkedRows[0];
       const linkedScheduleId = linkedHead ? (linkedHead.scheduleId ?? linkedHead.id) : '';
