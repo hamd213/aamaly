@@ -967,6 +967,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     }
 
     const enteredCur = (fromAccount?.currency || salaryPaymentTarget.currency || 'KWD').toUpperCase();
+    const plannedForValidation = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
+    const paidForValidation = sumMoneyValues(eligible.map(item => {
+      const occurrencePaid = item.occurrences?.[month]?.actualAmount;
+      return occurrencePaid || (item.status === 'partial' ? item.actualAmount : 0) || 0;
+    }));
+    const remainingForValidation = Math.max(0, plannedForValidation - paidForValidation);
+    if (enteredCur === String(eligible[0]?.currency || enteredCur).toUpperCase() && parsedAmount > remainingForValidation + 0.0005) {
+      setNotice(text(c(`المبلغ أكبر من المتبقي (${remainingForValidation.toFixed(3)} ${enteredCur}).`, `Amount exceeds the remaining balance (${remainingForValidation.toFixed(3)} ${enteredCur}).`)));
+      return;
+    }
     const amountInKwd =
       enteredCur === 'KWD'
         ? parsedAmount
