@@ -1140,7 +1140,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
         [month]: {
           status: targetStatus,
           actualAmount: formattedActual,
-          payments: paymentHistory,
+          payments: ledgerEntryId ? paymentHistory.map((payment, index) => index === paymentHistory.length - 1 ? { ...payment, ledgerEntryId } : payment) : paymentHistory,
           paidDate: dateIso,
           ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}),
           ...(params.toAccount?.id ? { toAccountId: params.toAccount.id } : {}),
