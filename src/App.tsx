@@ -211,10 +211,7 @@ function App() {
     const activeInstallments = realRows('installments').filter(isRecordOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
     const dueRows = [...realRows('commitments'), ...realRows('installments')]
-      .filter(row => {
-        const paymentStatus = String(row.paymentStatus ?? '').trim().toLowerCase();
-        return row.date && isRecordOpen(row) && row.isPaid !== true && row.paid !== true && !['paid', 'collected', 'settled', 'repaid'].includes(paymentStatus);
-      })
+      .filter(row => row.date && isRecordOpen(row) && !['paid', 'collected', 'settled', 'repaid', 'completed', 'done'].includes(String(row.status || '').trim().toLowerCase()))
       .sort((a,b) => a.date.localeCompare(b.date));
     const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
