@@ -1308,7 +1308,7 @@ export function buildExternalTableCommitments(params: {
         amount: String(Math.max(0, amt - resolved.actualEgp)),
         currency: 'EGP',
         date: dueDate,
-        status: dueDate < todayIso ? 'overdue' : 'due',
+        status: resolved.actualEgp > 0 ? 'partial' : dueDate < todayIso ? 'overdue' : 'due',
         details: item.notes || 'من جدول التحويلات ومصاريف مصر',
         related: item.recipient || 'تحويل مصر',
         category: 'تحويل لمصر',
