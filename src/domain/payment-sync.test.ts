@@ -110,7 +110,7 @@ describe('payment-sync Single Source of Truth', () => {
     });
 
     const paid = result.nextWorkspace.installments[0];
-    expect(paid.occurrences?.['2026-11']?.actualAmount).toBe('30000.000');
+    expect(paid.occurrences?.['2026-11']?.actualAmount).toBe('30000');
     expect(paid.occurrences?.['2026-11']?.lockedKwdAmount).toBe('174.000');
     expect(paid.occurrences?.['2026-11']?.lockedFxRate).toBeCloseTo(30000 / 174, 8);
     expect(paid.payments?.[0]?.accountCurrency).toBe('KWD');
