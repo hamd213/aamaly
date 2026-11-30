@@ -513,12 +513,22 @@ export function applyInstallmentPayment<T extends FinanceRecord>(
   const formattedRowAmount = formatAmountForCurrency(safeAmount, currency);
 
   const existingPayments = row.payments ?? [];
+  const previousPayment = existingPayments.find((payment) => payment.id === paymentId);
+  const accountCurrency = (params.account?.currency || currency).toUpperCase();
+  const accountDebitAmount =
+    typeof params.accountDebitAmount === 'number' &&
+    Number.isFinite(params.accountDebitAmount) &&
+    params.accountDebitAmount > 0
+      ? roundAmount(params.accountDebitAmount)
+      : safeAmount;
   const nextPayment = {
     id: paymentId,
     amount: formattedRowAmount,
     payer,
     date: dateIso,
     ...(params.account?.id ? { accountId: params.account.id } : {}),
+    ...(params.account?.id ? { accountCurrency } : {}),
+    ...(params.account?.id ? { accountDebitAmount: formatAmountForCurrency(accountDebitAmount, accountCurrency) } : {}),
     ...(params.paymentMethod ? { paymentMethod: params.paymentMethod } : {}),
   };
 
@@ -560,6 +570,17 @@ export function applyInstallmentPayment<T extends FinanceRecord>(
         paidDate: dateIso,
         ...(params.account?.id ? { accountId: params.account.id } : {}),
         ...(ledgerEntryId ? { ledgerEntryId } : {}),
+        ...(payer === 'owner' && accountCurrency === 'KWD' && currency !== 'KWD'
+          ? {
+              lockedKwdAmount: (
+                Math.max(0, parseFlexibleNumber(nextOccurrences[occKey]?.lockedKwdAmount || 0) -
+                  (previousPayment?.accountCurrency === 'KWD'
+                    ? parseFlexibleNumber(previousPayment.accountDebitAmount || 0)
+                    : 0)) + accountDebitAmount
+              ).toFixed(3),
+              lockedFxRate: safeAmount > 0 ? safeAmount / accountDebitAmount : undefined,
+            }
+          : {}),
       };
     }
   }
