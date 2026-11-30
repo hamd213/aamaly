@@ -185,7 +185,7 @@ export function buildSalaryTableLedgerEntry(params: {
   const cur = (params.fromAccount.currency || 'KWD').toUpperCase();
   const kind: 'income' | 'expense' = params.mode === 'income' ? 'income' : 'expense';
   return {
-    id: `salary-${kind}-${params.sourceSalaryId}-${params.month}`,
+    id: params.paymentId ? `salary-${kind}-${params.sourceSalaryId}-${params.month}-${params.paymentId}` : `salary-${kind}-${params.sourceSalaryId}-${params.month}`,
     sourceSalaryId: params.sourceSalaryId,
     sourceSalaryMonth: params.month,
     title: params.title,
