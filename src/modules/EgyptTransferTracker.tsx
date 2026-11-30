@@ -216,6 +216,7 @@ export function EgyptTransferTracker({
       const next = updater(prev);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event('aamaly-egypt-transfer-updated'));
         syncNow();
       } catch {
         // Ignore quota errors
