@@ -350,9 +350,9 @@ export function EgyptTransferTracker({
   const varianceRows = useMemo(() => {
     return monthRows.filter((row) => {
       if (categoryFilter !== 'all' && row.item.category !== categoryFilter) return false;
-      if (varianceFilter === 'paid') return row.isPaid;
-      if (varianceFilter === 'planned') return !row.isPaid;
-      if (varianceFilter === 'variance') return row.isPaid && row.varianceEgp !== 0;
+      if (varianceFilter === 'paid') return row.actualEgp > 0;
+      if (varianceFilter === 'planned') return row.actualEgp <= 0;
+      if (varianceFilter === 'variance') return row.actualEgp > 0 && row.varianceEgp !== 0;
       return true;
     });
   }, [monthRows, categoryFilter, varianceFilter]);
@@ -361,7 +361,7 @@ export function EgyptTransferTracker({
   const kpis = useMemo(() => {
     const fx = monthBudget.fxRateEgpPerKwd || liveEgpPerKwd;
     const plannedExpensesEgp = monthRows.reduce((sum, r) => sum + r.plannedEgp, 0);
-    const paidEgp = monthRows.filter((r) => r.isPaid).reduce((sum, r) => sum + r.actualEgp, 0);
+    const paidEgp = monthRows.reduce((sum, r) => sum + r.actualEgp, 0);
     const effectiveAllocatedEgp = monthRows.reduce((sum, r) => sum + (r.isPaid ? r.actualEgp : r.plannedEgp), 0);
     const budgetEgp = monthBudget.budgetEgp || Math.round(monthBudget.budgetKwd * fx);
     const plannedTransferEgp = activeMonthBudgetInfo.plannedEgp || budgetEgp;
@@ -378,7 +378,7 @@ export function EgyptTransferTracker({
     const plannedRemainingEgp = plannedTransferEgp - plannedExpensesEgp;
     const unallocatedEgp = budgetEgp - effectiveAllocatedEgp;
     const paidPct = budgetEgp > 0 ? Math.min(100, Math.round((paidEgp / budgetEgp) * 100)) : 0;
-    const paidCount = monthRows.filter((r) => r.isPaid).length;
+    const paidCount = monthRows.filter((r) => r.actualEgp > 0).length;
 
     return {
       fx,
@@ -1067,6 +1067,9 @@ export function EgyptTransferTracker({
   };
 
   const getVarianceStatusMeta = (row: ResolvedEgyptTransferRow) => {
+    if (!row.isPaid && row.actualEgp > 0) {
+      return { label: t('مدفوع جزئياً', 'Partially paid'), tone: 'is-muted' };
+    }
     if (!row.isPaid) {
       return { label: t('متوقع', 'Planned'), tone: 'is-muted' };
     }
@@ -1673,7 +1676,7 @@ export function EgyptTransferTracker({
                                   −{formatNum(val)}
                                 </span>
                                 <span className="sp-cell-state">
-                                  {resolved.isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
+                                  {resolved.isPaid ? t('مدفوع ✓', 'Paid ✓') : resolved.actualEgp > 0 ? t('مدفوع جزئياً', 'Partially paid') : t('متوقع', 'Planned')}
                                 </span>
                               </button>
                             </td>
@@ -1955,10 +1958,10 @@ export function EgyptTransferTracker({
                                 onClick={() => toggleItemMonthStatus(row.item.id, month)}
                               >
                                 <span className="sp-cell-val" dir="ltr">
-                                  {row.isPaid ? `−${formatNum(row.actualEgp)}` : '0'}
+                                  {row.actualEgp > 0 ? `−${formatNum(row.actualEgp)}` : '0'}
                                 </span>
                                 <span className="sp-cell-state">
-                                  {row.isPaid ? t('مدفوع ✓', 'Paid ✓') : t('متوقع', 'Planned')}
+                                  {row.isPaid ? t('مدفوع ✓', 'Paid ✓') : row.actualEgp > 0 ? t('مدفوع جزئياً', 'Partially paid') : t('متوقع', 'Planned')}
                                 </span>
                               </button>
                               <button
@@ -1968,7 +1971,7 @@ export function EgyptTransferTracker({
                                 aria-label={t('تعديل المبلغ الفعلي', 'Edit actual amount')}
                                 onClick={() => {
                                   setEditingVarianceId(row.item.id);
-                                  setVarianceActualDraft(String(row.isPaid ? row.actualEgp : row.plannedEgp));
+                                  setVarianceActualDraft(String(row.actualEgp > 0 ? row.actualEgp : row.plannedEgp));
                                 }}
                               >
                                 <Pencil size={13} />
