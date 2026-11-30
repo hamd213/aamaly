@@ -1339,7 +1339,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       // otherwise a paid installment (e.g. the 174 KWD debit) is counted in opening
       // balance and again in the salary table's commitment row.
       const salaryMonth = move.sourceSalaryMonth || (move.date || '').slice(0, 7);
-      const paymentId = String(move.sourceInstallmentPaymentId || '');
+      const paymentId = String((move as RecordItem & { sourceInstallmentPaymentId?: string }).sourceInstallmentPaymentId || '');
       const installmentSalaryMonth = paymentId.startsWith('salary-inst-') ? paymentId.slice(-7) : '';
 
       return (
