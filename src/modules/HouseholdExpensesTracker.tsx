@@ -845,6 +845,11 @@ export function HouseholdExpensesTracker({
       return;
     }
     const itemCur = (paymentTarget.item.currency || 'KWD').toUpperCase();
+    const remainingAmount = Math.max(0, Number(paymentTarget.item.amount) - householdPaidTotal(paymentTarget.item));
+    if (parsedAmount > remainingAmount + 0.0005) {
+      setNotice(t(`المبلغ أكبر من المتبقي (${formatAmt(remainingAmount, itemCur)} ${itemCur}).`, `Amount exceeds remaining balance (${formatAmt(remainingAmount, itemCur)} ${itemCur}).`));
+      return;
+    }
     const selectedAccount = paymentTarget.accountId
       ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
       : undefined;
@@ -894,7 +899,7 @@ export function HouseholdExpensesTracker({
               ...item,
               payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment],
               date: paymentTarget.paidDate,
-              status: householdPaidTotal({ ...item, payments: [...(item.payments ?? []), payment] }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
+              status: householdPaidTotal({ ...item, payments: [...(item.payments ?? (item.status === 'paid' ? [{ id: `legacy-${item.id}`, amount: Number(item.amount) || 0, accountDebitAmount: Number(item.amount) || 0, accountCurrency: item.currency, accountId: item.accountId, accountName: item.accountName, date: item.date, ledgerEntryId: item.ledgerEntryId }] : [])), payment] }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
               accountId: selectedAccount?.id,
               accountName: selectedAccount?.title,
               ledgerEntryId: postedEntry?.id,
