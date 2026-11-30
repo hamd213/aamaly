@@ -831,7 +831,13 @@ export function EgyptTransferTracker({
       }
     }
 
-    const paymentId = `egypt-payment-${Date.now()}`;
+    const existingPayments = paymentTarget.item.occurrences?.[paymentTarget.targetMonth]?.payments ?? [];
+    const duplicatePayment = existingPayments.find(payment =>
+      payment.amountEgp === actualEgp &&
+      payment.paidDate === paymentTarget.paidDate &&
+      (payment.accountId || '') === (selectedAccount?.id || '')
+    );
+    const paymentId = duplicatePayment?.id || `egypt-payment-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
@@ -868,7 +874,10 @@ export function EgyptTransferTracker({
           ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
           ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
         };
-        const payments = [...(previous?.payments ?? legacyPayment), payment];
+        const priorPayments = previous?.payments ?? legacyPayment;
+        const payments = priorPayments.some(entry => entry.id === paymentId)
+          ? priorPayments.map(entry => entry.id === paymentId ? payment : entry)
+          : [...priorPayments, payment];
         const totalPaid = payments.reduce((sum, entry) => sum + entry.amountEgp, 0);
         const occurrences: Record<string, EgyptTransferOccurrence> = {
           ...(item.occurrences ?? {}),
