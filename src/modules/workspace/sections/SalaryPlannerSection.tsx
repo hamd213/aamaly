@@ -335,6 +335,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             sourceInstallmentId: row.id,
             amount: state.ownerAmount.toFixed(3),
             actualAmount: resolvedActual,
+            actualAmountKwd: paidOccurrence?.lockedKwdAmount,
             paidDate: paidOccurrence?.paidDate || (isPaid ? row.paidDate : undefined),
             accountId: paidOccurrence?.accountId || (isPaid || isPartial ? row.accountId : undefined),
             plannerType: 'commitment' as const,
