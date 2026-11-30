@@ -646,8 +646,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         const occActualRaw = occurrence?.actualAmount;
         const occActual =
           occActualRaw !== undefined && occActualRaw !== null && String(occActualRaw).trim() !== ''
-            ? row.originalCurrency === 'EGP' && egpToKwd
-              ? (parseFlexibleNumber(occActualRaw) * egpToKwd).toFixed(3)
+            ? row.originalCurrency === 'EGP'
+              ? occurrence?.lockedKwdAmount
+                ? parseFlexibleNumber(occurrence.lockedKwdAmount).toFixed(3)
+                : egpToKwd
+                  ? (parseFlexibleNumber(occActualRaw) * egpToKwd).toFixed(3)
+                  : String(occActualRaw)
               : String(occActualRaw)
             : undefined;
         const resolvedActual =
