@@ -616,13 +616,20 @@ export function EgyptTransferTracker({
     const existing = editingId ? store.items.find((i) => i.id === editingId) : undefined;
     const nextOccurrences: Record<string, EgyptTransferOccurrence> = { ...(existing?.occurrences ?? {}) };
     const occTargetMonth = draftRecurrence === 'once' ? startMonth : month;
-    if (draftStatus === 'paid') {
+    const existingOccurrence = nextOccurrences[occTargetMonth];
+    // A newly-created "paid" item (or a legacy paid item without a linked ledger entry)
+    // must go through the same bank-account confirmation flow as paying from the table.
+    // This prevents the item being marked paid without reducing the selected bank balance.
+    const needsBankPosting =
+      draftStatus === 'paid' && (!existingOccurrence?.ledgerEntryId || !existingOccurrence?.accountId);
+    if (draftStatus === 'paid' && !needsBankPosting) {
       nextOccurrences[occTargetMonth] = {
+        ...existingOccurrence,
         status: 'paid',
         actualAmountEgp: actualEgpForMonth,
-        paidDate: nextOccurrences[occTargetMonth]?.paidDate || todayIso(),
+        paidDate: existingOccurrence?.paidDate || todayIso(),
       };
-    } else {
+    } else if (draftStatus === 'planned' || needsBankPosting) {
       delete nextOccurrences[occTargetMonth];
     }
 
@@ -652,6 +659,26 @@ export function EgyptTransferTracker({
     }));
 
     setModalOpen(false);
+    if (needsBankPosting) {
+      const defaultAccount = pickDefaultBankAccount(bankAccounts, {
+        preferredCurrency: 'EGP',
+        preferredCountry: 'EG',
+      });
+      const defaultDebit =
+        defaultAccount && defaultAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
+          ? (actualEgpForMonth * egpToKwd).toFixed(3)
+          : '';
+      setPaymentTarget({
+        item: record,
+        targetMonth: occTargetMonth,
+        amountEgp: String(actualEgpForMonth),
+        accountId: defaultAccount?.id ?? '',
+        convertedDebitAmount: defaultDebit,
+        paidDate: draftDate || todayIso(),
+      });
+      setNotice(t('تم حفظ البند. أكّد حساب الخصم لتسجيل السداد في البنك.', 'Item saved. Confirm the debit account to post the payment to the bank.'));
+      return;
+    }
     setNotice(
       editingId
         ? t('تم تحديث بند الصرف.', 'Spending item updated.')
