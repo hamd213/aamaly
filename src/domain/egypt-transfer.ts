@@ -138,7 +138,7 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
     paidDate = item.date;
   }
 
-  const varianceEgp = isPaid ? plannedEgp - actualEgp : 0;
+  const varianceEgp = actualEgp > 0 ? plannedEgp - actualEgp : 0;
 
   return {
     item,
