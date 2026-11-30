@@ -93,7 +93,16 @@ export type RecordItem = {
   associationStart?: string;
   associationEnd?: string;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
-  payments?: { id: string; amount: string; payer: 'owner' | 'partner'; date: string; accountId?: string; paymentMethod?: string }[];
+  payments?: {
+    id: string;
+    amount: string;
+    payer: 'owner' | 'partner';
+    date: string;
+    accountId?: string;
+    accountCurrency?: string;
+    accountDebitAmount?: string;
+    paymentMethod?: string;
+  }[];
   plannerType?: 'income' | 'commitment';
   plannerCategory?: string;
   recurrence?: 'monthly' | 'yearly' | 'once';
@@ -103,6 +112,8 @@ export type RecordItem = {
   priority?: 'essential' | 'important' | 'flexible';
   paidDate?: string;
   actualAmount?: string;
+  /** Transient salary-planner value: actual KWD debit locked at payment time. */
+  actualAmountKwd?: string;
   occurrences?: Record<
     string,
     {
