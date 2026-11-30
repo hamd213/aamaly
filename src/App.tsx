@@ -210,7 +210,12 @@ function App() {
     const counts = Object.fromEntries(['money','people','commitments','installments','salary','wealth','goals','family','life','documents'].map(section => [section,realRows(section).length])) as Record<string,number>;
     const activeInstallments = realRows('installments').filter(isRecordOpen);
     const activeObligations = [...realRows('commitments'), ...realRows('installments')].filter(isRecordOpen);
-    const dueRows = [...realRows('commitments'), ...realRows('installments')].filter(row => row.date && isRecordOpen(row)).sort((a,b) => a.date.localeCompare(b.date));
+    const dueRows = [...realRows('commitments'), ...realRows('installments')]
+      .filter(row => {
+        const paymentStatus = String(row.paymentStatus ?? '').trim().toLowerCase();
+        return row.date && isRecordOpen(row) && row.isPaid !== true && row.paid !== true && !['paid', 'collected', 'settled', 'repaid'].includes(paymentStatus);
+      })
+      .sort((a,b) => a.date.localeCompare(b.date));
     const today = localDate();
     const nearestDue = dueRows.find(row => row.date >= today) ?? dueRows[0] ?? null;
     const assetRows = realRows('wealth').filter(row => row.status !== 'disposed') as unknown as FinanceRecord[];
