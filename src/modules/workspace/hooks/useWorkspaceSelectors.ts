@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { parseFlexibleNumber } from '../../../domain/money';
 import {
   computeAccountBalances,
+  computeAccountReconciliation,
   computeInstallmentOwnerAmounts,
   computePropertyFinancials,
   computeSmartGoalPlans,
@@ -483,132 +484,10 @@ export function useWorkspaceSelectors({
     [all.money]
   );
 
-  const accountReconciliation = useMemo(() => {
-    const rows = (all.money ?? []).filter(row => !row.isDemo);
-    const accounts = rows.filter(row => row.kind === 'bank' || row.kind === 'cash');
-    const currencies = [...new Set(accounts.map(account => account.currency || 'KWD'))];
-    return currencies.map(currency => {
-      const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
-      const openingValues = currencyAccounts.map(account => account.openingBalance ?? account.amount ?? 0);
-      const opening = sumMoneyValues(openingValues);
-      const ending = sumMoneyValues(currencyAccounts.map(account => availableBalances[account.id] ?? 0));
-      const linked = rows.filter(
-        row =>
-          row.status !== 'pending' &&
-          row.balanceEffect !== 'statement_only' &&
-          row.currency === currency &&
-          row.kind !== 'bank' &&
-          row.kind !== 'cash' &&
-          row.kind !== 'transfer' &&
-          currencyAccounts.some(account =>
-            row.accountId
-              ? row.accountId === account.id
-              : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()
-          )
-      );
-      const incomeRows = linked.filter(row => row.kind === 'income' || (row.kind !== 'expense' && row.movementDirection === 'in'));
-      const expenseRows = linked.filter(row => row.kind === 'expense' || (row.kind !== 'income' && row.movementDirection === 'out'));
-      const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
-      const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
-      const outgoingTransferRows = rows.filter(
-        row =>
-          row.kind === 'transfer' &&
-          row.status !== 'pending' &&
-          row.balanceEffect !== 'statement_only' &&
-          (!row.toCurrency || row.toCurrency === row.currency || Boolean(row.convertedAmount)) &&
-          row.currency === currency &&
-          currencyAccounts.some(account =>
-            row.fromAccountId
-              ? row.fromAccountId === account.id
-              : (row.fromAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()
-          )
-      );
-      const incomingTransferRows = rows.filter(
-        row =>
-          row.kind === 'transfer' &&
-          row.status !== 'pending' &&
-          row.balanceEffect !== 'statement_only' &&
-          (!row.toCurrency || row.toCurrency === row.currency || Boolean(row.convertedAmount)) &&
-          (row.toCurrency || row.currency) === currency &&
-          currencyAccounts.some(account =>
-            row.toAccountId
-              ? row.toAccountId === account.id
-              : (row.toAccount ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()
-          )
-      );
-      const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
-      const incomingTransfers = sumMoneyValues(
-        incomingTransferRows.map(row =>
-          row.toCurrency && row.toCurrency !== row.currency ? row.convertedAmount || row.amount || 0 : row.amount || 0
-        )
-      );
-      const expected = sumMoneyValues([
-        ...openingValues,
-        ...incomeRows.map(row => row.amount || 0),
-        ...incomingTransferRows.map(row =>
-          row.toCurrency && row.toCurrency !== row.currency ? row.convertedAmount || row.amount || 0 : row.amount || 0
-        ),
-        ...expenseRows.map(row => -parseFlexibleNumber(row.amount || 0)),
-        ...outgoingTransferRows.map(row => -parseFlexibleNumber(row.amount || 0)),
-      ]);
-      const difference = sumMoneyValues([ending, -expected]);
-      return {
-        currency,
-        opening,
-        linkedIncome,
-        linkedExpense,
-        outgoingTransfers,
-        incomingTransfers,
-        expected,
-        ending,
-        difference,
-        accountCount: currencyAccounts.length,
-      };
-    });
-  }, [all.money, availableBalances]);
-
-  const moneyCategoryTotals = useMemo(
-    () =>
-      (all.money ?? [])
-        .filter(row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row as unknown as FinanceRecord))
-        .reduce((acc, row) => {
-          const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
-          if (!acc[key]) acc[key] = { income: 0, expense: 0 };
-          const isIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
-          acc[key][isIncome ? 'income' : 'expense'] = sumMoneyValues([
-            acc[key][isIncome ? 'income' : 'expense'],
-            row.amount || 0,
-          ]);
-          return acc;
-        }, {} as Record<string, { income: number; expense: number }>),
+  const { accountReconciliation, unlinkedMoneyTotals, incompleteTransferCount } = useMemo(
+    () => computeAccountReconciliation((all.money ?? []) as unknown as FinanceRecord[]),
     [all.money]
   );
-
-  const unlinkedMoneyTotals = useMemo(() => {
-    const rows = (all.money ?? []).filter(
-      row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row as unknown as FinanceRecord)
-    );
-    const accounts = (all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
-    return rows
-      .filter(
-        row =>
-          !accounts.some(account =>
-            row.accountId
-              ? row.accountId === account.id
-              : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === account.title.trim().toLocaleLowerCase()
-          )
-      )
-      .reduce((acc, row) => {
-        const currency = row.currency || 'KWD';
-        if (!acc[currency]) acc[currency] = { income: 0, expense: 0 };
-        const isIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
-        acc[currency][isIncome ? 'income' : 'expense'] = sumMoneyValues([
-          acc[currency][isIncome ? 'income' : 'expense'],
-          row.amount || 0,
-        ]);
-        return acc;
-      }, {} as Record<string, { income: number; expense: number }>);
-  }, [all.money]);
 
   const moneyMonthlyTotals = useMemo(() => {
     const grouped = (all.money ?? [])
@@ -755,6 +634,7 @@ export function useWorkspaceSelectors({
     accountReconciliation,
     moneyCategoryTotals,
     unlinkedMoneyTotals,
+    incompleteTransferCount,
     moneyMonthlyTotals,
     count,
     paid,
