@@ -95,7 +95,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [scheduleAmount, setScheduleAmount] = useState(savedCardForm.scheduleAmount || '');
   const [scheduleMonths, setScheduleMonths] = useState(savedCardForm.scheduleMonths || '3');
   const [scheduleInterest, setScheduleInterest] = useState(savedCardForm.scheduleInterest || '0');
-  const [moveKind, setMoveKind] = useState<'purchase' | 'payment' | 'cash_advance>(savedCardForm.moveKind || 'purchase');
+  const [moveKind, setMoveKind] = useState<'purchase' | 'payment' | 'cash_advance'>(savedCardForm.moveKind || 'purchase');
   const [advanceAccountId, setAdvanceAccountId] = useState(savedCardForm.advanceAccountId || '');
   const [advanceCounterparty, setAdvanceCounterparty] = useState(savedCardForm.advanceCounterparty || '');
   const [paymentAccountId, setPaymentAccountId] = useState(savedCardForm.paymentAccountId || '');
@@ -185,6 +185,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           scheduleMonths,
           scheduleInterest,
           moveKind,
+          advanceAccountId,
+          advanceCounterparty,
           paymentAccountId,
           amount,
           date,
@@ -210,6 +212,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     scheduleMonths,
     scheduleInterest,
     moveKind,
+    advanceAccountId,
+    advanceCounterparty,
     paymentAccountId,
     amount,
     date,
@@ -383,7 +387,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date));
     let balance = sumMoneyValues(
-      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'purchase' ? move.amount : -move.amount))
+      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'payment' ? -move.amount : move.amount))
     );
     balance = Math.max(0, balance);
     const [year, month] = monthKey.split('-').map(Number);
@@ -1387,7 +1391,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                         <td>{move.date}</td>
                         <td>{cards.find(card => card.id === move.cardId)?.bank ?? '—'}</td>
                         <td>{move.kind === 'purchase' ? text('مشتريات', 'Purchase') : move.kind === 'cash_advance' ? text('تحويل من البطاقة', 'Card transfer') : text('سداد', 'Repayment')}</td>
-                        <td className={move.kind === 'purchase' ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
+                        <td className={move.kind === 'payment' ? 'fc-amt-in' : 'fc-amt-out'} dir="ltr">
                           {(move.kind === 'payment' ? '− ' : '+ ') + fmt(move.amount)}
                         </td>
                         <td>{move.note || '—'}</td>
