@@ -21,6 +21,7 @@ import { computeCommitmentSummaryTotals } from '../../../domain/payment-sync';
 import { c, statusValues } from '../constants';
 import { currencyFormat, today } from '../utils';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
+import './payment-progress.css';
 
 export function CommitmentsHeader({ ctrl }: { ctrl: WorkspaceController }) {
   const {
@@ -400,42 +401,45 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
                             : item.record.recurrence === 'monthly'
                               ? text(c('تكرار شهري', 'Monthly'))
                               : `${text(c('دفعة', 'Due'))} #${occIdx + 1}`;
-                        const partialSummary =
-                          item.status === 'partial' && typeof item.paidAmount === 'number' && typeof item.remainingAmount === 'number'
-                            ? ` · ${text(
-                                c(
-                                  `مدفوع ${currencyFormat(String(item.paidAmount), item.record.currency, language)} · متبقي ${currencyFormat(String(item.remainingAmount), item.record.currency, language)}`,
-                                  `Paid ${currencyFormat(String(item.paidAmount), item.record.currency, language)} · Rem. ${currencyFormat(String(item.remainingAmount), item.record.currency, language)}`
-                                )
-                              )}`
-                            : '';
+                        const occurrenceAmount = parseFlexibleNumber(item.amount || 0);
+                        const occurrencePaid = typeof item.paidAmount === 'number'
+                          ? Math.max(0, Math.min(occurrenceAmount, item.paidAmount))
+                          : item.status === 'paid' ? occurrenceAmount : 0;
+                        const occurrenceRemaining = typeof item.remainingAmount === 'number'
+                          ? Math.max(0, item.remainingAmount)
+                          : Math.max(0, occurrenceAmount - occurrencePaid);
+                        const occurrenceProgress = occurrenceAmount > 0
+                          ? Math.min(100, Math.max(0, (occurrencePaid / occurrenceAmount) * 100))
+                          : 0;
                         return (
                           <div key={item.id}>
                             <span>
                               <strong>{formatShortDate(item.date)}</strong>
-                              <small>
-                                {occLabel}
-                                {partialSummary}
-                              </small>
+                              <small>{occLabel}</small>
+                              <div className="aw-payment-progress" aria-label={text(c('تفاصيل السداد', 'Payment details'))}>
+                                <div className="aw-payment-progress-values">
+                                  <span className="is-paid">{text(c('المدفوع', 'Paid'))}: <strong>{currencyFormat(String(occurrencePaid), item.record.currency, language)}</strong></span>
+                                  <span className="is-remaining">{text(c('المتبقي', 'Remaining'))}: <strong>{currencyFormat(String(occurrenceRemaining), item.record.currency, language)}</strong></span>
+                                </div>
+                                <div className="aw-payment-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(occurrenceProgress)}>
+                                  <span style={{ width: `${occurrenceProgress}%` }} />
+                                </div>
+                              </div>
                             </span>
                             <div className="aw-commitment-occ-right">
-                              <span className={'aw-status ' + item.status}>
+                              <span className={'aw-status ' + (item.status === 'partial' ? 'paid' : item.status)}>
                                 {text(
                                   c(
-                                    item.status === 'paid'
-                                      ? 'تم الدفع'
-                                      : item.status === 'partial'
-                                        ? 'مدفوع جزئياً'
-                                        : item.status === 'overdue'
-                                          ? 'متأخر'
-                                          : 'مستحق',
-                                    item.status === 'paid'
+                                    item.status === 'paid' || item.status === 'partial'
+                                      ? 'مدفوع'
+                                      : item.status === 'overdue'
+                                        ? 'متأخر'
+                                        : 'مستحق',
+                                    item.status === 'paid' || item.status === 'partial'
                                       ? 'Paid'
-                                      : item.status === 'partial'
-                                        ? 'Partial'
-                                        : item.status === 'overdue'
-                                          ? 'Overdue'
-                                          : 'Due'
+                                      : item.status === 'overdue'
+                                        ? 'Overdue'
+                                        : 'Due'
                                   )
                                 )}
                               </span>
