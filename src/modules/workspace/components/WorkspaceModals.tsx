@@ -1537,6 +1537,21 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                     </label>
                   </div>
                 )}
+                {draft.kind === 'transfer' && (
+                  <div className="aw-form-grid">
+                    <label>
+                      {text(c('اتجاه الطرف الخارجي (اختياري)', 'External party direction (optional)'))}
+                      <select value={draft.transferPartyDirection ?? 'to'} onChange={e => setDraft({ ...draft, transferPartyDirection: e.target.value as 'from' | 'to' })}>
+                        <option value="to">{text(c('أحوّل من حسابي إلى شخص / جهة', 'My account to a person / entity'))}</option>
+                        <option value="from">{text(c('أستقبل من شخص / جهة إلى حسابي', 'Person / entity to my account'))}</option>
+                      </select>
+                    </label>
+                    <label>
+                      {text(c('اسم الشخص أو الجهة (غير مطلوب إضافته مسبقاً)', 'Person or entity name (no prior setup required)'))}
+                      <input value={draft.counterpartyName ?? ''} onChange={e => setDraft({ ...draft, counterpartyName: e.target.value })} placeholder={text(c('اكتب الاسم', 'Enter a name'))} />
+                    </label>
+                  </div>
+                )}
                 {transferFromAccount && transferToAccount && transferFromAccount.currency !== transferToAccount.currency && (
                   <label>
                     {text(c('المبلغ المستلم في حساب الوجهة', 'Amount received in destination account'))}
