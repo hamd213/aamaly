@@ -846,13 +846,11 @@ export function AssetDetailView({ ctx }: { ctx: WorkspaceController }) {
                       index,
                       amount,
                       fullAmount,
-                      ownerPaid,
                       ownerRemaining,
                       partnerRemaining,
                       remainingAfter,
                       isPaid,
                       isFullyPaid,
-                      isPartial,
                       isOverdue,
                       isMaintenance,
                     }) => {
