@@ -669,9 +669,9 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
   };
 
   const transferFromAccount =
-    draft.kind === 'transfer' ? (all.money ?? []).find(row => row.id === draft.fromAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
+    (draft.kind === 'transfer' || draft.kind === 'party_transfer') ? (all.money ?? []).find(row => row.id === draft.fromAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
   const transferToAccount =
-    draft.kind === 'transfer' ? (all.money ?? []).find(row => row.id === draft.toAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
+    (draft.kind === 'transfer' || draft.kind === 'party_transfer') ? (all.money ?? []).find(row => row.id === draft.toAccountId && (row.kind === 'bank' || row.kind === 'cash')) : undefined;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -859,29 +859,31 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
     }
     if (section === 'money' && draft.kind === 'transfer') {
       const sourceAmount = parseFlexibleNumber(draft.amount);
-      const externalParty = (draft.counterpartyName || '').trim();
-      const selectedPerson = (all.people ?? []).find(person => !person.isDemo && person.id === draft.counterpartyId && (person.entityType ?? 'person') !== 'company');
-      const externalDirection = draft.transferPartyDirection || 'to';
-      const validInternalPair = Boolean(transferFromAccount && transferToAccount && transferFromAccount.id !== transferToAccount.id);
-      const validExternalPair = Boolean(selectedPerson && externalParty && ((externalDirection === 'to' && transferFromAccount && !transferToAccount) || (externalDirection === 'from' && transferToAccount && !transferFromAccount)));
-      if (!validInternalPair && !validExternalPair) {
-        setNotice(text(c('اختر حساباً صحيحاً وشخصاً مسجلاً من دليل الأشخاص أو حسابين مختلفين للتحويل.', 'Choose a valid account and a registered person, or two different accounts.')));
+      if (!transferFromAccount || !transferToAccount || transferFromAccount.id === transferToAccount.id) {
+        setNotice(text(c('تحويل الحسابات يتطلب اختيار حساب مصدر وحساب وجهة مختلفين.', 'An account transfer requires two different accounts.')));
         return;
       }
-      if ((transferFromAccount ? transferFromAccount.currency : transferToAccount ? transferToAccount.currency : '') !== draft.currency) {
-        setNotice(text(c('عملة مبلغ التحويل يجب أن تطابق عملة حساب المصدر.', 'The transfer source amount must use the source account currency.')));
+      if (transferFromAccount.currency !== draft.currency || !Number.isFinite(sourceAmount) || sourceAmount <= 0) {
+        setNotice(text(c('تأكد من تطابق عملة المصدر وإدخال مبلغ أكبر من صفر.', 'Check the source currency and enter an amount greater than zero.')));
         return;
       }
-      if (!Number.isFinite(sourceAmount) || sourceAmount <= 0) {
-        setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر للتحويل.', 'Enter a valid source amount greater than zero.')));
+      if (transferFromAccount.currency !== transferToAccount.currency && parseFlexibleNumber(draft.convertedAmount || 0) <= 0) {
+        setNotice(text(c('أدخل المبلغ الذي وصل فعلياً إلى حساب الوجهة.', 'Enter the actual amount received by the destination account.')));
         return;
       }
-      if (transferFromAccount && transferToAccount && transferFromAccount.currency !== transferToAccount.currency) {
-        const receivedAmount = parseFlexibleNumber(draft.convertedAmount || 0);
-        if (!Number.isFinite(receivedAmount) || receivedAmount <= 0) {
-          setNotice(text(c('أدخل المبلغ الذي وصل فعلياً إلى حساب الوجهة.', 'Enter the actual amount received by the destination account.')));
-          return;
-        }
+    }
+    if (section === 'money' && draft.kind === 'party_transfer') {
+      const sourceAmount = parseFlexibleNumber(draft.amount);
+      const direction = draft.transferPartyDirection || 'to';
+      const party = (all.people ?? []).find(item => !item.isDemo && item.id === draft.counterpartyId && (item.entityType === 'company' ? 'company' : 'person') === (draft.counterpartyType === 'company' ? 'company' : 'person'));
+      const account = direction === 'to' ? transferFromAccount : transferToAccount;
+      if (!party || !account || (direction === 'to' ? transferToAccount : transferFromAccount)) {
+        setNotice(text(c('اختر حساباً واحداً وطرفاً مسجلاً من دليل الأشخاص والشركات.', 'Choose exactly one account and a registered person or company.')));
+        return;
+      }
+      if (account.currency !== draft.currency || !Number.isFinite(sourceAmount) || sourceAmount <= 0) {
+        setNotice(text(c('تأكد من تطابق العملة وإدخال مبلغ أكبر من صفر.', 'Check the currency and enter an amount greater than zero.')));
+        return;
       }
     }
     if (section === 'money' && draft.kind === 'expense' && !draft.accountId) {
@@ -967,24 +969,27 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
                 : parseFlexibleNumber(draft.convertedAmount || 0).toFixed(3),
           }
         : {};
-    const externalTransferPerson = section === 'money' && draft.kind === 'transfer' && draft.counterpartyId
-      ? (all.people ?? []).find(person => !person.isDemo && person.id === draft.counterpartyId && (person.entityType ?? 'person') !== 'company')
+    const externalTransferParty = section === 'money' && draft.kind === 'party_transfer' && draft.counterpartyId
+      ? (all.people ?? []).find(party => !party.isDemo && party.id === draft.counterpartyId)
       : undefined;
-    const isExternalPersonTransfer = Boolean(externalTransferPerson && ((draft.transferPartyDirection || 'to') === 'to' ? transferFromAccount && !transferToAccount : transferToAccount && !transferFromAccount));
+    const isExternalPartyTransfer = Boolean(externalTransferParty && ((draft.transferPartyDirection || 'to') === 'to' ? transferFromAccount && !transferToAccount : transferToAccount && !transferFromAccount));
     const externalTransferAccount = (draft.transferPartyDirection || 'to') === 'to' ? transferFromAccount : transferToAccount;
     const record: RecordItem = {
       ...draft,
-      ...(isExternalPersonTransfer ? {
-        kind: 'person_ledger',
-        accountingType: (draft.transferPartyDirection || 'to') === 'to' ? 'person_receivable' as const : 'person_payable' as const,
+      ...(isExternalPartyTransfer ? {
+        kind: externalTransferParty?.entityType === 'company' ? 'company_funds' : 'person_ledger',
+        accountingType: externalTransferParty?.entityType === 'company'
+          ? ((draft.transferPartyDirection || 'to') === 'to' ? 'company_receivable' as const : 'company_advance' as const)
+          : ((draft.transferPartyDirection || 'to') === 'to' ? 'person_receivable' as const : 'person_payable' as const),
         accountId: externalTransferAccount?.id,
         accountName: externalTransferAccount?.title,
-        counterpartyId: externalTransferPerson?.id,
-        counterpartyName: externalTransferPerson?.title,
-        counterpartyType: 'person' as const,
+        counterpartyId: externalTransferParty?.id,
+        counterpartyName: externalTransferParty?.title,
+        counterpartyType: externalTransferParty?.entityType === 'company' ? 'company' as const : 'person' as const,
+        entityType: externalTransferParty?.entityType,
         movementDirection: (draft.transferPartyDirection || 'to') === 'to' ? 'out' as const : 'in' as const,
-        category: (draft.transferPartyDirection || 'to') === 'to' ? 'تحويل إلى شخص' : 'تحويل من شخص',
-        related: externalTransferPerson?.title || draft.related,
+        category: (draft.transferPartyDirection || 'to') === 'to' ? 'تحويل إلى طرف خارجي' : 'تحويل من طرف خارجي',
+        related: externalTransferParty?.title || draft.related,
         fromAccountId: undefined, toAccountId: undefined, fromAccount: undefined, toAccount: undefined,
       } : {}),
       ...transferFields,
