@@ -562,6 +562,11 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                       row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
                       row.paidDate || (isPaid ? row.date : ''),
                     ].filter(Boolean);
+                    const rowProgress = amount > 0 ? Math.min(100, Math.max(0, (ownerPaid / amount) * 100)) : 0;
+                    const partnerDueNote =
+                      isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
+                        ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
+                        : '';
                     const handleEditRow = () => {
                       if (rowKind === 'installment' || rowKind === 'maintenance-row') openEdit(row);
                       else openEditSchedule(selectedGroup);
