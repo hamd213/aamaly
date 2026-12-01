@@ -1,0 +1,10 @@
+.aw-payment-progress{display:grid;gap:5px;margin-top:7px;min-width:170px;max-width:320px}
+.aw-payment-progress-values{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:9px;line-height:1.5}
+.aw-payment-progress-values .is-paid{color:#168253}
+.aw-payment-progress-values .is-remaining{color:#b7791f}
+.aw-payment-progress-values strong{font-weight:800;white-space:nowrap}
+.aw-payment-progress-track{height:6px;overflow:hidden;border-radius:99px;background:var(--surface-soft);border:1px solid var(--line)}
+.aw-payment-progress-track>span{display:block;height:100%;border-radius:inherit;background:#168253;transition:width .2s ease}
+.theme-dark .aw-payment-progress-values .is-paid{color:#78c99d}
+.theme-dark .aw-payment-progress-values .is-remaining{color:#e5b866}
+@media(max-width:720px){.aw-payment-progress{min-width:145px;max-width:100%}.aw-payment-progress-values{font-size:8px}}
