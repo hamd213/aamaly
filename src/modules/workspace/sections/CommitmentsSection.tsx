@@ -279,6 +279,13 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
           .filter(item => item.status !== 'paid')
           .reduce((sum, item) => sum + parseFlexibleNumber(item.amount || 0), 0);
         const singleAmount = parseFlexibleNumber(nextOccurrence?.amount || primaryRecord?.amount || 0);
+        const cardPaidAmount = typeof nextOccurrence?.paidAmount === 'number'
+          ? Math.max(0, Math.min(singleAmount, nextOccurrence.paidAmount))
+          : nextOccurrence?.status === 'paid' ? singleAmount : 0;
+        const cardRemainingAmount = typeof nextOccurrence?.remainingAmount === 'number'
+          ? Math.max(0, nextOccurrence.remainingAmount)
+          : Math.max(0, singleAmount - cardPaidAmount);
+        const cardProgress = singleAmount > 0 ? Math.min(100, Math.max(0, (cardPaidAmount / singleAmount) * 100)) : 0;
         const subMeta =
           group.occurrences.length > 1
             ? `${group.occurrences.length} ${text(c('تكرار', 'recurrences'))} · ${nextDateText}`
@@ -316,6 +323,15 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
               <div className="cm-card-main">
                 <h3>{group.title}</h3>
                 <p className="cm-card-sub">{subMeta}</p>
+                <div className="aw-payment-progress aw-payment-progress--card" aria-label={text(c('تفاصيل السداد', 'Payment details'))}>
+                  <div className="aw-payment-progress-values">
+                    <span className="is-paid">{text(c('المدفوع', 'Paid'))}: <strong>{currencyFormat(String(cardPaidAmount), group.currency, language)}</strong></span>
+                    <span className="is-remaining">{text(c('المتبقي', 'Remaining'))}: <strong>{currencyFormat(String(cardRemainingAmount), group.currency, language)}</strong></span>
+                  </div>
+                  <div className="aw-payment-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(cardProgress)}>
+                    <span style={{ width: `${cardProgress}%` }} />
+                  </div>
+                </div>
               </div>
               <span className="cm-cat-tag">{group.category}</span>
               <span className={'cm-card-icon ' + iconToneClass} aria-hidden="true">
