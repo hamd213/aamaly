@@ -1768,6 +1768,48 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     if (projected) return sumMoneyValues([projected.opening, postedDeltaForPlanningMonth(cur)]);
     return openingBalanceForMonth(cur);
   };
+  // Live available liquidity: current posted balances in cash/bank accounts,
+  // plus posted movements from the previous and selected planning months that
+  // are not linked to an account (linked movements are already in account balances).
+  const actualAvailableNowFor = (cur: string) => {
+    const accounts = (all.money ?? []).filter(
+      account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === cur
+    );
+    const accountBalance = sumMoneyValues(
+      accounts.map(account =>
+        availableBalances[account.id] ??
+        parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0)
+      )
+    );
+    const accountIds = new Set(accounts.map(account => account.id));
+    const accountNames = new Set(accounts.map(account => (account.title || '').trim().toLocaleLowerCase()));
+    const previousMonth = previousCalendarMonth(planningMonth);
+    const unlinkedActualDelta = (all.money ?? [])
+      .filter(move => {
+        if (
+          move.isDemo ||
+          move.status === 'pending' ||
+          move.balanceEffect === 'statement_only' ||
+          move.currency !== cur ||
+          ![previousMonth, planningMonth].includes(move.sourceSalaryMonth || (move.date || '').slice(0, 7))
+        ) return false;
+        if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified'].includes(String(move.kind || ''))) return false;
+        const linked = move.accountId
+          ? accountIds.has(move.accountId)
+          : accountNames.has((move.accountName ?? move.related ?? '').trim().toLocaleLowerCase());
+        return !linked;
+      })
+      .reduce((sum, move) => {
+        const amount = parseFlexibleNumber(move.amount || 0);
+        const inflow = move.kind === 'income'
+          ? true
+          : move.kind === 'expense'
+            ? false
+            : move.movementDirection === 'in';
+        return sum + (inflow ? amount : -amount);
+      }, 0);
+    return sumMoneyValues([accountBalance, unlinkedActualDelta]);
+  };
   const salaryKpisFor = (cur: string) =>
     computeSalaryMonthKpis(kpiOpeningBalanceForMonth(cur), monthItems as unknown as FinanceRecord[], cur);
   const cardIdsInMonthPlan = new Set(monthItems.map(item => item.sourceCardId).filter(Boolean));
@@ -2277,39 +2319,36 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
       <div className="sp-kpi-grid sp-salary-kpi-grid">
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('إجمالي المتاح المتوقع', 'Total expected available'))}</span>
+          <span className="sp-kpi-label">{text(c('المتاح الفعلي الآن', 'Actual available now'))}</span>
           <strong className="sp-kpi-val is-bronze">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).totalExpectedAvailable, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => money(actualAvailableNowFor(cur), cur)).join(' · ')}
           </strong>
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الدخل المستلم فعلياً', 'Income actually received'))}</span>
+          <span className="sp-kpi-label">{text(c('الدخل المتوقع خلال الشهر', 'Expected income this month'))}</span>
           <strong className="sp-kpi-val is-ink">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).receivedIncome, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([kpi.receivedIncome, kpi.unreceivedIncome]), cur);
+            }).join(' · ')}
           </strong>
-          {cashflowCurrencies.length === 1 && salaryKpisFor(cashflowCurrencies[0]).expectedIncomeTotal > 0 && (
-            <span className="sp-kpi-sub">
-              {text(c('من أصل ', 'Out of '))}
-              {money(salaryKpisFor(cashflowCurrencies[0]).expectedIncomeTotal, cashflowCurrencies[0])}
-            </span>
-          )}
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الالتزامات المتوقعة', 'Expected commitments'))}</span>
+          <span className="sp-kpi-label">{text(c('المصروفات المتوقعة خلال الشهر', 'Expected expenses this month'))}</span>
           <strong className="sp-kpi-val is-bronze">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).activeCommitmentsTotal, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([kpi.paidCommitments, kpi.expectedCommitments]), cur);
+            }).join(' · ')}
           </strong>
-          {cashflowCurrencies.length === 1 && salaryKpisFor(cashflowCurrencies[0]).paidCommitments > 0 && (
-            <span className="sp-kpi-sub">
-              {text(c('المتبقي غير المدفوع: ', 'Remaining unpaid: '))}
-              {money(salaryKpisFor(cashflowCurrencies[0]).expectedCommitments, cashflowCurrencies[0])}
-            </span>
-          )}
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('إجمالي المدفوع الفعلي', 'Total actually paid'))}</span>
+          <span className="sp-kpi-label">{text(c('الصافي المتوقع بنهاية الشهر', 'Expected balance at month end'))}</span>
           <strong className="sp-kpi-val is-ink">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).paidCommitments, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([actualAvailableNowFor(cur), kpi.unreceivedIncome, -kpi.expectedCommitments]), cur);
+            }).join(' · ')}
           </strong>
         </article>
       </div>
@@ -2322,13 +2361,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         <div className="sp-cashflow-rows">
           {cashflowCurrencies.map(cur => {
             const kpi = salaryKpisFor(cur);
-            const expectedRemaining = kpi.expectedRemaining;
-            const actualRemaining = kpi.actualRemaining;
+            const actualAvailable = actualAvailableNowFor(cur);
+            const expectedRemaining = sumMoneyValues([actualAvailable, kpi.unreceivedIncome, -kpi.expectedCommitments]);
             return (
               <div key={cur} className="sp-cashflow-split">
                 <div className="sp-cashflow-col">
                   <span className="sp-cashflow-col-label">
-                    {text(c('المتبقي المتوقع - ', 'Expected remaining - '))}
+                    {text(c('الصافي المتوقع بنهاية الشهر - ', 'Expected balance at month end - '))}
                     {cur}
                   </span>
                   <strong className={'sp-cashflow-val is-bronze' + (expectedRemaining < 0 ? ' is-negative' : '')}>
@@ -2336,16 +2375,17 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   </strong>
                   <span className="sp-cashflow-formula">
                     {text(c('المتاح ', 'Available '))}
-                    {money(kpi.totalExpectedAvailable, cur)} − {text(c('الالتزامات ', 'Commitments '))}
-                    {money(kpi.activeCommitmentsTotal, cur)}
+                    {money(actualAvailable, cur)} + {text(c('الدخل المتبقي ', 'Remaining income '))}
+                    {money(kpi.unreceivedIncome, cur)} − {text(c('المصروفات المتبقية ', 'Remaining expenses '))}
+                    {money(kpi.expectedCommitments, cur)}
                   </span>
                 </div>
                 <div className="sp-cashflow-col">
                   <span className="sp-cashflow-col-label">
-                    {text(c('المتاح الفعلي بعد المستلم والمدفوع', 'Actual cash after received income and paid commitments'))}
+                    {text(c('المتاح الفعلي الآن', 'Actual available now'))}
                   </span>
                   <strong className={'sp-cashflow-val is-ink' + (actualRemaining < 0 ? ' is-negative' : '')}>
-                    {money(actualRemaining, cur)}
+                    {money(actualAvailable, cur)}
                   </strong>
                   <span className="sp-cashflow-formula">
                     {text(c('افتتاحي ', 'Opening '))}
