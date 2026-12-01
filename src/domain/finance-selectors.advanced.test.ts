@@ -7,6 +7,7 @@ import {
   reverseCreditCardMove,
   salaryMonthForDueDate,
   computeAccountBalances,
+  computeAccountReconciliation,
   buildFinancialContextForAI,
   computeCurrencyTotals,
   sumMoneyValues,
@@ -123,6 +124,31 @@ describe('selected financial regression coverage', () => {
       { id: 'income-decimal', title: 'Decimal income', kind: 'income', amount: '0.200', currency: 'KWD', date: '2026-11-02', accountId: 'bank-decimal' },
     ];
     expect(computeAccountBalances(rows)['bank-decimal']).toBe(0.3);
+  });
+
+  it('reconciles linked movements and cross-currency transfers while exposing unlinked and incomplete entries', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-kwd', title: 'KWD account', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-11-01' },
+      { id: 'bank-egp', title: 'EGP account', kind: 'bank', amount: '200.000', openingBalance: '200.000', currency: 'EGP', date: '2026-11-01' },
+      { id: 'salary', title: 'Salary', kind: 'income', amount: '25.000', currency: 'KWD', date: '2026-11-02', accountId: 'bank-kwd', status: 'completed' },
+      { id: 'custody-out', title: 'Custody payment', kind: 'person_ledger', amount: '10.000', currency: 'KWD', date: '2026-11-03', accountId: 'bank-kwd', movementDirection: 'out', status: 'completed' },
+      { id: 'transfer', title: 'KWD to EGP', kind: 'transfer', amount: '20.000', currency: 'KWD', toCurrency: 'EGP', convertedAmount: '9.000', fromAccountId: 'bank-kwd', toAccountId: 'bank-egp', date: '2026-11-04', status: 'completed' },
+      { id: 'unlinked-company', title: 'Unlinked company funds', kind: 'company_funds', amount: '5.000', currency: 'KWD', date: '2026-11-05', accountId: 'missing-account', movementDirection: 'out', status: 'completed' },
+      { id: 'incomplete-transfer', title: 'Incomplete FX transfer', kind: 'transfer', amount: '7.000', currency: 'KWD', toCurrency: 'EGP', fromAccountId: 'bank-kwd', toAccountId: 'bank-egp', date: '2026-11-06', status: 'completed' },
+    ];
+
+    const result = computeAccountReconciliation(rows);
+    const kwd = result.accountReconciliation.find(row => row.currency === 'KWD')!;
+    const egp = result.accountReconciliation.find(row => row.currency === 'EGP')!;
+
+    expect(kwd.expected).toBeCloseTo(95, 3);
+    expect(kwd.ending).toBeCloseTo(95, 3);
+    expect(kwd.difference).toBe(0);
+    expect(egp.expected).toBeCloseTo(209, 3);
+    expect(egp.ending).toBeCloseTo(209, 3);
+    expect(egp.difference).toBe(0);
+    expect(result.unlinkedMoneyTotals.KWD.expense).toBeCloseTo(5, 3);
+    expect(result.incompleteTransferCount).toBe(1);
   });
 
   it('does not post either side of an incomplete cross-currency transfer', () => {
@@ -725,6 +751,9 @@ describe('selected financial regression coverage', () => {
     expect(report.unplannedLedgerExpenses).toBeCloseTo(75, 3);
     expect(report.totalActualSpending).toBeCloseTo(905, 3);
     expect(report.totalSpendingVariance).toBeCloseTo(95, 3);
+    expect(report.plannedNetRemaining).toBeCloseTo(590, 3);
+    expect(report.actualNetRemaining).toBeCloseTo(735, 3);
+    expect(report.netVariance).toBeCloseTo(145, 3);
 
     expect(report.rows.find(r => r.title === 'الراتب')?.status).toBe('surplus');
     expect(report.rows.find(r => r.title === 'إيجار')?.status).toBe('matched');
