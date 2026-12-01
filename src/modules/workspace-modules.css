@@ -13937,3 +13937,13 @@
     grid-row: 1;
   }
 }
+
+
+.sp-salary-planner-screen .sp-variance-unplanned-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--muted);
+}
