@@ -859,11 +859,15 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
     }
     if (section === 'money' && draft.kind === 'transfer') {
       const sourceAmount = parseFlexibleNumber(draft.amount);
-      if (!transferFromAccount || !transferToAccount || transferFromAccount.id === transferToAccount.id) {
+      const externalParty = (draft.counterpartyName || '').trim();
+      const externalDirection = draft.transferPartyDirection || 'to';
+      const validInternalPair = Boolean(transferFromAccount && transferToAccount && transferFromAccount.id !== transferToAccount.id);
+      const validExternalPair = Boolean(externalParty && ((externalDirection === 'to' && transferFromAccount && !transferToAccount) || (externalDirection === 'from' && transferToAccount && !transferFromAccount)));
+      if (!validInternalPair && !validExternalPair) {
         setNotice(text(c('اختر حسابين مختلفين وصحيحين للتحويل.', 'Choose two valid, different accounts for the transfer.')));
         return;
       }
-      if (transferFromAccount.currency !== draft.currency) {
+      if ((transferFromAccount ? transferFromAccount.currency : transferToAccount ? transferToAccount.currency : '') !== draft.currency) {
         setNotice(text(c('عملة مبلغ التحويل يجب أن تطابق عملة حساب المصدر.', 'The transfer source amount must use the source account currency.')));
         return;
       }
@@ -871,7 +875,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر للتحويل.', 'Enter a valid source amount greater than zero.')));
         return;
       }
-      if (transferFromAccount.currency !== transferToAccount.currency) {
+      if (transferFromAccount && transferToAccount && transferFromAccount.currency !== transferToAccount.currency) {
         const receivedAmount = parseFlexibleNumber(draft.convertedAmount || 0);
         if (!Number.isFinite(receivedAmount) || receivedAmount <= 0) {
           setNotice(text(c('أدخل المبلغ الذي وصل فعلياً إلى حساب الوجهة.', 'Enter the actual amount received by the destination account.')));
@@ -964,6 +968,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         : {};
     const record: RecordItem = {
       ...draft,
+      ...(draft.kind === 'transfer' && draft.counterpartyName && draft.counterpartyName.trim() ? (draft.transferPartyDirection === 'from' ? { fromAccount: draft.counterpartyName.trim(), fromAccountId: undefined } : { toAccount: draft.counterpartyName.trim(), toAccountId: undefined }) : {}),
       ...transferFields,
       ...normalizedWealthFields,
       ...(section === 'commitments'
