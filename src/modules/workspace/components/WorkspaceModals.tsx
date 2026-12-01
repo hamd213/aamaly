@@ -1518,6 +1518,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                             ...draft,
                             toAccountId: e.target.value,
                             toAccount: account?.title ?? '',
+                            currency: account?.currency ?? draft.currency,
                             toCurrency: account?.currency ?? '',
                             convertedAmount: '',
                           });
