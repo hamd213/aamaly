@@ -1437,7 +1437,8 @@ export function reverseCreditCardMove<M extends CreditCardMoveLite, R extends Fi
   moveId: string
 ): { nextMoves: M[]; nextWorkspaceData: Record<string, R[]>; reversedLedger: boolean; restoredCommitments: number } {
   const target = moves.find(m => m.id === moveId);
-  const nextMoves = moves.filter(m => m.id !== moveId);
+  const pairedId = target?.transferPairId || moveId;
+  const nextMoves = moves.filter(m => m.id !== moveId && m.id !== pairedId && m.transferPairId !== moveId && m.transferPairId !== pairedId);
   if (!target) {
     return { nextMoves, nextWorkspaceData: workspaceData, reversedLedger: false, restoredCommitments: 0 };
   }
