@@ -484,7 +484,32 @@ export function useWorkspaceSelectors({
     [all.money]
   );
 
-  const { accountReconciliation, unlinkedMoneyTotals, incompleteTransferCount } = useMemo(
+  const moneyCategoryTotals = useMemo(
+    () =>
+      (all.money ?? [])
+        .filter(row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row as unknown as FinanceRecord))
+        .reduce((acc, row) => {
+          const key = (row.currency || 'KWD') + '|||' + (row.category || 'غير مصنف');
+          if (!acc[key]) acc[key] = { income: 0, expense: 0 };
+          const isIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+          acc[key][isIncome ? 'income' : 'expense'] = sumMoneyValues([
+            acc[key][isIncome ? 'income' : 'expense'],
+            row.amount || 0,
+          ]);
+          return acc;
+        }, {} as Record<string, { income: number; expense: number }>),
+    [all.money]
+  );
+
+  const reconciliation = useMemo(
+    () => computeAccountReconciliation((all.money ?? []) as unknown as FinanceRecord[]),
+    [all.money]
+  );
+  const accountReconciliation = reconciliation.accountReconciliation;
+  const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = reconciliation.unlinkedMoneyTotals;
+  const incompleteTransferCount = reconciliation.incompleteTransferCount;
+
+
     () => computeAccountReconciliation((all.money ?? []) as unknown as FinanceRecord[]),
     [all.money]
   );
