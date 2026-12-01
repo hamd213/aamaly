@@ -7,6 +7,7 @@ import { c } from '../constants';
 import { today } from '../utils';
 import type { RecordItem } from '../types';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
+import './payment-progress.css';
 
 export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceController }) {
   const {
@@ -561,25 +562,6 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                       row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
                       row.paidDate || (isPaid ? row.date : ''),
                     ].filter(Boolean);
-                    const partialNote = isPartial
-                      ? text(
-                          c(
-                            `مدفوع ${fmtCompact(ownerPaid)} · متبقي ${fmtCompact(ownerRemaining)}`,
-                            `Paid ${fmtCompact(ownerPaid)} · Rem. ${fmtCompact(ownerRemaining)}`
-                          )
-                        )
-                      : '';
-                    const partnerDueNote =
-                      isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
-                        ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
-                        : '';
-                    const rowProgress = amount > 0 ? Math.min(100, Math.max(0, (ownerPaid / amount) * 100)) : 0;
-                    const paymentNote = [
-                      text(c(`المدفوع: ${fmtCompact(ownerPaid)}`, `Paid: ${fmtCompact(ownerPaid)}`)),
-                      text(c(`المتبقي: ${fmtCompact(ownerRemaining)}`, `Remaining: ${fmtCompact(ownerRemaining)}`)),
-                      paymentDetailParts.join(' - '),
-                      partnerDueNote,
-                    ].filter(Boolean).join(' · ');
                     const handleEditRow = () => {
                       if (rowKind === 'installment' || rowKind === 'maintenance-row') openEdit(row);
                       else openEditSchedule(selectedGroup);
