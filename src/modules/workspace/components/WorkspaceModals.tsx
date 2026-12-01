@@ -1411,7 +1411,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                   </label>
                   <label>
                     {text(c('العملة', 'Currency'))}
-                    <select disabled={draft.kind === 'transfer'} value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>
+                    <select disabled={draft.kind === 'transfer' || draft.kind === 'party_transfer'} value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value })}>
                       {['KWD', 'EGP', 'USD', 'SAR', 'AED', 'EUR', 'GBP'].map(x => (
                         <option key={x}>{x}</option>
                       ))}
