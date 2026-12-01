@@ -234,6 +234,7 @@ export type CreditCardMove = {
   date: string;
   note: string;
   accountId?: string;
+  counterpartyName?: string;
   kfhAllocations?: KfhCommitmentAllocation[];
   updatedAt?: string;
 };
