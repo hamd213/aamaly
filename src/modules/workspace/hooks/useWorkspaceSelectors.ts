@@ -510,10 +510,6 @@ export function useWorkspaceSelectors({
   const incompleteTransferCount = reconciliation.incompleteTransferCount;
 
 
-    () => computeAccountReconciliation((all.money ?? []) as unknown as FinanceRecord[]),
-    [all.money]
-  );
-
   const moneyMonthlyTotals = useMemo(() => {
     const grouped = (all.money ?? [])
       .filter(
