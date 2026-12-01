@@ -727,6 +727,147 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
   return result;
 }
 
+export interface AccountReconciliationItem {
+  currency: string;
+  opening: number;
+  linkedIncome: number;
+  linkedExpense: number;
+  outgoingTransfers: number;
+  incomingTransfers: number;
+  expected: number;
+  ending: number;
+  difference: number;
+  accountCount: number;
+}
+
+export interface AccountReconciliationResult {
+  accountReconciliation: AccountReconciliationItem[];
+  unlinkedMoneyTotals: Record<string, { income: number; expense: number }>;
+  incompleteTransferCount: number;
+}
+
+/**
+ * Reconciles each bank/cash currency using the exact movement eligibility and
+ * account-matching rules used by computeAccountBalances. Unlinked movements and
+ * incomplete cross-currency transfers are reported separately, never silently
+ * included in an account's expected balance.
+ */
+export function computeAccountReconciliation(moneyRows: FinanceRecord[]): AccountReconciliationResult {
+  const rows = (moneyRows ?? []).filter(row => !row.isDemo);
+  const accounts = rows.filter(row => row.kind === 'bank' || row.kind === 'cash');
+  const balances = computeAccountBalances(rows);
+  const balanceMovementKinds = new Set(['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified']);
+  const posted = (row: FinanceRecord) => row.status !== 'pending' && row.balanceEffect !== 'statement_only';
+  const normalize = (value: unknown) => String(value ?? '').trim().toLocaleLowerCase();
+  const matchesNamedAccount = (account: FinanceRecord, id: string | undefined, name: string | undefined, currency: string | undefined) => {
+    if (account.currency !== currency) return false;
+    return id ? account.id === id : Boolean(normalize(name) && normalize(name) === normalize(account.title));
+  };
+  const addUnlinked = (currency: string, direction: 'income' | 'expense', amount: string | number) => {
+    if (!unlinkedMoneyTotals[currency]) unlinkedMoneyTotals[currency] = { income: 0, expense: 0 };
+    unlinkedMoneyTotals[currency][direction] = sumMoneyValues([
+      unlinkedMoneyTotals[currency][direction],
+      parseFlexibleNumber(amount || 0),
+    ]);
+  };
+  const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = {};
+  const movements = rows.filter(row => balanceMovementKinds.has(String(row.kind || '')) && posted(row));
+  const transfers = rows.filter(row => row.kind === 'transfer' && posted(row));
+  let incompleteTransferCount = 0;
+
+  for (const row of movements) {
+    const hasAccount = accounts.some(account =>
+      matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency)
+    );
+    if (!hasAccount) {
+      const direction = row.kind === 'income'
+        ? 'income'
+        : row.kind === 'expense'
+          ? 'expense'
+          : row.movementDirection === 'in'
+            ? 'income'
+            : 'expense';
+      addUnlinked(row.currency || 'KWD', direction, row.amount || 0);
+    }
+  }
+
+  for (const row of transfers) {
+    const sourceCurrency = row.currency || 'KWD';
+    const destinationCurrency = row.toCurrency || row.currency || 'KWD';
+    const isCrossCurrency = Boolean(row.toCurrency && row.toCurrency !== row.currency);
+    if (isCrossCurrency && !row.convertedAmount) {
+      incompleteTransferCount += 1;
+      continue;
+    }
+    const sourceMatches = accounts.some(account =>
+      matchesNamedAccount(account, row.fromAccountId, row.fromAccount, row.currency)
+    );
+    const destinationMatches = accounts.some(account =>
+      matchesNamedAccount(account, row.toAccountId, row.toAccount, row.toCurrency || row.currency)
+    );
+    if (!sourceMatches) addUnlinked(sourceCurrency, 'expense', row.amount || 0);
+    if (!destinationMatches) {
+      addUnlinked(destinationCurrency, 'income', isCrossCurrency ? row.convertedAmount || 0 : row.amount || 0);
+    }
+  }
+
+  const currencies = [...new Set(accounts.map(account => account.currency || 'KWD'))];
+  const accountReconciliation = currencies.map(currency => {
+    const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
+    const openingValues = currencyAccounts.map(account => getAccountOpeningBalanceValue(account));
+    const opening = sumMoneyValues(openingValues);
+    const ending = sumMoneyValues(currencyAccounts.map(account => balances[account.id] ?? 0));
+    const linked = movements.filter(row =>
+      row.currency === currency &&
+      currencyAccounts.some(account => matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency))
+    );
+    const incomeRows = linked.filter(row =>
+      row.kind === 'income' || (row.kind !== 'expense' && row.movementDirection === 'in')
+    );
+    const expenseRows = linked.filter(row =>
+      row.kind === 'expense' || (row.kind !== 'income' && row.movementDirection === 'out') ||
+      (row.kind !== 'income' && row.kind !== 'expense' && row.movementDirection !== 'in')
+    );
+    const outgoingTransferRows = transfers.filter(row =>
+      row.currency === currency &&
+      !(row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount) &&
+      currencyAccounts.some(account => matchesNamedAccount(account, row.fromAccountId, row.fromAccount, row.currency))
+    );
+    const incomingTransferRows = transfers.filter(row =>
+      (row.toCurrency || row.currency) === currency &&
+      !(row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount) &&
+      currencyAccounts.some(account => matchesNamedAccount(account, row.toAccountId, row.toAccount, row.toCurrency || row.currency))
+    );
+    const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
+    const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
+    const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
+    const incomingTransfers = sumMoneyValues(incomingTransferRows.map(row =>
+      row.toCurrency && row.toCurrency !== row.currency ? row.convertedAmount || 0 : row.amount || 0
+    ));
+    const expected = sumMoneyValues([
+      ...openingValues,
+      linkedIncome,
+      incomingTransfers,
+      -linkedExpense,
+      -outgoingTransfers,
+    ]);
+    return {
+      currency,
+      opening,
+      linkedIncome,
+      linkedExpense,
+      outgoingTransfers,
+      incomingTransfers,
+      expected,
+      ending,
+      difference: sumMoneyValues([ending, -expected]),
+      accountCount: currencyAccounts.length,
+    };
+  });
+
+  return { accountReconciliation, unlinkedMoneyTotals, incompleteTransferCount };
+}
+
 export function computeAccountBalanceList(moneyRows: FinanceRecord[]): AccountBalanceItem[] {
   const balances = computeAccountBalances(moneyRows);
   return (moneyRows ?? [])
@@ -1192,7 +1333,7 @@ export function computeSalaryVarianceReport(
   // movements from live account balances. Both planned and actual net remaining use that
   // same pre-month opening balance so posted or partial payments never double-count or drift.
   const plannedNetRemaining = sumMoneyValues([openingBalance, plannedIncome, -plannedCommitments]);
-  const actualNetRemaining = sumMoneyValues([openingBalance, actualIncome, -actualPaidCommitments]);
+  const actualNetRemaining = sumMoneyValues([openingBalance, actualIncome, -totalActualSpending]);
   const netVariance = sumMoneyValues([actualNetRemaining, -plannedNetRemaining]);
 
   return {
