@@ -160,6 +160,7 @@ export interface CreditCardMoveLite {
   date: string;
   note?: string;
   accountId?: string;
+  counterpartyName?: string;
   kfhAllocations?: KfhCommitmentAllocation[];
 }
 
