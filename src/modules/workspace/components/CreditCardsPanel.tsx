@@ -329,9 +329,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           const currentStoreRaw = localStorage.getItem(CREDIT_CARDS_KEY);
           const currentStore = currentStoreRaw ? JSON.parse(currentStoreRaw) : {};
           const currentMoves = Array.isArray(currentStore.moves) ? currentStore.moves : [];
-          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, updatedAt: new Date().toISOString() }];
+          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, transferPairId: moveId, updatedAt: new Date().toISOString() }];
           localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify(currentStore));
-          setMoves(prev => [...prev, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, updatedAt: new Date().toISOString() }]);
+          setMoves(prev => [...prev, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, transferPairId: moveId, updatedAt: new Date().toISOString() }]);
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         window.dispatchEvent(new Event('aamaly-workspace-updated'));
