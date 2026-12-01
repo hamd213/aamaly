@@ -18,7 +18,6 @@ import { parseFlexibleNumber } from '../domain/money';
 import { shiftYearMonth } from '../domain/finance-selectors';
 import { extractEgyptTransferFromSalaryPlan, type SalaryBudgetSourceRow } from '../domain/installment-currency';
 import {
-  buildEgyptProjectionMonths,
   createCustomEgyptCategory,
   DEFAULT_EGYPT_CATEGORIES,
   egyptItemOccursInMonth,
@@ -1588,7 +1587,7 @@ export function EgyptTransferTracker({
           </div>
         </div>
 
-        <div className="tr-month-range-filters" aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
+        <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
           <label>{t('من', 'From')} <input type="month" value={tableStartMonth} onChange={(e) => setTableStartMonth(e.target.value)} /></label>
           <label>{t('إلى', 'To')} <input type="month" value={tableEndMonth} onChange={(e) => setTableEndMonth(e.target.value)} /></label>
         </div>
