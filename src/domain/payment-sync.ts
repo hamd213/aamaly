@@ -183,7 +183,7 @@ function getLatestOccurrenceForRow(
  * collected tranches, occurrences, and remaining amounts (never from a lone text flag).
  */
 export function computeInstallmentPaymentState(
-  row: Pick<FinanceRecord, 'amount' | 'status' | 'tranches' | 'payments' | 'occurrences' | 'date'>,
+  row: Pick<FinanceRecord, 'amount' | 'status' | 'tranches' | 'payments' | 'occurrences' | 'date' | 'settledInFull'>,
   ownerShare = 1,
   todayIso?: string,
   salaryDay = 25,
@@ -242,13 +242,18 @@ export function computeInstallmentPaymentState(
   );
 
   const totalPaid = Math.min(fullAmount, sumMoneyValues([ownerPaid, partnerPaid]));
-  const ownerRemaining = Math.max(0, sumMoneyValues([ownerAmount, -ownerPaid]));
+  const explicitlySettledInFull = Boolean(row.settledInFull) && (ownerPaid > EPSILON || fullAmount <= EPSILON);
+  const ownerRemaining = explicitlySettledInFull ? 0 : Math.max(0, sumMoneyValues([ownerAmount, -ownerPaid]));
   const partnerRemaining = Math.max(0, sumMoneyValues([partnerAmount, -partnerPaid]));
-  const totalRemaining = Math.max(0, sumMoneyValues([fullAmount, -totalPaid]));
+  const totalRemaining = explicitlySettledInFull ? partnerRemaining : Math.max(0, sumMoneyValues([fullAmount, -totalPaid]));
 
-  const isOwnerPaid = ownerAmount > EPSILON ? ownerRemaining <= EPSILON : row.status === 'paid';
+  const isOwnerPaid = explicitlySettledInFull || (ownerAmount > EPSILON ? ownerRemaining <= EPSILON : row.status === 'paid');
   const isPartnerPaid = partnerAmount > EPSILON ? partnerRemaining <= EPSILON : true;
-  const isFullyPaid = fullAmount > EPSILON ? totalRemaining <= EPSILON : row.status === 'paid';
+  const isFullyPaid = explicitlySettledInFull
+    ? partnerRemaining <= EPSILON
+    : fullAmount > EPSILON
+      ? totalRemaining <= EPSILON
+      : row.status === 'paid';
   const isOwnerPartial = !isOwnerPaid && ownerPaid > EPSILON;
   const isTotalPartial = !isFullyPaid && totalPaid > EPSILON;
 
@@ -451,6 +456,103 @@ export function resolveOccurrenceForDueDate(
   };
 }
 
+function normalizeObligationTitle(title: string | undefined): string {
+  return String(title || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+}
+
+function buildCycleDueDate(baseDate: string, dueDay: number, offset: number, recurrence: 'monthly' | 'yearly'): string {
+  const [rawY, rawM, rawD] = baseDate.split('-').map(Number);
+  const year = rawY || new Date().getFullYear();
+  const month = rawM || 1;
+  const day = dueDay >= 1 && dueDay <= 31 ? dueDay : (rawD || 1);
+  const target = recurrence === 'yearly'
+    ? new Date(year + offset, month - 1, 1)
+    : new Date(year, month - 1 + offset, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  const clampedDay = Math.min(day, maxDay);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+/**
+ * Resolves the next genuinely unpaid occurrence for a commitment (one-time or recurring),
+ * checking both the commitment itself and any matching salary-planner commitment record
+ * across both salary-cycle month and calendar-month keys.
+ * Returns `null` when the obligation has no remaining unpaid due cycle.
+ */
+export function resolveNextUnpaidCommitmentDue<T extends FinanceRecord>(
+  row: T,
+  salaryDay: number,
+  todayIso: string,
+  moneyRows?: readonly FinanceRecord[],
+  siblingSalaryRows?: readonly FinanceRecord[],
+): T | null {
+  const closedStatuses = new Set(['settled', 'repaid', 'paid', 'received', 'completed', 'done', 'closed']);
+  const status = String(row.status || '').trim().toLowerCase();
+  if (closedStatuses.has(status)) return null;
+
+  const isRecurring = row.recurrence === 'monthly' || row.recurrence === 'yearly';
+  const normalizedTitle = normalizeObligationTitle(row.title);
+  const rowCurrency = row.currency || 'KWD';
+  const matchingSiblings = (siblingSalaryRows ?? []).filter((sib) => {
+    if (sib.isDemo || sib.plannerType === 'income') return false;
+    if (sib.id === row.id) return true;
+    return (
+      Boolean(normalizedTitle) &&
+      normalizeObligationTitle(sib.title) === normalizedTitle &&
+      (sib.currency || 'KWD') === rowCurrency
+    );
+  });
+
+  const isPaidForDate = (dueDate: string) => {
+    const resolved = resolveOccurrenceForDueDate(row, dueDate, salaryDay, todayIso, moneyRows);
+    if (resolved.isPaid) return { isPaid: true, resolved };
+    for (const sib of matchingSiblings) {
+      const sibResolved = resolveOccurrenceForDueDate(sib, dueDate, salaryDay, todayIso, moneyRows);
+      if (sibResolved.isPaid) {
+        return { isPaid: true, resolved: sibResolved };
+      }
+      if (sibResolved.isPartial && !resolved.isPartial) {
+        return { isPaid: false, resolved: sibResolved };
+      }
+    }
+    return { isPaid: false, resolved };
+  };
+
+  if (!isRecurring) {
+    const dueDate = String(row.date || row.startDate || '').trim();
+    if (!dueDate) return null;
+    const { isPaid, resolved } = isPaidForDate(dueDate);
+    if (isPaid) return null;
+    return {
+      ...row,
+      date: dueDate,
+      ...(resolved.isPartial ? { amount: String(resolved.remainingAmount) } : {}),
+    };
+  }
+
+  const baseDate = String(row.date || row.startDate || todayIso).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(baseDate)) return null;
+  const dueDay = Number(row.dueDay) >= 1 && Number(row.dueDay) <= 31 ? Number(row.dueDay) : Number(baseDate.slice(8, 10)) || 1;
+  const endDate = row.endDate && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : '';
+  const recurrence = row.recurrence === 'yearly' ? 'yearly' : 'monthly';
+  const maxSteps = recurrence === 'yearly' ? 5 : 24;
+
+  for (let step = 0; step <= maxSteps; step++) {
+    const candidateDate = step === 0 ? baseDate : buildCycleDueDate(baseDate, dueDay, step, recurrence);
+    if (endDate && candidateDate > endDate) return null;
+    const { isPaid, resolved } = isPaidForDate(candidateDate);
+    if (!isPaid) {
+      return {
+        ...row,
+        date: candidateDate,
+        ...(resolved.isPartial ? { amount: String(resolved.remainingAmount) } : {}),
+      };
+    }
+  }
+
+  return null;
+}
+
 function upsertMoneyEntry<T extends FinanceRecord>(
   moneyRows: T[],
   entry: TableLedgerEntry & Partial<FinanceRecord>,
@@ -554,7 +656,12 @@ export function applyInstallmentPayment<T extends FinanceRecord>(
 
   // Recompute derived payment state strictly from actual payments/tranches (ignore stale status flag)
   const derivedState = computeInstallmentPaymentState(
-    { ...row, status: 'upcoming', payments: nextPayments },
+    {
+      ...row,
+      status: 'upcoming',
+      payments: nextPayments,
+      settledInFull: payer === 'owner' && params.settledInFull !== undefined ? params.settledInFull : row.settledInFull,
+    },
     ownerShare,
     dateIso,
     salaryDay,
@@ -625,6 +732,11 @@ export function applyInstallmentPayment<T extends FinanceRecord>(
         status: nextStatus,
         paidDate: nextPaidDate,
         occurrences: nextOccurrences,
+        ...(params.settledInFull && payer === 'owner'
+          ? { settledInFull: true }
+          : params.settledInFull === false && payer === 'owner'
+            ? { settledInFull: undefined }
+            : {}),
         ...(isMaintenanceRow ? { maintenanceDepositStatus: nextMaintenanceStatus } : {}),
         updatedAt: nowIso,
       } as T;
@@ -755,7 +867,7 @@ export function reverseInstallmentPayment<T extends FinanceRecord>(
     : row.tranches;
 
   const derivedState = computeInstallmentPaymentState(
-    { ...row, status: 'upcoming', payments: nextPayments, tranches: nextTranches, occurrences: {} },
+    { ...row, status: 'upcoming', payments: nextPayments, tranches: nextTranches, occurrences: {}, settledInFull: undefined },
     ownerShare,
     undefined,
     salaryDay,
@@ -812,6 +924,7 @@ export function reverseInstallmentPayment<T extends FinanceRecord>(
         status: nextStatus,
         paidDate: nextPaidDate,
         occurrences: nextOccurrences,
+        settledInFull: undefined,
         ...(isMaintenanceRow ? { maintenanceDepositStatus: nextMaintenanceStatus } : {}),
         updatedAt: nowIso,
       } as T;
@@ -1115,15 +1228,25 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
 
   // 3. Regular salary / commitment row
   const isIncome = sourceRecord.plannerType === 'income';
-  const plannedAmount = Math.max(0, parseFlexibleNumber(sourceRecord.amount || 0));
-  const safeActual = Math.max(0, roundAmount(Number(params.actualAmount) || 0));
   const existingRow = workspace.salary.find((row) => row.id === sourceRecord.id) ?? workspace.commitments.find((row) => row.id === sourceRecord.id);
+  const plannedAmount = Math.max(0, parseFlexibleNumber(existingRow?.amount ?? sourceRecord.originalAmount ?? sourceRecord.amount ?? 0));
+  const rowCur = (existingRow?.currency || sourceRecord.originalCurrency || sourceRecord.currency || params.fromAccount?.currency || 'KWD').toUpperCase();
+  const fromAccCur = (params.fromAccount?.currency || rowCur).toUpperCase();
+  const safeDebit = Math.max(0, roundAmount(Number(params.actualAmount) || 0));
+  const hasCrossCurrencyStorageAmount =
+    typeof params.installmentCurrencyAmount === 'number' &&
+    Number.isFinite(params.installmentCurrencyAmount) &&
+    params.installmentCurrencyAmount > 0 &&
+    rowCur !== fromAccCur;
+  const safeActual = hasCrossCurrencyStorageAmount
+    ? Math.max(0, roundAmount(params.installmentCurrencyAmount!))
+    : safeDebit;
   const previousOccurrence = existingRow?.occurrences?.[month];
-  const legacyPrevious = previousOccurrence && !previousOccurrence.payments?.length && parseFlexibleNumber(previousOccurrence.actualAmount || 0) > 0
-    ? [{ id: previousOccurrence.ledgerEntryId || `legacy-${sourceRecord.id}-${month}`, amount: previousOccurrence.actualAmount || '0', date: previousOccurrence.paidDate || dateIso, accountId: previousOccurrence.accountId, ledgerEntryId: previousOccurrence.ledgerEntryId }]
-    : [];
+  const legacyPrevious: NonNullable<NonNullable<FinanceRecord['occurrences']>[string]['payments']> =
+    previousOccurrence && !previousOccurrence.payments?.length && parseFlexibleNumber(previousOccurrence.actualAmount || 0) > 0
+      ? [{ id: previousOccurrence.ledgerEntryId || `legacy-${sourceRecord.id}-${month}`, amount: previousOccurrence.actualAmount || '0', date: previousOccurrence.paidDate || dateIso, accountId: previousOccurrence.accountId, ledgerEntryId: previousOccurrence.ledgerEntryId }]
+      : [];
   const priorPayments = previousOccurrence?.payments ?? legacyPrevious;
-  const rowCur = (sourceRecord.currency || params.fromAccount?.currency || 'KWD').toUpperCase();
   const duplicatePayment = !params.paymentId
     ? priorPayments.find(payment =>
         Math.abs(parseFlexibleNumber(payment.amount || 0) - safeActual) <= EPSILON &&
@@ -1132,22 +1255,46 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
       )
     : undefined;
   const paymentId = params.paymentId || duplicatePayment?.id || `salary-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const nextPayment = { id: paymentId, amount: formatAmountForCurrency(safeActual, rowCur), date: dateIso, ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}) };
+  const nextPayment: NonNullable<NonNullable<FinanceRecord['occurrences']>[string]['payments']>[number] = {
+    id: paymentId,
+    amount: formatAmountForCurrency(safeActual, rowCur),
+    date: dateIso,
+    ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}),
+    ...(params.fromAccount?.id && rowCur !== fromAccCur
+      ? { accountCurrency: fromAccCur, accountDebitAmount: formatAmountForCurrency(safeDebit, fromAccCur) }
+      : {}),
+  };
+  const previousPayment = priorPayments.find((payment) => payment.id === paymentId);
   const paymentHistory = safeActual > EPSILON
     ? priorPayments.some(payment => payment.id === paymentId)
       ? priorPayments.map(payment => payment.id === paymentId ? nextPayment : payment)
       : [...priorPayments, nextPayment]
     : priorPayments;
   const totalPaid = roundAmount(paymentHistory.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount || 0), 0));
-  const isSettled = Boolean(params.settledInFull || totalPaid >= plannedAmount - EPSILON);
+  const rowEps = rowCur === 'EGP' ? 0.5 : EPSILON;
+  const isSettled = Boolean(params.settledInFull || totalPaid >= plannedAmount - rowEps);
   const targetStatus = isSettled ? (isIncome ? 'received' : 'paid') : 'partial';
   const formattedActual = formatAmountForCurrency(totalPaid, rowCur);
+  const lockKwdFX = fromAccCur === 'KWD' && rowCur !== 'KWD' && safeDebit > EPSILON;
+  const nextLockedKwdAmount = lockKwdFX
+    ? (
+        Math.max(
+          0,
+          parseFlexibleNumber(previousOccurrence?.lockedKwdAmount || 0) -
+            (previousPayment?.accountCurrency === 'KWD'
+              ? parseFlexibleNumber(previousPayment.accountDebitAmount || 0)
+              : 0),
+        ) + safeDebit
+      ).toFixed(3)
+    : previousOccurrence?.lockedKwdAmount;
+  const nextLockedFxRate =
+    lockKwdFX && safeActual > EPSILON ? safeActual / safeDebit : previousOccurrence?.lockedFxRate;
 
   let nextMoney = workspace.money;
   let removedMoneyIds: string[] = [];
   let ledgerEntryId: string | undefined;
 
-  if (params.fromAccount && safeActual > EPSILON) {
+  if (params.fromAccount && safeDebit > EPSILON) {
     const mode: 'income' | 'expense' | 'transfer' = params.isTransfer && params.toAccount
       ? 'transfer'
       : isIncome
@@ -1160,7 +1307,7 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
       title: sourceRecord.title,
       category: sourceRecord.plannerCategory || sourceRecord.category || '',
       mode,
-      amount: safeActual,
+      amount: safeDebit,
       date: dateIso,
       fromAccount: params.fromAccount,
       toAccount: params.toAccount ?? null,
@@ -1190,6 +1337,8 @@ export function applySalaryPlannerPayment<T extends FinanceRecord>(
           actualAmount: formattedActual,
           payments: ledgerEntryId ? paymentHistory.map(payment => payment.id === paymentId ? { ...payment, ledgerEntryId } : payment) : paymentHistory,
           paidDate: hasNewAmount ? dateIso : previousOccurrence?.paidDate || dateIso,
+          ...(nextLockedKwdAmount ? { lockedKwdAmount: nextLockedKwdAmount } : {}),
+          ...(nextLockedFxRate ? { lockedFxRate: nextLockedFxRate } : {}),
           ...(hasNewAmount
             ? {
                 ...(params.fromAccount?.id ? { accountId: params.fromAccount.id } : {}),

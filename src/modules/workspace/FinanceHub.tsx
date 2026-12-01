@@ -19,7 +19,15 @@ export function FinanceHub({
 }: FinanceHubProps) {
   const { syncNow } = useCloudSync();
   const rtl = language === 'ar';
-  const [salarySubview, setSalarySubview] = useState<SalarySubview>('planning');
+  const [salarySubview, setSalarySubview] = useState<SalarySubview>(() => {
+    try {
+      const sub = localStorage.getItem('aamaly-finance-last-subview');
+      const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'end-service'];
+      return sub && validSubs.includes(sub as SalarySubview) ? (sub as SalarySubview) : 'planning';
+    } catch {
+      return 'planning';
+    }
+  });
   const [pendingScheduleId, setPendingScheduleId] = useState<string | null>(null);
   const [tab, setTab] = useState<ModuleSection | 'cards'>(() => {
     try {
@@ -49,6 +57,12 @@ export function FinanceHub({
         const valid: (ModuleSection | 'cards')[] = ['money', 'cards', 'commitments', 'installments', 'salary', 'wealth', 'goals'];
         if (saved && valid.includes(saved as ModuleSection | 'cards')) {
           setTab(saved as ModuleSection | 'cards');
+        }
+        const sub = localStorage.getItem('aamaly-finance-last-subview');
+        const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'end-service'];
+        if (sub && validSubs.includes(sub as SalarySubview)) {
+          setSalarySubview(sub as SalarySubview);
+          localStorage.removeItem('aamaly-finance-last-subview');
         }
       } catch {
         /* Keep the current tab if the synced preference is malformed. */

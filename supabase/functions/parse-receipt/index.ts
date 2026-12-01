@@ -36,6 +36,8 @@ const RECEIPT_SYSTEM_INSTRUCTION = `أنت محلل فواتير ومشتريا�
   * other (أخرى)
 - إذا لم تتضح الكمية فاجعلها 1.
 - إذا كان هناك سعر إجمالي للبند فقط فاجعل unitPrice مساوياً لـ totalPrice / quantity.
+- استخرج الإجمالي الفرعي قبل الخصم (subtotal)، وإجمالي الخصم أو التخفيض كقيمة موجبة (discount)، والمبلغ النهائي المدفوع فعلياً بعد الخصم والضريبة (total = Net Total / Grand Total / Amount Paid / الصافي المدفوع).
+- إذا وجد خصم أو كوبون في الفاتورة، لا تضع المبلغ قبل الخصم في total؛ ضع الصافي النهائي المدفوع فعلياً بعد الخصم.
 - استخرج العملة الصحيحة من الفاتورة (KWD أو EGP أو SAR أو AED أو USD). إذا كانت الفاتورة بـ د.ك أو KD أو فلس فهي KWD، وإذا كانت بـ ج.م أو جنيه فهي EGP.
 - لا تخترع أصنافاً غير موجودة في الفاتورة.`;
 
@@ -54,9 +56,17 @@ const RECEIPT_SCHEMA = {
       type: Type.STRING,
       description: "Currency code: KWD, EGP, SAR, AED, or USD",
     },
+    subtotal: {
+      type: Type.NUMBER,
+      description: "Subtotal before discounts (0 if unavailable)",
+    },
+    discount: {
+      type: Type.NUMBER,
+      description: "Total positive discount / coupon amount deducted (0 if none)",
+    },
     total: {
       type: Type.NUMBER,
-      description: "Total receipt amount",
+      description: "Net final total actually paid after discounts",
     },
     items: {
       type: Type.ARRAY,
@@ -538,7 +548,7 @@ Deno.serve(async (req: Request) => {
             },
           },
           {
-            text: `اقرأ هذه الفاتورة بالكامل واستخرج اسم المتجر، التاريخ، العملة (الافتراضية ${defaultCurrency} إذا لم تذكر)، الإجمالي، وجميع البنود المفصلة (مثل زيت، سكر، خضار، منظفات، بنزين، صيانة سيارة...) بدقة.`,
+            text: `اقرأ هذه الفاتورة بالكامل واستخرج اسم المتجر، التاريخ، العملة (الافتراضية ${defaultCurrency} إذا لم تذكر)، الإجمالي قبل الخصم، قيمة الخصم، المبلغ النهائي المدفوع فعلياً بعد الخصم، وجميع البنود المفصلة بدقة.`,
           },
         ],
       },
@@ -616,14 +626,28 @@ Deno.serve(async (req: Request) => {
       })
       .filter((item) => item.name.length > 0 && item.totalPrice > 0);
 
-    const computedTotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const computedTotal = Math.round(items.reduce((sum, item) => sum + item.totalPrice, 0) * 1000) / 1000;
+    const rawSubtotal = Number(parsed.subtotal);
+    const subtotal =
+      Number.isFinite(rawSubtotal) && rawSubtotal > 0
+        ? Math.round(rawSubtotal * 1000) / 1000
+        : computedTotal;
+    const rawDiscount = Math.abs(Number(parsed.discount));
+    let discount =
+      Number.isFinite(rawDiscount) && rawDiscount > 0 ? Math.round(rawDiscount * 1000) / 1000 : 0;
     const rawTotal = Number(parsed.total);
-    const total =
+    let total =
       Number.isFinite(rawTotal) && rawTotal > 0
         ? Math.round(rawTotal * 1000) / 1000
-        : Math.round(computedTotal * 1000) / 1000;
+        : Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
 
-    return json({ merchant, date, currency, total, items }, 200, origin);
+    if (discount > 0 && Math.abs(total - subtotal) <= 0.005 && subtotal > discount) {
+      total = Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
+    } else if (discount === 0 && subtotal > total + 0.005) {
+      discount = Math.round((subtotal - total) * 1000) / 1000;
+    }
+
+    return json({ merchant, date, currency, subtotal, discount, total, items }, 200, origin);
   } catch (error) {
     const status =
       typeof (error as { status?: number })?.status === "number"

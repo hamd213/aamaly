@@ -587,21 +587,21 @@ textarea {
   pointer-events: none;
 }
 
-/* 3. الوصول السريع — Exact 5 Staggered Overlapping Tilted Tiles (Dark Navy Icons & Labels) */
+/* 3. الوصول السريع — 4 Balanced Staggered Tiles */
 .fg-quick-wave {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px 6px 18px;
-  gap: 0;
+  padding: 16px 6px 14px;
+  gap: 6px;
 }
 
 .fg-quick-tile {
   position: relative;
   flex: 1 1 0;
-  max-width: 116px;
+  max-width: 118px;
   aspect-ratio: 1 / 1.02;
-  margin-inline: -3px;
+  margin-inline: -1px;
   border: none;
   border-radius: 18px;
   padding: 10px 6px;
@@ -622,11 +622,10 @@ textarea {
 .fg-quick-tile.is-mint { background: #8CE3BA; color: #162238; }
 .fg-quick-tile.is-sky { background: #7BC4F9; color: #162238; }
 
-.fg-wave-1 { transform: rotate(9deg) translateY(8px); z-index: 2; }
-.fg-wave-2 { transform: rotate(-11deg) translateY(10px); z-index: 3; }
-.fg-wave-3 { transform: rotate(8deg) translateY(6px); z-index: 2; }
-.fg-wave-4 { transform: rotate(-9deg) translateY(-14px); z-index: 4; }
-.fg-wave-5 { transform: rotate(-22deg) translateY(10px); z-index: 3; }
+.fg-wave-1 { transform: rotate(6deg) translateY(5px); z-index: 2; }
+.fg-wave-2 { transform: rotate(-6deg) translateY(-6px); z-index: 3; }
+.fg-wave-3 { transform: rotate(5deg) translateY(6px); z-index: 2; }
+.fg-wave-4 { transform: rotate(-7deg) translateY(-5px); z-index: 4; }
 
 .fg-quick-tile:hover,
 .fg-quick-tile:focus-visible {

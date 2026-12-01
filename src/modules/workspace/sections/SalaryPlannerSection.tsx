@@ -344,13 +344,23 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
               ? state.ownerPaid.toFixed(3)
               : paidOccurrence?.actualAmount
             : undefined;
+        const kwdPaymentsSum = (row.payments ?? [])
+          .filter(
+            p =>
+              (p.payer ?? 'owner') === 'owner' &&
+              (p.accountCurrency || '').toUpperCase() === 'KWD' &&
+              parseFlexibleNumber(p.accountDebitAmount || 0) > 0
+          )
+          .reduce((s, p) => sumMoneyValues([s, parseFlexibleNumber(p.accountDebitAmount || 0)]), 0);
+        const resolvedActualKwd =
+          paidOccurrence?.lockedKwdAmount || (kwdPaymentsSum > 0.0005 ? kwdPaymentsSum.toFixed(3) : undefined);
         return [
           {
             ...row,
             sourceInstallmentId: row.id,
             amount: state.ownerAmount.toFixed(3),
             actualAmount: resolvedActual,
-            actualAmountKwd: paidOccurrence?.lockedKwdAmount,
+            actualAmountKwd: resolvedActualKwd,
             paidDate: paidOccurrence?.paidDate || (isPaid ? row.paidDate : undefined),
             accountId: paidOccurrence?.accountId || (isPaid || isPartial ? row.accountId : undefined),
             plannerType: 'commitment' as const,
@@ -659,11 +669,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           (legacyLedger ? (row.plannerType === 'income' ? 'received' : 'paid') : row.recurrence === 'once' ? row.status : 'expected');
         const isPosted = resolvedStatus === 'received' || resolvedStatus === 'paid' || resolvedStatus === 'partial';
         const occActualRaw = occurrence?.actualAmount;
+        const occKwdDebitSum = (occurrence?.payments ?? [])
+          .filter(p => (p.accountCurrency || '').toUpperCase() === 'KWD' && parseFlexibleNumber(p.accountDebitAmount || 0) > 0)
+          .reduce((s, p) => sumMoneyValues([s, parseFlexibleNumber(p.accountDebitAmount || 0)]), 0);
+        const resolvedLockedKwd =
+          occurrence?.lockedKwdAmount || (occKwdDebitSum > 0.0005 ? occKwdDebitSum.toFixed(3) : undefined);
         const occActual =
           occActualRaw !== undefined && occActualRaw !== null && String(occActualRaw).trim() !== ''
             ? row.originalCurrency === 'EGP'
-              ? occurrence?.lockedKwdAmount
-                ? parseFlexibleNumber(occurrence.lockedKwdAmount).toFixed(3)
+              ? resolvedLockedKwd
+                ? parseFlexibleNumber(resolvedLockedKwd).toFixed(3)
                 : egpToKwd
                   ? (parseFlexibleNumber(occActualRaw) * egpToKwd).toFixed(3)
                   : String(occActualRaw)
@@ -677,6 +692,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           ...row,
           status: resolvedStatus,
           actualAmount: resolvedActual,
+          ...(row.originalCurrency === 'EGP'
+            ? {
+                originalActualAmount:
+                  occActualRaw !== undefined && occActualRaw !== null && String(occActualRaw).trim() !== ''
+                    ? String(occActualRaw)
+                    : row.originalActualAmount,
+              }
+            : {}),
           paidDate: occurrence?.paidDate ?? legacyLedger?.date ?? (isPosted ? row.paidDate : undefined),
           accountId: occurrence?.accountId ?? legacyLedger?.accountId ?? (isPosted && row.recurrence === 'once' ? row.accountId : undefined),
         };
@@ -932,6 +955,24 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       linkedEgyptIds = [];
     }
     const isEgyptTransfer = targetType === 'commitment' && isSalaryEgyptTransferRow(eligible, linkedEgyptIds);
+    const isEgpOrigin = eligible.length > 0 && eligible.every(item => item.originalCurrency === 'EGP');
+    const egpPlannedTotal = isEgpOrigin
+      ? sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.originalAmount || 0)))
+      : 0;
+    const egpAlreadyPaid =
+      !isEgpOrigin || overrideAsClean
+        ? 0
+        : sumMoneyValues(
+            eligible.map(item => {
+              if (item.status === 'paid' || item.status === 'received' || item.status === 'partial') {
+                const origAct = parseFlexibleNumber(item.originalActualAmount || item.occurrences?.[month]?.actualAmount || 0);
+                if (origAct > 0) return origAct;
+              }
+              return parseFlexibleNumber(item.occurrences?.[month]?.actualAmount || 0);
+            })
+          );
+    const remainingEgp = Math.max(0, sumMoneyValues([egpPlannedTotal, -egpAlreadyPaid]));
+
     const totalPlanned = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
     const alreadyPaid = overrideAsClean
       ? 0
@@ -944,7 +985,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             return parseFlexibleNumber(item.occurrences?.[month]?.actualAmount || 0);
           })
         );
-    const remainingPlanned = Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid]));
+    const remainingPlanned =
+      isEgpOrigin && egpToKwd && egpToKwd > 0 && remainingEgp > 0
+        ? Number((remainingEgp * egpToKwd).toFixed(3))
+        : Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid]));
     const rowCurrency = eligible[0]?.currency || 'KWD';
     const defaultFromAccount = pickDefaultBankAccount(bankAccountOptions, {
       preferredAccountId: eligible[0]?.accountId,
@@ -984,6 +1028,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       settlementMode: 'full',
       alreadyPaid,
       plannedTotal: totalPlanned,
+      isEgpOrigin,
+      egpPlannedTotal,
+      egpAlreadyPaid,
+      egpSettledAmount: isEgpOrigin ? (remainingEgp > 0 ? String(Math.round(remainingEgp)) : '0') : undefined,
       amount: remainingPlanned > 0 ? remainingPlanned.toFixed(rowCurrency === 'EGP' ? 0 : 3) : '0',
       date: today(),
       fromAccountId: defaultFromAccount?.id ?? '',
@@ -1108,9 +1156,28 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
     const itemCur = (salaryPaymentTarget.currency || 'KWD').toUpperCase();
     const enteredCur = (fromAccount?.currency || itemCur).toUpperCase();
+    const isEgpCrossPayment = Boolean(salaryPaymentTarget.isEgpOrigin && enteredCur !== 'EGP');
+    const parsedEgpSettled = isEgpCrossPayment
+      ? parseFlexibleNumber(salaryPaymentTarget.egpSettledAmount || 0)
+      : 0;
+    if (isEgpCrossPayment && (!Number.isFinite(parsedEgpSettled) || parsedEgpSettled <= 0)) {
+      setNotice(
+        text(
+          c(
+            'أدخل القيمة المعتمدة بالجنيه المصري أكبر من صفر.',
+            'Enter a valid settled EGP value greater than zero.'
+          )
+        )
+      );
+      return;
+    }
+
     const plannedForValidation = salaryPaymentTarget.plannedTotal ?? sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
     const paidForValidation = salaryPaymentTarget.alreadyPaid ?? 0;
     const remainingForValidation = Math.max(0, sumMoneyValues([plannedForValidation, -paidForValidation]));
+    const egpPlannedVal = salaryPaymentTarget.egpPlannedTotal ?? 0;
+    const egpPaidVal = salaryPaymentTarget.egpAlreadyPaid ?? 0;
+    const remainingEgpValidation = Math.max(0, sumMoneyValues([egpPlannedVal, -egpPaidVal]));
 
     const amountInKwd =
       enteredCur === 'KWD'
@@ -1128,8 +1195,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           : itemCur === 'EGP' && egpToKwd && egpToKwd > 0
             ? Math.round(amountInKwd / egpToKwd)
             : parsedAmount;
-    const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
-    const excessAmt = remainingForValidation > 0 ? sumMoneyValues([amtInItemCur, -remainingForValidation]) : 0;
+    const eps = isEgpCrossPayment || itemCur === 'EGP' ? 0.5 : 0.0005;
+    const excessAmt = isEgpCrossPayment
+      ? remainingEgpValidation > 0
+        ? sumMoneyValues([parsedEgpSettled, -remainingEgpValidation])
+        : 0
+      : remainingForValidation > 0
+        ? sumMoneyValues([amtInItemCur, -remainingForValidation])
+        : 0;
 
     if (excessAmt > eps && !salaryPaymentTarget.overpayConfirmed) {
       setNotice(
@@ -1146,6 +1219,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const isFullOrOverpay = excessAmt > -eps;
     const isPartialMode = isFullOrOverpay ? false : salaryPaymentTarget.settlementMode === 'partial';
     const totalPlannedWeights = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
+    const totalEgpWeights = isEgpCrossPayment
+      ? sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.originalAmount || 0)))
+      : 0;
     const useSingleTransferEntry = mode === 'transfer' && Boolean(fromAccount && toAccount);
 
     setAll(prev => {
@@ -1191,7 +1267,31 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             : totalPlannedWeights > 0
               ? Number(((itemPlanned / totalPlannedWeights) * parsedAmount).toFixed(enteredCur === 'EGP' ? 0 : 3))
               : 0;
-        const instCurAmount = parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
+        const allocatedEgp = isEgpCrossPayment
+          ? eligible.length === 1
+            ? parsedEgpSettled
+            : idx === eligible.length - 1
+              ? Math.max(
+                  0,
+                  parsedEgpSettled -
+                    eligible
+                      .slice(0, -1)
+                      .reduce(
+                        (s, other) =>
+                          s +
+                          (totalEgpWeights > 0
+                            ? Math.round((parseFlexibleNumber(other.originalAmount || 0) / totalEgpWeights) * parsedEgpSettled)
+                            : 0),
+                        0
+                      )
+                )
+              : totalEgpWeights > 0
+                ? Math.round((parseFlexibleNumber(item.originalAmount || 0) / totalEgpWeights) * parsedEgpSettled)
+                : 0
+          : 0;
+        const instCurAmount = isEgpCrossPayment
+          ? allocatedEgp
+          : parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
         const attachBankToThisItem = !useSingleTransferEntry || idx === 0;
         const sessionPaymentId = salaryPaymentTarget.paymentSessionId
           ? eligible.length > 1
@@ -1237,6 +1337,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         }
         if (occKey !== month) {
           const sid = sourceIdForItem(item);
+          const occStorageAmt = isEgpCrossPayment ? String(Math.round(allocatedEgp)) : toStorageAmount(item, allocatedKwd);
           working = {
             ...working,
             installments: working.installments.map(row => {
@@ -1247,8 +1348,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   ...(row.occurrences ?? {}),
                   [occKey]: {
                     status: targetType === 'income' ? 'received' : 'paid',
-                    actualAmount: toStorageAmount(item, allocatedKwd),
+                    actualAmount: occStorageAmt,
                     paidDate: date,
+                    ...(isEgpCrossPayment && allocatedKwd > 0
+                      ? {
+                          lockedKwdAmount: allocatedKwd.toFixed(3),
+                          lockedFxRate: allocatedEgp > 0 ? allocatedEgp / allocatedKwd : undefined,
+                        }
+                      : {}),
                     ...(fromAccount?.id ? { accountId: fromAccount.id } : {}),
                     ...(res.ledgerEntryId ? { ledgerEntryId: res.ledgerEntryId } : {}),
                   },
@@ -3461,7 +3568,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                 {(() => {
                   const itemCur = (salaryPaymentTarget.currency || 'KWD').toUpperCase();
                   const fromCurUpper = (fromAcc?.currency || itemCur).toUpperCase();
+                  const isEgpCrossPayment = Boolean(salaryPaymentTarget.isEgpOrigin && fromCurUpper !== 'EGP');
                   const remBefore = Math.max(0, sumMoneyValues([salaryPaymentTarget.plannedTotal ?? 0, -(salaryPaymentTarget.alreadyPaid ?? 0)]));
+                  const remEgpBefore = isEgpCrossPayment
+                    ? Math.max(0, sumMoneyValues([salaryPaymentTarget.egpPlannedTotal ?? 0, -(salaryPaymentTarget.egpAlreadyPaid ?? 0)]))
+                    : 0;
                   const toItemCur = (num: number): number => {
                     if (!Number.isFinite(num) || num <= 0) return 0;
                     if (fromCurUpper === itemCur) return num;
@@ -3475,18 +3586,42 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                     return num;
                   };
                   const numEntered = parseFlexibleNumber(salaryPaymentTarget.amount || 0);
+                  const parsedEgpInput = isEgpCrossPayment ? parseFlexibleNumber(salaryPaymentTarget.egpSettledAmount || 0) : 0;
                   const enteredInItemCur = toItemCur(numEntered);
-                  const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
-                  const excessInItemCur = remBefore > 0 ? sumMoneyValues([enteredInItemCur, -remBefore]) : 0;
+                  const eps = isEgpCrossPayment || itemCur === 'EGP' ? 0.5 : 0.0005;
+                  const excessInItemCur = isEgpCrossPayment
+                    ? remEgpBefore > 0
+                      ? sumMoneyValues([parsedEgpInput, -remEgpBefore])
+                      : 0
+                    : remBefore > 0
+                      ? sumMoneyValues([enteredInItemCur, -remBefore])
+                      : 0;
                   const isOverpay = excessInItemCur > eps;
-                  const underpayAmt = remBefore > 0 ? sumMoneyValues([remBefore, -enteredInItemCur]) : 0;
-                  const isUnderpay = !isOverpay && numEntered > 0 && underpayAmt > eps;
-                  const paidBefore = salaryPaymentTarget.alreadyPaid ?? 0;
+                  const underpayAmt = isEgpCrossPayment
+                    ? remEgpBefore > 0
+                      ? sumMoneyValues([remEgpBefore, -parsedEgpInput])
+                      : 0
+                    : remBefore > 0
+                      ? sumMoneyValues([remBefore, -enteredInItemCur])
+                      : 0;
+                  const isUnderpay = !isOverpay && (isEgpCrossPayment ? parsedEgpInput > 0 : numEntered > 0) && underpayAmt > eps;
+                  const displayCur = isEgpCrossPayment ? 'EGP' : itemCur;
+                  const paidBefore = isEgpCrossPayment ? (salaryPaymentTarget.egpAlreadyPaid ?? 0) : (salaryPaymentTarget.alreadyPaid ?? 0);
                   const afterRemaining =
                     (salaryPaymentTarget.settlementMode ?? 'full') === 'full' || isOverpay
                       ? 0
-                      : Math.max(0, sumMoneyValues([remBefore, -enteredInItemCur]));
-                  const curLabel = itemCur === 'KWD' ? text(c('د.ك', 'KWD')) : itemCur;
+                      : isEgpCrossPayment
+                        ? Math.max(0, sumMoneyValues([remEgpBefore, -parsedEgpInput]))
+                        : Math.max(0, sumMoneyValues([remBefore, -enteredInItemCur]));
+                  const curLabel = displayCur === 'KWD' ? text(c('د.ك', 'KWD')) : displayCur === 'EGP' ? text(c('ج.م', 'EGP')) : displayCur;
+                  const impliedEgpPerKwd =
+                    isEgpCrossPayment && numEntered > 0 && parsedEgpInput > 0
+                      ? fromCurUpper === 'KWD'
+                        ? parsedEgpInput / numEntered
+                        : fromCurUpper === 'USD' && usdToKwd && usdToKwd > 0
+                          ? parsedEgpInput / (numEntered * usdToKwd)
+                          : null
+                      : null;
 
                   return (
                     <>
@@ -3499,13 +3634,15 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               className={'tr-settlement-btn' + ((salaryPaymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
                               onClick={() => {
                                 const nextAmt = remBefore > 0 ? remBefore.toFixed(itemCur === 'EGP' ? 0 : 3) : salaryPaymentTarget.amount;
+                                const nextEgp = remEgpBefore > 0 ? String(Math.round(remEgpBefore)) : salaryPaymentTarget.egpSettledAmount;
                                 setNotice('');
                                 setSalaryPaymentTarget({
                                   ...salaryPaymentTarget,
                                   settlementMode: 'full',
-                                  amount: nextAmt,
+                                  amount: isEgpCrossPayment && numEntered > 0 ? salaryPaymentTarget.amount : nextAmt,
+                                  ...(isEgpCrossPayment ? { egpSettledAmount: nextEgp } : {}),
                                   overpayConfirmed: false,
-                                  convertedAmount: isTransfer ? computeAutoConverted(nextAmt, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount : '',
+                                  convertedAmount: isTransfer ? computeAutoConverted(isEgpCrossPayment && numEntered > 0 ? salaryPaymentTarget.amount : nextAmt, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount : '',
                                 });
                               }}
                             >
@@ -3563,10 +3700,15 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                       <div className="aw-form-grid">
                         <label>
                           {text(
-                            c(
-                              `المبلغ الفعلي (${fromAcc?.currency || salaryPaymentTarget.currency})`,
-                              `Actual amount (${fromAcc?.currency || salaryPaymentTarget.currency})`
-                            )
+                            isEgpCrossPayment
+                              ? c(
+                                  `المبلغ المخصوم من الحساب (${fromAcc?.currency || 'KWD'})`,
+                                  `Amount paid from account (${fromAcc?.currency || 'KWD'})`
+                                )
+                              : c(
+                                  `المبلغ الفعلي (${fromAcc?.currency || salaryPaymentTarget.currency})`,
+                                  `Actual amount (${fromAcc?.currency || salaryPaymentTarget.currency})`
+                                )
                           )}
                           <input
                             required
@@ -3577,8 +3719,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               const val = e.target.value;
                               const numVal = parseFlexibleNumber(val);
                               const itemVal = toItemCur(numVal);
-                              const nextMode: 'full' | 'partial' =
-                                numVal > 0 && remBefore > 0 && itemVal + eps < remBefore
+                              const nextMode: 'full' | 'partial' = isEgpCrossPayment
+                                ? salaryPaymentTarget.settlementMode ?? 'full'
+                                : numVal > 0 && remBefore > 0 && itemVal + eps < remBefore
                                   ? 'partial'
                                   : numVal > 0 && (remBefore <= 0 || itemVal + eps >= remBefore)
                                     ? 'full'
@@ -3596,6 +3739,34 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             }}
                           />
                         </label>
+                        {isEgpCrossPayment && (
+                          <label>
+                            {text(c('القيمة المعتمدة بالجنيه المصري (ج.م)', 'Settled value in EGP'))}
+                            <input
+                              required
+                              type="text"
+                              inputMode="decimal"
+                              value={salaryPaymentTarget.egpSettledAmount ?? ''}
+                              onChange={e => {
+                                const val = e.target.value;
+                                const numEgp = parseFlexibleNumber(val);
+                                const nextMode: 'full' | 'partial' =
+                                  numEgp > 0 && remEgpBefore > 0 && numEgp + 0.5 < remEgpBefore
+                                    ? 'partial'
+                                    : numEgp > 0 && (remEgpBefore <= 0 || numEgp + 0.5 >= remEgpBefore)
+                                      ? 'full'
+                                      : salaryPaymentTarget.settlementMode ?? 'full';
+                                setNotice('');
+                                setSalaryPaymentTarget({
+                                  ...salaryPaymentTarget,
+                                  egpSettledAmount: val,
+                                  settlementMode: nextMode,
+                                  overpayConfirmed: false,
+                                });
+                              }}
+                            />
+                          </label>
+                        )}
                         <label>
                           {text(c('التاريخ الفعلي', 'Actual date'))}
                           <input
@@ -3607,18 +3778,29 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                         </label>
                       </div>
 
+                      {isEgpCrossPayment && impliedEgpPerKwd && Number.isFinite(impliedEgpPerKwd) && (
+                        <p className="aw-footnote" style={{ marginTop: 4, color: '#0f766e', fontWeight: 700 }}>
+                          {text(
+                            c(
+                              `سعر الصرف وقت الدفع: 1 د.ك = ${impliedEgpPerKwd.toFixed(2)} ج.م — سيتم اعتماد سداد ${money(parsedEgpInput, 'EGP')} ج.م وفق سعر الدفع وخصم ${money(numEntered, fromCurUpper)} ${fromCurUpper === 'KWD' ? 'د.ك' : fromCurUpper} فقط من الحساب.`,
+                              `Payment-day FX rate: 1 KWD = ${impliedEgpPerKwd.toFixed(2)} EGP — settles ${money(parsedEgpInput, 'EGP')} EGP while debiting ${money(numEntered, fromCurUpper)} ${fromCurUpper}.`
+                            )
+                          )}
+                        </p>
+                      )}
+
                       {isUnderpay && (
                         <div className="tr-underpay-box" role="group" aria-label={text(c('تحديد مصير الباقي', 'Handle remaining balance'))}>
                           <p className="tr-underpay-title">
                             {text(
                               isIncome
                                 ? c(
-                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, itemCur)} ${curLabel}) — هل سيتم استلام الباقي لاحقاً؟`,
-                                    `Amount is less than expected (${money(underpayAmt, itemCur)} ${curLabel} short) — will you receive the remaining later?`
+                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, displayCur)} ${curLabel}) — هل سيتم استلام الباقي لاحقاً؟`,
+                                    `Amount is less than expected (${money(underpayAmt, displayCur)} ${curLabel} short) — will you receive the remaining later?`
                                   )
                                 : c(
-                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, itemCur)} ${curLabel}) — هل هندفع الباقي لاحقاً؟`,
-                                    `Amount is less than expected (${money(underpayAmt, itemCur)} ${curLabel} short) — will you pay the remaining later?`
+                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, displayCur)} ${curLabel}) — هل هندفع الباقي لاحقاً؟`,
+                                    `Amount is less than expected (${money(underpayAmt, displayCur)} ${curLabel} short) — will you pay the remaining later?`
                                   )
                             )}
                           </p>
@@ -3633,8 +3815,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             >
                               {text(
                                 isIncome
-                                  ? c(`نعم، سيُستلم الباقي (متبقي ${money(underpayAmt, itemCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, itemCur)} ${curLabel} remaining`)
-                                  : c(`نعم، هندفع الباقي (متبقي ${money(underpayAmt, itemCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, itemCur)} ${curLabel} remaining`)
+                                  ? c(`نعم، سيُستلم الباقي (متبقي ${money(underpayAmt, displayCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, displayCur)} ${curLabel} remaining`)
+                                  : c(`نعم، هندفع الباقي (متبقي ${money(underpayAmt, displayCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, displayCur)} ${curLabel} remaining`)
                               )}
                             </button>
                             <button
@@ -3663,11 +3845,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                         <div className="tr-settlement-preview">
                           <span>
                             {text(c('المدفوع سابقاً: ', 'Paid so far: '))}
-                            {money(paidBefore, itemCur)} {curLabel}
+                            {money(paidBefore, displayCur)} {curLabel}
                           </span>
                           <span>
                             {text(c('المتبقي بعد الدفعة: ', 'Remaining after payment: '))}
-                            {money(afterRemaining, itemCur)} {curLabel}
+                            {money(afterRemaining, displayCur)} {curLabel}
                           </span>
                         </div>
                       )}
@@ -3677,8 +3859,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                           <p>
                             {text(
                               c(
-                                `تنبيه: المبلغ المدخل أكبر من المستحق بـ ${money(excessInItemCur, itemCur)} ${curLabel}. يمكنك اعتماده وسيتم خصمه بالكامل من الحساب وإغلاق البند.`,
-                                `Warning: Entered amount exceeds due balance by ${money(excessInItemCur, itemCur)} ${curLabel}. You can approve it to post the full amount and close the item.`
+                                `تنبيه: المبلغ المدخل أكبر من المستحق بـ ${money(excessInItemCur, displayCur)} ${curLabel}. يمكنك اعتماده وسيتم خصمه بالكامل من الحساب وإغلاق البند.`,
+                                `Warning: Entered amount exceeds due balance by ${money(excessInItemCur, displayCur)} ${curLabel}. You can approve it to post the full amount and close the item.`
                               )
                             )}
                           </p>

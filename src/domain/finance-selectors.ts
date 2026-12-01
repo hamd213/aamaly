@@ -100,6 +100,10 @@ export interface FinanceRecord {
     accountCurrency?: string;
     accountDebitAmount?: string;
   }[];
+  settledInFull?: boolean;
+  originalAmount?: string;
+  originalCurrency?: string;
+  originalActualAmount?: string;
   sourceCardMoveId?: string;
   sourceCardId?: string;
   sourceCardFeeType?: 'monthly+annual' | 'one-time';
@@ -770,6 +774,34 @@ export function computeMonthlyCashFlow(moneyRows: FinanceRecord[], targetMonth?:
   }
 
   return { month, byCurrency, expenseByCategory };
+}
+
+/**
+ * Sums actual (non-pending) personal income and expenses across all past months
+ * plus the current month, excluding future-month entries.
+ */
+export function computeCumulativeActualCashFlow(moneyRows: FinanceRecord[], todayIso?: string) {
+  const cutoffMonth = (todayIso || localIsoDate()).slice(0, 7);
+  const byCurrency: Record<string, { income: number; expense: number; net: number }> = {};
+
+  for (const row of moneyRows ?? []) {
+    if (!isPersonalIncomeOrExpense(row)) continue;
+    const rowMonth = (row.date ?? '').slice(0, 7);
+    if (rowMonth && rowMonth > cutoffMonth) continue;
+    const amt = row.amount || '0';
+    if (parseFlexibleNumber(amt) <= 0) continue;
+    const cur = row.currency || 'KWD';
+    if (!byCurrency[cur]) byCurrency[cur] = { income: 0, expense: 0, net: 0 };
+    const isPersonalIncome = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+    if (isPersonalIncome) {
+      byCurrency[cur].income = sumMoneyValues([byCurrency[cur].income, amt]);
+    } else {
+      byCurrency[cur].expense = sumMoneyValues([byCurrency[cur].expense, amt]);
+    }
+    byCurrency[cur].net = sumMoneyValues([byCurrency[cur].income, -byCurrency[cur].expense]);
+  }
+
+  return { cutoffMonth, byCurrency };
 }
 
 /**

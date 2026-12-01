@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocateReceiptNetTotal,
   convertInstallmentAmountForAccount,
   extractEgyptTransferFromSalaryPlan,
   extractHouseholdBudgetFromSalaryPlan,
@@ -320,6 +321,33 @@ describe('installment-currency helpers', () => {
     // USD must not be treated 1:1 as KWD (which would falsely add 500 KWD / 80,000 EGP)
     expect(egyptWithForeign.totalKwd).toBe(300);
     expect(egyptWithForeign.totalEgp).toBe(48000);
+  });
+
+  it('extracts receipt subtotal & discount and allocates final net paid total accurately across saved items', () => {
+    const normalized = normalizeParsedReceipt(
+      {
+        merchant: 'لولو هايبرماركت',
+        date: '2026-12-01',
+        currency: 'KWD',
+        subtotal: 20,
+        discount: 3.5,
+        // Simulate AI returning pre-discount total despite having discount
+        total: 20,
+        items: [
+          { name: 'أرز بسمتي', category: 'groceries', quantity: 1, totalPrice: 10 },
+          { name: 'زيت زيتون', category: 'groceries', quantity: 1, totalPrice: 10 },
+        ],
+      },
+      'KWD',
+    );
+
+    expect(normalized.subtotal).toBe(20);
+    expect(normalized.discount).toBe(3.5);
+    expect(normalized.total).toBe(16.5);
+
+    const allocated = allocateReceiptNetTotal(normalized.items, normalized.total ?? 0, 3);
+    expect(allocated.map((item) => item.totalPrice)).toEqual([8.25, 8.25]);
+    expect(allocated.reduce((sum, item) => sum + item.totalPrice, 0)).toBeCloseTo(16.5, 3);
   });
 });
 

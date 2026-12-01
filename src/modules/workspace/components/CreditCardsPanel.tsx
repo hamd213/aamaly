@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, CreditCard, Plus, Trash2 } from 'lucide-react';
+import { Check, CreditCard, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseFlexibleNumber } from '../../../domain/money';
 import {
   allocateKfhCardPayment,
@@ -99,9 +99,27 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [date, setDate] = useState(savedCardForm.date || today());
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [planRevision, setPlanRevision] = useState(0);
   const skipCardStoreWriteRef = useRef(false);
   const previousCardStoreRef = useRef({ cards, moves });
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.fc-bank-menu-wrap')) return;
+      setOpenMenuId(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
   useEffect(() => {
     const refreshFromCloud = () => {
       const latest = readCreditCardStore();
@@ -530,9 +548,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       ) : (
         <>
           <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية', 'Credit cards')}>
-            {cards.map(card => {
+            {cards.map((card, index) => {
               const outstanding = Math.max(0, balanceFor(card.id));
-              const available = Math.max(0, card.limit - outstanding);
               const isActive = card.active !== false;
               const activePlanRows = readActiveCardPlanRows(card.id);
               const scheduledPrincipal = Math.min(
@@ -546,106 +563,105 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
               );
               const due = Math.max(0, outstanding - scheduledPrincipal) + scheduledDueThisMonth;
-              const brand = creditCardBrand(card);
-              const isKfh = brand === 'kfh';
-              const isWarba = brand === 'warba';
               const isSelected = selected === card.id;
-              const usedPct = card.limit > 0 ? Math.min(100, (outstanding / card.limit) * 100) : 0;
-              const annualMonth =
-                card.annualFeeMonth > 0
-                  ? new Date(2026, card.annualFeeMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' })
-                  : text('غير محدد', 'Not specified');
-              const feeText =
-                text('رسوم شهرية: ', 'Monthly fee: ') +
-                fmt(card.monthlyFee) +
-                ' · ' +
-                text('رسوم سنوية: ', 'Annual fee: ') +
-                fmt(card.annualFee) +
-                ' · ' +
-                text('شهر الاستحقاق: ', 'Due month: ') +
-                annualMonth;
+              const isMenuOpen = openMenuId === card.id;
+              const sparklinePaths = [
+                {
+                  fill: 'M0 28 C 20 12, 38 14, 56 24 C 72 32, 88 18, 108 22 C 128 26, 142 32, 162 20 C 178 12, 190 22, 200 26 L 200 38 L 0 38 Z',
+                  stroke: 'M0 28 C 20 12, 38 14, 56 24 C 72 32, 88 18, 108 22 C 128 26, 142 32, 162 20 C 178 12, 190 22, 200 26',
+                },
+                {
+                  fill: 'M0 30 C 18 10, 36 10, 52 24 C 68 35, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22 L 200 38 L 0 38 Z',
+                  stroke: 'M0 30 C 18 10, 36 10, 52 24 C 68 35, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22',
+                },
+                {
+                  fill: 'M0 24 C 22 14, 42 32, 66 24 C 86 16, 104 28, 126 18 C 148 10, 168 30, 184 22 C 192 18, 196 18, 200 20 L 200 38 L 0 38 Z',
+                  stroke: 'M0 24 C 22 14, 42 32, 66 24 C 86 16, 104 28, 126 18 C 148 10, 168 30, 184 22 C 192 18, 196 18, 200 20',
+                },
+                {
+                  fill: 'M0 26 C 24 34, 42 12, 64 20 C 86 28, 106 12, 128 24 C 148 34, 170 16, 186 20 C 194 22, 197 24, 200 26 L 200 38 L 0 38 Z',
+                  stroke: 'M0 26 C 24 34, 42 12, 64 20 C 86 28, 106 12, 128 24 C 148 34, 170 16, 186 20 C 194 22, 197 24, 200 26',
+                },
+              ];
+              const wave = sparklinePaths[index % sparklinePaths.length];
 
               return (
                 <article
                   key={card.id}
                   role="listitem"
-                  className={`fc-widget fc-visa-widget${isSelected ? ' is-selected' : ''}${!isActive ? ' is-card-closed' : ''}`}
-                  onClick={() => setSelected(card.id)}
+                  className={`fc-widget fc-visa-widget${isSelected ? ' is-selected' : ''}${!isActive ? ' is-card-closed' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
+                  onClick={() => {
+                    setOpenMenuId(null);
+                    setSelected(card.id);
+                  }}
                 >
-                  <div className="fc-widget-head">
-                    <div className="fc-widget-identity">
-                      <span className="fc-widget-icon fc-visa-icon">
-                        <CreditCard size={17} />
+                  <div className="fc-bank-wave-wrap" aria-hidden="true">
+                    <svg className="fg-sparkline fc-bank-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none">
+                      <path d={wave.fill} fill="rgba(22,34,56,0.08)" />
+                      <path d={wave.stroke} stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round" />
+                    </svg>
+                  </div>
+
+                  <div className="fc-bank-head">
+                    <div className="fc-bank-identity">
+                      <span className="fc-bank-icon" aria-hidden="true">
+                        <CreditCard size={14} strokeWidth={2} />
                       </span>
-                      <div>
-                        <h2>{card.bank}</h2>
-                        <p>
-                          {text(isActive ? 'بطاقة ائتمانية · نشطة' : 'بطاقة مغلقة', isActive ? 'Credit card · Active' : 'Card closed')} ·{' '}
-                          {isKfh ? 'KFH' : isWarba ? 'Mastercard World' : text('ائتمانية', 'Credit')}
-                        </p>
-                      </div>
+                      <h2 title={card.bank}>{card.bank}</h2>
                     </div>
-                    <span className="fc-widget-currency">KWD</span>
+                    <div className="fc-bank-menu-wrap" onClick={e => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="fc-bank-menu-btn"
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        aria-label={text('إجراءات البطاقة', 'Card actions')}
+                        onClick={() => setOpenMenuId(prev => (prev === card.id ? null : card.id))}
+                      >
+                        <MoreHorizontal size={15} />
+                      </button>
+                      {isMenuOpen && (
+                        <div className="fc-bank-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setSelected(card.id);
+                              setOpenMenuId(null);
+                            }}
+                          >
+                            <CreditCard size={13} />
+                            <span>{text('تسجيل حركة / التفاصيل', 'Record activity / Details')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setEditingCardId(card.id);
+                              setNewCardName(card.bank);
+                              setNewCardLimit(String(card.limit));
+                              setNewCardRepayment(card.repayment);
+                              setNewCardMonthlyCap(String(card.monthlyCap || ''));
+                              setNewCardMonthlyFee(String(card.monthlyFee || 0));
+                              setNewCardAnnualFee(String(card.annualFee || 0));
+                              setNewCardAnnualFeeMonth(String(card.annualFeeMonth || 0));
+                              setNewCardOneTimeFee(String(card.oneTimeFee || 0));
+                              setNewCardOneTimeFeeDate(card.oneTimeFeeDate || today());
+                              setShowAddCard(true);
+                            }}
+                          >
+                            <Pencil size={13} />
+                            <span>{text('تعديل البيانات', 'Edit card')}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="fc-widget-primary">
-                    <span>{text('السداد المطلوب', 'Repayment due')}</span>
+
+                  <div className="fc-bank-balance">
                     <strong dir="ltr">{fmt(due)}</strong>
-                  </div>
-                  <div className="fc-widget-stats fc-visa-stats">
-                    <div>
-                      <span>{text('الحد الائتماني', 'Credit limit')}</span>
-                      <strong dir="ltr">{fmt(card.limit)}</strong>
-                    </div>
-                    <div>
-                      <span>{text('المتاح', 'Available')}</span>
-                      <strong dir="ltr">{fmt(available)}</strong>
-                    </div>
-                    <div>
-                      <span>{text('المستخدم', 'Used')}</span>
-                      <strong dir="ltr">{fmt(outstanding)}</strong>
-                    </div>
-                  </div>
-                  <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
-                    <span style={{ width: `${Math.max(0, Math.min(100, usedPct))}%` }} />
-                  </div>
-                  <div className="fc-widget-foot">
-                    <span>
-                      {feeText}
-                      {Number(card.annualFeeMonth) === Number(currentMonth) && card.annualFee > 0
-                        ? ' · ' + text('مستحقة هذا الشهر', 'due this month')
-                        : ''}
-                    </span>
-                    <div className="fc-widget-actions">
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          setEditingCardId(card.id);
-                          setNewCardName(card.bank);
-                          setNewCardLimit(String(card.limit));
-                          setNewCardRepayment(card.repayment);
-                          setNewCardMonthlyCap(String(card.monthlyCap || ''));
-                          setNewCardMonthlyFee(String(card.monthlyFee || 0));
-                          setNewCardAnnualFee(String(card.annualFee || 0));
-                          setNewCardAnnualFeeMonth(String(card.annualFeeMonth || 0));
-                          setNewCardOneTimeFee(String(card.oneTimeFee || 0));
-                          setNewCardOneTimeFeeDate(card.oneTimeFeeDate || today());
-                          setShowAddCard(true);
-                        }}
-                      >
-                        {text('تعديل البيانات', 'Edit')}
-                      </button>
-                      <button
-                        type="button"
-                        className={isSelected ? 'is-selected' : ''}
-                        onClick={e => {
-                          e.stopPropagation();
-                          setSelected(card.id);
-                        }}
-                      >
-                        {!isActive ? text('مغلقة', 'Closed') : isSelected ? text('محدد', 'Selected') : text('تسجيل حركة', 'Record activity')}
-                      </button>
-                    </div>
+                    <span>{isActive ? text('السداد المطلوب', 'Repayment due') : text('بطاقة مغلقة', 'Card closed')}</span>
                   </div>
                 </article>
               );
@@ -668,10 +684,86 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
             </div>
           )}
 
-          <div className="fc-lower">
-            <form className="fc-panel fc-form-panel" onSubmit={submitMove}>
+          {(() => {
+              const selectedCard = cards.find(c => c.id === selected) ?? cards[0];
+              if (!selectedCard) return null;
+              const selOutstanding = Math.max(0, balanceFor(selectedCard.id));
+              const selAvailable = Math.max(0, selectedCard.limit - selOutstanding);
+              const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
+              const selBrand = creditCardBrand(selectedCard);
+              const selMonthNum = Number(today().slice(5, 7));
+              const selAnnualMonth =
+                selectedCard.annualFeeMonth > 0
+                  ? new Date(2026, selectedCard.annualFeeMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' })
+                  : text('غير محدد', 'Not specified');
+              return (
+                <section className="fc-panel fc-visa-summary-panel" aria-label={text('ملخص البطاقة المختارة', 'Selected card summary')}>
+                  <div className="fc-panel-head">
+                    <div>
+                      <h2>
+                        {selectedCard.bank} ·{' '}
+                        {selBrand === 'kfh' ? 'KFH' : selBrand === 'warba' ? 'Mastercard World' : text('ائتمانية', 'Credit')}
+                      </h2>
+                      <p className="fc-panel-sub">
+                        {text('رسوم شهرية: ', 'Monthly fee: ') +
+                          fmt(selectedCard.monthlyFee) +
+                          ' · ' +
+                          text('رسوم سنوية: ', 'Annual fee: ') +
+                          fmt(selectedCard.annualFee) +
+                          ' · ' +
+                          text('شهر الاستحقاق: ', 'Due month: ') +
+                          selAnnualMonth +
+                          (Number(selectedCard.annualFeeMonth) === selMonthNum && selectedCard.annualFee > 0
+                            ? ' · ' + text('مستحقة هذا الشهر', 'due this month')
+                            : '')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="fc-panel-edit-btn"
+                      onClick={() => {
+                        setEditingCardId(selectedCard.id);
+                        setNewCardName(selectedCard.bank);
+                        setNewCardLimit(String(selectedCard.limit));
+                        setNewCardRepayment(selectedCard.repayment);
+                        setNewCardMonthlyCap(String(selectedCard.monthlyCap || ''));
+                        setNewCardMonthlyFee(String(selectedCard.monthlyFee || 0));
+                        setNewCardAnnualFee(String(selectedCard.annualFee || 0));
+                        setNewCardAnnualFeeMonth(String(selectedCard.annualFeeMonth || 0));
+                        setNewCardOneTimeFee(String(selectedCard.oneTimeFee || 0));
+                        setNewCardOneTimeFeeDate(selectedCard.oneTimeFeeDate || today());
+                        setShowAddCard(true);
+                      }}
+                    >
+                      <Pencil size={14} />
+                      <span>{text('تعديل البيانات', 'Edit')}</span>
+                    </button>
+                  </div>
+                  <div className="fc-account-mini-stats">
+                    <div>
+                      <span>{text('الحد الائتماني', 'Credit limit')}</span>
+                      <strong dir="ltr">{fmt(selectedCard.limit)}</strong>
+                    </div>
+                    <div>
+                      <span>{text('المتاح', 'Available')}</span>
+                      <strong dir="ltr">{fmt(selAvailable)}</strong>
+                    </div>
+                    <div>
+                      <span>{text('المستخدم', 'Used')}</span>
+                      <strong dir="ltr">{fmt(selOutstanding)}</strong>
+                    </div>
+                  </div>
+                  <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
+                    <span style={{ width: `${Math.max(0, Math.min(100, selUsedPct))}%` }} />
+                  </div>
+                </section>
+              );
+            })()}
+
+          <form className="fc-panel fc-form-panel fc-form-panel--compact" onSubmit={submitMove}>
+            <div className="fc-panel-head fc-compact-head">
               <h2>{text('تسجيل مشتريات أو سداد', 'Record purchase or repayment')}</h2>
-              <div className="fc-seg-switch" role="tablist" aria-label={text('نوع الحركة', 'Transaction type')}>
+              <div className="fc-seg-switch fc-seg-switch--compact" role="tablist" aria-label={text('نوع الحركة', 'Transaction type')}>
                 <button
                   type="button"
                   role="tab"
@@ -691,130 +783,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   {text('سداد مديونية', 'Repayment')}
                 </button>
               </div>
-              <div className="fc-form-grid">
-                <label className="fc-field">
-                  <span>{text('البطاقة', 'Card')}</span>
-                  <select value={selected} onChange={e => setSelected(e.target.value)}>
-                    {cards.map(card => (
-                      <option key={card.id} value={card.id}>
-                        {card.bank}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="fc-field">
-                  <span>{text('المبلغ (KWD)', 'Amount (KWD)')}</span>
-                  <input
-                    required
-                    type="number"
-                    inputMode="decimal"
-                    min="0.001"
-                    step="0.001"
-                    value={amount}
-                    onChange={e => setAmount(e.target.value)}
-                    placeholder="0.000"
-                  />
-                </label>
-              </div>
-              {moveKind === 'payment' && (
-                <label className="fc-field">
-                  <span>{text('السداد من حساب / كاش', 'Pay from bank / cash')}</span>
-                  <select required value={paymentAccountId} onChange={e => setPaymentAccountId(e.target.value)}>
-                    <option value="">{text('اختر الحساب الذي خرج منه المبلغ', 'Select the funding account')}</option>
-                    {(() => {
-                      try {
-                        const raw = localStorage.getItem(STORAGE_KEY);
-                        const data = raw ? JSON.parse(raw) : {};
-                        return (Array.isArray(data.money) ? data.money : [])
-                          .filter((row: RecordItem) => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency === 'KWD')
-                          .map((row: RecordItem) => (
-                            <option key={row.id} value={row.id}>
-                              {row.title} · {row.currency}
-                            </option>
-                          ));
-                      } catch {
-                        return null;
-                      }
-                    })()}
-                  </select>
-                </label>
-              )}
-              <div className="fc-form-grid">
-                <label className="fc-field">
-                  <span>{text('التاريخ', 'Date')}</span>
-                  <input type="date" value={date} onChange={e => setDate(e.target.value)} />
-                </label>
-                <label className="fc-field">
-                  <span>{text('البيان (اختياري)', 'Note (optional)')}</span>
-                  <input value={note} onChange={e => setNote(e.target.value)} placeholder={text('مثال: مشتريات سوبرماركت', 'e.g. Groceries')} />
-                </label>
-              </div>
-              {notice && (
-                <p className="aw-notice" role="status">
-                  {notice}
-                </p>
-              )}
-              <button className="fc-submit-btn" type="submit">
-                <Check size={16} strokeWidth={2.4} />
-                <span>{text('حفظ الحركة', 'Save transaction')}</span>
-              </button>
-            </form>
-
-            <aside className="fc-panel fc-rules-panel">
-              <h2>{text('قواعد السداد', 'Repayment rules')}</h2>
-              {cards.filter(card => card.active !== false).length === 0 ? (
-                <p>{text('أضف بطاقة لعرض قواعد السداد الخاصة بها.', 'Add a card to see its repayment rules.')}</p>
-              ) : (
-                cards
-                  .filter(card => card.active !== false)
-                  .map(card => {
-                    const brand = creditCardBrand(card);
-                    const monthlyCap = Math.max(0, Number(card.monthlyCap) || 0);
-                    const monthlyFee = Math.max(0, Number(card.monthlyFee) || 0);
-                    const annualFee = Math.max(0, Number(card.annualFee) || 0);
-                    const annualMonth = Number(card.annualFeeMonth);
-                    const dueMonth =
-                      annualMonth >= 1 && annualMonth <= 12
-                        ? new Date(2026, annualMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' })
-                        : '';
-                    return (
-                      <div className="fc-rule-item" key={card.id}>
-                        <strong>{card.bank}</strong>
-                        <p>
-                          {text(
-                            'الحد الائتماني: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' د.ك. ',
-                            'Credit limit: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' KWD. '
-                          )}
-                          {brand === 'kfh'
-                            ? text(
-                                'يُحدد السداد من جدول الأقساط الذي تنشئه لهذه البطاقة، ويظهر كل قسط في شهر استحقاقه مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.',
-                                'Repayment follows the installment schedule created for this card. Each installment appears in its due month, separating principal from bank interest or fees.'
-                              )
-                            : card.repayment === 'capped'
-                              ? text(
-                                  'السداد الشهري لا يتجاوز الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(monthlyCap) + ' د.ك).',
-                                  'Monthly repayment is limited to the lower of the outstanding balance and the registered monthly cap (' + fmt(monthlyCap) + ' KWD).'
-                                )
-                              : text('يتم سداد كامل الرصيد القائم للبطاقة.', 'The full outstanding card balance is repaid.')}
-                          {monthlyFee > 0 ? ' ' + text('الرسوم الشهرية: ' + fmt(monthlyFee) + ' د.ك.', 'Monthly fee: ' + fmt(monthlyFee) + ' KWD.') : ''}
-                          {annualFee > 0
-                            ? ' ' +
-                              text(
-                                'الرسوم السنوية: ' + fmt(annualFee) + ' د.ك، تُسدد مرة واحدة' + (dueMonth ? ' في ' + dueMonth : '') + '.',
-                                'Annual fee: ' + fmt(annualFee) + ' KWD, charged once' + (dueMonth ? ' in ' + dueMonth : '') + '.'
-                              )
-                            : ''}
-                        </p>
-                      </div>
-                    );
-                  })
-              )}
-            </aside>
-          </div>
-
-          <div className="fc-panel fc-rules-panel">
-            <h2>{text('إدارة البطاقة وجدول السداد', 'Card management & repayment schedule')}</h2>
-            <div className="fc-form-grid">
+            </div>
+            <div className="fc-form-grid fc-form-grid--compact">
               <label className="fc-field">
                 <span>{text('البطاقة', 'Card')}</span>
                 <select value={selected} onChange={e => setSelected(e.target.value)}>
@@ -826,74 +796,70 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 </select>
               </label>
               <label className="fc-field">
-                <span>{text('حالة البطاقة', 'Card status')}</span>
-                <button
-                  type="button"
-                  className="fc-submit-btn"
-                  disabled={!cards.some(x => x.id === selected)}
-                  onClick={() => {
-                    const card = cards.find(x => x.id === selected);
-                    if (card) setCloseChoice(card);
-                  }}
-                >
-                  {text(cards.find(x => x.id === selected)?.active === false ? 'إعادة تفعيل البطاقة' : 'إغلاق البطاقة', 'Close / reactivate card')}
-                </button>
+                <span>{text('المبلغ (KWD)', 'Amount (KWD)')}</span>
+                <input
+                  required
+                  type="number"
+                  inputMode="decimal"
+                  min="0.001"
+                  step="0.001"
+                  value={amount}
+                  onChange={e => setAmount(e.target.value)}
+                  placeholder="0.000"
+                />
               </label>
               <label className="fc-field">
-                <span>{text('حذف البطاقة', 'Delete card')}</span>
-                <button
-                  type="button"
-                  className="fc-submit-btn"
-                  disabled={!cards.some(x => x.id === selected)}
-                  onClick={() => {
-                    const card = cards.find(x => x.id === selected);
-                    if (!card) return;
-                    if (
-                      !window.confirm(
-                        text(
-                          'سيتم حذف البطاقة وحركاتها وجدول أقساطها والرسوم المستقبلية غير المسددة. هل تريد المتابعة؟',
-                          'This deletes the card, its transactions, repayment schedule and unpaid future fees. Continue?'
-                        )
-                      )
-                    )
-                      return;
-                    const deletedMoveIds = moves.filter(move => move.cardId === card.id).map(move => move.id);
-                    const deletedIds = [card.id, ...deletedMoveIds];
-                    setCards(prev => prev.filter(item => item.id !== card.id));
-                    setMoves(prev => prev.filter(move => move.cardId !== card.id));
-                    setSelected(cards.find(item => item.id !== card.id)?.id || '');
-                    setCloseChoice(null);
-                    try {
-                      const raw = localStorage.getItem(STORAGE_KEY);
-                      const all = raw ? JSON.parse(raw) : {};
-                      const existingCommitments: RecordItem[] = Array.isArray(all.commitments) ? all.commitments : [];
-                      const removedCommitmentIds = existingCommitments
-                        .filter(
-                          (row: RecordItem) => row.sourceCardId === card.id || row.related?.startsWith(CARD_COMMITMENT_PREFIX + card.id)
-                        )
-                        .map((row: RecordItem) => row.id);
-                      deletedIds.push(...removedCommitmentIds);
-                      all.commitments = existingCommitments.filter(
-                        (row: RecordItem) => row.sourceCardId !== card.id && !row.related?.startsWith(CARD_COMMITMENT_PREFIX + card.id)
-                      );
-                      recordDeletedIds(deletedIds);
-                      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-                      window.dispatchEvent(new Event('aamaly-workspace-updated'));
-                    } catch {
-                      recordDeletedIds(deletedIds);
-                    }
-                    setNotice(text('تم حذف البطاقة وسجلاتها المرتبطة.', 'Card and linked records deleted.'));
-                  }}
-                >
-                  {text('حذف البطاقة نهائيًا', 'Delete card permanently')}
-                </button>
+                <span>{text('التاريخ', 'Date')}</span>
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+              </label>
+              <label className="fc-field">
+                <span>{text('البيان (اختياري)', 'Note (optional)')}</span>
+                <input value={note} onChange={e => setNote(e.target.value)} placeholder={text('مثال: مشتريات سوبرماركت', 'e.g. Groceries')} />
               </label>
             </div>
-            {selected === 'warba-credit' && (
-              <div className="fc-form-grid">
+            {moveKind === 'payment' && (
+              <label className="fc-field">
+                <span>{text('السداد من حساب / كاش', 'Pay from bank / cash')}</span>
+                <select required value={paymentAccountId} onChange={e => setPaymentAccountId(e.target.value)}>
+                  <option value="">{text('اختر الحساب الذي خرج منه المبلغ', 'Select the funding account')}</option>
+                  {(() => {
+                    try {
+                      const raw = localStorage.getItem(STORAGE_KEY);
+                      const data = raw ? JSON.parse(raw) : {};
+                      return (Array.isArray(data.money) ? data.money : [])
+                        .filter((row: RecordItem) => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency === 'KWD')
+                        .map((row: RecordItem) => (
+                          <option key={row.id} value={row.id}>
+                            {row.title} · {row.currency}
+                          </option>
+                        ));
+                    } catch {
+                      return null;
+                    }
+                  })()}
+                </select>
+              </label>
+            )}
+            {notice && (
+              <p className="aw-notice" role="status">
+                {notice}
+              </p>
+            )}
+            <div className="fc-compact-submit-row">
+              <button className="fc-submit-btn fc-submit-btn--compact" type="submit">
+                <Check size={15} strokeWidth={2.4} />
+                <span>{text('حفظ الحركة', 'Save transaction')}</span>
+              </button>
+            </div>
+          </form>
+
+          <div className="fc-panel fc-rules-panel fc-manage-compact">
+            <div className="fc-panel-head fc-compact-head">
+              <h2>{text('إدارة البطاقة وجدول السداد', 'Card management & repayment schedule')}</h2>
+              {selected === 'warba-credit' && (
                 <button
                   type="button"
-                  className="fc-submit-btn"
+                  className="fc-compact-action-btn"
                   onClick={() => {
                     setCards(prev =>
                       prev.map(card =>
@@ -914,11 +880,80 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 >
                   {text(
                     cards.find(card => card.id === 'warba-credit')?.repaymentScheduleCreated ? 'إخفاء جدول السداد' : 'إنشاء جدول السداد',
-                    'Create / hide repayment schedule'
+                    'Create / hide schedule'
                   )}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
+            <div className="fc-compact-card-bar">
+              <label className="fc-field">
+                <span>{text('البطاقة', 'Card')}</span>
+                <select value={selected} onChange={e => setSelected(e.target.value)}>
+                  {cards.map(card => (
+                    <option key={card.id} value={card.id}>
+                      {card.bank}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="fc-compact-action-btn"
+                disabled={!cards.some(x => x.id === selected)}
+                onClick={() => {
+                  const card = cards.find(x => x.id === selected);
+                  if (card) setCloseChoice(card);
+                }}
+              >
+                {text(cards.find(x => x.id === selected)?.active === false ? 'إعادة تفعيل البطاقة' : 'إغلاق البطاقة', 'Close / reactivate')}
+              </button>
+              <button
+                type="button"
+                className="fc-compact-action-btn is-danger"
+                disabled={!cards.some(x => x.id === selected)}
+                onClick={() => {
+                  const card = cards.find(x => x.id === selected);
+                  if (!card) return;
+                  if (
+                    !window.confirm(
+                      text(
+                        'سيتم حذف البطاقة وحركاتها وجدول أقساطها والرسوم المستقبلية غير المسددة. هل تريد المتابعة؟',
+                        'This deletes the card, its transactions, repayment schedule and unpaid future fees. Continue?'
+                      )
+                    )
+                  )
+                    return;
+                  const deletedMoveIds = moves.filter(move => move.cardId === card.id).map(move => move.id);
+                  const deletedIds = [card.id, ...deletedMoveIds];
+                  setCards(prev => prev.filter(item => item.id !== card.id));
+                  setMoves(prev => prev.filter(move => move.cardId !== card.id));
+                  setSelected(cards.find(item => item.id !== card.id)?.id || '');
+                  setCloseChoice(null);
+                  try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    const all = raw ? JSON.parse(raw) : {};
+                    const existingCommitments: RecordItem[] = Array.isArray(all.commitments) ? all.commitments : [];
+                    const removedCommitmentIds = existingCommitments
+                      .filter(
+                        (row: RecordItem) => row.sourceCardId === card.id || row.related?.startsWith(CARD_COMMITMENT_PREFIX + card.id)
+                      )
+                      .map((row: RecordItem) => row.id);
+                    deletedIds.push(...removedCommitmentIds);
+                    all.commitments = existingCommitments.filter(
+                      (row: RecordItem) => row.sourceCardId !== card.id && !row.related?.startsWith(CARD_COMMITMENT_PREFIX + card.id)
+                    );
+                    recordDeletedIds(deletedIds);
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+                    window.dispatchEvent(new Event('aamaly-workspace-updated'));
+                  } catch {
+                    recordDeletedIds(deletedIds);
+                  }
+                  setNotice(text('تم حذف البطاقة وسجلاتها المرتبطة.', 'Card and linked records deleted.'));
+                }}
+              >
+                {text('حذف البطاقة', 'Delete card')}
+              </button>
+            </div>
             {cards.length > 0 &&
               (() => {
                 const selectedCard = cards.find(item => item.id === selected);
@@ -1024,7 +1059,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       </div>
                     )}
                     <form
-                      className="fc-form-grid"
+                      className="fc-form-grid fc-form-grid--compact"
                       onSubmit={e => {
                         e.preventDefault();
                         const card = cards.find(item => item.id === selected);
@@ -1154,7 +1189,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       }}
                     >
                       <label className="fc-field">
-                        <span>{text('المبلغ المراد تقسيطه (من المستخدم فقط)', 'Amount to schedule (from used balance)')}</span>
+                        <span>{text('المبلغ المراد تقسيطه', 'Amount to schedule')}</span>
                         <input
                           required
                           type="number"
@@ -1167,25 +1202,22 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                         />
                       </label>
                       <label className="fc-field">
-                        <span>{text('عدد الشهور', 'Number of months')}</span>
+                        <span>{text('عدد الشهور', 'Months')}</span>
                         <input required type="number" min="1" max="60" value={scheduleMonths} onChange={e => setScheduleMonths(e.target.value)} />
                       </label>
                       <label className="fc-field">
-                        <span>
-                          {text(
-                            'إجمالي الفوائد/الرسوم البنكية (تُسجل كبند منفصل عن أصل القسط)',
-                            'Total bank interest / fees (recorded separately from principal)'
-                          )}
-                        </span>
+                        <span>{text('الفوائد/الرسوم (منفصلة)', 'Interest / fees')}</span>
                         <input type="number" min="0" step="0.001" value={scheduleInterest} onChange={e => setScheduleInterest(e.target.value)} />
                       </label>
                       <label className="fc-field">
-                        <span>{text('تاريخ أول قسط', 'First installment date')}</span>
+                        <span>{text('تاريخ أول قسط', 'First installment')}</span>
                         <input type="date" value={date} onChange={e => setDate(e.target.value)} />
                       </label>
-                      <button type="submit" className="fc-submit-btn">
-                        {text('إنشاء جدول الأقساط', 'Create repayment schedule')}
-                      </button>
+                      <div className="fc-compact-submit-row fc-compact-submit-span">
+                        <button type="submit" className="fc-submit-btn fc-submit-btn--compact">
+                          {text('إنشاء جدول الأقساط', 'Create schedule')}
+                        </button>
+                      </div>
                     </form>
                   </>
                 );
@@ -1233,7 +1265,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
             </div>
           )}
           {selected === 'warba-credit' && cards.find(card => card.id === 'warba-credit')?.repaymentScheduleCreated && (
-            <div className="fc-panel fc-rules-panel fc-warba-schedule">
+            <div className="fc-panel fc-rules-panel fc-warba-schedule fc-warba-schedule--compact">
               <h2>{text('جدول سداد فيزا وربة المرن', 'Warba flexible repayment schedule')}</h2>
               <p>
                 {text(
@@ -1318,6 +1350,56 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
               </div>
             )}
           </div>
+          <aside className="fc-panel fc-rules-panel fc-rules-bottom">
+            <h2>{text('قواعد السداد', 'Repayment rules')}</h2>
+            {cards.filter(card => card.active !== false).length === 0 ? (
+              <p>{text('أضف بطاقة لعرض قواعد السداد الخاصة بها.', 'Add a card to see its repayment rules.')}</p>
+            ) : (
+              cards
+                .filter(card => card.active !== false)
+                .map(card => {
+                  const brand = creditCardBrand(card);
+                  const monthlyCap = Math.max(0, Number(card.monthlyCap) || 0);
+                  const monthlyFee = Math.max(0, Number(card.monthlyFee) || 0);
+                  const annualFee = Math.max(0, Number(card.annualFee) || 0);
+                  const annualMonth = Number(card.annualFeeMonth);
+                  const dueMonth =
+                    annualMonth >= 1 && annualMonth <= 12
+                      ? new Date(2026, annualMonth - 1, 1).toLocaleString(rtl ? 'ar-KW' : 'en-US', { month: 'long' })
+                      : '';
+                  return (
+                    <div className="fc-rule-item" key={card.id}>
+                      <strong>{card.bank}</strong>
+                      <p>
+                        {text(
+                          'الحد الائتماني: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' د.ك. ',
+                          'Credit limit: ' + fmt(Math.max(0, Number(card.limit) || 0)) + ' KWD. '
+                        )}
+                        {brand === 'kfh'
+                          ? text(
+                              'يُحدد السداد من جدول الأقساط الذي تنشئه لهذه البطاقة، ويظهر كل قسط في شهر استحقاقه مع فصل أصل المبلغ عن الفوائد أو الرسوم البنكية.',
+                              'Repayment follows the installment schedule created for this card. Each installment appears in its due month, separating principal from bank interest or fees.'
+                            )
+                          : card.repayment === 'capped'
+                            ? text(
+                                'السداد الشهري لا يتجاوز الأقل من الرصيد القائم والحد الشهري المسجل (' + fmt(monthlyCap) + ' د.ك).',
+                                'Monthly repayment is limited to the lower of the outstanding balance and the registered monthly cap (' + fmt(monthlyCap) + ' KWD).'
+                              )
+                            : text('يتم سداد كامل الرصيد القائم للبطاقة.', 'The full outstanding card balance is repaid.')}
+                        {monthlyFee > 0 ? ' ' + text('الرسوم الشهرية: ' + fmt(monthlyFee) + ' د.ك.', 'Monthly fee: ' + fmt(monthlyFee) + ' KWD.') : ''}
+                        {annualFee > 0
+                          ? ' ' +
+                            text(
+                              'الرسوم السنوية: ' + fmt(annualFee) + ' د.ك، تُسدد مرة واحدة' + (dueMonth ? ' في ' + dueMonth : '') + '.',
+                              'Annual fee: ' + fmt(annualFee) + ' KWD, charged once' + (dueMonth ? ' in ' + dueMonth : '') + '.'
+                            )
+                          : ''}
+                      </p>
+                    </div>
+                  );
+                })
+            )}
+          </aside>
         </>
       )}
     </section>

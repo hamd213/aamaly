@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -217,25 +217,33 @@ export function EgyptTransferTracker({
   const [draftActualAmount, setDraftActualAmount] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
 
+  const persistPendingRef = useRef(false);
+
   // Listen to cloud sync updates
   useEffect(() => {
-    const refresh = () => setStore(readStore());
+    const refresh = () => {
+      persistPendingRef.current = false;
+      setStore(readStore());
+    };
     window.addEventListener('aamaly-cloud-data-updated', refresh);
     return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
   }, []);
 
+  useEffect(() => {
+    if (!persistPendingRef.current) return;
+    persistPendingRef.current = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      window.dispatchEvent(new Event('aamaly-egypt-transfer-updated'));
+      syncNow();
+    } catch {
+      // Ignore quota errors
+    }
+  }, [store, syncNow]);
+
   const persistStore = (updater: (prev: EgyptTransferStore) => EgyptTransferStore) => {
-    setStore((prev) => {
-      const next = updater(prev);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event('aamaly-egypt-transfer-updated'));
-        syncNow();
-      } catch {
-        // Ignore quota errors
-      }
-      return next;
-    });
+    persistPendingRef.current = true;
+    setStore(updater);
   };
 
   const allCategories = useMemo<EgyptTransferCategoryDef[]>(() => {

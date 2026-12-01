@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CirclePlus, Landmark, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload, Wallet, X } from 'lucide-react';
+import { CirclePlus, Landmark, MoreHorizontal, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
 import { parseFlexibleNumber } from '../../../domain/money';
 import { sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
-import { parseWarbaSms } from '../../../domain/warba-sms';
 import { applyStatementImport, getBankAccountStatementRows } from '../../../domain/bank-statement-accounting';
 import WarbaStatementImporter from '../../WarbaStatementImporter';
 import { c } from '../constants';
 import type { RecordItem } from '../types';
-import { formatCardMoney, today } from '../utils';
+import { formatCardMoney } from '../utils';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
 
 export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
   const {
-    language,
     text,
     cfg,
-    all,
-    setAll,
     records,
     availableBalances,
     moneySearchOpen,
@@ -24,13 +20,6 @@ export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
     query,
     setQuery,
     openCreate,
-    moneyCategories,
-    setMoneyCategories,
-    statementMemory,
-    setStatementMemory,
-    handleCreateMoneyCategory,
-    handleCreateEntity,
-    setSelectedAccountId,
   } = ctrl;
 
   const currencyFlag = (cur: string) =>
@@ -96,52 +85,6 @@ export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
         </div>
       </header>
 
-      <WarbaStatementImporter
-        language={language}
-        accounts={(all.money ?? [])
-          .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
-          .map(row => ({
-            id: row.id,
-            title: row.title,
-            accountNumber: row.accountNumber,
-            currency: row.currency || 'KWD',
-            currentBalance: availableBalances[row.id] ?? parseFlexibleNumber(row.openingBalance ?? row.amount ?? 0),
-          }))}
-        existingMoneyRows={(all.money ?? []) as unknown as FinanceRecord[]}
-        existingPeopleRows={(all.people ?? []) as unknown as FinanceRecord[]}
-        expenseCategories={moneyCategories.expense}
-        incomeCategories={moneyCategories.income}
-        classificationMemory={statementMemory}
-        onCreateCategory={handleCreateMoneyCategory}
-        onCreateEntity={handleCreateEntity}
-        onImport={({ statement, selectedAccountId: chosenAccountId, reviewRows }) => {
-          const importResult = applyStatementImport({
-            statement,
-            selectedAccountId: chosenAccountId,
-            reviewRows,
-            existingMoneyRows: (all.money ?? []) as unknown as FinanceRecord[],
-            existingPeopleRows: (all.people ?? []) as unknown as FinanceRecord[],
-            expenseCategories: moneyCategories.expense,
-            incomeCategories: moneyCategories.income,
-            memory: statementMemory,
-          });
-          if (!importResult.error) {
-            setAll(previous => ({
-              ...previous,
-              money: importResult.nextMoneyRows as unknown as RecordItem[],
-              people: importResult.nextPeopleRows as unknown as RecordItem[],
-            }));
-            setMoneyCategories({
-              expense: importResult.nextExpenseCategories,
-              income: importResult.nextIncomeCategories,
-            });
-            setStatementMemory(importResult.nextMemory);
-            if (importResult.accountId) setSelectedAccountId(importResult.accountId);
-          }
-          return importResult;
-        }}
-      />
-
       {activeAccounts.length > 0 && (
         <section className="fc-summary-strip" aria-label={text(c('ملخص السيولة حسب العملة', 'Liquidity summary by currency'))}>
           <div className="fc-summary-count">
@@ -194,10 +137,6 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
     availableBalances,
     selectedAccountId,
     setSelectedAccountId,
-    bankSmsText,
-    setBankSmsText,
-    bankSmsFeedback,
-    setBankSmsFeedback,
     showAllAccountMoves,
     setShowAllAccountMoves,
     openCreate,
@@ -205,6 +144,12 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
     remove,
     openReclassifyMove,
     setBankMoveDeleteTarget,
+    moneyCategories,
+    setMoneyCategories,
+    statementMemory,
+    setStatementMemory,
+    handleCreateMoneyCategory,
+    handleCreateEntity,
   } = ctrl;
 
   const Icon = cfg.icon;
@@ -284,162 +229,78 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
   const activeAccount = visible.find(acc => acc.id === selectedAccountId) ?? visible[0] ?? null;
   const activeAccountStats = activeAccount ? accountStatsFor(activeAccount) : null;
 
-  const importWarbaMessages = () => {
-    if (!activeAccount || activeAccount.kind !== 'bank' || activeAccount.currency !== 'KWD') {
-      setBankSmsFeedback(text(c('اختر حساب وربة بالدينار الكويتي أولاً.', 'Select a Warba KWD bank account first.')));
-      return;
-    }
-    const messageBlocks = bankSmsText
-      .split(/\n\s*\n/)
-      .map(value => value.trim())
-      .filter(Boolean);
-    if (!messageBlocks.length) {
-      setBankSmsFeedback(text(c('الصق نص رسالة البنك أولاً.', 'Paste the bank SMS text first.')));
-      return;
-    }
-    const parsed = messageBlocks
-      .map(rawMessage => parseWarbaSms(rawMessage))
-      .filter((item): item is NonNullable<ReturnType<typeof parseWarbaSms>> => Boolean(item));
-    if (!parsed.length) {
-      setBankSmsFeedback(text(c('لم أتعرف على رسائل وربة. تأكد من نسخ نص الرسالة كاملاً.', 'No recognized Warba messages. Make sure you copied the full SMS text.')));
-      return;
-    }
-    const bankAccounts = (all.money ?? []).filter(row => !row.isDemo && row.kind === 'bank' && row.currency === 'KWD');
-    const additions: RecordItem[] = [];
-    const matchedManualIds: Record<string, string> = {};
-    let unmapped = 0;
-    let duplicates = 0;
-    let matchedExisting = 0;
-    const normalizedText = (value: string) =>
-      value
-        .toLocaleLowerCase()
-        .replace(/[إأآ]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/[^\p{L}\p{N}]+/gu, ' ')
-        .trim();
-    const classifyTransaction = (description: string, direction: 'debit' | 'credit') => {
-      const value = normalizedText(description);
-      if (/تحويل|ومض|transfer|حوالة/.test(value)) {
-        return { kind: 'transfer', category: direction === 'debit' ? 'تحويل صادر' : 'تحويل وارد' };
-      }
-      if (direction === 'credit') {
-        if (/راتب|salary|payroll/.test(value)) return { kind: 'income', category: 'راتب' };
-        if (/استرداد|refund|مرتجع/.test(value)) return { kind: 'income', category: 'استرداد' };
-        return { kind: 'income', category: 'إيرادات أخرى' };
-      }
-      if (/قسط|قرض|تمويل|بطاقه|بطاقة|سداد|loan|installment|credit card/.test(value)) {
-        return { kind: 'transfer', category: 'سداد التزامات' };
-      }
-      if (/بنزين|وقود|fuel|petrol|gas station/.test(value)) return { kind: 'expense', category: 'وقود ومواصلات' };
-      if (/مطعم|مطاعم|كافيه|قهوه|مقهى|restaurant|cafe|coffee/.test(value)) return { kind: 'expense', category: 'مطاعم ومقاهي' };
-      if (/جمعيه|سوبرماركت|بقاله|تموين|grocery|supermarket|market/.test(value)) return { kind: 'expense', category: 'مشتريات منزلية' };
-      if (/كهرباء|ماء|مياه|انترنت|اتصالات|هاتف|electricity|water|telecom|internet/.test(value)) return { kind: 'expense', category: 'فواتير وخدمات' };
-      if (/صيدليه|دواء|مستشفى|عياده|pharmacy|hospital|clinic/.test(value)) return { kind: 'expense', category: 'صحة ودواء' };
-      if (/ملابس|تسوق|shopping|clothing/.test(value)) return { kind: 'expense', category: 'تسوق وملابس' };
-      return { kind: 'expense', category: 'مصروفات أخرى' };
-    };
-    for (const transaction of parsed) {
-      const suffix = (transaction.accountSuffix || '').replace(/\D/g, '');
-      const matchingAccounts = suffix
-        ? bankAccounts.filter(account => (account.accountNumber || '').replace(/\D/g, '').endsWith(suffix))
-        : [];
-      const activeDigits = (activeAccount.accountNumber || '').replace(/\D/g, '');
-      const targetAccount = suffix
-        ? matchingAccounts.find(account => account.id === activeAccount.id) ||
-          (matchingAccounts.length === 1 ? matchingAccounts[0] : !activeDigits ? activeAccount : null)
-        : activeAccount;
-      if (!targetAccount) {
-        unmapped += 1;
-        continue;
-      }
-      if (
-        (all.money ?? []).some(row => row.bankSmsFingerprint === transaction.fingerprint) ||
-        additions.some(row => row.bankSmsFingerprint === transaction.fingerprint)
-      ) {
-        duplicates += 1;
-        continue;
-      }
-      const description = transaction.description || (transaction.direction === 'debit' ? 'خصم من حساب وربة' : 'إيداع في حساب وربة');
-      const classification = classifyTransaction(description, transaction.direction);
-      const amount = transaction.amount.toFixed(3);
-      const descriptionKey = normalizedText(description);
-      const existingManual = (all.money ?? []).find(row => {
-        if (row.isDemo || row.bankSmsFingerprint || row.kind === 'bank' || row.kind === 'cash') return false;
-        if (row.accountId !== targetAccount.id || row.currency !== 'KWD' || row.date !== today()) return false;
-        if (row.kind !== classification.kind || parseFlexibleNumber(row.amount || 0).toFixed(3) !== amount) return false;
-        const existingText = normalizedText([row.title, row.details, row.related].filter(Boolean).join(' '));
-        return descriptionKey.length >= 3 && existingText.length >= 3 && (existingText.includes(descriptionKey) || descriptionKey.includes(existingText));
-      });
-      if (existingManual) {
-        matchedManualIds[existingManual.id] = transaction.fingerprint;
-        matchedExisting += 1;
-        duplicates += 1;
-        continue;
-      }
-      additions.push({
-        id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `warba-${Date.now()}-${additions.length}`,
-        title: description,
-        amount,
-        currency: 'KWD',
-        date: today(),
-        status: 'completed',
-        details: transaction.rawMessage,
-        related: description,
-        kind: classification.kind,
-        category: classification.category,
-        paymentMethod: 'bank',
-        accountId: targetAccount.id,
-        accountName: targetAccount.title,
-        ...(classification.kind === 'transfer' && transaction.direction === 'debit'
-          ? { fromAccount: targetAccount.title, fromAccountId: targetAccount.id, toAccount: description }
-          : classification.kind === 'transfer'
-            ? { toAccount: targetAccount.title, toAccountId: targetAccount.id, fromAccount: description }
-            : {}),
-        bankName: 'وربة',
-        bankSmsFingerprint: transaction.fingerprint,
-        bankSmsImported: true,
-      });
-    }
-    if (additions.length || Object.keys(matchedManualIds).length) {
-      setAll(previous => ({
-        ...previous,
-        money: [
-          ...additions,
-          ...(previous.money ?? []).map(row =>
-            matchedManualIds[row.id] ? { ...row, bankSmsFingerprint: matchedManualIds[row.id], bankName: row.bankName || 'وربة' } : row
-          ),
-        ],
-      }));
-    }
-    const rejected = messageBlocks.length - parsed.length;
-    setBankSmsFeedback(
-      language === 'ar'
-        ? `تمت إضافة ${additions.length} حركة جديدة، وربط ${matchedExisting} حركة مسجلة مسبقاً برسائل البنك دون تكرار. تم تجاهل ${duplicates - matchedExisting} رسالة مكررة${unmapped ? `، وتعذر ربط ${unmapped} رسالة بحساب محدد` : ''}${rejected ? `، ولم يتم التعرف على ${rejected} رسالة` : ''}.`
-        : `Added ${additions.length} new transactions and matched ${matchedExisting} existing entries without duplicating them. Ignored ${duplicates - matchedExisting} duplicate messages${unmapped ? `; ${unmapped} could not be matched to an account` : ''}${rejected ? `; ${rejected} messages were not recognized` : ''}.`
-    );
-    if ((additions.length || matchedExisting) && !unmapped && !rejected) setBankSmsText('');
-  };
+  const statementImporterNode = (
+    <WarbaStatementImporter
+      language={language}
+      compactBottom
+      accounts={(all.money ?? [])
+        .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
+        .map(row => ({
+          id: row.id,
+          title: row.title,
+          accountNumber: row.accountNumber,
+          currency: row.currency || 'KWD',
+          currentBalance: availableBalances[row.id] ?? parseFlexibleNumber(row.openingBalance ?? row.amount ?? 0),
+        }))}
+      existingMoneyRows={(all.money ?? []) as unknown as FinanceRecord[]}
+      existingPeopleRows={(all.people ?? []) as unknown as FinanceRecord[]}
+      expenseCategories={moneyCategories.expense}
+      incomeCategories={moneyCategories.income}
+      classificationMemory={statementMemory}
+      onCreateCategory={handleCreateMoneyCategory}
+      onCreateEntity={handleCreateEntity}
+      onImport={({ statement, selectedAccountId: chosenAccountId, reviewRows }) => {
+        const importResult = applyStatementImport({
+          statement,
+          selectedAccountId: chosenAccountId,
+          reviewRows,
+          existingMoneyRows: (all.money ?? []) as unknown as FinanceRecord[],
+          existingPeopleRows: (all.people ?? []) as unknown as FinanceRecord[],
+          expenseCategories: moneyCategories.expense,
+          incomeCategories: moneyCategories.income,
+          memory: statementMemory,
+        });
+        if (!importResult.error) {
+          setAll(previous => ({
+            ...previous,
+            money: importResult.nextMoneyRows as unknown as RecordItem[],
+            people: importResult.nextPeopleRows as unknown as RecordItem[],
+          }));
+          setMoneyCategories({
+            expense: importResult.nextExpenseCategories,
+            income: importResult.nextIncomeCategories,
+          });
+          setStatementMemory(importResult.nextMemory);
+          if (importResult.accountId) setSelectedAccountId(importResult.accountId);
+        }
+        return importResult;
+      }}
+    />
+  );
 
   if (!visible.length) {
     return (
-      <div className="aw-empty">
-        <div>
-          <Icon size={27} />
+      <>
+        <div className="aw-empty">
+          <div>
+            <Icon size={27} />
+          </div>
+          <h2>{text(cfg.empty)}</h2>
+          <p>
+            {text(
+              c(
+                'أضف حسابك البنكي أو محفظتك النقدية لمتابعة السيولة والحركات بوضوح.',
+                'Add your bank account or cash wallet to track liquidity and linked transactions clearly.'
+              )
+            )}
+          </p>
+          <button className="aw-primary" onClick={openCreate}>
+            <CirclePlus size={17} />
+            {text(cfg.action)}
+          </button>
         </div>
-        <h2>{text(cfg.empty)}</h2>
-        <p>
-          {text(
-            c(
-              'أضف حسابك البنكي أو محفظتك النقدية لمتابعة السيولة والحركات بوضوح.',
-              'Add your bank account or cash wallet to track liquidity and linked transactions clearly.'
-            )
-          )}
-        </p>
-        <button className="aw-primary" onClick={openCreate}>
-          <CirclePlus size={17} />
-          {text(cfg.action)}
-        </button>
-      </div>
+        {statementImporterNode}
+      </>
     );
   }
 
@@ -591,91 +452,6 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
               <strong dir="ltr">{formatCardMoney(activeAccountStats.outflow, activeAccount.currency)}</strong>
             </div>
           </div>
-          {activeAccount.kind === 'bank' && activeAccount.currency === 'KWD' && (
-            <div className="fc-panel" style={{ marginBottom: 16 }}>
-              <div className="fc-panel-head">
-                <div>
-                  <h2>{text(c('استيراد الرسائل', 'Import messages'))}</h2>
-                  <p className="fc-panel-sub">
-                    {text(
-                      c(
-                        'الصق رسائل وربة النصية هنا. راجعها قبل استيراد الحركات.',
-                        'Paste your Warba bank SMS messages here. Review them before importing.'
-                      )
-                    )}
-                  </p>
-                </div>
-              </div>
-              <textarea
-                value={bankSmsText}
-                onChange={event => {
-                  setBankSmsText(event.target.value);
-                  setBankSmsFeedback('');
-                }}
-                rows={5}
-                placeholder={text(c('الصق رسائل وربة هنا...', 'Paste Warba SMS messages here...'))}
-                aria-label={text(c('رسائل البنك', 'Bank messages'))}
-                style={{
-                  width: '100%',
-                  minHeight: 112,
-                  resize: 'vertical',
-                  boxSizing: 'border-box',
-                  padding: 12,
-                  borderRadius: 12,
-                  border: '1px solid var(--aw-border, #d8d0d5)',
-                  background: 'var(--aw-surface, #fff)',
-                  color: 'inherit',
-                  font: 'inherit',
-                  marginTop: 10,
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                <button
-                  type="button"
-                  className="aw-commitment-btn"
-                  onClick={async () => {
-                    try {
-                      if (!navigator.clipboard?.readText) throw new Error('clipboard-unavailable');
-                      const pasted = await navigator.clipboard.readText();
-                      if (!pasted.trim()) {
-                        setBankSmsFeedback(text(c('الحافظة فارغة. انسخ رسالة البنك أولاً.', 'Clipboard is empty. Copy the bank message first.')));
-                        return;
-                      }
-                      setBankSmsText(previous => (previous.trim() ? previous + '\n\n' + pasted.trim() : pasted.trim()));
-                      setBankSmsFeedback(
-                        text(
-                          c(
-                            'تم لصق نص الحافظة. راجعه ثم اضغط تحليل وإضافة الحركات.',
-                            'Clipboard text pasted. Review it, then tap Analyze & import transactions.'
-                          )
-                        )
-                      );
-                    } catch {
-                      setBankSmsFeedback(
-                        text(
-                          c(
-                            'لم تسمح iOS بقراءة الحافظة تلقائياً. اضغط داخل مربع الرسائل ثم اختر لصق.',
-                            'iOS did not allow automatic clipboard access. Tap the message box and choose Paste.'
-                          )
-                        )
-                      );
-                    }
-                  }}
-                >
-                  {text(c('لصق من الحافظة', 'Paste from clipboard'))}
-                </button>
-                <button type="button" className="aw-primary" onClick={importWarbaMessages}>
-                  <Upload size={16} />
-                  {text(c('استيراد الرسائل', 'Import messages'))}
-                </button>
-              </div>
-              {bankSmsFeedback && (
-                <p className="fc-panel-sub" role="status" aria-live="polite" style={{ marginTop: 10 }}>
-                  {bankSmsFeedback}
-                </p>
-              )}
-            </div>
-          )}
           {activeAccountStats.movements.length === 0 ? (
             <p className="fc-empty-copy">
               {text(
@@ -687,7 +463,7 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
             </p>
           ) : (
             <>
-              <div className="fc-table-wrap">
+              <div className="fc-table-wrap fc-table-wrap--salary-style">
                 <table>
                   <thead>
                     <tr>
@@ -801,6 +577,7 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
           )}
         </section>
       )}
+      {statementImporterNode}
     </>
   );
 }

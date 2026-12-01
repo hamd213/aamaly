@@ -21,6 +21,8 @@ const RECEIPT_SYSTEM_INSTRUCTION = `أنت محلل فواتير ومشتريا�
 - استخرج كل صنف في الفاتورة كعنصر مستقل باسم عربي واضح ومختصر.
 - صنّف كل بند بدقة ضمن إحدى الفئات التالية فقط: groceries, produce, meat_dairy, bakery_drinks, household, car, health, other.
 - إذا لم تتضح الكمية فاجعلها 1.
+- استخرج الإجمالي الفرعي قبل الخصم (subtotal) وإجمالي الخصومات/الكوبونات كرقم موجب (discount)، والمبلغ النهائي المدفوع فعلياً بعد الخصم (total = Net Total / Amount Paid / الصافي المدفوع).
+- إذا كان هناك خصم على الفاتورة (مثل: خصم، تخفيض، وفر، Discount، Coupon)، لا تضع المبلغ قبل الخصم مكان الإجمالي النهائي؛ ضع المبلغ الفعلي النهائي المدفوع في حقل total.
 - استخرج العملة الصحيحة من الفاتورة (KWD أو EGP أو SAR أو AED أو USD).
 - لا تخترع أصنافاً غير موجودة في الفاتورة.`;
 
@@ -30,6 +32,8 @@ const RECEIPT_SCHEMA = {
     merchant: { type: Type.STRING },
     date: { type: Type.STRING },
     currency: { type: Type.STRING },
+    subtotal: { type: Type.NUMBER },
+    discount: { type: Type.NUMBER },
     total: { type: Type.NUMBER },
     items: {
       type: Type.ARRAY,
@@ -200,7 +204,7 @@ export default async function handler(req, res) {
           role: 'user',
           parts: [
             { inlineData: { mimeType, data: cleanBase64 } },
-            { text: `اقرأ هذه الفاتورة واستخرج المتجر والتاريخ والعملة (الافتراضية ${defaultCurrency}) والإجمالي وكل البنود المفصلة.` },
+            { text: `اقرأ هذه الفاتورة واستخرج المتجر والتاريخ والعملة (الافتراضية ${defaultCurrency}) والإجمالي قبل الخصم وقيمة الخصم والمبلغ النهائي المدفوع فعلياً بعد الخصم وكل البنود المفصلة.` },
           ],
         },
       ],
@@ -254,13 +258,25 @@ export default async function handler(req, res) {
       })
       .filter((item) => item.name.length > 0 && item.totalPrice > 0);
 
-    const computedTotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const computedTotal = Math.round(items.reduce((sum, item) => sum + item.totalPrice, 0) * 1000) / 1000;
+    const rawSubtotal = Number(parsed.subtotal);
+    const subtotal = Number.isFinite(rawSubtotal) && rawSubtotal > 0
+      ? Math.round(rawSubtotal * 1000) / 1000
+      : computedTotal;
+    const rawDiscount = Math.abs(Number(parsed.discount));
+    let discount = Number.isFinite(rawDiscount) && rawDiscount > 0 ? Math.round(rawDiscount * 1000) / 1000 : 0;
     const rawTotal = Number(parsed.total);
-    const total = Number.isFinite(rawTotal) && rawTotal > 0
+    let total = Number.isFinite(rawTotal) && rawTotal > 0
       ? Math.round(rawTotal * 1000) / 1000
-      : Math.round(computedTotal * 1000) / 1000;
+      : Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
 
-    return res.status(200).json({ merchant, date, currency, total, items });
+    if (discount > 0 && Math.abs(total - subtotal) <= 0.005 && subtotal > discount) {
+      total = Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
+    } else if (discount === 0 && subtotal > total + 0.005) {
+      discount = Math.round((subtotal - total) * 1000) / 1000;
+    }
+
+    return res.status(200).json({ merchant, date, currency, subtotal, discount, total, items });
   } catch (error) {
     const status = typeof error?.status === 'number' ? error.status : 502;
     console.error('[api/parse-receipt] error:', error instanceof Error ? error.message : error);

@@ -28,6 +28,7 @@ import {
   type HouseholdGroupKind,
 } from '../domain/household-groups';
 import {
+  allocateReceiptNetTotal,
   extractHouseholdBudgetFromSalaryPlan,
   normalizeParsedReceipt,
   type HouseholdCategoryId,
@@ -341,6 +342,8 @@ export function HouseholdExpensesTracker({
   const [scanMerchant, setScanMerchant] = useState('');
   const [scanDate, setScanDate] = useState(todayIso());
   const [scanCurrency, setScanCurrency] = useState('KWD');
+  const [scanDiscount, setScanDiscount] = useState('0');
+  const [scanFinalTotal, setScanFinalTotal] = useState('');
   const [scanItems, setScanItems] = useState<ReviewReceiptItem[]>([]);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -368,24 +371,32 @@ export function HouseholdExpensesTracker({
     };
   }, [isNativeIos]);
 
+  const persistPendingRef = useRef(false);
+
   useEffect(() => {
-    const refresh = () => setStore(readStore());
+    const refresh = () => {
+      persistPendingRef.current = false;
+      setStore(readStore());
+    };
     window.addEventListener('aamaly-cloud-data-updated', refresh);
     return () => window.removeEventListener('aamaly-cloud-data-updated', refresh);
   }, []);
 
+  useEffect(() => {
+    if (!persistPendingRef.current) return;
+    persistPendingRef.current = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      window.dispatchEvent(new Event('aamaly-household-expenses-updated'));
+      syncNow();
+    } catch {
+      // Ignore quota errors
+    }
+  }, [store, syncNow]);
+
   const persistStore = (updater: (prev: HouseholdStore) => HouseholdStore) => {
-    setStore((prev) => {
-      const next = updater(prev);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event('aamaly-household-expenses-updated'));
-        syncNow();
-      } catch {
-        // Ignore quota errors
-      }
-      return next;
-    });
+    persistPendingRef.current = true;
+    setStore(updater);
   };
 
   // Auto-pull monthly Household & Car budget directly from the Salary Plan for the active month
@@ -1041,6 +1052,8 @@ export function HouseholdExpensesTracker({
     setScanMerchant('');
     setScanDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
     setScanCurrency(activeCurrency);
+    setScanDiscount('0');
+    setScanFinalTotal('');
     setScanItems([]);
     setScannerOpen(true);
   };
@@ -1053,6 +1066,8 @@ export function HouseholdExpensesTracker({
     setScanError('');
     setScanFileName(file.name);
     setScanning(true);
+    setScanDiscount('0');
+    setScanFinalTotal('');
     setScanItems([]);
 
     try {
@@ -1156,7 +1171,11 @@ export function HouseholdExpensesTracker({
 
       setScanMerchant(normalized.merchant);
       if (normalized.date) setScanDate(normalized.date);
-      setScanCurrency(normalized.currency || activeCurrency);
+      const resolvedCur = normalized.currency || activeCurrency;
+      setScanCurrency(resolvedCur);
+      const decs = resolvedCur === 'KWD' ? 3 : 2;
+      setScanDiscount(normalized.discount > 0 ? normalized.discount.toFixed(decs) : '0');
+      setScanFinalTotal(normalized.total > 0 ? normalized.total.toFixed(decs) : '');
       setScanItems(
         normalized.items.map((item, idx) => ({
           ...item,
@@ -1176,7 +1195,14 @@ export function HouseholdExpensesTracker({
   };
 
   const updateScanItem = (id: string, patch: Partial<ReviewReceiptItem>) => {
-    setScanItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    setScanItems((prev) => {
+      const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+      const nextSum = next.filter((i) => i.selected).reduce((s, i) => s + (Number(i.totalPrice) || 0), 0);
+      const disc = Math.max(0, parseFlexibleNumber(scanDiscount || 0));
+      const decs = (scanCurrency || activeCurrency) === 'KWD' ? 3 : 2;
+      setScanFinalTotal(Math.max(0, nextSum - disc).toFixed(decs));
+      return next;
+    });
   };
 
   const addBlankScanItem = () => {
@@ -1204,8 +1230,33 @@ export function HouseholdExpensesTracker({
     const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(scanDate) ? scanDate : `${month}-05`;
     const targetMonth = effectiveDate.slice(0, 7);
     const nowIso = new Date().toISOString();
+    const cur = scanCurrency || activeCurrency;
+    const decimals = cur === 'KWD' ? 3 : 2;
+    const rawSelectedSum = Math.round(selected.reduce((s, i) => s + (Number(i.totalPrice) || 0), 0) * 1000) / 1000;
+    const parsedDisc = Math.max(0, parseFlexibleNumber(scanDiscount || 0));
+    const parsedFinal = parseFlexibleNumber(scanFinalTotal || 0);
+    const targetNet =
+      parsedFinal > 0
+        ? parsedFinal
+        : parsedDisc > 0
+          ? Math.max(0, rawSelectedSum - parsedDisc)
+          : rawSelectedSum;
+    const hasAdjustedNet = Math.abs(targetNet - rawSelectedSum) > (cur === 'KWD' ? 0.001 : 0.01);
+    const finalAllocatedItems = hasAdjustedNet
+      ? allocateReceiptNetTotal(selected, targetNet, decimals)
+      : selected;
+    const receiptGroupKeyNotes = [
+      scanFileName ? `${t('فاتورة:', 'Receipt:')} ${scanFileName}` : '',
+      parsedDisc > 0
+        ? `${t('خصم الفاتورة:', 'Receipt discount:')} ${formatAmt(parsedDisc, cur)} ${cur}`
+        : hasAdjustedNet
+          ? `${t('صافي المدفوع:', 'Net paid:')} ${formatAmt(targetNet, cur)} ${cur}`
+          : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
-    const newRecords: HouseholdExpenseItem[] = selected.map((item, idx) => ({
+    const newRecords: HouseholdExpenseItem[] = finalAllocatedItems.map((item, idx) => ({
       id: `hh-rcpt-${Date.now()}-${idx}`,
       month: targetMonth,
       name: item.name.trim(),
@@ -1213,12 +1264,12 @@ export function HouseholdExpensesTracker({
       quantity: item.quantity > 0 ? item.quantity : 1,
       unitPrice: item.unitPrice > 0 ? item.unitPrice : item.totalPrice,
       amount: Math.round(item.totalPrice * 1000) / 1000,
-      currency: scanCurrency || activeCurrency,
+      currency: cur,
       date: effectiveDate,
       merchant: scanMerchant.trim(),
       status: 'paid',
       source: 'receipt',
-      notes: scanFileName ? `${t('فاتورة:', 'Receipt:')} ${scanFileName}` : '',
+      notes: receiptGroupKeyNotes,
       updatedAt: nowIso,
     }));
 
@@ -1231,8 +1282,8 @@ export function HouseholdExpensesTracker({
     setScannerOpen(false);
     setNotice(
       t(
-        `تمت إضافة ${newRecords.length} بند من الفاتورة بنجاح${scanMerchant ? ` (${scanMerchant})` : ''}.`,
-        `Saved ${newRecords.length} receipt items${scanMerchant ? ` from ${scanMerchant}` : ''}.`,
+        `تمت إضافة ${newRecords.length} بند بإجمالي ${formatAmt(targetNet, cur)} ${cur}${scanMerchant ? ` (${scanMerchant})` : ''}.`,
+        `Saved ${newRecords.length} receipt items totaling ${formatAmt(targetNet, cur)} ${cur}${scanMerchant ? ` from ${scanMerchant}` : ''}.`,
       ),
     );
   };
@@ -2301,6 +2352,38 @@ export function HouseholdExpensesTracker({
                         <option value="USD">USD</option>
                       </select>
                     </label>
+                    <label>
+                      {t('الخصم', 'Discount')}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={scanDiscount}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setScanDiscount(raw);
+                          const disc = Math.max(0, parseFlexibleNumber(raw || 0));
+                          const decs = scanCurrency === 'KWD' ? 3 : 2;
+                          setScanFinalTotal(Math.max(0, scanSelectedTotal - disc).toFixed(decs));
+                        }}
+                        placeholder="0"
+                      />
+                    </label>
+                    <label>
+                      {t('المبلغ النهائي المدفوع', 'Final paid total')}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={scanFinalTotal}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setScanFinalTotal(raw);
+                          const net = Math.max(0, parseFlexibleNumber(raw || 0));
+                          const decs = scanCurrency === 'KWD' ? 3 : 2;
+                          setScanDiscount(Math.max(0, scanSelectedTotal - net).toFixed(decs));
+                        }}
+                        placeholder={formatAmt(scanSelectedTotal, scanCurrency)}
+                      />
+                    </label>
                   </div>
                 </div>
 
@@ -2375,11 +2458,25 @@ export function HouseholdExpensesTracker({
                 </div>
 
                 <div className="tr-scan-summary-bar">
-                  <span>
-                    {t('البنود المختارة:', 'Selected items:')} {scanItems.filter((i) => i.selected).length}
-                  </span>
+                  <div>
+                    <span>
+                      {t('البنود المختارة:', 'Selected items:')} {scanItems.filter((i) => i.selected).length}
+                    </span>
+                    {parseFlexibleNumber(scanDiscount || 0) > 0 && (
+                      <small style={{ display: 'block', fontSize: 11, opacity: 0.78 }}>
+                        {t('قبل الخصم:', 'Before discount:')} {formatAmt(scanSelectedTotal, scanCurrency)} ·{' '}
+                        {t('الخصم:', 'Discount:')} −{formatAmt(parseFlexibleNumber(scanDiscount || 0), scanCurrency)}
+                      </small>
+                    )}
+                  </div>
                   <strong dir="ltr">
-                    {formatAmt(scanSelectedTotal, scanCurrency)} {scanCurrency}
+                    {formatAmt(
+                      parseFlexibleNumber(scanFinalTotal || 0) > 0
+                        ? parseFlexibleNumber(scanFinalTotal || 0)
+                        : Math.max(0, scanSelectedTotal - Math.max(0, parseFlexibleNumber(scanDiscount || 0))),
+                      scanCurrency,
+                    )}{' '}
+                    {scanCurrency}
                   </strong>
                 </div>
               </div>

@@ -90,6 +90,7 @@ export type RecordItem = {
   originalCurrency?: string;
   originalActualAmount?: string;
   historicalKwdAmount?: string;
+  settledInFull?: boolean;
   associationStart?: string;
   associationEnd?: string;
   tranches?: { id: string; amount: string; date: string; status: 'expected' | 'collected'; actualDate?: string }[];
@@ -125,6 +126,7 @@ export type RecordItem = {
       ledgerEntryId?: string;
       lockedKwdAmount?: string;
       lockedFxRate?: number;
+      payments?: { id: string; amount: string; date: string; payer?: 'owner' | 'partner'; accountId?: string; ledgerEntryId?: string; accountCurrency?: string; accountDebitAmount?: string }[];
     }
   >;
   sourceSalaryMonth?: string;
@@ -331,6 +333,10 @@ export type SalaryPaymentTarget = {
   settlementMode?: 'full' | 'partial';
   alreadyPaid?: number;
   plannedTotal?: number;
+  isEgpOrigin?: boolean;
+  egpPlannedTotal?: number;
+  egpAlreadyPaid?: number;
+  egpSettledAmount?: string;
   paymentSessionId?: string;
   overpayConfirmed?: boolean;
   amount: string;

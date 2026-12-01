@@ -20,6 +20,8 @@ export interface NormalizedReceiptResult {
   merchant: string;
   date: string;
   currency: string;
+  subtotal: number;
+  discount: number;
   total: number;
   items: ParsedReceiptItem[];
 }
@@ -131,14 +133,72 @@ export function normalizeParsedReceipt(raw: unknown, fallbackCurrency = 'KWD'): 
     })
     .filter((item) => item.name.length > 0 && item.totalPrice > 0);
 
-  const itemsSum = items.reduce((sum, item) => sum + item.totalPrice, 0);
+  const itemsSum = Math.round(items.reduce((sum, item) => sum + item.totalPrice, 0) * 1000) / 1000;
+  const subtotalNum = Number(source.subtotal);
+  const subtotal =
+    Number.isFinite(subtotalNum) && subtotalNum > 0
+      ? Math.round(subtotalNum * 1000) / 1000
+      : itemsSum;
+  const rawDiscountNum = Math.abs(Number(source.discount));
+  let discount =
+    Number.isFinite(rawDiscountNum) && rawDiscountNum > 0
+      ? Math.round(rawDiscountNum * 1000) / 1000
+      : 0;
   const totalNum = Number(source.total);
-  const total =
+  let total =
     Number.isFinite(totalNum) && totalNum > 0
       ? Math.round(totalNum * 1000) / 1000
-      : Math.round(itemsSum * 1000) / 1000;
+      : Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
 
-  return { merchant, date, currency, total, items };
+  if (discount > 0 && Math.abs(total - subtotal) <= 0.005 && subtotal > discount) {
+    total = Math.max(0, Math.round((subtotal - discount) * 1000) / 1000);
+  } else if (discount === 0 && subtotal > total + 0.005) {
+    discount = Math.round((subtotal - total) * 1000) / 1000;
+  }
+
+  return { merchant, date, currency, subtotal, discount, total, items };
+}
+
+/**
+ * Proportionally adjusts selected receipt line items so their saved sum matches the final net
+ * amount paid on the receipt (after discounts/coupons), absorbing rounding differences cleanly.
+ */
+export function allocateReceiptNetTotal<T extends { totalPrice: number; quantity: number; unitPrice: number }>(
+  items: readonly T[],
+  targetNetTotal: number,
+  decimals = 3,
+): Array<T & { totalPrice: number; unitPrice: number }> {
+  const factor = 10 ** decimals;
+  const roundDec = (v: number) => Math.round(v * factor) / factor;
+  const safeNet = roundDec(Math.max(0, targetNetTotal));
+  const rawSum = roundDec(items.reduce((sum, item) => sum + Math.max(0, Number(item.totalPrice) || 0), 0));
+
+  if (!items.length || safeNet <= 0 || rawSum <= 0 || Math.abs(safeNet - rawSum) <= 1 / factor) {
+    return items.map((item) => ({
+      ...item,
+      totalPrice: roundDec(Math.max(0, Number(item.totalPrice) || 0)),
+      unitPrice:
+        item.unitPrice > 0
+          ? roundDec(item.unitPrice)
+          : roundDec((Math.max(0, Number(item.totalPrice) || 0)) / Math.max(0.01, Number(item.quantity) || 1)),
+    }));
+  }
+
+  const ratio = safeNet / rawSum;
+  let running = 0;
+  return items.map((item, idx) => {
+    const qty = Math.max(0.01, Number(item.quantity) || 1);
+    const scaled =
+      idx === items.length - 1
+        ? roundDec(Math.max(0, safeNet - running))
+        : roundDec(Math.max(0, (Number(item.totalPrice) || 0) * ratio));
+    running = roundDec(running + scaled);
+    return {
+      ...item,
+      totalPrice: scaled,
+      unitPrice: roundDec(scaled / qty),
+    };
+  });
 }
 
 export interface SalaryBudgetSourceRow {

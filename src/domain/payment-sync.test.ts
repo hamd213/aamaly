@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeAccountBalances,
+  computeCumulativeActualCashFlow,
   computePropertyFinancials,
   computeSalaryMonthKpis,
   computeSalaryVarianceReport,
@@ -16,6 +17,7 @@ import {
   computeAssetPaymentSummary,
   computeCommitmentSummaryTotals,
   computeInstallmentPaymentState,
+  resolveNextUnpaidCommitmentDue,
   resolveOccurrenceForDueDate,
   reverseInstallmentPayment,
   reverseSalaryPlannerPayment,
@@ -1365,5 +1367,208 @@ describe('payment-sync Single Source of Truth', () => {
     expect(hhClosed.nextItems[0].settledInFull).toBe(true);
     expect(hhClosed.nextItems[0].payments).toHaveLength(1);
     expect(hhClosed.ledgerEntry).toBeUndefined();
+  });
+
+  it('settles EGP installments and commitments at actual payment-day FX rate without leaving phantom EGP balance', () => {
+    const ws = makeBaseWorkspace();
+    ws.installments = [
+      {
+        id: 'badr-apt-1',
+        scheduleId: 'sched-badr',
+        title: 'قسط شقة بدر',
+        amount: '75000',
+        currency: 'EGP',
+        date: '2026-12-01',
+        status: 'upcoming',
+        scheduleType: 'property',
+      },
+    ];
+    ws.commitments = [
+      {
+        id: 'egp-manual-commit',
+        title: 'التزام مصري شهري',
+        amount: '17500',
+        currency: 'EGP',
+        date: '2026-12-01',
+        status: 'expected',
+        plannerType: 'commitment',
+        recurrence: 'once',
+      },
+    ];
+
+    // User expected 431 KWD on Salary Planner, actually paid 429.500 KWD from Kuwait bank to cover full 75,000 EGP
+    const res = applySalaryPlannerPayment(ws, {
+      sourceRecord: {
+        id: 'badr-apt-1',
+        sourceInstallmentId: 'badr-apt-1',
+        title: 'قسط شقة بدر',
+        amount: '431.000',
+        currency: 'KWD',
+        originalCurrency: 'EGP',
+        originalAmount: '75000',
+        date: '2026-12-01',
+        plannerType: 'commitment',
+      },
+      month: '2026-11',
+      actualAmount: 429.5,
+      installmentCurrencyAmount: 75000,
+      date: '2026-12-01',
+      paymentId: 'badr-pay-fx',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: bankKwd,
+      salaryDay: 25,
+    });
+
+    const paidInst = res.nextWorkspace.installments[0];
+    const aptState = computeInstallmentPaymentState(paidInst, 1, '2026-12-01', 25);
+    expect(paidInst.status).toBe('paid');
+    expect(aptState.ownerPaid).toBe(75000);
+    expect(aptState.ownerRemaining).toBe(0);
+    expect(aptState.isFullyPaid).toBe(true);
+    expect(paidInst.occurrences?.['2026-11']?.lockedKwdAmount).toBe('429.500');
+    expect(paidInst.occurrences?.['2026-11']?.lockedFxRate).toBeCloseTo(75000 / 429.5, 6);
+    expect(computeAccountBalances(res.nextWorkspace.money)['acc-kw']).toBe(5000 - 429.5);
+
+    // Also verify settling a previously short-FX-recorded installment (74786 / 75000) via settledInFull leaves 0 remaining
+    const partialWs = makeBaseWorkspace();
+    partialWs.installments = [
+      {
+        id: 'badr-legacy',
+        title: 'قسط شقة بدر سابق',
+        amount: '75000',
+        currency: 'EGP',
+        date: '2026-12-01',
+        status: 'partial',
+        payments: [
+          {
+            id: 'legacy-p1',
+            amount: '74786',
+            payer: 'owner',
+            date: '2026-12-01',
+            accountId: 'acc-kw',
+            accountCurrency: 'KWD',
+            accountDebitAmount: '429.500',
+          },
+        ],
+      },
+    ];
+    const closedLegacy = applyInstallmentPayment(partialWs, {
+      installmentId: 'badr-legacy',
+      amount: 0,
+      date: '2026-12-01',
+      settledInFull: true,
+    });
+    const closedState = computeInstallmentPaymentState(closedLegacy.nextWorkspace.installments[0], 1, '2026-12-01', 25);
+    expect(closedLegacy.nextWorkspace.installments[0].status).toBe('paid');
+    expect(closedState.ownerRemaining).toBe(0);
+    expect(closedState.totalRemaining).toBe(0);
+    expect(closedState.isFullyPaid).toBe(true);
+
+    // Regular EGP commitment settled with KWD at payment-day FX rate (e.g. 99 KWD for 17,500 EGP)
+    const commitRes = applySalaryPlannerPayment(res.nextWorkspace, {
+      sourceRecord: {
+        id: 'egp-manual-commit',
+        title: 'التزام مصري شهري',
+        amount: '100.000',
+        currency: 'KWD',
+        originalCurrency: 'EGP',
+        originalAmount: '17500',
+        date: '2026-12-01',
+        plannerType: 'commitment',
+      },
+      month: '2026-12',
+      actualAmount: 99,
+      installmentCurrencyAmount: 17500,
+      date: '2026-12-01',
+      paymentId: 'egp-commit-pay',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: bankKwd,
+      salaryDay: 25,
+    });
+    const paidCommit = commitRes.nextWorkspace.commitments[0];
+    expect(paidCommit.status).toBe('paid');
+    expect(paidCommit.actualAmount).toBe('17500');
+    expect(paidCommit.occurrences?.['2026-12']?.lockedKwdAmount).toBe('99.000');
+    expect(computeAccountBalances(commitRes.nextWorkspace.money)['acc-kw']).toBe(5000 - 429.5 - 99);
+  });
+
+  it('27. resolveNextUnpaidCommitmentDue skips paid 1/12 recurring rent (salary-cycle or sibling) and advances to 1/1', () => {
+    const rentCommitment: FinanceRecord = {
+      id: 'rent-1',
+      title: 'ايجار',
+      amount: '220',
+      currency: 'KWD',
+      date: '2026-12-01',
+      startDate: '2026-12-01',
+      dueDay: 1,
+      recurrence: 'monthly',
+      status: 'expected',
+      plannerType: 'commitment',
+      occurrences: {
+        '2026-11': { status: 'paid', actualAmount: '220.000', paidDate: '2026-12-01' },
+      },
+    };
+
+    const nextDue = resolveNextUnpaidCommitmentDue(rentCommitment, 25, '2026-12-01', []);
+    expect(nextDue).not.toBeNull();
+    expect(nextDue?.date).toBe('2027-01-01');
+
+    // Also hides 1/12 when payment was recorded on a sibling salary row instead of the commitment row
+    const unpaidCommitCopy: FinanceRecord = { ...rentCommitment, occurrences: {} };
+    const siblingSalaryCyclePaid: FinanceRecord = {
+      id: 'salary-rent-row',
+      title: 'ايجار',
+      amount: '220',
+      currency: 'KWD',
+      date: '2026-12-01',
+      recurrence: 'monthly',
+      plannerType: 'commitment',
+      occurrences: {
+        '2026-11': { status: 'paid', actualAmount: '220.000', paidDate: '2026-12-01' },
+      },
+    };
+    expect(resolveNextUnpaidCommitmentDue(unpaidCommitCopy, 25, '2026-12-01', [], [siblingSalaryCyclePaid])?.date).toBe('2027-01-01');
+
+    const siblingCalKeyPaid: FinanceRecord = {
+      ...siblingSalaryCyclePaid,
+      occurrences: {
+        '2026-12': { status: 'paid', actualAmount: '220.000', paidDate: '2026-12-01' },
+      },
+    };
+    const nextAfterCalKey = resolveNextUnpaidCommitmentDue(unpaidCommitCopy, 25, '2026-12-01', [], [siblingCalKeyPaid]);
+    expect(nextAfterCalKey?.date).not.toBe('2026-12-01');
+    expect(nextAfterCalKey?.date).toBe('2027-02-01');
+
+    // Paid one-time commitment returns null
+    const oncePaid: FinanceRecord = {
+      id: 'once-1',
+      title: 'رسوم',
+      amount: '50',
+      currency: 'KWD',
+      date: '2026-12-01',
+      recurrence: 'once',
+      status: 'expected',
+      occurrences: { '2026-11': { status: 'paid', actualAmount: '50.000' } },
+    };
+    expect(resolveNextUnpaidCommitmentDue(oncePaid, 25, '2026-12-01', [])).toBeNull();
+  });
+
+  it('28. computeCumulativeActualCashFlow sums past months plus current month actuals and excludes pending & future months', () => {
+    const moneyRows: FinanceRecord[] = [
+      { id: 'm1', title: 'راتب أكتوبر', amount: '1290', currency: 'KWD', date: '2026-10-25', status: 'completed', kind: 'income' },
+      { id: 'm2', title: 'إيجار نوفمبر', amount: '220', currency: 'KWD', date: '2026-11-01', status: 'completed', kind: 'expense' },
+      { id: 'm3', title: 'راتب ديسمبر', amount: '1290', currency: 'KWD', date: '2026-12-01', status: 'completed', kind: 'income' },
+      { id: 'm4', title: 'مصاريف ديسمبر', amount: '80', currency: 'KWD', date: '2026-12-01', status: 'completed', kind: 'expense' },
+      { id: 'm5', title: 'مصروف معلق', amount: '500', currency: 'KWD', date: '2026-12-01', status: 'pending', kind: 'expense' },
+      { id: 'm6', title: 'مستقبلي يناير', amount: '1000', currency: 'KWD', date: '2027-01-05', status: 'completed', kind: 'income' },
+      { id: 'm7', title: 'مصروف مصر', amount: '5000', currency: 'EGP', date: '2026-11-15', status: 'completed', kind: 'expense' },
+    ];
+
+    const res = computeCumulativeActualCashFlow(moneyRows, '2026-12-01');
+    expect(res.byCurrency.KWD.income).toBe(2580);
+    expect(res.byCurrency.KWD.expense).toBe(300);
+    expect(res.byCurrency.EGP.expense).toBe(5000);
   });
 });

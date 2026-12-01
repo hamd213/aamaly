@@ -28,6 +28,7 @@ type AccountSummary = {
 
 type Props = {
   language: 'ar' | 'en';
+  compactBottom?: boolean;
   accounts: AccountSummary[];
   existingMoneyRows: FinanceRecord[];
   existingPeopleRows: FinanceRecord[];
@@ -102,6 +103,7 @@ const fieldStyle: React.CSSProperties = {
 
 export default function WarbaStatementImporter({
   language,
+  compactBottom = false,
   accounts,
   existingMoneyRows,
   existingPeopleRows,
@@ -115,6 +117,7 @@ export default function WarbaStatementImporter({
   const ar = language === 'ar';
   const t = (a: string, e: string) => (ar ? a : e);
 
+  const [expanded, setExpanded] = useState(!compactBottom);
   const [busy, setBusy] = useState(false);
   const [statement, setStatement] = useState<WarbaStatement | null>(null);
   const [reviewRows, setReviewRows] = useState<StatementReviewRow[]>([]);
@@ -486,8 +489,37 @@ export default function WarbaStatementImporter({
     setSelectedFingerprints([]);
   };
 
+  if (compactBottom && !expanded && !statement && !busy && !error) {
+    return (
+      <section className="fc-panel fc-statement-compact" aria-label={t('استيراد كشف حساب بنكي', 'Import bank statement')}>
+        <div className="fc-statement-compact-copy">
+          <strong>{t('استيراد كشف حساب بنكي PDF', 'Import bank statement PDF')}</strong>
+          <span>
+            {result || t('ارفع كشف الحساب لمراجعة الحركات وتصنيفها.', 'Upload PDF statement to review & classify transactions.')}
+          </span>
+        </div>
+        <label className="fc-statement-compact-btn">
+          <FileUp size={15} />
+          <span>{t('رفع PDF', 'Upload PDF')}</span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            disabled={busy}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) setExpanded(true);
+              void readFile(file);
+            }}
+            style={{ display: 'none' }}
+          />
+        </label>
+      </section>
+    );
+  }
+
   return (
-    <section className="fc-panel" style={{ marginBottom: 16 }}>
+    <section className="fc-panel" style={{ marginTop: compactBottom ? 14 : 0, marginBottom: compactBottom ? 0 : 16 }}>
       <div className="fc-panel-head">
         <div>
           <h2>{t('استيراد كشف حساب بنكي PDF ومراجعته محاسبيًا', 'Import & classify bank statement PDF')}</h2>
@@ -498,6 +530,15 @@ export default function WarbaStatementImporter({
             )}
           </p>
         </div>
+        {compactBottom && !statement && !busy && (
+          <button
+            type="button"
+            className="aw-secondary"
+            onClick={() => setExpanded(false)}
+          >
+            {t('تصغير', 'Minimize')}
+          </button>
+        )}
       </div>
 
       <label
@@ -510,7 +551,11 @@ export default function WarbaStatementImporter({
           type="file"
           accept="application/pdf,.pdf"
           disabled={busy}
-          onChange={event => void readFile(event.target.files?.[0])}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            void readFile(file);
+          }}
           style={{ display: 'none' }}
         />
       </label>

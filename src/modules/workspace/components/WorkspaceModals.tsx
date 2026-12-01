@@ -344,14 +344,42 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       value={installmentPaymentConvertedAmount}
                       onChange={e => setInstallmentPaymentConvertedAmount(e.target.value)}
                     />
-                    <small className="aw-footnote">
-                      {text(
-                        c(
-                          `سداد بعملة مختلفة: سيتم خصم هذا المبلغ من «${selectedFundingAcc.title}» (${selectedFundingAcc.currency}) مع حفظ قيمة القسط الأصلية (${installmentPaymentTarget.currency}).`,
-                          `Cross-currency payment: this amount will be deducted from "${selectedFundingAcc.title}" (${selectedFundingAcc.currency}) while keeping the installment in ${installmentPaymentTarget.currency}.`
-                        )
-                      )}
-                    </small>
+                    {(() => {
+                      const rawInstAmt = parseFlexibleNumber(installmentPaymentAmount);
+                      const rawAccAmt = parseFlexibleNumber(installmentPaymentConvertedAmount);
+                      const instCurUpper = (installmentPaymentTarget.currency || '').toUpperCase();
+                      const accCurUpper = (selectedFundingAcc.currency || '').toUpperCase();
+                      const egpPerKwd =
+                        rawInstAmt > 0 && rawAccAmt > 0
+                          ? instCurUpper === 'EGP' && accCurUpper === 'KWD'
+                            ? rawInstAmt / rawAccAmt
+                            : instCurUpper === 'KWD' && accCurUpper === 'EGP'
+                              ? rawAccAmt / rawInstAmt
+                              : null
+                          : null;
+                      return (
+                        <>
+                          {egpPerKwd && Number.isFinite(egpPerKwd) && (
+                            <small className="aw-footnote" style={{ color: '#0f766e', fontWeight: 700 }}>
+                              {text(
+                                c(
+                                  `سعر الصرف وقت الدفع: 1 د.ك = ${egpPerKwd.toFixed(2)} ج.م — يُعتمد سداد قيمة القسط المدخلة (${installmentPaymentAmount || '0'} ${installmentPaymentTarget.currency}) بالكامل وفق هذا السعر.`,
+                                  `Payment exchange rate: 1 KWD = ${egpPerKwd.toFixed(2)} EGP — settles ${installmentPaymentAmount || '0'} ${installmentPaymentTarget.currency} at this rate.`
+                                )
+                              )}
+                            </small>
+                          )}
+                          <small className="aw-footnote">
+                            {text(
+                              c(
+                                `سداد بعملة مختلفة: سيتم خصم هذا المبلغ من «${selectedFundingAcc.title}» (${selectedFundingAcc.currency}) مع اعتماد القيمة المدخلة من القسط (${installmentPaymentTarget.currency}).`,
+                                `Cross-currency payment: this amount will be deducted from "${selectedFundingAcc.title}" (${selectedFundingAcc.currency}) while settling the entered installment amount (${installmentPaymentTarget.currency}).`
+                              )
+                            )}
+                          </small>
+                        </>
+                      );
+                    })()}
                   </label>
                 )}
                 <footer>
