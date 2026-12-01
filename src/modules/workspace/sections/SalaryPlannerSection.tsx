@@ -2129,9 +2129,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             </div>
           </div>
         </div>
-        <div className="tr-month-range-filters" aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
-          <label>{text(c('من', 'From'))} <input type="month" value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
-          <label>{text(c('إلى', 'To'))} <input type="month" value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
+        <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
+          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('من', 'From'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
+          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('إلى', 'To'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
         </div>
         <div className="sp-table-frame">
           <div className="sp-table-wrap">
