@@ -2384,14 +2384,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   <span className="sp-cashflow-col-label">
                     {text(c('المتاح الفعلي الآن', 'Actual available now'))}
                   </span>
-                  <strong className={'sp-cashflow-val is-ink' + (actualRemaining < 0 ? ' is-negative' : '')}>
+                  <strong className={'sp-cashflow-val is-ink' + (actualAvailable < 0 ? ' is-negative' : '')}>
                     {money(actualAvailable, cur)}
                   </strong>
                   <span className="sp-cashflow-formula">
-                    {text(c('افتتاحي ', 'Opening '))}
-                    {money(kpi.openingBalance, cur)} + {text(c('مستلم ', 'Received '))}
-                    {money(kpi.unpostedReceivedIncome, cur)} − {text(c('مدفوع ', 'Paid '))}
-                    {money(kpi.unpostedPaidCommitments, cur)}
+                    {text(c('رصيد الحسابات الفعلي + صافي الحركات غير المرتبطة بالحساب خلال الشهر السابق والحالي.', 'Live account balances + net unlinked posted movements in the previous and current months.'))}
                   </span>
                 </div>
               </div>
