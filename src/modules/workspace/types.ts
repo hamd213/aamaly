@@ -229,7 +229,7 @@ export type EmploymentProfile = {
 export type CreditCardMove = {
   id: string;
   cardId: string;
-  kind: 'purchase' | 'payment';
+  kind: 'purchase' | 'payment' | 'cash_advance';
   amount: number;
   date: string;
   note: string;
