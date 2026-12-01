@@ -8,3 +8,7 @@
 .theme-dark .aw-payment-progress-values .is-paid{color:#78c99d}
 .theme-dark .aw-payment-progress-values .is-remaining{color:#e5b866}
 @media(max-width:720px){.aw-payment-progress{min-width:145px;max-width:100%}.aw-payment-progress-values{font-size:8px}}
+.aw-payment-progress--card{max-width:260px;margin-top:6px}
+.aw-payment-progress--card .aw-payment-progress-values{font-size:8px}
+.aw-payment-progress--card .aw-payment-progress-track{height:5px}
+@media(max-width:720px){.aw-payment-progress--card{max-width:100%;min-width:0}.aw-payment-progress--card .aw-payment-progress-values{font-size:8px}}
