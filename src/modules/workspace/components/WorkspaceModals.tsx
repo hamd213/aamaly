@@ -1111,7 +1111,8 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                   <option value="cash">{text(c('محفظة نقدية', 'Cash wallet'))}</option>
                   <option value="income">{text(c('إيراد', 'Income'))}</option>
                   <option value="expense">{text(c('مصروف', 'Expense'))}</option>
-                  <option value="transfer">{text(c('تحويل بين حسابات', 'Account transfer'))}</option>
+                  <option value="transfer">{text(c('تحويل بين الحسابات', 'Between my accounts'))}</option>
+                  <option value="party_transfer">{text(c('تحويل مع شخص / شركة', 'Transfer with person / company'))}</option>
                 </select>
               </label>
             )}
@@ -1536,20 +1537,38 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                     </label>
                   </div>
                 )}
-                {draft.kind === 'transfer' && (
+                {draft.kind === 'party_transfer' && (
                   <div className="aw-form-grid">
                     <label>
-                      {text(c('اتجاه التحويل إلى / من شخص', 'Transfer direction to / from person'))}
-                      <select value={draft.transferPartyDirection ?? 'to'} onChange={e => setDraft({ ...draft, transferPartyDirection: e.target.value as 'from' | 'to' })}>
-                        <option value="to">{text(c('أحوّل من حسابي إلى شخص / جهة', 'My account to a person / entity'))}</option>
-                        <option value="from">{text(c('أستقبل من شخص / جهة إلى حسابي', 'Person / entity to my account'))}</option>
+                      {text(c('اتجاه الحركة', 'Direction'))}
+                      <select value={draft.transferPartyDirection ?? 'to'} onChange={e => setDraft({ ...draft, transferPartyDirection: e.target.value as 'from' | 'to', fromAccountId: '', toAccountId: '' })}>
+                        <option value="to">{text(c('من حسابي إلى الطرف', 'My account to the party'))}</option>
+                        <option value="from">{text(c('من الطرف إلى حسابي', 'Party to my account'))}</option>
                       </select>
                     </label>
                     <label>
-                      {text(c('الشخص من دليل الأشخاص', 'Person from People directory'))}
-                      <select value={draft.counterpartyId ?? ''} onChange={e => { const person = (all.people ?? []).find(item => item.id === e.target.value); setDraft({ ...draft, counterpartyId: e.target.value, counterpartyName: person?.title ?? '' }); }}>
-                        <option value="">{text(c('اختر شخصاً مسجلاً', 'Select a registered person'))}</option>
-                        {(all.people ?? []).filter(item => !item.isDemo && (item.entityType ?? 'person') !== 'company').map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                      {text(c('الحساب البنكي / النقدي', 'Bank / cash account'))}
+                      <select required value={(draft.transferPartyDirection ?? 'to') === 'to' ? draft.fromAccountId ?? '' : draft.toAccountId ?? ''} onChange={e => {
+                        const account = (all.money ?? []).find(row => row.id === e.target.value);
+                        const direction = draft.transferPartyDirection ?? 'to';
+                        setDraft({ ...draft, fromAccountId: direction === 'to' ? e.target.value : '', toAccountId: direction === 'from' ? e.target.value : '', fromAccount: direction === 'to' ? account?.title ?? '' : '', toAccount: direction === 'from' ? account?.title ?? '' : '', currency: account?.currency ?? draft.currency, convertedAmount: '' });
+                      }}>
+                        <option value="">{text(c('اختر الحساب', 'Select account'))}</option>
+                        {(all.money ?? []).filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash')).map(row => <option key={row.id} value={row.id}>{row.title} · {row.currency}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      {text(c('نوع الطرف', 'Party type'))}
+                      <select value={draft.counterpartyType === 'company' ? 'company' : 'person'} onChange={e => setDraft({ ...draft, counterpartyId: '', counterpartyName: '', counterpartyType: e.target.value as 'person' | 'company' })}>
+                        <option value="person">{text(c('شخص', 'Person'))}</option>
+                        <option value="company">{text(c('شركة / جهة', 'Company / entity'))}</option>
+                      </select>
+                    </label>
+                    <label>
+                      {text(c('اختر الطرف من الدليل', 'Select party from directory'))}
+                      <select required value={draft.counterpartyId ?? ''} onChange={e => { const party = (all.people ?? []).find(item => item.id === e.target.value); setDraft({ ...draft, counterpartyId: e.target.value, counterpartyName: party?.title ?? '', counterpartyType: party?.entityType === 'company' ? 'company' : 'person' }); }}>
+                        <option value="">{text(c('اختر شخصاً أو شركة', 'Select a person or company'))}</option>
+                        {(all.people ?? []).filter(item => !item.isDemo && ((draft.counterpartyType === 'company') === (item.entityType === 'company'))).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
                       </select>
                     </label>
                   </div>
