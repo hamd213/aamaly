@@ -209,7 +209,8 @@ export function AssetDetailView({ ctx }: { ctx: WorkspaceController }) {
       const partnerRemaining = ownerState ? ownerState.partnerRemaining : 0;
       const isMaintenance = row.kind === 'maintenance' || row.kind === 'maintenance-row';
       const isExtraCharge = row.kind === 'property-charge';
-      const isPaid = ownerState ? ownerState.isOwnerPaid : row.status === 'paid';
+      // Any recorded payment is displayed as Paid; the outstanding balance stays visible separately.
+      const isPaid = ownerState ? ownerState.ownerPaid > 0.0005 : row.status === 'paid';
       const isFullyPaid = ownerState ? ownerState.isFullyPaid : isPaid;
       const isPartial = ownerState ? ownerState.isOwnerPartial : false;
       const isOverdue = !isPaid && !isPartial && Boolean(row.date) && row.date < todayIso;
@@ -243,7 +244,7 @@ export function AssetDetailView({ ctx }: { ctx: WorkspaceController }) {
     ledgerFilter === 'all' ? true : ledgerFilter === 'paid' ? item.isPaid : !item.isPaid
   );
   const displayedAmountTotal = filteredRows.reduce((sum, item) => sum + item.amount, 0);
-  const closingRemaining = filteredRows.reduce((sum, item) => sum + (item.isPaid ? 0 : item.ownerRemaining), 0);
+  const closingRemaining = filteredRows.reduce((sum, item) => sum + item.ownerRemaining, 0);
   const isWholePropertySettled = completionState.isPropertyFullyPaid;
 
   const handleExportAssetPdf = () =>
@@ -868,21 +869,16 @@ export function AssetDetailView({ ctx }: { ctx: WorkspaceController }) {
                         row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
                         row.paidDate || (isPaid ? row.date : ''),
                       ].filter(Boolean);
-                      const partialNote = isPartial
-                        ? text(
-                            c(
-                              `مدفوع ${fmtCompact(ownerPaid)} · متبقي ${fmtCompact(ownerRemaining)}`,
-                              `Paid ${fmtCompact(ownerPaid)} · Rem. ${fmtCompact(ownerRemaining)}`
-                            )
-                          )
+                      const remainingNote = ownerRemaining > 0.0005
+                        ? text(c(`باقي ${fmtCompact(ownerRemaining)}`, `Remaining ${fmtCompact(ownerRemaining)}`))
                         : '';
                       const partnerDueNote =
                         isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
                           ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
                           : '';
-                      const paymentNote = isPartial
-                        ? partialNote
-                        : [isPaid ? paymentDetailParts.join(' - ') : '', partnerDueNote].filter(Boolean).join(' · ');
+                      const paymentNote = isPaid
+                        ? [paymentDetailParts.join(' - '), remainingNote, partnerDueNote].filter(Boolean).join(' · ')
+                        : '';
                       const handleEditRow = () => {
                         if (rowKind === 'installment' || rowKind === 'maintenance-row') setEditingLinkedInstallment(row);
                         else if (linkedGroup) openEditSchedule(linkedGroup);
@@ -925,17 +921,10 @@ export function AssetDetailView({ ctx }: { ctx: WorkspaceController }) {
                                   onClick={() => togglePaid(row.id)}
                                 >
                                   {isPaid
-                                    ? text(
-                                        c(
-                                          isSharedAsset && !isFullyPaid ? 'تم الدفع (حصتك) ✓' : 'تم الدفع ✓',
-                                          isSharedAsset && !isFullyPaid ? 'Paid (your share) ✓' : 'Paid ✓'
-                                        )
-                                      )
-                                    : isPartial
-                                      ? text(c('مدفوع جزئياً', 'Partial'))
-                                      : isOverdue
-                                        ? text(c('متأخر', 'Overdue'))
-                                        : text(c('مستحق', 'Due'))}
+                                    ? text(c('مدفوع ✓', 'Paid ✓'))
+                                    : isOverdue
+                                      ? text(c('متأخر', 'Overdue'))
+                                      : text(c('مستحق', 'Due'))}
                                 </button>
                               )}
                               {isOverdue && rowKind !== 'maintenance' && rowKind !== 'down' && rowKind !== 'property-charge' && (
