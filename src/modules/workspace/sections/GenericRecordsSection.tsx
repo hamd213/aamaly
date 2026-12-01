@@ -476,7 +476,9 @@ export function GenericRecordsBody({ ctrl }: { ctrl: WorkspaceController }) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <div><small>{text(c('الرصيد الحالي', 'Current balance'))}</small><div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontWeight: 700 }}>
                         {currencies.map(currency => { const ledger = ledgers.find(item => item.currency === currency); return <span key={currency}>{currencyFormat(String(ledger?.netBalance ?? 0), currency, language)}</span>; })}
-                      </div><small>{text(c('الموجب: استلمت منه · السالب: دفعت له', 'Positive: received from them · Negative: paid to them'))}</small></div>
+                      </div><small>{text(c('صافي التعاملات · الموجب استلمت منه والسالب دفعت له', 'Net activity · positive received from them, negative paid to them'))}</small>
+                      {ledgers.map(ledger => <small key={'due-' + ledger.currency} style={{ display: 'block', marginTop: 3 }}>{ledger.currency}: {text(c('عليه لي ', 'They owe me '))}{currencyFormat(String(ledger.receivableBalance), ledger.currency, language)} · {text(c('له عندي ', 'I owe them '))}{currencyFormat(String(ledger.payableBalance), ledger.currency, language)}</small>)}
+                    </div>
                       <button type="button" className="aw-secondary" onClick={e => { e.stopPropagation(); setOpenPersonStatementId(isOpen ? null : record.id); }}>{text(isOpen ? c('إخفاء كشف الحساب', 'Hide statement') : c('كشف الحساب', 'Account statement'))}</button>
                     </div>
                     {isOpen && <div style={{ marginTop: 12 }}>
