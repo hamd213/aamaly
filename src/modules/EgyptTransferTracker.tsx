@@ -162,7 +162,9 @@ export function EgyptTransferTracker({
   const t = (ar: string, en: string) => (rtl ? ar : en);
   const { syncNow } = useCloudSync();
 
-  const [month, setMonth] = useState<string>(() => currentYearMonth());
+  const [month, setMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
+  const [tableStartMonth, setTableStartMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
+  const [tableEndMonth, setTableEndMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<EgyptTransferStore>(() => readStore());
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [varianceFilter, setVarianceFilter] = useState<'all' | 'paid' | 'planned' | 'variance'>('all');
@@ -297,8 +299,17 @@ export function EgyptTransferTracker({
   const isUsingSalaryAutoBudget = activeMonthBudgetInfo.isAuto;
   const monthBudget = activeMonthBudgetInfo.budget;
 
-  // 12-month forecast window starting at selected `month` (matching Salary & Planning)
-  const projectionMonths = useMemo(() => buildEgyptProjectionMonths(month, 12), [month]);
+  // Forecast window follows the visible month range while the active-month summary remains unchanged.
+  const projectionMonths = useMemo(() => {
+    const months: string[] = [];
+    let cursor = tableStartMonth <= tableEndMonth ? tableStartMonth : tableEndMonth;
+    const end = tableStartMonth <= tableEndMonth ? tableEndMonth : tableStartMonth;
+    while (cursor <= end && months.length < 36) {
+      months.push(cursor);
+      cursor = shiftYearMonth(cursor, 1);
+    }
+    return months;
+  }, [tableStartMonth, tableEndMonth]);
 
   const projectionBudgetsByMonth = useMemo(
     () => projectionMonths.map((m) => resolveMonthBudgetData(m)),
@@ -1577,6 +1588,10 @@ export function EgyptTransferTracker({
           </div>
         </div>
 
+        <div className="tr-month-range-filters" aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
+          <label>{t('من', 'From')} <input type="month" value={tableStartMonth} onChange={(e) => setTableStartMonth(e.target.value)} /></label>
+          <label>{t('إلى', 'To')} <input type="month" value={tableEndMonth} onChange={(e) => setTableEndMonth(e.target.value)} /></label>
+        </div>
         {forecastItems.length === 0 ? (
           <div className="tr-empty-state">
             <h3>{t('لا توجد بنود صرف مسجلة في جدول تحويل مصر', 'No Egypt transfer items recorded yet')}</h3>
