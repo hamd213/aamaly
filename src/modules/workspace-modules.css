@@ -13683,3 +13683,257 @@
   }
 }
 
+
+
+/* Salary & Planning — compact dashboard controls matching the home metric density */
+.sp-salary-planner-screen .sp-hero {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 16px;
+  border-radius: 17px;
+}
+
+.sp-salary-planner-screen .sp-hero-copy {
+  gap: 4px;
+}
+
+.sp-salary-planner-screen .sp-hero-eyebrow {
+  font-size: 10.5px;
+}
+
+.sp-salary-planner-screen .sp-hero-title-row h1 {
+  font-size: clamp(18px, 4.8vw, 21px);
+}
+
+.sp-salary-planner-screen .sp-hero-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.sp-salary-planner-screen .sp-hero-copy p {
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 1.42;
+}
+
+.sp-salary-planner-screen .sp-hero-cta-wrap {
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+.sp-salary-planner-screen .sp-hero-cta {
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 5px;
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgba(21, 152, 108, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.sp-salary-planner-screen .sp-salary-fx-caption {
+  margin: -5px 2px 0;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.sp-salary-planner-screen .sp-salary-kpi-grid {
+  gap: 8px;
+}
+
+.sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-card {
+  min-height: 72px;
+  padding: 9px 11px 10px;
+  gap: 5px;
+  border-radius: 13px;
+  box-shadow: 0 3px 10px rgba(45, 22, 36, 0.045), 0 1px 2px rgba(45, 22, 36, 0.025);
+}
+
+.sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-label {
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-val {
+  font-size: clamp(17px, 4.4vw, 20px);
+  line-height: 1.12;
+}
+
+.sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-sub {
+  margin-top: 0;
+  font-size: 9.5px;
+}
+
+.sp-salary-planner-screen .sp-cashflow-card {
+  gap: 8px;
+  padding: 11px 12px 9px;
+  border-radius: 15px;
+  border-width: 1px;
+  box-shadow: 0 4px 12px rgba(45, 22, 36, 0.045);
+}
+
+.sp-salary-planner-screen .sp-cashflow-head h2 {
+  font-size: 15px;
+}
+
+.sp-salary-planner-screen .sp-cashflow-sub {
+  font-size: 10px;
+}
+
+.sp-salary-planner-screen .sp-cashflow-rows {
+  gap: 8px;
+}
+
+.sp-salary-planner-screen .sp-cashflow-col {
+  gap: 5px;
+}
+
+.sp-salary-planner-screen .sp-cashflow-col-label {
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.sp-salary-planner-screen .sp-cashflow-val {
+  font-size: clamp(17px, 4.5vw, 21px);
+  line-height: 1.12;
+}
+
+.sp-salary-planner-screen .sp-cashflow-formula {
+  font-size: 9.5px;
+  line-height: 1.3;
+}
+
+.sp-salary-planner-screen .sp-cashflow-bar {
+  height: 3px;
+  margin-top: 0;
+}
+
+.sp-salary-planner-screen .sp-budget-tools {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.sp-salary-planner-screen .sp-budget-currency {
+  padding: 3px 7px;
+  font-size: 9.5px;
+}
+
+.sp-salary-planner-screen .sp-budget-exports {
+  gap: 4px;
+}
+
+.sp-salary-planner-screen .sp-export-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+}
+
+.sp-salary-planner-screen .sp-budget-range-filters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+.sp-salary-planner-screen .sp-budget-range-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.sp-salary-planner-screen .sp-budget-month-input {
+  width: 104px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+}
+
+@media (max-width: 520px) {
+  .sp-salary-planner-screen .sp-hero {
+    padding: 12px 12px;
+    gap: 8px;
+  }
+
+  .sp-salary-planner-screen .sp-hero-cta {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-card {
+    min-height: 68px;
+    padding: 8px 9px;
+  }
+
+  .sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-label {
+    font-size: 10.5px;
+  }
+
+  .sp-salary-planner-screen .sp-salary-kpi-grid .sp-kpi-val {
+    font-size: clamp(16px, 4.1vw, 18px);
+  }
+
+  .sp-salary-planner-screen .sp-budget-head {
+    align-items: flex-start;
+  }
+
+  .sp-salary-planner-screen .sp-budget-tools {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .sp-salary-planner-screen .sp-budget-currency {
+    display: none;
+  }
+
+  .sp-salary-planner-screen .sp-budget-range-filters {
+    justify-content: flex-end;
+  }
+
+  .sp-salary-planner-screen .sp-budget-month-input {
+    width: 88px;
+    font-size: 9.5px;
+  }
+
+  .sp-salary-planner-screen .sp-budget-range-filters label {
+    gap: 3px;
+    font-size: 9.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .sp-salary-planner-screen .sp-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sp-salary-planner-screen .sp-hero-cta-wrap {
+    justify-content: flex-start;
+  }
+
+  .sp-salary-planner-screen .sp-budget-tools {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .sp-salary-planner-screen .sp-budget-exports {
+    grid-column: 1;
+  }
+
+  .sp-salary-planner-screen .sp-budget-range-filters {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
