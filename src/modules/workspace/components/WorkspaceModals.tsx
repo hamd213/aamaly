@@ -1486,7 +1486,6 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                     <label>
                       {text(c('من حساب', 'From account'))}
                       <select
-                        required
                         value={draft.fromAccountId ?? ''}
                         onChange={e => {
                           const account = (all.money ?? []).find(row => row.id === e.target.value);
@@ -1512,7 +1511,6 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                     <label>
                       {text(c('إلى حساب', 'To account'))}
                       <select
-                        required
                         value={draft.toAccountId ?? ''}
                         onChange={e => {
                           const account = (all.money ?? []).find(row => row.id === e.target.value);
