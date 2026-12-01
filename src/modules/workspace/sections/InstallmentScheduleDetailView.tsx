@@ -573,9 +573,13 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                       isSharedAsset && isPaid && !isFullyPaid && partnerRemaining > 0.0005
                         ? text(c(`متبقي على الشريك: ${fmtCompact(partnerRemaining)}`, `Partner rem.: ${fmtCompact(partnerRemaining)}`))
                         : '';
-                    const paymentNote = isPartial
-                      ? partialNote
-                      : [isPaid ? paymentDetailParts.join(' - ') : '', partnerDueNote].filter(Boolean).join(' · ');
+                    const rowProgress = amount > 0 ? Math.min(100, Math.max(0, (ownerPaid / amount) * 100)) : 0;
+                    const paymentNote = [
+                      text(c(`المدفوع: ${fmtCompact(ownerPaid)}`, `Paid: ${fmtCompact(ownerPaid)}`)),
+                      text(c(`المتبقي: ${fmtCompact(ownerRemaining)}`, `Remaining: ${fmtCompact(ownerRemaining)}`)),
+                      paymentDetailParts.join(' - '),
+                      partnerDueNote,
+                    ].filter(Boolean).join(' · ');
                     const handleEditRow = () => {
                       if (rowKind === 'installment' || rowKind === 'maintenance-row') openEdit(row);
                       else openEditSchedule(selectedGroup);
@@ -624,7 +628,7 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                                       )
                                     )
                                   : isPartial
-                                    ? text(c('مدفوع جزئياً', 'Partial'))
+                                    ? text(c('مدفوع', 'Paid'))
                                     : isOverdue
                                       ? text(c('متأخر', 'Overdue'))
                                       : text(c('مستحق', 'Due'))}
@@ -643,7 +647,17 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                                 <span>{text(c('تغيير التاريخ', 'Change date'))}</span>
                               </button>
                             )}
-                            {paymentNote && <small className="sch-paid-note">{paymentNote}</small>}
+                            <div className="aw-payment-progress sch-row-payment-progress">
+                              <div className="aw-payment-progress-values">
+                                <span className="is-paid">{text(c('المدفوع', 'Paid'))}: <strong>{fmtCompact(ownerPaid)}</strong></span>
+                                <span className="is-remaining">{text(c('المتبقي', 'Remaining'))}: <strong>{fmtCompact(ownerRemaining)}</strong></span>
+                              </div>
+                              <div className="aw-payment-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(rowProgress)}>
+                                <span style={{ width: `${rowProgress}%` }} />
+                              </div>
+                              {paymentDetailParts.length > 0 && <small className="sch-paid-note">{paymentDetailParts.join(' - ')}</small>}
+                              {partnerDueNote && <small className="sch-paid-note">{partnerDueNote}</small>}
+                            </div>
                           </div>
                         </td>
                         <td className="sch-td-rem" onClick={handleEditRow}>
