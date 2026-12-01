@@ -80,7 +80,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     fxUpdatedAt,
     convertSalaryItemToKwd,
     planningMonth,
-    setPlanningMonth,
     availableBalances,
     accountReconciliation,
     unlinkedMoneyTotals,
