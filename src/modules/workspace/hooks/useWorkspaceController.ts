@@ -171,7 +171,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
   const [deletingInstallment, setDeletingInstallment] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<EditingScheduleState | null>(null);
 
-  const [planningMonth, setPlanningMonth] = useState(today().slice(0, 7));
+  const [planningMonth, setPlanningMonth] = useState(shiftYearMonth(today().slice(0, 7), -1));
   const [goalPlanStartDates, setGoalPlanStartDates] = useState<Record<string, string>>({});
   const [goalPlanConfirmation, setGoalPlanConfirmation] = useState('');
   const [goalPlanMonthlyAmounts, setGoalPlanMonthlyAmounts] = useState<Record<string, string>>({});
