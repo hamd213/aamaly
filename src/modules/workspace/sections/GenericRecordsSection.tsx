@@ -486,7 +486,7 @@ export function GenericRecordsBody({ ctrl }: { ctrl: WorkspaceController }) {
                     </div>
                     {isOpen && <div style={{ marginTop: 12 }}>
                       {ledgers.length === 0 ? <p className="aw-footnote">{text(c('لا توجد حركات مالية لهذا الطرف حتى الآن.', 'No financial transactions for this party yet.'))}</p> : ledgers.map(ledger => <div key={ledger.currency} style={{ marginTop: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}><span>{text(c('الرصيد', 'Balance'))} · {ledger.currency}</span><span>{currencyFormat(String(ledger.netBalance), ledger.currency, language)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}><span>{text(c('الرصيد', 'Balance'))} · {ledger.currency}</span><span>{currencyFormat(String(isCompany ? (ledger as typeof accountingLedgers.companyLedgers[number]).balance : (ledger as typeof accountingLedgers.personLedgers[number]).netBalance), ledger.currency, language)}</span></div>
                         <div className="aw-report-list">{ledger.transactions.map(tx => <div key={tx.id}><span><strong>{tx.title || tx.category || text(c('حركة مالية', 'Transaction'))}</strong><small>{tx.date} · {tx.details || tx.category || ''}</small></span><strong>{(tx.movementDirection === 'in' ? '+ ' : '− ') + currencyFormat(tx.amount, tx.currency, language)}</strong></div>)}</div>
                       </div>)}
                     </div>}
