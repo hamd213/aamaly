@@ -37,6 +37,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
         scheduleInterest: string;
         moveKind: 'purchase' | 'payment' | 'cash_advance';
         advanceAccountId: string;
+        advanceCardId: string;
         advanceCounterparty: string;
         paymentAccountId: string;
         paymentCounterparty: string;
@@ -98,6 +99,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [scheduleInterest, setScheduleInterest] = useState(savedCardForm.scheduleInterest || '0');
   const [moveKind, setMoveKind] = useState<'purchase' | 'payment' | 'cash_advance'>(savedCardForm.moveKind || 'purchase');
   const [advanceAccountId, setAdvanceAccountId] = useState(savedCardForm.advanceAccountId || '');
+  const [advanceCardId, setAdvanceCardId] = useState(savedCardForm.advanceCardId || '');
   const [advanceCounterparty, setAdvanceCounterparty] = useState(savedCardForm.advanceCounterparty || '');
   const [paymentAccountId, setPaymentAccountId] = useState(savedCardForm.paymentAccountId || '');
   const [paymentCounterparty, setPaymentCounterparty] = useState(savedCardForm.paymentCounterparty || '');
@@ -188,6 +190,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           scheduleInterest,
           moveKind,
           advanceAccountId,
+          advanceCardId,
           advanceCounterparty,
           paymentAccountId,
           paymentCounterparty,
@@ -216,6 +219,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     scheduleInterest,
     moveKind,
     advanceAccountId,
+    advanceCardId,
     advanceCounterparty,
     paymentAccountId,
     paymentCounterparty,
@@ -260,13 +264,14 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     })();
     const fundingAccount = moveKind === 'payment' ? accounts.find((row: RecordItem) => row.id === paymentAccountId) : undefined;
     const receivingAccount = moveKind === 'cash_advance' ? accounts.find((row: RecordItem) => row.id === advanceAccountId) : undefined;
+    const receivingCard = moveKind === 'cash_advance' ? cards.find(row => row.id === advanceCardId) : undefined;
     const externalRecipient = advanceCounterparty.trim();
-    if (moveKind === 'cash_advance' && !receivingAccount && !externalRecipient) {
+    if (moveKind === 'cash_advance' && !receivingAccount && !receivingCard && !externalRecipient) {
       setNotice(text('اختر حساباً لاستلام المبلغ أو اكتب اسم الشخص / الجهة.', 'Choose a receiving account or enter a person / entity name.'));
       return;
     }
-    if (moveKind === 'cash_advance' && receivingAccount && externalRecipient) {
-      setNotice(text('اختر الحساب أو الشخص كوجهة واحدة فقط.', 'Choose either an account or a person as the destination.'));
+    if (moveKind === 'cash_advance' && [Boolean(receivingAccount), Boolean(receivingCard), Boolean(externalRecipient)].filter(Boolean).length !== 1) {
+      setNotice(text('اختر وجهة واحدة فقط: حساب أو فيزا أو شخص.', 'Choose one destination only: account, card, or person.'));
       return;
     }
     const externalPayer = paymentCounterparty.trim();
@@ -290,6 +295,10 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       ...(fundingAccount ? { accountId: fundingAccount.id } : {}),
       ...(externalPayer ? { counterpartyName: externalPayer } : {}),
     };
+    if (moveKind === 'cash_advance' && receivingCard && receivingCard.id === card.id) {
+      setNotice(text('لا يمكن التحويل إلى نفس البطاقة.', 'Cannot transfer to the same card.'));
+      return;
+    }
     if (moveKind === 'cash_advance') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -299,15 +308,23 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           id: 'card-advance-' + moveId,
           sourceCardMoveId: moveId,
           sourceCardId: card.id,
-          title: receivingAccount ? 'سحب نقدي من ' + card.bank : 'تحويل من ' + card.bank + ' إلى ' + externalRecipient,
+          title: receivingAccount ? 'سحب نقدي من ' + card.bank : receivingCard ? 'تحويل من ' + card.bank + ' إلى ' + receivingCard.bank : 'تحويل من ' + card.bank + ' إلى ' + externalRecipient,
           amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
           details: note.trim() || 'تحويل / سحب نقدي من بطاقة ائتمانية',
-          related: receivingAccount ? card.bank : externalRecipient,
-          kind: receivingAccount ? 'income' : 'person_ledger',
+          related: receivingAccount ? card.bank : receivingCard ? receivingCard.bank : externalRecipient,
+          kind: receivingAccount ? 'income' : receivingCard ? 'transfer' : 'person_ledger',
           category: 'تحويل من بطاقة ائتمانية',
-          ...(receivingAccount ? { accountId: receivingAccount.id, accountName: receivingAccount.title } : { counterpartyName: externalRecipient, counterpartyType: 'person' as const, movementDirection: 'out' as const }),
+          ...(receivingAccount ? { accountId: receivingAccount.id, accountName: receivingAccount.title } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient, counterpartyType: 'person' as const, movementDirection: 'out' as const }),
         };
         data.money = [entry, ...ledger];
+        if (receivingCard) {
+          const currentStoreRaw = localStorage.getItem(CREDIT_CARDS_KEY);
+          const currentStore = currentStoreRaw ? JSON.parse(currentStoreRaw) : {};
+          const currentMoves = Array.isArray(currentStore.moves) ? currentStore.moves : [];
+          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, updatedAt: new Date().toISOString(), transferPairId: moveId }];
+          localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify(currentStore));
+          setMoves(prev => [...prev, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, updatedAt: new Date().toISOString() }]);
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         window.dispatchEvent(new Event('aamaly-workspace-updated'));
       } catch {
@@ -385,6 +402,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     setAmount('');
     setNote('');
     setAdvanceCounterparty('');
+    setAdvanceCardId('');
     setPaymentCounterparty('');
     setDate(today());
     setPaymentAccountId('');
@@ -900,6 +918,13 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
             </div>
             {moveKind === 'cash_advance' && (
               <div className="fc-form-grid fc-form-grid--compact">
+                <label className="fc-field">
+                  <span>{text('إلى فيزا أخرى (اختياري)', 'To another credit card (optional)')}</span>
+                  <select value={advanceCardId} onChange={e => setAdvanceCardId(e.target.value)}>
+                    <option value="">{text('بدون — اختر حساباً أو شخصاً', 'None — choose account or person')}</option>
+                    {cards.filter(row => row.id !== selected && row.active !== false).map(row => <option key={row.id} value={row.id}>{row.bank}</option>)}
+                  </select>
+                </label>
                 <label className="fc-field">
                   <span>{text('إلى حساب / كاش (اختياري)', 'To bank / cash (optional)')}</span>
                   <select value={advanceAccountId} onChange={e => setAdvanceAccountId(e.target.value)}>
