@@ -319,7 +319,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           title: receivingAccount ? 'سحب نقدي من ' + card.bank : receivingCard ? 'تحويل من ' + card.bank + ' إلى ' + receivingCard.bank : 'تحويل من ' + card.bank + ' إلى ' + (externalRecipient?.title || ''),
           amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
           details: note.trim() || 'تحويل / سحب نقدي من بطاقة ائتمانية',
-          related: receivingAccount ? card.bank : receivingCard ? receivingCard.bank : externalRecipient?.title,
+          related: receivingAccount ? card.bank : receivingCard ? receivingCard.bank : (externalRecipient?.title || ''),
           kind: receivingAccount ? 'income' : receivingCard ? 'transfer' : 'person_ledger',
           category: 'تحويل من بطاقة ائتمانية',
           ...(receivingAccount ? { accountId: receivingAccount.id, accountName: receivingAccount.title } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient?.title, counterpartyId: externalRecipient?.id, counterpartyType: 'person' as const, accountingType: 'person_receivable' as const, movementDirection: 'out' as const }),
