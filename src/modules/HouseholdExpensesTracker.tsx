@@ -1690,8 +1690,8 @@ export function HouseholdExpensesTracker({
         </div>
 
         <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{path.includes('SalaryPlannerSection') ? "{text(c('من', 'From'))}" : "{t('من', 'From')}"} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{path.includes('SalaryPlannerSection') ? "{text(c('إلى', 'To'))}" : "{t('إلى', 'To')}"} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
+          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('من', 'From')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
+          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('إلى', 'To')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
         </div>
         {visibleItems.length === 0 ? (
           <div className="tr-empty-state">
