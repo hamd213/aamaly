@@ -57,7 +57,6 @@ export type RecordItem = {
   toAccountId?: string;
   toCurrency?: string;
   convertedAmount?: string;
-  counterpartyName?: string;
   transferPartyDirection?: 'from' | 'to';
   status: string;
   details: string;
