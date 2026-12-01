@@ -316,12 +316,12 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           category: 'تحويل من بطاقة ائتمانية',
           ...(receivingAccount ? { accountId: receivingAccount.id, accountName: receivingAccount.title } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient, counterpartyType: 'person' as const, movementDirection: 'out' as const }),
         };
-        data.money = [entry, ...ledger];
+        data.money = receivingCard ? ledger : [entry, ...ledger];
         if (receivingCard) {
           const currentStoreRaw = localStorage.getItem(CREDIT_CARDS_KEY);
           const currentStore = currentStoreRaw ? JSON.parse(currentStoreRaw) : {};
           const currentMoves = Array.isArray(currentStore.moves) ? currentStore.moves : [];
-          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, updatedAt: new Date().toISOString(), transferPairId: moveId }];
+          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, updatedAt: new Date().toISOString() }];
           localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify(currentStore));
           setMoves(prev => [...prev, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, updatedAt: new Date().toISOString() }]);
         }
