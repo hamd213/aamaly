@@ -39,6 +39,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
         advanceAccountId: string;
         advanceCounterparty: string;
         paymentAccountId: string;
+        paymentCounterparty: string;
         amount: string;
         date: string;
         note: string;
@@ -99,6 +100,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [advanceAccountId, setAdvanceAccountId] = useState(savedCardForm.advanceAccountId || '');
   const [advanceCounterparty, setAdvanceCounterparty] = useState(savedCardForm.advanceCounterparty || '');
   const [paymentAccountId, setPaymentAccountId] = useState(savedCardForm.paymentAccountId || '');
+  const [paymentCounterparty, setPaymentCounterparty] = useState(savedCardForm.paymentCounterparty || '');
   const [amount, setAmount] = useState(savedCardForm.amount || '');
   const [date, setDate] = useState(savedCardForm.date || today());
   const [note, setNote] = useState(savedCardForm.note || '');
@@ -188,6 +190,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           advanceAccountId,
           advanceCounterparty,
           paymentAccountId,
+          paymentCounterparty,
           amount,
           date,
           note,
@@ -215,6 +218,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     advanceAccountId,
     advanceCounterparty,
     paymentAccountId,
+    paymentCounterparty,
     amount,
     date,
     note,
@@ -265,8 +269,13 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       setNotice(text('اختر الحساب أو الشخص كوجهة واحدة فقط.', 'Choose either an account or a person as the destination.'));
       return;
     }
-    if (moveKind === 'payment' && !fundingAccount) {
-      setNotice(text('اختار الحساب البنكي أو الكاش الذي تم السداد منه.', 'Choose the bank account or cash wallet used for this payment.'));
+    const externalPayer = paymentCounterparty.trim();
+    if (moveKind === 'payment' && !fundingAccount && !externalPayer) {
+      setNotice(text('اختر حساب السداد أو اكتب اسم الشخص الذي سدد مباشرة.', 'Choose a payment account or enter the person who paid directly.'));
+      return;
+    }
+    if (moveKind === 'payment' && fundingAccount && externalPayer) {
+      setNotice(text('اختر مصدر سداد واحداً فقط: حساب أو شخص.', 'Choose only one payment source: an account or a person.'));
       return;
     }
     const moveId = 'cc-' + Date.now();
@@ -279,6 +288,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       note: note.trim(),
       updatedAt: new Date().toISOString(),
       ...(fundingAccount ? { accountId: fundingAccount.id } : {}),
+      ...(externalPayer ? { counterpartyName: externalPayer } : {}),
     };
     if (moveKind === 'cash_advance') {
       try {
@@ -302,6 +312,29 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
         window.dispatchEvent(new Event('aamaly-workspace-updated'));
       } catch {
         setNotice(text('تعذر ربط التحويل بالدفتر المالي، ولم تُسجل حركة البطاقة.', 'Could not link the transfer to the financial ledger. The card movement was not saved.'));
+        return;
+      }
+    }
+    if (moveKind === 'payment' && externalPayer) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : {};
+        const ledger = Array.isArray(data.money) ? data.money : [];
+        const entry: RecordItem = {
+          id: 'card-person-payment-' + moveId,
+          sourceCardMoveId: moveId,
+          sourceCardId: card.id,
+          title: 'سداد ' + card.bank + ' بواسطة ' + externalPayer,
+          amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
+          details: note.trim() || 'سداد مباشر للبطاقة بواسطة شخص / جهة', related: externalPayer,
+          kind: 'person_ledger', category: 'سداد بطاقة بواسطة طرف خارجي',
+          counterpartyName: externalPayer, counterpartyType: 'person', movementDirection: 'in',
+        };
+        data.money = [entry, ...ledger];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      } catch {
+        setNotice(text('تعذر تسجيل سداد الطرف الخارجي، ولم تُسجل حركة البطاقة.', 'Could not record the external payment. The card movement was not saved.'));
         return;
       }
     }
@@ -352,6 +385,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     setAmount('');
     setNote('');
     setAdvanceCounterparty('');
+    setPaymentCounterparty('');
     setDate(today());
     setPaymentAccountId('');
     setNotice(text('تم تسجيل الحركة بنجاح.', 'Transaction recorded.'));
@@ -881,9 +915,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
             )}
             {moveKind === 'payment' && (
               <label className="fc-field">
-                <span>{text('السداد من حساب / كاش', 'Pay from bank / cash')}</span>
+                <span>{text('السداد من حساب / كاش (أو شخص)', 'Pay from bank / cash (or person)')}</span>
                 <select required value={paymentAccountId} onChange={e => setPaymentAccountId(e.target.value)}>
-                  <option value="">{text('اختر الحساب الذي خرج منه المبلغ', 'Select the funding account')}</option>
+                  <option value="">{text('بدون حساب — شخص يسدد مباشرة', 'No account — person pays directly')}</option>
                   {(() => {
                     try {
                       const raw = localStorage.getItem(STORAGE_KEY);
@@ -900,6 +934,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                     }
                   })()}
                 </select>
+                <input value={paymentCounterparty} onChange={e => setPaymentCounterparty(e.target.value)} placeholder={text('اسم الشخص إذا سدد مباشرة', 'Person name if paid directly')} />
               </label>
             )}
             {notice && (
