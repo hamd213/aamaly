@@ -275,7 +275,9 @@ export function HouseholdExpensesTracker({
   const t = (ar: string, en: string) => (rtl ? ar : en);
   const { syncNow } = useCloudSync();
 
-  const [month, setMonth] = useState<string>(() => currentYearMonth());
+  const [month, setMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
+  const [tableStartMonth, setTableStartMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
+  const [tableEndMonth, setTableEndMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
@@ -427,11 +429,11 @@ export function HouseholdExpensesTracker({
   );
 
   const visibleItems = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? monthItems
-        : monthItems.filter((item) => item.category === categoryFilter),
-    [monthItems, categoryFilter],
+    () => store.items
+      .filter((item) => item.month >= (tableStartMonth <= tableEndMonth ? tableStartMonth : tableEndMonth) && item.month <= (tableStartMonth <= tableEndMonth ? tableEndMonth : tableStartMonth))
+      .filter((item) => categoryFilter === 'all' || item.category === categoryFilter)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [store.items, tableStartMonth, tableEndMonth, categoryFilter],
   );
 
   const kpis = useMemo(() => {
@@ -1687,6 +1689,10 @@ export function HouseholdExpensesTracker({
           </div>
         </div>
 
+        <div className="tr-month-range-filters" aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
+          <label>{t('من', 'From')} <input type="month" value={tableStartMonth} onChange={(e) => setTableStartMonth(e.target.value)} /></label>
+          <label>{t('إلى', 'To')} <input type="month" value={tableEndMonth} onChange={(e) => setTableEndMonth(e.target.value)} /></label>
+        </div>
         {visibleItems.length === 0 ? (
           <div className="tr-empty-state">
             <h3>{t('لا توجد بنود مسجلة في هذا العرض', 'No items recorded in this view')}</h3>
