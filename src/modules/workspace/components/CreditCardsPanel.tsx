@@ -108,10 +108,10 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
   const [people, setPeople] = useState<RecordItem[]>(() => {
-    try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo && (row.entityType ?? 'person') !== 'company'); } catch { return []; }
+    try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo && true); } catch { return []; }
   });
   useEffect(() => {
-    const refreshPeople = () => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo && (row.entityType ?? 'person') !== 'company')); } catch { setPeople([]); } };
+    const refreshPeople = () => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo && true)); } catch { setPeople([]); } };
     window.addEventListener('aamaly-workspace-updated', refreshPeople); window.addEventListener('storage', refreshPeople);
     return () => { window.removeEventListener('aamaly-workspace-updated', refreshPeople); window.removeEventListener('storage', refreshPeople); };
   }, []);
@@ -322,7 +322,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           related: receivingAccount ? card.bank : receivingCard ? receivingCard.bank : (externalRecipient?.title || ''),
           kind: receivingAccount || receivingCard ? 'transfer' : 'person_ledger',
           category: 'تحويل من بطاقة ائتمانية',
-          ...(receivingAccount ? { fromAccount: 'بطاقة ائتمانية · ' + card.bank, toAccount: receivingAccount.title, toAccountId: receivingAccount.id, toCurrency: 'KWD' } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient?.title, counterpartyId: externalRecipient?.id, counterpartyType: 'person' as const, accountingType: 'person_receivable' as const, movementDirection: 'out' as const }),
+          ...(receivingAccount ? { fromAccount: 'بطاقة ائتمانية · ' + card.bank, toAccount: receivingAccount.title, toAccountId: receivingAccount.id, toCurrency: 'KWD' } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient?.title, counterpartyId: externalRecipient?.id, counterpartyType: externalRecipient?.entityType === 'company' ? 'company' as const : 'person' as const, accountingType: externalRecipient?.entityType === 'company' ? 'company_receivable' as const : 'person_receivable' as const, movementDirection: 'out' as const }),
         };
         data.money = receivingCard ? ledger : [entry, ...ledger];
         if (receivingCard) {
@@ -352,8 +352,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           title: 'سداد ' + card.bank + ' بواسطة ' + externalPayer.title,
           amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
           details: note.trim() || 'سداد مباشر للبطاقة بواسطة شخص / جهة', related: externalPayer.title,
-          kind: 'person_ledger', category: 'سداد بطاقة بواسطة شخص',
-          counterpartyName: externalPayer.title, counterpartyId: externalPayer.id, counterpartyType: 'person', accountingType: 'person_payable', movementDirection: 'in',
+          kind: externalPayer.entityType === 'company' ? 'company_funds' : 'person_ledger', category: 'سداد بطاقة بواسطة طرف خارجي',
+          counterpartyName: externalPayer.title, counterpartyId: externalPayer.id, counterpartyType: externalPayer.entityType === 'company' ? 'company' : 'person', accountingType: externalPayer.entityType === 'company' ? 'company_advance' : 'person_payable', movementDirection: 'in',
         };
         data.money = [entry, ...ledger];
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
