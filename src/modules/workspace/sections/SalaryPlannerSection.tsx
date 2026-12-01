@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   Banknote,
@@ -26,6 +26,7 @@ import {
   removeOrphanedGoalPlanRows,
   resolveInstallmentOwnerShare,
   sumMoneyValues,
+  shiftYearMonth,
   type FinanceRecord,
   type SalaryVarianceRow,
 } from '../../../domain/finance-selectors';
@@ -114,6 +115,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     newCommitmentCategory,
     setNewCommitmentCategory,
   } = ctrl;
+
+  const currentMonthForRange = today().slice(0, 7);
+  const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
+  const [tableEndMonth, setTableEndMonth] = useState(currentMonthForRange);
 
   if (salarySubview === 'end-service') {
     return (
@@ -751,11 +756,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   const monthItems = resolveSalaryMonthItems(planningMonth);
-  const projectionMonths = Array.from({ length: 12 }, (_, index) => {
-    const [year, month] = today().slice(0, 7).split('-').map(Number);
-    const date = new Date(year, month - 1 + index, 1);
-    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-  });
+  const projectionMonths = (() => {
+    const months: string[] = [];
+    let cursor = tableStartMonth <= tableEndMonth ? tableStartMonth : tableEndMonth;
+    const end = tableStartMonth <= tableEndMonth ? tableEndMonth : tableStartMonth;
+    while (cursor <= end && months.length < 36) {
+      months.push(cursor);
+      cursor = shiftYearMonth(cursor, 1);
+    }
+    return months;
+  })();
   const projectionCurrencies = ['KWD'];
   const projectionItemsByMonth = projectionMonths.map(month => resolveSalaryMonthItems(month, 'KWD'));
   const occurrenceKeyForItem = (item: RecordItem, month: string) => {
@@ -2118,6 +2128,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
               </button>
             </div>
           </div>
+        </div>
+        <div className="tr-month-range-filters" aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
+          <label>{text(c('من', 'From'))} <input type="month" value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
+          <label>{text(c('إلى', 'To'))} <input type="month" value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
         </div>
         <div className="sp-table-frame">
           <div className="sp-table-wrap">
