@@ -230,6 +230,7 @@ export function GenericHeader({ ctrl }: { ctrl: WorkspaceController }) {
 }
 
 export function GenericRecordsBody({ ctrl }: { ctrl: WorkspaceController }) {
+  const [openPersonStatementId, setOpenPersonStatementId] = useState<string | null>(null);
   const {
     section,
     language,
@@ -466,6 +467,25 @@ export function GenericRecordsBody({ ctrl }: { ctrl: WorkspaceController }) {
                     .filter(Boolean)
                     .join(' · ') || text(c('بدون تفاصيل إضافية', 'No additional details'))}
                 </p>
+                {section === 'people' && (record.entityType ?? 'person') !== 'company' && (() => {
+                  const ledgers = accountingLedgers.personLedgers.filter(item => item.counterpartyId === record.id);
+                  const currencies = Array.from(new Set([record.currency || 'KWD', ...ledgers.map(item => item.currency)]));
+                  const isOpen = openPersonStatementId === record.id;
+                  return <div className="aw-person-financial-widget" style={{ marginTop: 12, padding: 12, borderRadius: 12, background: 'var(--aw-panel-soft, rgba(120,120,120,.08))' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div><small>{text(c('الرصيد الحالي', 'Current balance'))}</small><div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontWeight: 700 }}>
+                        {currencies.map(currency => { const ledger = ledgers.find(item => item.currency === currency); return <span key={currency}>{currencyFormat(String(ledger?.netBalance ?? 0), currency, language)}</span>; })}
+                      </div><small>{text(c('الموجب: استلمت منه · السالب: دفعت له', 'Positive: received from them · Negative: paid to them'))}</small></div>
+                      <button type="button" className="aw-secondary" onClick={e => { e.stopPropagation(); setOpenPersonStatementId(isOpen ? null : record.id); }}>{text(isOpen ? c('إخفاء كشف الحساب', 'Hide statement') : c('كشف الحساب', 'Account statement'))}</button>
+                    </div>
+                    {isOpen && <div style={{ marginTop: 12 }}>
+                      {ledgers.length === 0 ? <p className="aw-footnote">{text(c('لا توجد حركات مالية لهذا الشخص حتى الآن.', 'No financial transactions for this person yet.'))}</p> : ledgers.map(ledger => <div key={ledger.currency} style={{ marginTop: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}><span>{text(c('الرصيد', 'Balance'))} · {ledger.currency}</span><span>{currencyFormat(String(ledger.netBalance), ledger.currency, language)}</span></div>
+                        <div className="aw-report-list">{ledger.transactions.map(tx => <div key={tx.id}><span><strong>{tx.title || tx.category || text(c('حركة مالية', 'Transaction'))}</strong><small>{tx.date} · {tx.details || tx.category || ''}</small></span><strong>{(tx.movementDirection === 'in' ? '+ ' : '− ') + currencyFormat(tx.amount, tx.currency, language)}</strong></div>)}</div>
+                      </div>)}
+                    </div>}
+                  </div>;
+                })()}
                 {section === 'wealth' && (
                   <div className="aw-asset-share-grid">
                     <div>
