@@ -1620,38 +1620,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
 
   const projectionRows = projectionCurrencies.map(currency => {
-    const projectedMonthSet = new Set(projectionMonths);
-    const linkedPostedSalaryMoves = (all.money ?? []).filter(move => {
-      if (move.isDemo || move.status === 'pending' || move.currency !== currency) return false;
-
-      // Regular salary-plan rows carry sourceSalaryId/sourceSalaryMonth. Installments
-      // paid from this table are posted by applyInstallmentPayment instead, so their
-      // ledger rows carry sourceInstallmentPaymentId = salary-inst-<id>-<salary month>.
-      // Include both kinds when reversing posted movements from the live balance;
-      // otherwise a paid installment (e.g. the 174 KWD debit) is counted in opening
-      // balance and again in the salary table's commitment row.
-      const salaryMonth = move.sourceSalaryMonth || (move.date || '').slice(0, 7);
-      const paymentId = String((move as RecordItem & { sourceInstallmentPaymentId?: string }).sourceInstallmentPaymentId || '');
-      const installmentSalaryMonth = paymentId.startsWith('salary-inst-') ? paymentId.slice(-7) : '';
-
-      return (
-        (Boolean(move.sourceSalaryId) && projectedMonthSet.has(salaryMonth)) ||
-        (Boolean(move.sourceInstallmentId) &&
-          /^salary-inst-.+-\d{4}-\d{2}$/.test(paymentId) &&
-          projectedMonthSet.has(installmentSalaryMonth))
-      );
-    });
-    // The live bank balance already includes posted salary-plan movements. Reverse
-    // those movements from the starting figure so they remain visible in their
-    // own income/commitment rows instead of being absorbed into "opening balance".
-    const postedSalaryDelta = linkedPostedSalaryMoves.reduce((sum, move) => {
-      const amount = parseFlexibleNumber(move.amount || 0);
-      return sum + (move.kind === 'income' ? amount : move.kind === 'expense' ? -amount : 0);
-    }, 0);
-    let opening =
-      (all.money ?? [])
-        .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
-        .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
+    // The salary table starts from the account's configured opening balances,
+    // not today's live balances. All projected monthly income/commitments are
+    // then rolled forward exactly once from the first displayed month.
+    let opening = (all.money ?? [])
+      .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
+      .reduce((sum, account) => {
+        const storedOpening = account.openingBalance;
+        const accountOpening =
+          storedOpening === undefined || storedOpening === null ||
+          (typeof storedOpening === 'string' && storedOpening.trim() === '')
+            ? account.amount ?? 0
+            : storedOpening;
+        return sum + parseFlexibleNumber(accountOpening);
+      }, 0);
     const months = projectionMonths.map((month, idx) => {
       const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
       const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
