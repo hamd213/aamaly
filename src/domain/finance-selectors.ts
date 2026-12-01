@@ -763,6 +763,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     if (account.currency !== currency) return false;
     return id ? account.id === id : Boolean(normalize(name) && normalize(name) === normalize(account.title));
   };
+  const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = {};
   const addUnlinked = (currency: string, direction: 'income' | 'expense', amount: string | number) => {
     if (!unlinkedMoneyTotals[currency]) unlinkedMoneyTotals[currency] = { income: 0, expense: 0 };
     unlinkedMoneyTotals[currency][direction] = sumMoneyValues([
@@ -770,7 +771,6 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
       parseFlexibleNumber(amount || 0),
     ]);
   };
-  const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = {};
   const movements = rows.filter(row => balanceMovementKinds.has(String(row.kind || '')) && posted(row));
   const transfers = rows.filter(row => row.kind === 'transfer' && posted(row));
   let incompleteTransferCount = 0;
