@@ -3,7 +3,6 @@ import { Capacitor } from '@capacitor/core';
 import {
   Banknote,
   Check,
-  ChevronDown,
   Download,
   FileText,
   GripVertical,
@@ -85,6 +84,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     availableBalances,
     accountReconciliation,
     unlinkedMoneyTotals,
+    incompleteTransferCount,
     salaryLineOrder,
     draggedSalaryLine,
     setDraggedSalaryLine,
@@ -2243,7 +2243,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   return (
-    <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen'} dir={rtl ? 'rtl' : 'ltr'}>
+    <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen sp-salary-planner-screen'} dir={rtl ? 'rtl' : 'ltr'}>
       <header className="sp-hero">
         <div className="sp-hero-copy">
           <span className="sp-hero-eyebrow">{text(c('إدارة الدخل والتدفقات', 'INCOME & CASH FLOW'))}</span>
@@ -2270,29 +2270,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         </div>
       </header>
 
-      <div className="sp-month-wrap">
-        <label className="sp-month-card">
-          <span className="sp-month-label">{text(c('شهر التخطيط', 'Planning month'))}</span>
-          <span className="sp-month-value">
-            <ChevronDown size={18} strokeWidth={2.4} className="sp-month-chevron" aria-hidden="true" />
-            <span>{formatPlanningMonthLabel(planningMonth)}</span>
-          </span>
-          <input
-            type="month"
-            className="sp-month-native"
-            value={planningMonth}
-            onChange={e => setPlanningMonth(e.target.value)}
-            aria-label={text(c('شهر التخطيط', 'Planning month'))}
-          />
-        </label>
-        <p className="sp-fx-caption">
-          {egpToKwd
-            ? text(c('سعر الصرف: 1 جنيه = ', 'Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
-            : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.', 'Loading exchange rate; installments will appear after the rate loads.'))}
-        </p>
-      </div>
+      <p className="sp-fx-caption sp-salary-fx-caption">
+        {egpToKwd
+          ? text(c('سعر الصرف: 1 جنيه = ', 'Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
+          : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.', 'Loading exchange rate; installments will appear after the rate loads.'))}
+      </p>
 
-      <div className="sp-kpi-grid">
+      <div className="sp-kpi-grid sp-salary-kpi-grid">
         <article className="sp-kpi-card">
           <span className="sp-kpi-label">{text(c('إجمالي المتاح المتوقع', 'Total expected available'))}</span>
           <strong className="sp-kpi-val is-bronze">
@@ -2397,11 +2381,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                 <span>Excel</span>
               </button>
             </div>
+            <div className="tr-month-range-filters sp-budget-range-filters" aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
+              <label>{text(c('من', 'From'))} <input className="sp-budget-month-input" type="month" value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
+              <label>{text(c('إلى', 'To'))} <input className="sp-budget-month-input" type="month" value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
+            </div>
           </div>
-        </div>
-        <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('من', 'From'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('إلى', 'To'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
         </div>
         <div className="sp-table-frame">
           <div className="sp-table-wrap">
@@ -3041,8 +3025,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           <h2>{text(c('مطابقة الحسابات مع السجل المالي', 'Accounts & ledger reconciliation'))}</h2>
           <span className="aw-footnote">{text(c('مراجعة تلقائية حسب العملة', 'Automatic check by currency'))}</span>
         </div>
-        {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0 ? (
-          <p>{text(c('أرصدة الحسابات متطابقة مع الحركات المالية المرتبطة المسجلة.', 'Account balances match the linked financial transactions recorded.'))}</p>
+        {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0 && incompleteTransferCount === 0 ? (
+          <p>{accountReconciliation.length ? text(c('تمت مطابقة الرصيد الافتتاحي مع الحركات المسجلة المرتبطة بكل حساب، والتحويلات المكتملة.', 'Opening balances reconcile with linked ledger movements and completed transfers.')) : text(c('لا توجد حسابات بنكية أو نقدية لإجراء المطابقة.', 'No bank or cash accounts are available to reconcile.'))}</p>
         ) : (
           <>
             <p className="aw-notice" role="alert">
@@ -3085,6 +3069,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   </div>
                 ))}
               </div>
+            )}
+            {incompleteTransferCount > 0 && (
+              <p className="aw-notice" role="alert">
+                {text(c('توجد تحويلات بين عملات مختلفة بدون مبلغ مستلم محدد؛ لم يتم احتساب طرفيها في أرصدة الحسابات حتى تكتمل بيانات التحويل. عدد التحويلات: ', 'Cross-currency transfers are missing their received amounts, so neither side is posted to account balances until completed. Transfers: '))}
+                {incompleteTransferCount}
+              </p>
             )}
             <p className="aw-footnote">
               {text(
