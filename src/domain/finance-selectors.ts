@@ -968,15 +968,24 @@ export function computeSalaryMonthKpis(
   const commitmentItems = curItems.filter(r => r.plannerType === 'commitment');
 
   const expectedIncomeTotal = sumMoneyValues(incomeItems.map(r => r.amount || 0));
-  const receivedIncome = sumMoneyValues(incomeItems
-    .filter(r => r.status === 'received')
-    .map(effectiveActualValue));
-  const unreceivedIncome = sumMoneyValues(incomeItems
-    .filter(r => r.status !== 'received')
-    .map(r => r.amount || 0));
-  const unpostedReceivedIncome = sumMoneyValues(incomeItems
-    .filter(r => r.status === 'received' && !r.accountId)
-    .map(effectiveActualValue));
+  const receivedIncome = sumMoneyValues(incomeItems.map(r => {
+    if (r.status === 'received') return effectiveActualValue(r);
+    if (r.status === 'partial') return parseFlexibleNumber(r.actualAmount || 0);
+    return 0;
+  }));
+  const unreceivedIncome = sumMoneyValues(incomeItems.map(r => {
+    if (r.status === 'received') return 0;
+    if (r.status === 'partial') {
+      return Math.max(0, sumMoneyValues([parseFlexibleNumber(r.amount || 0), -parseFlexibleNumber(r.actualAmount || 0)]));
+    }
+    return parseFlexibleNumber(r.amount || 0);
+  }));
+  const unpostedReceivedIncome = sumMoneyValues(incomeItems.map(r => {
+    if (r.accountId) return 0;
+    if (r.status === 'received') return effectiveActualValue(r);
+    if (r.status === 'partial') return parseFlexibleNumber(r.actualAmount || 0);
+    return 0;
+  }));
 
   const plannedCommitmentsTotal = sumMoneyValues(commitmentItems.map(r => r.amount || 0));
   const expectedCommitments = sumMoneyValues(commitmentItems.map(r => {
@@ -1067,7 +1076,7 @@ export function computeSalaryVarianceReport(
       totalCount: 0,
     };
     const isPosted = plannerType === 'income'
-      ? item.status === 'received'
+      ? (item.status === 'received' || item.status === 'partial')
       : (item.status === 'paid' || item.status === 'partial');
     existing.planned = sumMoneyValues([existing.planned, item.amount || 0]);
     if (isPosted) {
@@ -1147,22 +1156,10 @@ export function computeSalaryVarianceReport(
   const commitmentVariance = sumMoneyValues([plannedCommitments, -actualPaidCommitments]);
   const totalSpendingVariance = sumMoneyValues([plannedCommitments, -totalActualSpending]);
 
-  // Planned net remaining using original planned amounts (before actual over/under deviations)
-  const unpostedPlannedIncome = sumMoneyValues(curItems
-    .filter(r => r.plannerType === 'income' && !(r.status === 'received' && r.accountId))
-    .map(r => r.amount || 0));
-  const unpostedPlannedCommitments = sumMoneyValues(curItems
-    .filter(r => r.plannerType === 'commitment' && !(r.status === 'paid' && r.accountId))
-    .map(r => {
-      if (r.status === 'partial' && r.accountId) {
-        return Math.max(0, sumMoneyValues([parseFlexibleNumber(r.amount || 0), -parseFlexibleNumber(r.actualAmount || 0)]));
-      }
-      return r.amount || 0;
-    }));
-  const plannedNetRemaining = sumMoneyValues([openingBalance, unpostedPlannedIncome, -unpostedPlannedCommitments]);
   // The salary projection opening balance is normalized by reversing posted salary-linked
-  // movements from live account balances. Re-apply all posted salary income and commitments
-  // here so the comparison includes the opening balance exactly once without dropping them.
+  // movements from live account balances. Both planned and actual net remaining use that
+  // same pre-month opening balance so posted or partial payments never double-count or drift.
+  const plannedNetRemaining = sumMoneyValues([openingBalance, plannedIncome, -plannedCommitments]);
   const actualNetRemaining = sumMoneyValues([openingBalance, actualIncome, -actualPaidCommitments]);
   const netVariance = sumMoneyValues([actualNetRemaining, -plannedNetRemaining]);
 

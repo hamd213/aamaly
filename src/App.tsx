@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordDeletedIds, replaceCloudSnapshot, restoreDeletedIds, STORAGE_KEYS, useCloudSync } from './lib/cloud-sync';
+import { readAutoBackupPref, runDailyAutoBackupIfNeeded, writeAutoBackupPref, type AutoBackupPref } from './lib/auto-backup';
 import { readAuditLog } from './lib/audit-log';
 import { parseAndValidateBackupData } from './lib/backup-validation';
 import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } from './lib/workspace-undo';
@@ -67,7 +68,7 @@ function writePreference(key: string, value: unknown): void {
 }
 
 function App() {
-  const { syncNow } = useCloudSync();
+  const { ready: cloudReady, offline: cloudOffline, syncNow } = useCloudSync();
   const [language, setLanguage] = useState<Language>(() => readPreference<unknown>('aamaly-language', 'ar') === 'en' ? 'en' : 'ar');
   const [dark, setDark] = useState(() => readPreference<unknown>('aamaly-dark-theme', false) === true);
   const [active, setActive] = useState<Section>(() => {
@@ -114,6 +115,8 @@ function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [cloudBackupSnapshotHash, setCloudBackupSnapshotHash] = useState('');
   const [cloudBackups, setCloudBackups] = useState<Array<{id:string;created_at:string;label:string;byte_size:number}>>([]);
+  const [autoBackupPref, setAutoBackupPref] = useState<AutoBackupPref>(() => readAutoBackupPref());
+  const autoBackupInFlightRef = useRef(false);
   const [hiddenDashboardModules, setHiddenDashboardModules] = useState<string[]>(() => readPreference<string[]>('aamaly-dashboard-hidden-cards', []));
   const [otaAutoCheckPref, setOtaAutoCheckPref] = useState<OtaAutoCheckPref>(() => readOtaAutoCheckPref());
   const otaAutoCheckEnabled = shouldRunAutoOtaCheck({ buildOrigin: OTA_BUILD_ORIGIN, userPreference: otaAutoCheckPref });
@@ -483,7 +486,7 @@ function App() {
       setSettingsNotice(t('تعذر تنفيذ التراجع. لم يتم تغيير البيانات.','Undo failed. No data was changed.'));
     }
   };
-  const loadCloudBackups = async () => {
+  const loadCloudBackups = useCallback(async () => {
     setBackupBusy(true);
     try {
       const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -493,7 +496,72 @@ function App() {
       setCloudBackups((data ?? []) as Array<{id:string;created_at:string;label:string;byte_size:number}>);
     } catch (error) { setSettingsNotice(error instanceof Error ? error.message : t('تعذر تحميل النسخ السحابية.','Could not load cloud backups.')); }
     finally { setBackupBusy(false); }
+  }, [rtl]);
+
+  const triggerDailyAutoBackup = useCallback(async () => {
+    if (autoBackupInFlightRef.current) return;
+    autoBackupInFlightRef.current = true;
+    try {
+      const result = await runDailyAutoBackupIfNeeded({
+        client: supabase,
+        storageKeys: STORAGE_KEYS,
+        cloudReady,
+        cloudOffline,
+        rtl,
+      });
+      if (result.status !== 'skipped') {
+        setAutoBackupPref(result.pref);
+      }
+      if (result.status === 'created') {
+        setCloudBackupSnapshotHash(result.snapshotHash);
+        if (settingsPanel === 'backup') {
+          void loadCloudBackups();
+        }
+      }
+    } finally {
+      autoBackupInFlightRef.current = false;
+    }
+  }, [cloudReady, cloudOffline, rtl, settingsPanel, loadCloudBackups]);
+
+  const toggleAutoBackup = () => {
+    const nextPref: AutoBackupPref = {
+      ...autoBackupPref,
+      enabled: !autoBackupPref.enabled,
+      lastRetryAtMs: undefined,
+    };
+    writeAutoBackupPref(nextPref);
+    setAutoBackupPref(nextPref);
+    if (nextPref.enabled) {
+      window.setTimeout(() => {
+        void triggerDailyAutoBackup();
+      }, 0);
+    }
   };
+
+  useEffect(() => {
+    if (!cloudReady || !autoBackupPref.enabled) return;
+    void triggerDailyAutoBackup();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void triggerDailyAutoBackup();
+      }
+    };
+    const onFocusOrOnline = () => {
+      void triggerDailyAutoBackup();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocusOrOnline);
+    window.addEventListener('online', onFocusOrOnline);
+    const intervalId = window.setInterval(() => {
+      void triggerDailyAutoBackup();
+    }, 30 * 60 * 1000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocusOrOnline);
+      window.removeEventListener('online', onFocusOrOnline);
+      window.clearInterval(intervalId);
+    };
+  }, [cloudReady, autoBackupPref.enabled, triggerDailyAutoBackup]);
   const createCloudBackup = async () => {
     if (backupBusy) return;
     setBackupBusy(true); setSettingsNotice('');
@@ -959,7 +1027,7 @@ function App() {
           {settingsPanel==='language' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(language==='ar'?' active':'')} onClick={()=>setLanguage('ar')}>العربية</button><button type="button" className={'settings-choice'+(language==='en'?' active':'')} onClick={()=>setLanguage('en')}>English</button></div>}
           {settingsPanel==='appearance' && <div className="settings-choice-row"><button type="button" className={'settings-choice'+(!dark?' active':'')} onClick={()=>setDark(false)}><Sun size={17}/>{t('المظهر الفاتح','Light')}</button><button type="button" className={'settings-choice'+(dark?' active':'')} onClick={()=>setDark(true)}><Moon size={17}/>{t('المظهر الداكن','Dark')}</button></div>}
           {settingsPanel==='privacy' && <><div className="settings-option-row"><div><strong>{t('إخفاء الأرصدة في الشاشة الرئيسية','Hide balances on home')}</strong><small>{t('يخفي الأرقام من الشاشة فقط دون تغيير بيانات الحسابات.','Hides figures on screen without changing account data.')}</small></div><button type="button" className={'settings-toggle'+(!showBalance?' active':'')} onClick={()=>setShowBalance(v=>!v)}>{showBalance?t('ظاهرة','Visible'):t('مخفية','Hidden')}</button></div><div className="settings-option-row"><div><strong>{t('جلسة الحساب','Account session')}</strong><small>{t('تسجيل الخروج من هذا الجهاز عند الانتهاء.','Sign out from this device when finished.')}</small></div><button type="button" className="settings-choice" onClick={()=>window.dispatchEvent(new Event('aamaly:signout'))}>{t('تسجيل الخروج','Sign out')}</button></div></>}
-          {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupSnapshotHash || JSON.stringify(collectBackupData()) !== cloudBackupSnapshotHash || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>{const file=e.target.files?.[0];e.target.value='';void restoreLocalBackup(file);}}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}<div className="settings-backups-heading"><strong>{t('سجل التعديلات','Change history')}</strong><button type="button" className="settings-choice" onClick={()=>setAuditRefresh(v=>v+1)}>{t('تحديث السجل','Refresh log')}</button></div>{auditEntries.length ? <div className="settings-backup-list">{auditEntries.slice(0,30).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.recordLabel}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {t(entry.action==='created'?'إضافة':entry.action==='updated'?'تعديل':'حذف',entry.action)} · {entry.changedFields.join('، ')}</small></div></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات مسجلة بعد.','No changes have been recorded yet.')}</p>}<div className="settings-backups-heading"><strong>{t('سجل التراجع عن التعديلات','Undo history')}</strong></div>{undoEntries.length ? <div className="settings-backup-list">{undoEntries.slice(0,20).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {entry.changes.length} {t('سجل متأثر','records affected')}</small></div><button type="button" className="settings-choice" onClick={()=>undoWorkspaceChange(entry)}>{t('تراجع','Undo')}</button></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات قابلة للتراجع حالياً.','No undoable changes are available yet.')}</p>}</>}
+          {settingsPanel==='backup' && <><p>{t('احتفظ بنسخة على جهازك ونسخة منفصلة في حسابك السحابي. النسخ السحابية خاصة بحسابك فقط.','Keep one copy on your device and a separate copy in your private cloud account.')}</p><div className="settings-option-row"><div><strong>{t('النسخ الاحتياطي الأونلاين التلقائي يومياً','Daily automatic online backup')}</strong><small>{autoBackupPref.enabled ? (autoBackupPref.lastAutoBackupAt ? t(`مفعّل — آخر نسخة تلقائية: ${new Date(autoBackupPref.lastAutoBackupAt).toLocaleString(rtl?'ar-KW':'en-KW')}`,`Enabled — Last auto backup: ${new Date(autoBackupPref.lastAutoBackupAt).toLocaleString('en-KW')}`) : t('مفعّل — سيحفظ التطبيق نسخة أونلاين تلقائياً مرة كل يوم فور توفر البيانات والاتصال.','Enabled — saves one automatic online backup per day when data and connection are available.')) : t('متوقف — يمكنك تفعيله لأخذ نسخة سحابية يومية تلقائياً دون تدخل منك.','Paused — enable to save a daily online backup automatically.')}{!isSupabaseConfigured ? t(' (يعمل حالياً على التخزين المحلي لعدم ربط خادم السحابة)',' (Preview mode: stored locally until cloud server keys are configured)') : ''}</small></div><button type="button" className={'settings-toggle'+(autoBackupPref.enabled?' active':'')} onClick={toggleAutoBackup}>{autoBackupPref.enabled?t('مفعّل','Enabled'):t('متوقف','Paused')}</button></div><div className="settings-choice-row"><button type="button" className="primary-button" onClick={()=>void exportBackup()}><Download size={17}/>{t('نسخ احتياطي محلي','Local backup')}</button><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void createCloudBackup()}><ShieldCheck size={17}/>{backupBusy?t('جارٍ الحفظ…','Saving…'):t('نسخ احتياطي أونلاين','Back up online')}</button></div><div className="settings-option-row settings-danger-zone"><div><strong>{t('مسح كل الداتا','Clear all data')}</strong><small>{t('يمسح بيانات هذا الجهاز فقط بعد نجاح النسخ الاحتياطي أونلاين. لن يحذف بيانات السحابة.','Clears this device only after a successful online backup. Cloud data is not deleted.')}</small></div><button type="button" className="settings-choice" disabled={!cloudBackupSnapshotHash || JSON.stringify(collectBackupData()) !== cloudBackupSnapshotHash || backupBusy} onClick={clearAllLocalData}>{t('مسح كل الداتا','Clear all data')}</button></div><label className="settings-file-choice">{t('استعادة من ملف على الجهاز','Restore from local file')}<input type="file" accept="application/json,.json" onChange={e=>{const file=e.target.files?.[0];e.target.value='';void restoreLocalBackup(file);}}/></label><div className="settings-backups-heading"><strong>{t('النسخ السحابية المحفوظة','Saved cloud backups')}</strong><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void loadCloudBackups()}><RefreshCw size={15}/>{t('تحديث','Refresh')}</button></div>{cloudBackups.length===0?<p className="settings-muted">{t('لا توجد نسخ سحابية محفوظة بعد.','No cloud backups saved yet.')}</p>:<div className="settings-backup-list">{cloudBackups.map(item=><div className="settings-backup-item" key={item.id}><div><strong>{new Date(item.created_at).toLocaleString(rtl?'ar-KW':'en-KW')}</strong><small>{item.label} · {(item.byte_size/1024).toFixed(1)} KB</small></div><button type="button" className="settings-choice" disabled={backupBusy} onClick={()=>void restoreCloudBackup(item.id)}>{t('استعادة','Restore')}</button></div>)}</div>}<div className="settings-backups-heading"><strong>{t('سجل التعديلات','Change history')}</strong><button type="button" className="settings-choice" onClick={()=>setAuditRefresh(v=>v+1)}>{t('تحديث السجل','Refresh log')}</button></div>{auditEntries.length ? <div className="settings-backup-list">{auditEntries.slice(0,30).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.recordLabel}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {t(entry.action==='created'?'إضافة':entry.action==='updated'?'تعديل':'حذف',entry.action)} · {entry.changedFields.join('، ')}</small></div></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات مسجلة بعد.','No changes have been recorded yet.')}</p>}<div className="settings-backups-heading"><strong>{t('سجل التراجع عن التعديلات','Undo history')}</strong></div>{undoEntries.length ? <div className="settings-backup-list">{undoEntries.slice(0,20).map(entry=><div className="settings-backup-item" key={entry.id}><div><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleString(rtl?'ar-KW':'en-KW')} · {entry.changes.length} {t('سجل متأثر','records affected')}</small></div><button type="button" className="settings-choice" onClick={()=>undoWorkspaceChange(entry)}>{t('تراجع','Undo')}</button></div>)}</div> : <p className="settings-muted">{t('لا توجد تعديلات قابلة للتراجع حالياً.','No undoable changes are available yet.')}</p>}</>}
           {settingsPanel==='currency' && <><p>{t('تُحفظ المعاملات بعملتها الأصلية. يستخدم التطبيق أحدث سعر متاح لتحويل الجنيه المصري إلى الدينار الكويتي في الجداول التي تحتاج ذلك.','Transactions remain in their original currency. The app uses the latest available rate for EGP-to-KWD conversions where needed.')}</p><div className="settings-rate-card"><span>{t('سعر التحويل الحالي','Current conversion rate')}</span><strong>{fxInfo?.rate?`1 EGP = ${fxInfo.rate.toFixed(6)} KWD`:'—'}</strong><small>{fxInfo?.updatedAt||t('لم يتم تحميل السعر بعد','No rate loaded yet')} · {fxInfo?.provider||'ExchangeRate-API'}</small></div><button type="button" className="primary-button" disabled={backupBusy} onClick={()=>void refreshExchangeRate()}><RefreshCw size={17}/>{backupBusy?t('جارٍ التحديث…','Refreshing…'):t('تحديث سعر الصرف الآن','Refresh exchange rate')}</button></>}
           {settingsPanel==='dashboard' && <><p>{t('اختر الأقسام التي تريد إظهارها في الشاشة الرئيسية. يمكنك إظهارها مرة أخرى في أي وقت.','Choose which modules appear on the home dashboard. You can show them again at any time.')}</p><div className="settings-backup-list">{[['finance','الإدارة المالية','Finance management'],['wealth','الأصول','Assets'],['goals','الأهداف المالية','Financial goals'],['people','الأشخاص والجهات','People & entities'],['family','العائلة والحياة','Family & life'],['documents','المستندات والفواتير','Documents & bills']].map(([id,ar,en])=><div className="settings-backup-item" key={id}><strong>{t(ar,en)}</strong><button type="button" className={'settings-toggle'+(!hiddenDashboardModules.includes(id)?' active':'')} onClick={()=>setHiddenDashboardModules(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id])}>{hiddenDashboardModules.includes(id)?t('مخفي','Hidden'):t('ظاهر','Visible')}</button></div>)}</div></>}
         </section>}
@@ -1061,8 +1129,8 @@ function App() {
         <button type="button" className="tab-add" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Add new')} title={t('إضافة جديدة','Add new')}>
           <Plus size={24} strokeWidth={2.2}/>
         </button>
-        <button type="button" className={active==='life'?'selected':''} aria-current={active==='life'?'page':undefined} onClick={()=>switchTo('life')}>
-          <Heart size={20} strokeWidth={1.7}/><span dir="auto">{t('الحياة','Life')}</span>
+        <button type="button" className={active==='islamic'?'selected':''} aria-current={active==='islamic'?'page':undefined} onClick={()=>switchTo('islamic')}>
+          <Moon size={20} strokeWidth={1.7}/><span dir="auto">{t('الصلاة والعبادات','Prayer & worship')}</span>
         </button>
         <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
           <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>

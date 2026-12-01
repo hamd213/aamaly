@@ -1,10 +1,11 @@
-import { CirclePlus, Pencil, Plus, Search, Trash2, Upload, Wallet, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CirclePlus, Landmark, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload, Wallet, X } from 'lucide-react';
 import { parseFlexibleNumber } from '../../../domain/money';
 import { sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
 import { parseWarbaSms } from '../../../domain/warba-sms';
 import { applyStatementImport, getBankAccountStatementRows } from '../../../domain/bank-statement-accounting';
 import WarbaStatementImporter from '../../WarbaStatementImporter';
-import { c, statusValues } from '../constants';
+import { c } from '../constants';
 import type { RecordItem } from '../types';
 import { formatCardMoney, today } from '../utils';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
@@ -184,7 +185,6 @@ export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
 
 export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
   const {
-    section,
     language,
     text,
     cfg,
@@ -208,6 +208,44 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
   } = ctrl;
 
   const Icon = cfg.icon;
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.fc-bank-menu-wrap')) return;
+      setOpenMenuId(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
+
+  const sparklinePaths = [
+    {
+      fill: 'M0 28 C 20 12, 38 14, 56 24 C 72 32, 88 18, 108 22 C 128 26, 142 32, 162 20 C 178 12, 190 22, 200 26 L 200 38 L 0 38 Z',
+      stroke: 'M0 28 C 20 12, 38 14, 56 24 C 72 32, 88 18, 108 22 C 128 26, 142 32, 162 20 C 178 12, 190 22, 200 26',
+    },
+    {
+      fill: 'M0 30 C 18 10, 36 10, 52 24 C 68 35, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22 L 200 38 L 0 38 Z',
+      stroke: 'M0 30 C 18 10, 36 10, 52 24 C 68 35, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22',
+    },
+    {
+      fill: 'M0 24 C 22 14, 42 32, 66 24 C 86 16, 104 28, 126 18 C 148 10, 168 30, 184 22 C 192 18, 196 18, 200 20 L 200 38 L 0 38 Z',
+      stroke: 'M0 24 C 22 14, 42 32, 66 24 C 86 16, 104 28, 126 18 C 148 10, 168 30, 184 22 C 192 18, 196 18, 200 20',
+    },
+    {
+      fill: 'M0 26 C 24 34, 42 12, 64 20 C 86 28, 106 12, 128 24 C 148 34, 170 16, 186 20 C 194 22, 197 24, 200 26 L 200 38 L 0 38 Z',
+      stroke: 'M0 26 C 24 34, 42 12, 64 20 C 86 28, 106 12, 128 24 C 148 34, 170 16, 186 20 C 194 22, 197 24, 200 26',
+    },
+  ];
 
   const accountStatsFor = (account: RecordItem) => {
     const accountName = account.title.trim().toLocaleLowerCase();
@@ -408,90 +446,92 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
   return (
     <>
       <div className="fc-carousel" role="list" aria-label={text(c('بطاقات الحسابات', 'Account cards'))}>
-        {visible.map(record => {
+        {visible.map((record, index) => {
           const stats = accountStatsFor(record);
           const isSelected = activeAccount?.id === record.id;
           const isCash = record.kind === 'cash';
-          const statusText = text(cfg.status[Math.max(0, statusValues[section].indexOf(record.status))] ?? c(record.status, record.status));
-          const typeText = isCash ? text(c('محفظة نقدية', 'Cash wallet')) : text(c('حساب بنكي', 'Bank account'));
-          const countryLabel = record.country === 'EG' ? text(c('مصر', 'Egypt')) : record.country === 'KW' ? text(c('الكويت', 'Kuwait')) : '';
-          const last4 = (record.accountNumber || '').replace(/\D/g, '').slice(-4) || (isCash ? record.currency : '••••');
+          const isMenuOpen = openMenuId === record.id;
+          const wave = sparklinePaths[index % sparklinePaths.length];
 
           return (
             <article
               key={record.id}
               role="listitem"
-              className={`fc-widget fc-account-widget${isSelected ? ' is-selected' : ''}`}
-              onClick={() => setSelectedAccountId(record.id)}
+              className={`fc-widget fc-account-widget${isSelected ? ' is-selected' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
+              onClick={() => {
+                setOpenMenuId(null);
+                setSelectedAccountId(record.id);
+              }}
             >
-              <div className="fc-widget-head">
-                <div className="fc-widget-identity">
-                  <span className="fc-widget-icon">
-                    <Wallet size={17} />
+              <div className="fc-bank-wave-wrap" aria-hidden="true">
+                <svg className="fg-sparkline fc-bank-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none">
+                  <path d={wave.fill} fill="rgba(22,34,56,0.08)" />
+                  <path d={wave.stroke} stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round" />
+                </svg>
+              </div>
+
+              <div className="fc-bank-head">
+                <div className="fc-bank-identity">
+                  <span className="fc-bank-icon" aria-hidden="true">
+                    {isCash ? <Wallet size={14} strokeWidth={2} /> : <Landmark size={14} strokeWidth={2} />}
                   </span>
-                  <div>
-                    <h2>{record.title}</h2>
-                    <p>{[typeText, countryLabel, last4 !== '••••' ? '•••• ' + last4 : ''].filter(Boolean).join(' · ')}</p>
-                  </div>
+                  <h2 title={record.title}>{record.title}</h2>
                 </div>
-                <span className="fc-widget-currency">{record.currency}</span>
+                <div className="fc-bank-menu-wrap" onClick={e => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="fc-bank-menu-btn"
+                    aria-haspopup="menu"
+                    aria-expanded={isMenuOpen}
+                    aria-label={text(c('إجراءات الحساب', 'Account actions'))}
+                    onClick={() => setOpenMenuId(prev => (prev === record.id ? null : record.id))}
+                  >
+                    <MoreHorizontal size={15} />
+                  </button>
+                  {isMenuOpen && (
+                    <div className="fc-bank-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSelectedAccountId(record.id);
+                          setOpenMenuId(null);
+                        }}
+                      >
+                        <Wallet size={13} />
+                        <span>{text(c('عرض التفاصيل', 'View details'))}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          openEdit(record);
+                        }}
+                      >
+                        <Pencil size={13} />
+                        <span>{text(c('تعديل الحساب', 'Edit account'))}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="is-danger"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          remove(record);
+                        }}
+                      >
+                        <Trash2 size={13} />
+                        <span>{text(c('حذف الحساب', 'Delete account'))}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="fc-widget-primary">
-                <span>{text(c('الرصيد المتاح', 'Available balance'))}</span>
+
+              <div className="fc-bank-balance">
                 <strong dir="ltr">{formatCardMoney(stats.current, record.currency)}</strong>
-              </div>
-              <div className="fc-widget-stats">
-                <div>
-                  <span>{text(c('الرصيد الافتتاحي', 'Opening balance'))}</span>
-                  <strong dir="ltr">{formatCardMoney(stats.opening, record.currency)}</strong>
-                </div>
-                <div>
-                  <span>{text(c('إجمالي الإيداعات', 'Total inflows'))}</span>
-                  <strong dir="ltr">{formatCardMoney(stats.inflow, record.currency)}</strong>
-                </div>
-                <div>
-                  <span>{text(c('إجمالي المصروفات', 'Total outflows'))}</span>
-                  <strong dir="ltr">{formatCardMoney(stats.outflow, record.currency)}</strong>
-                </div>
-              </div>
-              <div className="fc-widget-foot">
-                <span>
-                  {statusText} · {stats.movements.length} {text(c('حركة مرتبطة', 'linked moves'))}
-                  {record.date ? ' · ' + record.date : ''}
-                </span>
-                <div className="fc-widget-actions">
-                  <button
-                    type="button"
-                    className={isSelected ? 'is-selected' : ''}
-                    onClick={e => {
-                      e.stopPropagation();
-                      setSelectedAccountId(record.id);
-                    }}
-                  >
-                    {isSelected ? text(c('محدد للتفاصيل', 'Selected')) : text(c('عرض التفاصيل', 'Details'))}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={text(c('تعديل الحساب', 'Edit account'))}
-                    onClick={e => {
-                      e.stopPropagation();
-                      openEdit(record);
-                    }}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="is-danger"
-                    aria-label={text(c('حذف الحساب', 'Delete account'))}
-                    onClick={e => {
-                      e.stopPropagation();
-                      remove(record);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+                <span>{text(c('الرصيد المتاح', 'Available balance'))}</span>
               </div>
             </article>
           );
@@ -536,6 +576,20 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
               <Pencil size={14} />
               <span>{text(c('تعديل الحساب', 'Edit account'))}</span>
             </button>
+          </div>
+          <div className="fc-account-mini-stats" aria-label={text(c('ملخص الحساب', 'Account summary'))}>
+            <div>
+              <span>{text(c('الرصيد الافتتاحي', 'Opening balance'))}</span>
+              <strong dir="ltr">{formatCardMoney(activeAccountStats.opening, activeAccount.currency)}</strong>
+            </div>
+            <div>
+              <span>{text(c('إجمالي الإيداعات', 'Total inflows'))}</span>
+              <strong dir="ltr">{formatCardMoney(activeAccountStats.inflow, activeAccount.currency)}</strong>
+            </div>
+            <div>
+              <span>{text(c('إجمالي المصروفات', 'Total outflows'))}</span>
+              <strong dir="ltr">{formatCardMoney(activeAccountStats.outflow, activeAccount.currency)}</strong>
+            </div>
           </div>
           {activeAccount.kind === 'bank' && activeAccount.currency === 'KWD' && (
             <div className="fc-panel" style={{ marginBottom: 16 }}>

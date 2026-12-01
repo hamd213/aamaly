@@ -68,6 +68,7 @@ export interface HouseholdExpenseItem {
   date: string;
   merchant?: string;
   status: 'paid' | 'planned';
+  settledInFull?: boolean;
   source: 'manual' | 'receipt';
   notes?: string;
   accountId?: string;
@@ -296,10 +297,20 @@ export function HouseholdExpensesTracker({
   // Payment source confirmation modal ("مدفوع منين؟")
   const [paymentTarget, setPaymentTarget] = useState<{
     item: HouseholdExpenseItem;
+    settlementMode?: 'full' | 'partial';
     amount: string;
     accountId: string;
     convertedDebitAmount: string;
     paidDate: string;
+    paymentSessionId?: string;
+    overpayConfirmed?: boolean;
+  } | null>(null);
+
+  const [partialPromptTarget, setPartialPromptTarget] = useState<{
+    item: HouseholdExpenseItem;
+    plannedAmount: number;
+    paidSoFar: number;
+    remaining: number;
   } | null>(null);
 
   // Budget modal state
@@ -721,6 +732,10 @@ export function HouseholdExpensesTracker({
       }
     }
 
+    const paidSoFar = existing ? householdPaidTotal(existing) : 0;
+    const isNowFull = draftStatus === 'paid' && !needsBankPosting
+      ? true
+      : Boolean(existing?.payments?.length && (existing?.settledInFull || paidSoFar + 0.0005 >= roundedAmount));
     const record: HouseholdExpenseItem = {
       id: recordId,
       month,
@@ -732,7 +747,8 @@ export function HouseholdExpensesTracker({
       currency: activeCurrency,
       date: itemDate,
       merchant: draftMerchant.trim(),
-      status: needsBankPosting ? 'planned' : draftStatus,
+      status: needsBankPosting ? 'planned' : isNowFull ? 'paid' : 'planned',
+      ...(existing?.settledInFull && isNowFull ? { settledInFull: true } : {}),
       source: existing?.source || 'manual',
       notes: draftNotes.trim(),
       ...(existing?.payments?.length ? { payments: existing.payments } : {}),
@@ -765,10 +781,13 @@ export function HouseholdExpensesTracker({
           : '';
       setPaymentTarget({
         item: record,
+        settlementMode: 'full',
         amount: String(record.amount),
         accountId: defaultAccount?.id ?? '',
         convertedDebitAmount: autoConverted,
         paidDate: itemDate || todayIso(),
+        paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        overpayConfirmed: false,
       });
       setNotice(t('تم حفظ البند. أكّد حساب الخصم لتسجيل السداد في البنك.', 'Item saved. Confirm the debit account to post the payment to the bank.'));
       return;
@@ -776,23 +795,43 @@ export function HouseholdExpensesTracker({
     setNotice(editingId ? t('تم تحديث البند بنجاح.', 'Item updated.') : t('تمت إضافة البند إلى مصاريف البيت.', 'Item added to household expenses.'));
   };
 
-  const toggleItemStatus = (id: string) => {
-    const target = store.items.find((item) => item.id === id);
-    if (!target) return;
-    const paidSoFar = householdPaidTotal(target);
-    const remaining = Math.max(0, Number(target.amount) - paidSoFar);
-    if (remaining <= 0.0005) {
-      persistStore(prev => ({
-        ...prev,
-        items: prev.items.map(item => item.id === id
-          ? { ...item, status: 'planned', payments: undefined, accountId: undefined, accountName: undefined, ledgerEntryId: undefined, updatedAt: new Date().toISOString() }
-          : item),
-      }));
-      onRemoveBankExpense?.({ sourceHouseholdItemId: id });
-      setNotice(t('تم التراجع عن جميع دفعات هذا البند وإعادته لمتوقع.', 'All payments were reversed and the item returned to planned.'));
-      return;
-    }
+  const revertHouseholdItem = (targetId: string) => {
+    persistStore(prev => ({
+      ...prev,
+      items: prev.items.map(item =>
+        item.id === targetId
+          ? { ...item, status: 'planned', settledInFull: undefined, payments: undefined, accountId: undefined, accountName: undefined, ledgerEntryId: undefined, updatedAt: new Date().toISOString() }
+          : item
+      ),
+    }));
+    onRemoveBankExpense?.({ sourceHouseholdItemId: targetId });
+  };
 
+  const settleHouseholdRemainingInFull = (targetId: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === targetId
+          ? {
+              ...item,
+              status: 'paid',
+              settledInFull: true,
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    }));
+    setNotice(
+      t(
+        'تم اعتماد المدفوع بالكامل وإغلاق المتبقي دون تغيير في رصيد البنك/الكاش.',
+        'Paid amount settled in full and remaining balance closed without changing bank/cash balance.',
+      ),
+    );
+  };
+
+  const openHouseholdPaymentModal = (target: HouseholdExpenseItem, overridePaidZero = false) => {
+    const paidSoFar = overridePaidZero ? 0 : householdPaidTotal(target);
+    const remaining = Math.max(0, Number(target.amount) - paidSoFar);
     const defaultAccount = pickDefaultBankAccount(bankAccounts, {
       preferredCurrency: target.currency || 'KWD',
       preferredCountry: (target.currency || 'KWD').toUpperCase() === 'EGP' ? 'EG' : 'KW',
@@ -808,13 +847,42 @@ export function HouseholdExpensesTracker({
             : ''
         : '';
 
+    setNotice('');
     setPaymentTarget({
       item: target,
+      settlementMode: 'full',
       amount: String(remaining),
       accountId: defaultAccount?.id ?? '',
       convertedDebitAmount: autoConverted,
       paidDate: todayIso(),
+      paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      overpayConfirmed: false,
     });
+  };
+
+  const toggleItemStatus = (id: string) => {
+    const target = store.items.find((item) => item.id === id);
+    if (!target) return;
+    const paidSoFar = householdPaidTotal(target);
+    const remaining = Math.max(0, Number(target.amount) - paidSoFar);
+    const isAlreadySettled = Boolean(target.settledInFull || target.status === 'paid' || remaining <= 0.0005);
+    if (isAlreadySettled) {
+      revertHouseholdItem(id);
+      setNotice(t('تم التراجع عن جميع دفعات هذا البند وإعادته لمتوقع.', 'All payments were reversed and the item returned to planned.'));
+      return;
+    }
+
+    if (paidSoFar > 0.0005) {
+      setPartialPromptTarget({
+        item: target,
+        plannedAmount: Number(target.amount),
+        paidSoFar,
+        remaining,
+      });
+      return;
+    }
+
+    openHouseholdPaymentModal(target, false);
   };
 
   const confirmHouseholdPayment = (e: FormEvent) => {
@@ -831,8 +899,15 @@ export function HouseholdExpensesTracker({
     }
     const itemCur = (paymentTarget.item.currency || 'KWD').toUpperCase();
     const remainingAmount = Math.max(0, Number(paymentTarget.item.amount) - householdPaidTotal(paymentTarget.item));
-    if (parsedAmount > remainingAmount + 0.0005) {
-      setNotice(t(`المبلغ أكبر من المتبقي (${formatAmt(remainingAmount, itemCur)} ${itemCur}).`, `Amount exceeds remaining balance (${formatAmt(remainingAmount, itemCur)} ${itemCur}).`));
+    const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
+    const overpayDiff = remainingAmount > 0 ? parsedAmount - remainingAmount : 0;
+    if (overpayDiff > eps && !paymentTarget.overpayConfirmed) {
+      setNotice(
+        t(
+          'المبلغ المدخل أكبر من المستحق — فعّل خيار اعتماد الزيادة للمتابعة.',
+          'Entered amount exceeds remaining balance — check the approval box to proceed.',
+        ),
+      );
       return;
     }
     const selectedAccount = paymentTarget.accountId
@@ -856,12 +931,14 @@ export function HouseholdExpensesTracker({
     }
 
     const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
-    const duplicatePayment = (paymentTarget.item.payments ?? []).find(payment =>
-      Math.abs(payment.amount - roundedItemAmount) <= 0.0005 &&
-      payment.date === paymentTarget.paidDate &&
-      (payment.accountId || '') === (selectedAccount?.id || '')
-    );
-    const paymentId = duplicatePayment?.id || `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
+    const duplicatePayment = !paymentTarget.paymentSessionId
+      ? (paymentTarget.item.payments ?? []).find(payment =>
+          Math.abs(payment.amount - roundedItemAmount) <= 0.0005 &&
+          payment.date === paymentTarget.paidDate &&
+          (payment.accountId || '') === (selectedAccount?.id || '')
+        )
+      : undefined;
+    const paymentId = paymentTarget.paymentSessionId || duplicatePayment?.id || `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
@@ -885,6 +962,8 @@ export function HouseholdExpensesTracker({
     const paymentHistory = existingPaymentHistory.some(existingPayment => existingPayment.id === paymentId)
       ? existingPaymentHistory.map(existingPayment => existingPayment.id === paymentId ? payment : existingPayment)
       : [...existingPaymentHistory, payment];
+    const totalAfter = householdPaidTotal({ ...paymentTarget.item, payments: paymentHistory });
+    const isFull = Boolean(paymentTarget.settlementMode === 'full' || totalAfter + 0.0005 >= Number(paymentTarget.item.amount));
     persistStore((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
@@ -893,7 +972,8 @@ export function HouseholdExpensesTracker({
               ...item,
               payments: paymentHistory,
               date: paymentTarget.paidDate,
-              status: householdPaidTotal({ ...item, payments: paymentHistory }) + 0.0005 >= Number(item.amount) ? 'paid' : 'planned',
+              status: isFull ? 'paid' : 'planned',
+              ...(isFull ? { settledInFull: paymentTarget.settlementMode === 'full' || totalAfter + 0.0005 >= Number(item.amount) } : { settledInFull: undefined }),
               accountId: selectedAccount?.id,
               accountName: selectedAccount?.title,
               ledgerEntryId: postedEntry?.id,
@@ -910,7 +990,7 @@ export function HouseholdExpensesTracker({
             `تم تأكيد السداد وتثبيت حركة المصروف داخل «${selectedAccount.title}».`,
             `Payment confirmed and expense posted inside "${selectedAccount.title}".`,
           )
-        : t('تم تحديث حالة البند إلى مدفوع.', 'Item marked as paid.'),
+        : t('تم تحديث حالة السداد في الجدول.', 'Payment status updated in table.'),
     );
   };
 
@@ -1245,8 +1325,11 @@ export function HouseholdExpensesTracker({
 
   const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
     const paidAmount = householdPaidTotal(item);
-    const isPaid = paidAmount + 0.0005 >= Number(item.amount);
+    const isPaid = Boolean(item.settledInFull || item.status === 'paid' || paidAmount + 0.0005 >= Number(item.amount));
     const isPartial = paidAmount > 0.0005 && !isPaid;
+    const remainingAmt = isPaid ? 0 : Math.max(0, Number(item.amount) - paidAmount);
+    const curUnit = item.currency === 'KWD' ? t('د.ك', 'KWD') : item.currency === 'EGP' ? t('ج.م', 'EGP') : item.currency;
+    const displayAmt = (isPaid || isPartial) && paidAmount > 0.0005 ? paidAmount : Number(item.amount);
     return (
       <tr key={item.id} className="sp-row-expense-item">
         <th scope="row" className="sp-sticky-col">
@@ -1259,9 +1342,21 @@ export function HouseholdExpensesTracker({
         <td dir="ltr">{item.quantity || 1}</td>
         <td dir="ltr">{item.date || '—'}</td>
         <td className="is-expense sp-tap-cell">
-          <button type="button" className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : '')} onClick={() => toggleItemStatus(item.id)} aria-pressed={isPaid}>
-            <span className="sp-cell-val" dir="ltr">{formatAmt(paidAmount, item.currency)} / {formatAmt(item.amount, item.currency)} {item.currency}</span>
-            <span className="sp-cell-state">{isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t(`متبقي ${formatAmt(Number(item.amount) - paidAmount, item.currency)}`, `Remaining ${formatAmt(Number(item.amount) - paidAmount, item.currency)}`) : t('متوقع', 'Planned')}</span>
+          <button
+            type="button"
+            className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : isPartial ? ' is-partial' : '')}
+            onClick={() => toggleItemStatus(item.id)}
+            aria-pressed={isPaid}
+          >
+            <span className="sp-cell-val" dir="ltr">{formatAmt(displayAmt, item.currency)} {item.currency}</span>
+            <span className="sp-cell-state">
+              {isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
+            </span>
+            {isPartial && (
+              <span className="sp-cell-rem">
+                {t(`متبقي ${formatAmt(remainingAmt, item.currency)} ${curUnit}`, `Remaining ${formatAmt(remainingAmt, item.currency)} ${item.currency}`)}
+              </span>
+            )}
           </button>
         </td>
         <td>
@@ -2409,7 +2504,7 @@ export function HouseholdExpensesTracker({
                 >
                   {bankAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.title} · {acc.currency}
+                      {acc.title} · {acc.currency} ({acc.kind === 'cash' ? t('كاش', 'Cash') : t('بنك', 'Bank')})
                     </option>
                   ))}
                   <option value="">
@@ -2418,69 +2513,330 @@ export function HouseholdExpensesTracker({
                 </select>
               </label>
 
-              <div className="aw-form-grid">
-                <label>
-                  {t(`المبلغ الفعلي (${itemCur})`, `Actual amount (${itemCur})`)}
-                  <input
-                    required
-                    type="text"
-                    inputMode="decimal"
-                    value={paymentTarget.amount}
-                    onChange={(e) => setPaymentTarget({ ...paymentTarget, amount: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {t('تاريخ السداد الفعلي', 'Actual payment date')}
-                  <input
-                    required
-                    type="date"
-                    value={paymentTarget.paidDate}
-                    onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              {needsCrossCurrency && selectedAcc && (
-                <label>
-                  {t(
-                    `قيمة الخصم الفعلية من الحساب (${selectedAcc.currency})`,
-                    `Actual debit from account (${selectedAcc.currency})`,
-                  )}
-                  <input
-                    required
-                    type="text"
-                    inputMode="decimal"
-                    value={paymentTarget.convertedDebitAmount}
-                    onChange={(e) =>
-                      setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
-                    }
-                    placeholder="0.000"
-                  />
-                </label>
-              )}
-
-              <p className="aw-footnote">
-                {selectedAcc
-                  ? t(
-                      `سيتم تثبيت حركة مصروف داخل «${selectedAcc.title}» وخصمها من رصيده تلقائياً.`,
-                      `An expense entry will be posted inside "${selectedAcc.title}" and deducted from its balance automatically.`,
-                    )
-                  : t(
-                      'لم تختر حساباً؛ سيتم تحديث حالة البند في الجدول فقط دون قيد بنكي.',
-                      'No account selected; only the table status will be updated without a bank entry.',
+              {(() => {
+                const paidBefore = householdPaidTotal(paymentTarget.item);
+                const remBefore = Math.max(0, Number(paymentTarget.item.amount) - paidBefore);
+                const enteredVal = Math.max(0, parseFlexibleNumber(paymentTarget.amount || 0));
+                const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
+                const excessVal = remBefore > 0 ? enteredVal - remBefore : 0;
+                const isOverpay = excessVal > eps;
+                const underpayVal = remBefore > 0 ? remBefore - enteredVal : 0;
+                const isUnderpay = !isOverpay && enteredVal > 0 && underpayVal > eps;
+                const remAfter = (paymentTarget.settlementMode ?? 'full') === 'full' || isOverpay ? 0 : Math.max(0, remBefore - enteredVal);
+                const curUnit = itemCur === 'KWD' ? t('د.ك', 'KWD') : itemCur === 'EGP' ? t('ج.م', 'EGP') : itemCur;
+                return (
+                  <>
+                    {!isUnderpay && (
+                      <div className="tr-settlement-field">
+                        <span className="tr-settlement-label">{t('حالة السداد', 'Payment status')}</span>
+                        <div className="tr-settlement-toggle" role="radiogroup" aria-label={t('حالة السداد', 'Payment status')}>
+                          <button
+                            type="button"
+                            className={'tr-settlement-btn' + ((paymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                            onClick={() => {
+                              const nextVal = String(remBefore > 0 ? remBefore : paymentTarget.item.amount);
+                              const nextCur = (selectedAcc?.currency || itemCur).toUpperCase();
+                              const amtNum = parseFlexibleNumber(nextVal);
+                              const autoConv =
+                                selectedAcc && nextCur !== itemCur && egpToKwd && egpToKwd > 0 && amtNum > 0
+                                  ? itemCur === 'EGP' && nextCur === 'KWD'
+                                    ? (amtNum * egpToKwd).toFixed(3)
+                                    : itemCur === 'KWD' && nextCur === 'EGP'
+                                      ? String(Math.round(amtNum / egpToKwd))
+                                      : ''
+                                  : '';
+                              setNotice('');
+                              setPaymentTarget({
+                                ...paymentTarget,
+                                settlementMode: 'full',
+                                amount: nextVal,
+                                overpayConfirmed: false,
+                                convertedDebitAmount: autoConv || paymentTarget.convertedDebitAmount,
+                              });
+                            }}
+                          >
+                            {t('مدفوع كليًا', 'Paid in full')}
+                          </button>
+                          <button
+                            type="button"
+                            className={'tr-settlement-btn is-partial' + (paymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                            onClick={() => setPaymentTarget({ ...paymentTarget, settlementMode: 'partial' })}
+                          >
+                            {t('مدفوع جزئيًا', 'Partial payment')}
+                          </button>
+                        </div>
+                      </div>
                     )}
-              </p>
 
-              <footer>
-                <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
+                    <div className="aw-form-grid">
+                      <label>
+                        {t(`المبلغ الفعلي (${itemCur})`, `Actual amount (${itemCur})`)}
+                        <input
+                          required
+                          type="text"
+                          inputMode="decimal"
+                          value={paymentTarget.amount}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const numVal = parseFlexibleNumber(val);
+                            const nextMode: 'full' | 'partial' =
+                              numVal > 0 && remBefore > 0 && numVal + eps < remBefore
+                                ? 'partial'
+                                : numVal > 0 && (remBefore <= 0 || numVal + eps >= remBefore)
+                                  ? 'full'
+                                  : paymentTarget.settlementMode ?? 'full';
+                            const nextCur = (selectedAcc?.currency || itemCur).toUpperCase();
+                            const autoConv =
+                              selectedAcc && nextCur !== itemCur && egpToKwd && egpToKwd > 0 && numVal > 0
+                                ? itemCur === 'EGP' && nextCur === 'KWD'
+                                  ? (numVal * egpToKwd).toFixed(3)
+                                  : itemCur === 'KWD' && nextCur === 'EGP'
+                                    ? String(Math.round(numVal / egpToKwd))
+                                    : ''
+                                : '';
+                            setNotice('');
+                            setPaymentTarget({
+                              ...paymentTarget,
+                              amount: val,
+                              settlementMode: nextMode,
+                              overpayConfirmed: false,
+                              convertedDebitAmount: autoConv || paymentTarget.convertedDebitAmount,
+                            });
+                          }}
+                        />
+                      </label>
+                      <label>
+                        {t('تاريخ السداد الفعلي', 'Actual payment date')}
+                        <input
+                          required
+                          type="date"
+                          value={paymentTarget.paidDate}
+                          onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
+                        />
+                      </label>
+                    </div>
+
+                    {isUnderpay && (
+                      <div className="tr-underpay-box" role="group" aria-label={t('تحديد مصير الباقي', 'Handle remaining balance')}>
+                        <p className="tr-underpay-title">
+                          {t(
+                            `المبلغ أقل من المتوقع (الفرق ${formatAmt(underpayVal, itemCur)} ${curUnit}) — هل هندفع الباقي لاحقاً؟`,
+                            `Amount is less than expected (${formatAmt(underpayVal, itemCur)} ${itemCur} short) — will you pay the remaining later?`,
+                          )}
+                        </p>
+                        <div className="tr-underpay-actions">
+                          <button
+                            type="button"
+                            className={'tr-underpay-btn is-keep' + (paymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                            onClick={() => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, settlementMode: 'partial' });
+                            }}
+                          >
+                            {t(`نعم، هندفع الباقي (متبقي ${formatAmt(underpayVal, itemCur)} ${curUnit})`, `Yes, keep ${formatAmt(underpayVal, itemCur)} ${itemCur} remaining`)}
+                          </button>
+                          <button
+                            type="button"
+                            className={'tr-underpay-btn is-close' + ((paymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                            onClick={() => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, settlementMode: 'full', overpayConfirmed: false });
+                            }}
+                          >
+                            {t('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(paidBefore > 0 || paymentTarget.settlementMode === 'partial' || isUnderpay) && (
+                      <div className="tr-settlement-preview">
+                        <span>{t(`المدفوع سابقاً: ${formatAmt(paidBefore, itemCur)} ${curUnit}`, `Paid so far: ${formatAmt(paidBefore, itemCur)} ${itemCur}`)}</span>
+                        <span>{t(`المتبقي بعد الدفعة: ${formatAmt(remAfter, itemCur)} ${curUnit}`, `Remaining after payment: ${formatAmt(remAfter, itemCur)} ${itemCur}`)}</span>
+                      </div>
+                    )}
+
+                    {isOverpay && (
+                      <div className="tr-overpay-warning" role="alert">
+                        <p>
+                          {t(
+                            `تنبيه: المبلغ المدخل أكبر من المستحق بـ ${formatAmt(excessVal, itemCur)} ${curUnit}. يمكنك اعتماده وسيتم خصمه بالكامل من الحساب وإغلاق البند.`,
+                            `Warning: Entered amount exceeds due balance by ${formatAmt(excessVal, itemCur)} ${itemCur}. Approve below to post the full deduction and settle the item.`,
+                          )}
+                        </p>
+                        <label className="tr-overpay-check">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(paymentTarget.overpayConfirmed)}
+                            onChange={(e) => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, overpayConfirmed: e.target.checked });
+                            }}
+                          />
+                          <span>{t('أعتمد تسجيل المبلغ الأكبر وتثبيت الحركة', 'I approve posting the higher amount')}</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {needsCrossCurrency && selectedAcc && (
+                      <label>
+                        {t(
+                          `قيمة الخصم الفعلية من الحساب (${selectedAcc.currency})`,
+                          `Actual debit from account (${selectedAcc.currency})`,
+                        )}
+                        <input
+                          required
+                          type="text"
+                          inputMode="decimal"
+                          value={paymentTarget.convertedDebitAmount}
+                          onChange={(e) =>
+                            setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
+                          }
+                          placeholder="0.000"
+                        />
+                      </label>
+                    )}
+
+                    <p className="aw-footnote">
+                      {selectedAcc
+                        ? t(
+                            `سيتم تثبيت حركة مصروف داخل «${selectedAcc.title}» وخصمها من رصيده تلقائياً.`,
+                            `An expense entry will be posted inside "${selectedAcc.title}" and deducted from its balance automatically.`,
+                          )
+                        : t(
+                            'لم تختر حساباً؛ سيتم تحديث حالة البند في الجدول فقط دون قيد بنكي.',
+                            'No account selected; only the table status will be updated without a bank entry.',
+                          )}
+                    </p>
+
+                    {notice && (
+                      <p className="aw-notice" role="alert">
+                        {notice}
+                      </p>
+                    )}
+
+                    <footer>
+                      {paidBefore > 0 && (
+                        <button
+                          type="button"
+                          className="aw-secondary"
+                          onClick={() => {
+                            revertHouseholdItem(paymentTarget.item.id);
+                            setPaymentTarget(null);
+                            setNotice(t('تم التراجع عن الدفعات السابقة وحذف قيودها من البنك/الكاش.', 'Previous payments reverted and bank/cash entries removed.'));
+                          }}
+                        >
+                          {t('تراجع عن الدفعات السابقة', 'Undo prior payments')}
+                        </button>
+                      )}
+                      <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
+                        {t('إلغاء', 'Cancel')}
+                      </button>
+                      <button type="submit" className="aw-primary">
+                        <Check size={16} />
+                        <span>
+                          {isOverpay
+                            ? t('اعتماد المبلغ الأكبر وتثبيت الحركة', 'Approve excess & post payment')
+                            : isUnderpay && (paymentTarget.settlementMode ?? 'full') === 'full'
+                              ? t('اعتماد المدفوع بالكامل وتثبيت الحركة', 'Settle paid in full')
+                              : t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}
+                        </span>
+                      </button>
+                    </footer>
+                  </>
+                );
+              })()}
+            </form>
+          </div>
+        );
+      })()}
+
+      {partialPromptTarget && (() => {
+        const curKey = (partialPromptTarget.item.currency || 'KWD').toUpperCase();
+        const curLabel = curKey === 'KWD' ? t('د.ك', 'KWD') : curKey === 'EGP' ? t('ج.م', 'EGP') : curKey;
+        return (
+          <div
+            className="aw-backdrop"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setPartialPromptTarget(null);
+            }}
+          >
+            <div className="aw-modal" role="dialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+              <header>
+                <div>
+                  <span className="aw-eyebrow">{t('سداد جزئي قائم', 'PARTIAL PAYMENT')}</span>
+                  <h2>{t('هل تريد دفع الباقي؟', 'Pay the remaining balance?')} — {partialPromptTarget.item.name}</h2>
+                </div>
+                <button type="button" onClick={() => setPartialPromptTarget(null)} aria-label={t('إغلاق', 'Close')}>
+                  <X size={20} />
+                </button>
+              </header>
+              <div className="tr-partial-summary">
+                <div>
+                  <span>{t('المبلغ الأساسي', 'Original amount')}</span>
+                  <strong>{formatAmt(partialPromptTarget.plannedAmount, curKey)} {curLabel}</strong>
+                </div>
+                <div>
+                  <span>{t('المدفوع سابقاً', 'Paid so far')}</span>
+                  <strong>{formatAmt(partialPromptTarget.paidSoFar, curKey)} {curLabel}</strong>
+                </div>
+                <div>
+                  <span>{t('متبقي', 'Remaining')}</span>
+                  <strong className="is-warn">{formatAmt(partialPromptTarget.remaining, curKey)} {curLabel}</strong>
+                </div>
+              </div>
+              <div className="tr-partial-actions">
+                <button
+                  type="button"
+                  className="aw-primary"
+                  onClick={() => {
+                    const target = partialPromptTarget;
+                    setPartialPromptTarget(null);
+                    openHouseholdPaymentModal(target.item, false);
+                  }}
+                >
+                  <Check size={16} />
+                  <span>{t('نعم، دفع الباقي', 'Yes, pay remaining')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="aw-secondary"
+                  onClick={() => {
+                    const target = partialPromptTarget;
+                    setPartialPromptTarget(null);
+                    settleHouseholdRemainingInFull(target.item.id);
+                  }}
+                >
+                  <Check size={16} />
+                  <span>{t('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="aw-secondary"
+                  onClick={() => {
+                    const target = partialPromptTarget;
+                    setPartialPromptTarget(null);
+                    revertHouseholdItem(target.item.id);
+                    const cleanItem: HouseholdExpenseItem = {
+                      ...target.item,
+                      status: 'planned',
+                      settledInFull: undefined,
+                      payments: undefined,
+                      accountId: undefined,
+                      accountName: undefined,
+                      ledgerEntryId: undefined,
+                    };
+                    openHouseholdPaymentModal(cleanItem, true);
+                  }}
+                >
+                  <span>{t('لا، جعله غير مدفوع والدفع من الأول', 'No, reset as unpaid & pay from scratch')}</span>
+                </button>
+                <button type="button" className="aw-secondary" onClick={() => setPartialPromptTarget(null)}>
                   {t('إلغاء', 'Cancel')}
                 </button>
-                <button type="submit" className="aw-primary">
-                  <Check size={16} />
-                  <span>{t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}</span>
-                </button>
-              </footer>
-            </form>
+              </div>
+            </div>
           </div>
         );
       })()}

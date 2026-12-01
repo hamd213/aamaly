@@ -22,6 +22,7 @@ export interface EgyptTransferPayment {
 
 export interface EgyptTransferOccurrence {
   status: 'paid' | 'partial' | 'planned';
+  settledInFull?: boolean;
   payments?: EgyptTransferPayment[];
   actualAmountEgp?: number;
   paidDate?: string;
@@ -54,7 +55,9 @@ export interface ResolvedEgyptTransferRow {
   recurrence: EgyptTransferRecurrence;
   plannedEgp: number;
   actualEgp: number;
+  remainingEgp: number;
   isPaid: boolean;
+  isPartial: boolean;
   /** Positive = saved vs plan, Negative = overspent vs plan, 0 = unpaid or exact match */
   varianceEgp: number;
   paidDate?: string;
@@ -121,14 +124,14 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
   if (occ) {
     if (Array.isArray(occ.payments) && occ.payments.length) {
       actualEgp = Math.round(occ.payments.reduce((sum, payment) => sum + Math.max(0, Number(payment.amountEgp) || 0), 0));
-      isPaid = actualEgp + 0.5 >= plannedEgp;
+      isPaid = Boolean(occ.settledInFull || occ.status === 'paid' || actualEgp + 0.5 >= plannedEgp);
       paidDate = occ.payments[occ.payments.length - 1]?.paidDate || occ.paidDate;
     } else {
-      isPaid = occ.status === 'paid';
-      if (isPaid) {
+      isPaid = occ.status === 'paid' || Boolean(occ.settledInFull);
+      if (isPaid || occ.status === 'partial') {
         const hasCustomActual =
           typeof occ.actualAmountEgp === 'number' && Number.isFinite(occ.actualAmountEgp) && occ.actualAmountEgp >= 0;
-        actualEgp = hasCustomActual ? Math.round(occ.actualAmountEgp!) : plannedEgp;
+        actualEgp = hasCustomActual ? Math.round(occ.actualAmountEgp!) : isPaid ? plannedEgp : 0;
         paidDate = occ.paidDate;
       }
     }
@@ -138,6 +141,8 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
     paidDate = item.date;
   }
 
+  const remainingEgp = isPaid ? 0 : Math.max(0, plannedEgp - actualEgp);
+  const isPartial = !isPaid && actualEgp > 0;
   const varianceEgp = actualEgp > 0 ? plannedEgp - actualEgp : 0;
 
   return {
@@ -146,7 +151,9 @@ export function resolveEgyptItemForMonth(item: EgyptTransferItem, targetMonth: s
     recurrence,
     plannedEgp,
     actualEgp,
+    remainingEgp,
     isPaid,
+    isPartial,
     varianceEgp,
     paidDate,
     accountId: occ?.accountId,

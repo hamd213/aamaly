@@ -23,7 +23,8 @@ import {
   type HouseholdExpenseLike,
   type WorkspacePaymentSlice,
 } from './payment-sync';
-import type { EgyptTransferItem } from './egypt-transfer';
+import { resolveEgyptItemForMonth, type EgyptTransferItem } from './egypt-transfer';
+import type { BankAccountOption } from './table-payment-posting';
 
 const bankKwd = {
   id: 'acc-kw',
@@ -947,5 +948,422 @@ describe('payment-sync Single Source of Truth', () => {
     const hhUndone = applyHouseholdItemPayment({ items: hhPaid.nextItems, itemId: 'h1', paid: false });
     expect(hhUndone.nextItems[0].status).toBe('planned');
     expect(hhUndone.removeFilter?.sourceHouseholdItemId).toBe('h1');
+  });
+
+  it('11. Supports split partial-to-full payments across Bank and Cash for Salary, Egypt, and Household with exact balances', () => {
+    const cashKwd: BankAccountOption = { id: 'cash-kw', title: 'كاش الكويت', currency: 'KWD', kind: 'cash', country: 'KW' };
+    const cashEgp: BankAccountOption = { id: 'cash-eg', title: 'كاش مصر', currency: 'EGP', kind: 'cash', country: 'EG' };
+    const ws = makeBaseWorkspace();
+    ws.money.push(
+      { id: 'cash-kw', title: 'كاش الكويت', kind: 'cash', currency: 'KWD', amount: '500.000', date: '2026-01-01', status: 'active' },
+      { id: 'cash-eg', title: 'كاش مصر', kind: 'cash', currency: 'EGP', amount: '50000', date: '2026-01-01', status: 'active' },
+    );
+    ws.commitments = [
+      {
+        id: 'sal-rent',
+        title: 'إيجار شهري',
+        amount: '300.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'due',
+        plannerType: 'commitment',
+        recurrence: 'once',
+      },
+    ];
+
+    // 1) Salary partial payment via Bank (120 KWD) then remainder via Cash (180 KWD)
+    const salPart1 = applySalaryPlannerPayment(ws, {
+      sourceRecord: ws.commitments[0],
+      month: '2026-11',
+      actualAmount: 120,
+      date: '2026-11-26',
+      isPartial: true,
+      fromAccount: bankKwd,
+    });
+    expect(salPart1.nextWorkspace.commitments[0].status).toBe('partial');
+    expect(salPart1.nextWorkspace.commitments[0].actualAmount).toBe('120.000');
+    const balSalPart1 = computeAccountBalances(salPart1.nextWorkspace.money);
+    expect(balSalPart1['acc-kw']).toBe(4880);
+    expect(balSalPart1['cash-kw']).toBe(500);
+
+    const salPart2 = applySalaryPlannerPayment(salPart1.nextWorkspace, {
+      sourceRecord: salPart1.nextWorkspace.commitments[0],
+      month: '2026-11',
+      actualAmount: 180,
+      date: '2026-11-27',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: cashKwd,
+    });
+    expect(salPart2.nextWorkspace.commitments[0].status).toBe('paid');
+    expect(salPart2.nextWorkspace.commitments[0].actualAmount).toBe('300.000');
+    const balSalPart2 = computeAccountBalances(salPart2.nextWorkspace.money);
+    expect(balSalPart2['acc-kw']).toBe(4880);
+    expect(balSalPart2['cash-kw']).toBe(320);
+
+    const salRev = reverseSalaryPlannerPayment(salPart2.nextWorkspace, {
+      sourceRecord: salPart2.nextWorkspace.commitments[0],
+      month: '2026-11',
+    });
+    expect(salRev.removedMoneyIds).toHaveLength(2);
+    const balSalRev = computeAccountBalances(salRev.nextWorkspace.money);
+    expect(balSalRev['acc-kw']).toBe(5000);
+    expect(balSalRev['cash-kw']).toBe(500);
+
+    // 2) Egypt expense partial payment via Bank EGP (4000) then Cash EGP (6000)
+    const egyptList: EgyptTransferItem[] = [
+      { id: 'egy-split', month: '2026-11', startMonth: '2026-11', title: 'مصروف الأهل', recipient: 'الوالد', category: 'family', amountEgp: 10000, date: '2026-11-05', recurrence: 'once', status: 'planned' },
+    ];
+    const egyPart1 = applyEgyptItemPayment({
+      items: egyptList,
+      itemId: 'egy-split',
+      month: '2026-11',
+      paid: true,
+      actualAmountEgp: 4000,
+      paidDate: '2026-11-05',
+      account: bankEgp,
+    });
+    const resolvedEgy1 = resolveEgyptItemForMonth(egyPart1.nextItems[0], '2026-11');
+    expect(resolvedEgy1?.isPaid).toBe(false);
+    expect(resolvedEgy1?.isPartial).toBe(true);
+    expect(resolvedEgy1?.actualEgp).toBe(4000);
+    expect(resolvedEgy1?.remainingEgp).toBe(6000);
+
+    const extPart1 = buildExternalTableCommitments({ egyptItems: egyPart1.nextItems, householdItems: [], todayIso: '2026-11-10' });
+    expect(extPart1[0]?.status).toBe('partial');
+    expect(extPart1[0]?.remainingAmount).toBe(6000);
+
+    const egyPart2 = applyEgyptItemPayment({
+      items: egyPart1.nextItems,
+      itemId: 'egy-split',
+      month: '2026-11',
+      paid: true,
+      settledInFull: true,
+      actualAmountEgp: 6000,
+      paidDate: '2026-11-08',
+      account: cashEgp,
+    });
+    const resolvedEgy2 = resolveEgyptItemForMonth(egyPart2.nextItems[0], '2026-11');
+    expect(resolvedEgy2?.isPaid).toBe(true);
+    expect(resolvedEgy2?.isPartial).toBe(false);
+    expect(resolvedEgy2?.actualEgp).toBe(10000);
+    expect(resolvedEgy2?.remainingEgp).toBe(0);
+
+    const balEgy = computeAccountBalances([
+      ...ws.money,
+      egyPart1.ledgerEntry! as unknown as FinanceRecord,
+      egyPart2.ledgerEntry! as unknown as FinanceRecord,
+    ]);
+    expect(balEgy['acc-eg']).toBe(196000);
+    expect(balEgy['cash-eg']).toBe(44000);
+
+    // 3) Household expense partial payment via Cash KWD (15) then Bank KWD (25)
+    const hhItems: HouseholdExpenseLike[] = [{ id: 'hh-split', month: '2026-11', title: 'مقاضي الشهر', amount: 40, currency: 'KWD', status: 'planned' }];
+    const hhPart1 = applyHouseholdItemPayment({
+      items: hhItems,
+      itemId: 'hh-split',
+      paid: true,
+      amount: 15,
+      paidDate: '2026-11-06',
+      account: cashKwd,
+    });
+    expect(hhPart1.nextItems[0].status).toBe('planned');
+    expect(hhPart1.nextItems[0].amount).toBe(40);
+    expect(hhPart1.nextItems[0].payments).toHaveLength(1);
+    const hhExt1 = buildExternalTableCommitments({ egyptItems: [], householdItems: hhPart1.nextItems, todayIso: '2026-11-10' });
+    expect(hhExt1[0]?.status).toBe('partial');
+    expect(hhExt1[0]?.remainingAmount).toBe(25);
+
+    const hhPart2 = applyHouseholdItemPayment({
+      items: hhPart1.nextItems,
+      itemId: 'hh-split',
+      paid: true,
+      settledInFull: true,
+      amount: 25,
+      paidDate: '2026-11-09',
+      account: bankKwd,
+    });
+    expect(hhPart2.nextItems[0].status).toBe('paid');
+    expect(hhPart2.nextItems[0].amount).toBe(40);
+    expect(hhPart2.nextItems[0].payments).toHaveLength(2);
+    const hhExt2 = buildExternalTableCommitments({ egyptItems: [], householdItems: hhPart2.nextItems, todayIso: '2026-11-10' });
+    expect(hhExt2).toHaveLength(0);
+
+    const balHh = computeAccountBalances([
+      ...ws.money,
+      hhPart1.ledgerEntry! as unknown as FinanceRecord,
+      hhPart2.ledgerEntry! as unknown as FinanceRecord,
+    ]);
+    expect(balHh['cash-kw']).toBe(485);
+    expect(balHh['acc-kw']).toBe(4975);
+  });
+
+  it('12. Supports same-day split payments with distinct paymentIds and overpayments across Salary, Egypt, and Household', () => {
+    const cashKwd: BankAccountOption = { id: 'cash-kw', title: 'كاش الكويت', currency: 'KWD', kind: 'cash', country: 'KW' };
+    const ws = makeBaseWorkspace();
+    ws.money.push({ id: 'cash-kw', title: 'كاش الكويت', kind: 'cash', currency: 'KWD', amount: '500.000', date: '2026-01-01', status: 'active' });
+    ws.commitments = [
+      {
+        id: 'sal-rent-220',
+        title: 'إيجار',
+        amount: '220.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'due',
+        plannerType: 'commitment',
+        recurrence: 'monthly',
+      },
+    ];
+
+    // 1) Rent 220: pay 210 on Bank then pay remainder 10 on same day on same account with distinct paymentIds
+    const salSplit1 = applySalaryPlannerPayment(ws, {
+      sourceRecord: ws.commitments[0],
+      month: '2026-11',
+      actualAmount: 210,
+      date: '2026-12-01',
+      paymentId: 'sp-session-1',
+      isPartial: true,
+      settledInFull: false,
+      fromAccount: bankKwd,
+    });
+    const occSplit1 = salSplit1.nextWorkspace.commitments[0].occurrences?.['2026-11'];
+    expect(occSplit1?.status).toBe('partial');
+    expect(occSplit1?.actualAmount).toBe('210.000');
+
+    const salSplit2 = applySalaryPlannerPayment(salSplit1.nextWorkspace, {
+      sourceRecord: salSplit1.nextWorkspace.commitments[0],
+      month: '2026-11',
+      actualAmount: 10,
+      date: '2026-12-01',
+      paymentId: 'sp-session-2',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: bankKwd,
+    });
+    const occSplit2 = salSplit2.nextWorkspace.commitments[0].occurrences?.['2026-11'];
+    expect(occSplit2?.status).toBe('paid');
+    expect(occSplit2?.actualAmount).toBe('220.000');
+    expect(occSplit2?.payments).toHaveLength(2);
+    expect(computeAccountBalances(salSplit2.nextWorkspace.money)['acc-kw']).toBe(4780);
+
+    // 2) Overpayment on Salary (planned 220, paid 250 from Cash) -> paid = 250, status = 'paid', Cash -250, KPI reflects 250 paid & 0 remaining
+    const salOver = applySalaryPlannerPayment(ws, {
+      sourceRecord: ws.commitments[0],
+      month: '2026-11',
+      actualAmount: 250,
+      date: '2026-12-01',
+      paymentId: 'sp-overpay-1',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: cashKwd,
+    });
+    const occOver = salOver.nextWorkspace.commitments[0].occurrences?.['2026-11'];
+    expect(occOver?.status).toBe('paid');
+    expect(occOver?.actualAmount).toBe('250.000');
+    expect(computeAccountBalances(salOver.nextWorkspace.money)['cash-kw']).toBe(250);
+    const resolvedForKpi: FinanceRecord = {
+      ...salOver.nextWorkspace.commitments[0],
+      status: occOver?.status || 'due',
+      actualAmount: occOver?.actualAmount,
+    };
+    const kpiOver = computeSalaryMonthKpis(250, [resolvedForKpi], 'KWD');
+    expect(kpiOver.paidCommitments).toBe(250);
+    expect(kpiOver.expectedCommitments).toBe(0);
+
+    // 3) Overpayment on Egypt & Household retains exact overpaid ledger deduction & remaining = 0
+    const egyOver = applyEgyptItemPayment({
+      items: [{ id: 'egy-over', month: '2026-11', startMonth: '2026-11', title: 'صيانة', recipient: 'فني', category: 'maintenance', amountEgp: 5000, date: '2026-11-10', recurrence: 'once', status: 'planned' }],
+      itemId: 'egy-over',
+      month: '2026-11',
+      paid: true,
+      settledInFull: true,
+      actualAmountEgp: 6200,
+      paidDate: '2026-11-10',
+      account: bankEgp,
+    });
+    const resEgyOver = resolveEgyptItemForMonth(egyOver.nextItems[0], '2026-11');
+    expect(resEgyOver?.isPaid).toBe(true);
+    expect(resEgyOver?.actualEgp).toBe(6200);
+    expect(resEgyOver?.remainingEgp).toBe(0);
+    expect(computeAccountBalances([...ws.money, egyOver.ledgerEntry! as unknown as FinanceRecord])['acc-eg']).toBe(193800);
+
+    const hhItemsOver: HouseholdExpenseLike[] = [{ id: 'hh-over', month: '2026-11', title: 'إصلاح', amount: 100, currency: 'KWD', status: 'planned' }];
+    const hhOver = applyHouseholdItemPayment({
+      items: hhItemsOver,
+      itemId: 'hh-over',
+      paid: true,
+      settledInFull: true,
+      amount: 135,
+      paidDate: '2026-11-10',
+      account: cashKwd,
+    });
+    expect(hhOver.nextItems[0].status).toBe('paid');
+    expect(hhOver.nextItems[0].payments?.[0]?.amount).toBe(135);
+    expect(computeAccountBalances([...ws.money, hhOver.ledgerEntry! as unknown as FinanceRecord])['cash-kw']).toBe(365);
+  });
+
+  it('13. Settles underpaid items in full (on initial pay OR closing partial) without altering Bank/Cash balances', () => {
+    const ws = makeBaseWorkspace();
+    ws.commitments = [
+      {
+        id: 'sal-under-1',
+        title: 'اشتراك صيانة',
+        amount: '220.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'due',
+        plannerType: 'commitment',
+        recurrence: 'once',
+      },
+      {
+        id: 'sal-under-2',
+        title: 'فاتورة إنترنت',
+        amount: '100.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'due',
+        plannerType: 'commitment',
+        recurrence: 'once',
+      },
+    ];
+    ws.installments = [
+      {
+        id: 'inst-under',
+        scheduleId: 'sched-under',
+        title: 'قسط جهاز',
+        amount: '300.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'upcoming',
+      },
+    ];
+
+    // 1a) Initial underpay settled directly in full: 210 out of 220 -> status 'paid', actualAmount '210.000', bank -210
+    const salDirect = applySalaryPlannerPayment(ws, {
+      sourceRecord: ws.commitments[0],
+      month: '2026-11',
+      actualAmount: 210,
+      date: '2026-12-01',
+      paymentId: 'sal-direct-close',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: bankKwd,
+    });
+    expect(salDirect.nextWorkspace.commitments[0].status).toBe('paid');
+    expect(salDirect.nextWorkspace.commitments[0].actualAmount).toBe('210.000');
+    expect(computeAccountBalances(salDirect.nextWorkspace.money)['acc-kw']).toBe(4790);
+
+    // 1b) Partial first (80/100) then close remaining without paying extra -> status 'paid', actual stays '80.000', bank unchanged
+    const salPartial = applySalaryPlannerPayment(salDirect.nextWorkspace, {
+      sourceRecord: salDirect.nextWorkspace.commitments[1],
+      month: '2026-11',
+      actualAmount: 80,
+      date: '2026-12-01',
+      paymentId: 'sal-part-open',
+      isPartial: true,
+      settledInFull: false,
+      fromAccount: bankKwd,
+    });
+    expect(salPartial.nextWorkspace.commitments[1].status).toBe('partial');
+    expect(computeAccountBalances(salPartial.nextWorkspace.money)['acc-kw']).toBe(4710);
+
+    const salClosed = applySalaryPlannerPayment(salPartial.nextWorkspace, {
+      sourceRecord: salPartial.nextWorkspace.commitments[1],
+      month: '2026-11',
+      actualAmount: 0,
+      date: '2026-12-05',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: null,
+    });
+    expect(salClosed.nextWorkspace.commitments[1].status).toBe('paid');
+    expect(salClosed.nextWorkspace.commitments[1].actualAmount).toBe('80.000');
+    expect(salClosed.nextWorkspace.commitments[1].occurrences?.['2026-11']?.payments).toHaveLength(1);
+    expect(computeAccountBalances(salClosed.nextWorkspace.money)['acc-kw']).toBe(4710);
+
+    // 2) Installment partial (200/300) closed later without extra payment -> status 'paid', bank unchanged
+    const instPartial = applyInstallmentPayment(salClosed.nextWorkspace, {
+      installmentId: 'inst-under',
+      amount: 200,
+      date: '2026-12-01',
+      account: bankKwd,
+      paymentId: 'inst-part-1',
+    });
+    expect(instPartial.nextWorkspace.installments[0].status).toBe('partial');
+    expect(computeAccountBalances(instPartial.nextWorkspace.money)['acc-kw']).toBe(4510);
+
+    const instClosed = applySalaryPlannerPayment(instPartial.nextWorkspace, {
+      sourceRecord: {
+        id: 'inst-under',
+        sourceInstallmentId: 'inst-under',
+        title: 'قسط جهاز',
+        amount: '300.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        plannerType: 'commitment',
+      },
+      month: '2026-11',
+      actualAmount: 0,
+      date: '2026-12-05',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: null,
+    });
+    expect(instClosed.nextWorkspace.installments[0].status).toBe('paid');
+    expect(instClosed.nextWorkspace.installments[0].payments).toHaveLength(1);
+    expect(computeAccountBalances(instClosed.nextWorkspace.money)['acc-kw']).toBe(4510);
+
+    // 3) Egypt partial (4000/10000) settled in full without extra ledger entry
+    const egyPart = applyEgyptItemPayment({
+      items: [{ id: 'egy-under', month: '2026-11', startMonth: '2026-11', title: 'علاج', recipient: 'الوالد', category: 'health', amountEgp: 10000, date: '2026-11-10', recurrence: 'once', status: 'planned' }],
+      itemId: 'egy-under',
+      month: '2026-11',
+      paid: true,
+      settledInFull: false,
+      actualAmountEgp: 4000,
+      paidDate: '2026-11-10',
+      account: bankEgp,
+    });
+    const egyClosed = applyEgyptItemPayment({
+      items: egyPart.nextItems,
+      itemId: 'egy-under',
+      month: '2026-11',
+      paid: true,
+      settledInFull: true,
+      actualAmountEgp: 0,
+      paidDate: '2026-11-12',
+      account: null,
+    });
+    const resolvedEgy = resolveEgyptItemForMonth(egyClosed.nextItems[0], '2026-11');
+    expect(resolvedEgy?.isPaid).toBe(true);
+    expect(resolvedEgy?.actualEgp).toBe(4000);
+    expect(resolvedEgy?.remainingEgp).toBe(0);
+    expect(egyClosed.nextItems[0].occurrences?.['2026-11']?.payments).toHaveLength(1);
+    expect(egyClosed.ledgerEntry).toBeUndefined();
+
+    // 4) Household partial (15/40) settled in full without extra payment
+    const hhUnderItems: HouseholdExpenseLike[] = [{ id: 'hh-under', month: '2026-11', title: 'طلبية', amount: 40, currency: 'KWD', status: 'planned' }];
+    const hhPart = applyHouseholdItemPayment({
+      items: hhUnderItems,
+      itemId: 'hh-under',
+      paid: true,
+      settledInFull: false,
+      amount: 15,
+      paidDate: '2026-11-10',
+      account: bankKwd,
+    });
+    const hhClosed = applyHouseholdItemPayment({
+      items: hhPart.nextItems,
+      itemId: 'hh-under',
+      paid: true,
+      settledInFull: true,
+      amount: 0,
+      paidDate: '2026-11-12',
+      account: null,
+    });
+    expect(hhClosed.nextItems[0].status).toBe('paid');
+    expect(hhClosed.nextItems[0].settledInFull).toBe(true);
+    expect(hhClosed.nextItems[0].payments).toHaveLength(1);
+    expect(hhClosed.ledgerEntry).toBeUndefined();
   });
 });

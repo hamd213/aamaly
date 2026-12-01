@@ -328,6 +328,11 @@ export type SalaryPaymentTarget = {
   currency: string;
   isEgyptTransfer: boolean;
   mode: 'income' | 'expense' | 'transfer';
+  settlementMode?: 'full' | 'partial';
+  alreadyPaid?: number;
+  plannedTotal?: number;
+  paymentSessionId?: string;
+  overpayConfirmed?: boolean;
   amount: string;
   date: string;
   fromAccountId: string;

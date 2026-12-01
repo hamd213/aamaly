@@ -119,6 +119,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   const currentMonthForRange = today().slice(0, 7);
   const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
   const [tableEndMonth, setTableEndMonth] = useState(currentMonthForRange);
+  const [partialPromptTarget, setPartialPromptTarget] = useState<{
+    month: string;
+    candidates: RecordItem[];
+    targetType: 'income' | 'commitment';
+    title: string;
+    currency: string;
+    plannedTotal: number;
+    alreadyPaid: number;
+    remaining: number;
+  } | null>(null);
 
   if (salarySubview === 'end-service') {
     return (
@@ -189,7 +199,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     startDate: row.startDate || row.date,
     dueDay: row.dueDay || Number((row.date || '').slice(-2)) || 1,
     priority: row.priority || 'essential',
-    status: row.status === 'paid' ? 'paid' : 'expected',
+    status: row.status === 'paid' ? 'paid' : row.status === 'partial' ? 'partial' : 'expected',
   }));
   const salaryItemsRaw = [
     ...new Map(
@@ -789,70 +799,128 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     return parseFlexibleNumber(row.amount || 0);
   };
 
-  const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
-    const eligible = candidates.filter(item =>
-      targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
-    );
-    if (!eligible.length) return;
-    const doneStatus = targetType === 'income' ? 'received' : 'paid';
-    const markDone = !eligible.every(item => item.status === doneStatus);
-
-    if (!markDone) {
-      setAll(prev => {
-        let working: WorkspacePaymentSlice = {
-          money: (prev.money ?? []) as unknown as FinanceRecord[],
-          commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
-          installments: (prev.installments ?? []) as unknown as FinanceRecord[],
-          salary: (prev.salary ?? []) as unknown as FinanceRecord[],
-          wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
-        };
-        const allRemovedIds = new Set<string>();
-        for (const item of eligible) {
-          const res = reverseSalaryPlannerPayment(working, {
-            sourceRecord: item as unknown as FinanceRecord,
-            month,
-            salaryDay,
-          });
-          working = res.nextWorkspace;
-          res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
-          // Also clean any legacy dp:/charge: occurrence keys on schedule head
-          const occKey = occurrenceKeyForItem(item, month);
-          if (occKey !== month) {
-            const sid = sourceIdForItem(item);
-            working = {
-              ...working,
-              installments: working.installments.map(row => {
-                if (row.id !== sid && row.scheduleId !== sid) return row;
-                const nextOcc = { ...(row.occurrences ?? {}) };
-                delete nextOcc[occKey];
-                delete nextOcc[month];
-                return { ...row, occurrences: nextOcc };
-              }),
-            };
-          }
+  const revertCandidatesForMonth = (targetMonth: string, itemsToRevert: RecordItem[]) => {
+    setAll(prev => {
+      let working: WorkspacePaymentSlice = {
+        money: (prev.money ?? []) as unknown as FinanceRecord[],
+        commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
+        installments: (prev.installments ?? []) as unknown as FinanceRecord[],
+        salary: (prev.salary ?? []) as unknown as FinanceRecord[],
+        wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
+      };
+      const allRemovedIds = new Set<string>();
+      for (const item of itemsToRevert) {
+        const res = reverseSalaryPlannerPayment(working, {
+          sourceRecord: item as unknown as FinanceRecord,
+          month: targetMonth,
+          salaryDay,
+        });
+        working = res.nextWorkspace;
+        res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+        const occKey = occurrenceKeyForItem(item, targetMonth);
+        if (occKey !== targetMonth) {
+          const sid = sourceIdForItem(item);
+          working = {
+            ...working,
+            installments: working.installments.map(row => {
+              if (row.id !== sid && row.scheduleId !== sid) return row;
+              const nextOcc = { ...(row.occurrences ?? {}) };
+              delete nextOcc[occKey];
+              delete nextOcc[targetMonth];
+              return { ...row, occurrences: nextOcc };
+            }),
+          };
         }
-        if (allRemovedIds.size) recordDeletedIds([...allRemovedIds]);
-        return {
-          ...prev,
-          salary: working.salary as unknown as RecordItem[],
-          commitments: working.commitments as unknown as RecordItem[],
-          installments: working.installments as unknown as RecordItem[],
-          wealth: working.wealth as unknown as RecordItem[],
-          money: working.money as unknown as RecordItem[],
-        };
-      });
-      setNotice(
-        text(
-          c(
-            'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة وتحديث كافة الجداول.',
-            'Status reverted, linked bank entry removed, and all tables synced.'
-          )
-        )
-      );
-      return;
-    }
+      }
+      if (allRemovedIds.size) recordDeletedIds([...allRemovedIds]);
+      return {
+        ...prev,
+        salary: working.salary as unknown as RecordItem[],
+        commitments: working.commitments as unknown as RecordItem[],
+        installments: working.installments as unknown as RecordItem[],
+        wealth: working.wealth as unknown as RecordItem[],
+        money: working.money as unknown as RecordItem[],
+      };
+    });
+  };
 
-    // Opening payment confirmation modal ("مدفوع منين؟") — with automatic Egypt bank transfer mode for Egypt rows
+  const settleSalaryRemainingInFull = (targetMonth: string, itemsToSettle: RecordItem[]) => {
+    setAll(prev => {
+      let working: WorkspacePaymentSlice = {
+        money: (prev.money ?? []) as unknown as FinanceRecord[],
+        commitments: (prev.commitments ?? []) as unknown as FinanceRecord[],
+        installments: (prev.installments ?? []) as unknown as FinanceRecord[],
+        salary: (prev.salary ?? []) as unknown as FinanceRecord[],
+        wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
+      };
+      for (const item of itemsToSettle) {
+        const isInc = item.plannerType === 'income';
+        const occKey = occurrenceKeyForItem(item, targetMonth);
+        const existingPaid =
+          item.status === 'paid' || item.status === 'received' || item.status === 'partial'
+            ? parseFlexibleNumber(item.actualAmount || 0)
+            : parseFlexibleNumber(item.occurrences?.[targetMonth]?.actualAmount || 0);
+        if (occKey !== targetMonth) {
+          const sid = sourceIdForItem(item);
+          working = {
+            ...working,
+            installments: working.installments.map(row => {
+              if (row.id !== sid && row.scheduleId !== sid) return row;
+              const prevOcc = row.occurrences?.[occKey];
+              return {
+                ...row,
+                occurrences: {
+                  ...(row.occurrences ?? {}),
+                  [occKey]: {
+                    ...(prevOcc ?? {}),
+                    status: isInc ? 'received' : 'paid',
+                    actualAmount: prevOcc?.actualAmount || toStorageAmount(item, existingPaid),
+                    paidDate: prevOcc?.paidDate || item.paidDate || today(),
+                  },
+                },
+              };
+            }),
+          };
+          continue;
+        }
+        const res = applySalaryPlannerPayment(working, {
+          sourceRecord: item as unknown as FinanceRecord,
+          month: targetMonth,
+          actualAmount: 0,
+          date: item.paidDate || today(),
+          isPartial: false,
+          settledInFull: true,
+          fromAccount: null,
+          salaryDay,
+          rtl,
+        });
+        working = res.nextWorkspace;
+      }
+      return {
+        ...prev,
+        salary: working.salary as unknown as RecordItem[],
+        commitments: working.commitments as unknown as RecordItem[],
+        installments: working.installments as unknown as RecordItem[],
+        wealth: working.wealth as unknown as RecordItem[],
+        money: working.money as unknown as RecordItem[],
+      };
+    });
+    setNotice(
+      text(
+        c(
+          'تم اعتماد المبلغ المدفوع بالكامل وإغلاق المتبقي دون تغيير في رصيد الحساب.',
+          'Paid amount settled in full and remaining balance closed without changing account balances.'
+        )
+      )
+    );
+  };
+
+  const openSalaryPaymentModal = (
+    month: string,
+    eligible: RecordItem[],
+    targetType: 'income' | 'commitment',
+    overrideAsClean = false
+  ) => {
     let linkedEgyptIds: string[] = [];
     try {
       const rawEgypt = localStorage.getItem('aamaly-egypt-transfer-v1');
@@ -864,12 +932,19 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       linkedEgyptIds = [];
     }
     const isEgyptTransfer = targetType === 'commitment' && isSalaryEgyptTransferRow(eligible, linkedEgyptIds);
-    const totalPlanned = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
-    const alreadyPaid = sumMoneyValues(eligible.map(item => {
-      const occurrencePaid = item.occurrences?.[month]?.actualAmount;
-      return occurrencePaid || (item.status === 'partial' ? item.actualAmount : 0) || 0;
-    }));
-    const remainingPlanned = Math.max(0, totalPlanned - alreadyPaid);
+    const totalPlanned = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
+    const alreadyPaid = overrideAsClean
+      ? 0
+      : sumMoneyValues(
+          eligible.map(item => {
+            if (item.status === 'paid' || item.status === 'received' || item.status === 'partial') {
+              const resolvedActual = parseFlexibleNumber(item.actualAmount || 0);
+              if (resolvedActual > 0) return resolvedActual;
+            }
+            return parseFlexibleNumber(item.occurrences?.[month]?.actualAmount || 0);
+          })
+        );
+    const remainingPlanned = Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid]));
     const rowCurrency = eligible[0]?.currency || 'KWD';
     const defaultFromAccount = pickDefaultBankAccount(bankAccountOptions, {
       preferredAccountId: eligible[0]?.accountId,
@@ -896,6 +971,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             : ''
         : '';
 
+    setNotice('');
     setSalaryPaymentTarget({
       month,
       candidates: eligible,
@@ -905,12 +981,66 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       currency: rowCurrency,
       isEgyptTransfer,
       mode: initialMode,
+      settlementMode: 'full',
+      alreadyPaid,
+      plannedTotal: totalPlanned,
       amount: remainingPlanned > 0 ? remainingPlanned.toFixed(rowCurrency === 'EGP' ? 0 : 3) : '0',
       date: today(),
       fromAccountId: defaultFromAccount?.id ?? '',
       toAccountId: defaultToAccount?.id ?? '',
       convertedAmount: autoConverted,
+      paymentSessionId: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      overpayConfirmed: false,
     });
+  };
+
+  const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
+    const eligible = candidates.filter(item =>
+      targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
+    );
+    if (!eligible.length) return;
+    const doneStatus = targetType === 'income' ? 'received' : 'paid';
+    const markDone = !eligible.every(item => item.status === doneStatus);
+
+    if (!markDone) {
+      revertCandidatesForMonth(month, eligible);
+      setNotice(
+        text(
+          c(
+            'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة وتحديث كافة الجداول.',
+            'Status reverted, linked bank entry removed, and all tables synced.'
+          )
+        )
+      );
+      return;
+    }
+
+    const totalPlanned = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
+    const alreadyPaid = sumMoneyValues(
+      eligible.map(item => {
+        if (item.status === 'paid' || item.status === 'received' || item.status === 'partial') {
+          const resolvedActual = parseFlexibleNumber(item.actualAmount || 0);
+          if (resolvedActual > 0) return resolvedActual;
+        }
+        return parseFlexibleNumber(item.occurrences?.[month]?.actualAmount || 0);
+      })
+    );
+    const isPartiallyPaid = alreadyPaid > 0.0005 || eligible.some(item => item.status === 'partial');
+    if (isPartiallyPaid) {
+      setPartialPromptTarget({
+        month,
+        candidates: eligible,
+        targetType,
+        title: eligible[0]?.title || text(c('بند الراتب', 'Salary item')),
+        currency: eligible[0]?.currency || 'KWD',
+        plannedTotal: totalPlanned,
+        alreadyPaid,
+        remaining: Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid])),
+      });
+      return;
+    }
+
+    openSalaryPaymentModal(month, eligible, targetType, false);
   };
 
   const confirmSalaryPayment = (event: FormEvent) => {
@@ -976,24 +1106,46 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       return;
     }
 
-    const enteredCur = (fromAccount?.currency || salaryPaymentTarget.currency || 'KWD').toUpperCase();
-    const plannedForValidation = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
-    const paidForValidation = sumMoneyValues(eligible.map(item => {
-      const occurrencePaid = item.occurrences?.[month]?.actualAmount;
-      return occurrencePaid || (item.status === 'partial' ? item.actualAmount : 0) || 0;
-    }));
-    const remainingForValidation = Math.max(0, plannedForValidation - paidForValidation);
-    if (enteredCur === String(eligible[0]?.currency || enteredCur).toUpperCase() && parsedAmount > remainingForValidation + 0.0005) {
-      setNotice(text(c(`المبلغ أكبر من المتبقي (${remainingForValidation.toFixed(3)} ${enteredCur}).`, `Amount exceeds the remaining balance (${remainingForValidation.toFixed(3)} ${enteredCur}).`)));
-      return;
-    }
+    const itemCur = (salaryPaymentTarget.currency || 'KWD').toUpperCase();
+    const enteredCur = (fromAccount?.currency || itemCur).toUpperCase();
+    const plannedForValidation = salaryPaymentTarget.plannedTotal ?? sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
+    const paidForValidation = salaryPaymentTarget.alreadyPaid ?? 0;
+    const remainingForValidation = Math.max(0, sumMoneyValues([plannedForValidation, -paidForValidation]));
+
     const amountInKwd =
       enteredCur === 'KWD'
         ? parsedAmount
         : enteredCur === 'EGP' && egpToKwd && egpToKwd > 0
           ? Number((parsedAmount * egpToKwd).toFixed(3))
-          : parsedAmount;
-    const totalPlanned = sumMoneyValues(eligible.map(item => effectiveRowAmount(item)));
+          : enteredCur === 'USD' && usdToKwd && usdToKwd > 0
+            ? Number((parsedAmount * usdToKwd).toFixed(3))
+            : parsedAmount;
+    const amtInItemCur =
+      enteredCur === itemCur
+        ? parsedAmount
+        : itemCur === 'KWD'
+          ? amountInKwd
+          : itemCur === 'EGP' && egpToKwd && egpToKwd > 0
+            ? Math.round(amountInKwd / egpToKwd)
+            : parsedAmount;
+    const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
+    const excessAmt = remainingForValidation > 0 ? sumMoneyValues([amtInItemCur, -remainingForValidation]) : 0;
+
+    if (excessAmt > eps && !salaryPaymentTarget.overpayConfirmed) {
+      setNotice(
+        text(
+          c(
+            'المبلغ المدخل أكبر من المستحق — فعّل خيار اعتماد الزيادة للمتابعة.',
+            'Entered amount exceeds due balance — check the approval box to proceed.'
+          )
+        )
+      );
+      return;
+    }
+
+    const isFullOrOverpay = excessAmt > -eps;
+    const isPartialMode = isFullOrOverpay ? false : salaryPaymentTarget.settlementMode === 'partial';
+    const totalPlannedWeights = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
     const useSingleTransferEntry = mode === 'transfer' && Boolean(fromAccount && toAccount);
 
     setAll(prev => {
@@ -1014,7 +1166,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       const allRemovedIds = new Set<string>();
 
       eligible.forEach((item, idx) => {
-        const itemPlanned = effectiveRowAmount(item);
+        const itemPlanned = parseFlexibleNumber(item.amount || 0);
         const allocatedKwd =
           eligible.length === 1
             ? amountInKwd
@@ -1026,27 +1178,35 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                       .slice(0, -1)
                       .reduce(
                         (s, other) =>
-                          s + (totalPlanned > 0 ? Number(((effectiveRowAmount(other) / totalPlanned) * amountInKwd).toFixed(3)) : 0),
+                          s + (totalPlannedWeights > 0 ? Number(((parseFlexibleNumber(other.amount || 0) / totalPlannedWeights) * amountInKwd).toFixed(3)) : 0),
                         0
                       )
                 )
-              : totalPlanned > 0
-                ? Number(((itemPlanned / totalPlanned) * amountInKwd).toFixed(3))
+              : totalPlannedWeights > 0
+                ? Number(((itemPlanned / totalPlannedWeights) * amountInKwd).toFixed(3))
                 : 0;
         const allocatedInEnteredCur =
           eligible.length === 1
             ? parsedAmount
-            : totalPlanned > 0
-              ? Number(((itemPlanned / totalPlanned) * parsedAmount).toFixed(enteredCur === 'EGP' ? 0 : 3))
+            : totalPlannedWeights > 0
+              ? Number(((itemPlanned / totalPlannedWeights) * parsedAmount).toFixed(enteredCur === 'EGP' ? 0 : 3))
               : 0;
         const instCurAmount = parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
         const attachBankToThisItem = !useSingleTransferEntry || idx === 0;
+        const sessionPaymentId = salaryPaymentTarget.paymentSessionId
+          ? eligible.length > 1
+            ? `${salaryPaymentTarget.paymentSessionId}-${idx}`
+            : salaryPaymentTarget.paymentSessionId
+          : undefined;
         const res = applySalaryPlannerPayment(working, {
           sourceRecord: item as unknown as FinanceRecord,
           month,
           actualAmount: useSingleTransferEntry && idx === 0 ? parsedAmount : allocatedInEnteredCur,
           installmentCurrencyAmount: instCurAmount > 0 ? instCurAmount : allocatedInEnteredCur,
           date,
+          paymentId: sessionPaymentId,
+          isPartial: isPartialMode,
+          settledInFull: !isPartialMode,
           fromAccount: attachBankToThisItem ? (fromAccount ?? null) : null,
           toAccount: attachBankToThisItem && mode === 'transfer' ? (toAccount ?? null) : null,
           convertedAmount: attachBankToThisItem && isCrossCurrencyTransfer ? parsedConverted : null,
@@ -1499,8 +1659,29 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         .map(account => availableBalances[account.id] ?? 0)
     );
   };
+  const postedDeltaForPlanningMonth = (cur: string) =>
+    (all.money ?? [])
+      .filter(move => {
+        if (move.isDemo || move.status === 'pending' || move.currency !== cur) return false;
+        const salaryMonth = move.sourceSalaryMonth || (move.date || '').slice(0, 7);
+        const paymentId = String((move as RecordItem & { sourceInstallmentPaymentId?: string }).sourceInstallmentPaymentId || '');
+        const installmentSalaryMonth = paymentId.startsWith('salary-inst-') ? paymentId.slice(-7) : '';
+        return (
+          (Boolean(move.sourceSalaryId) && salaryMonth === planningMonth) ||
+          (Boolean(move.sourceInstallmentId) && /^salary-inst-.+-\d{4}-\d{2}$/.test(paymentId) && installmentSalaryMonth === planningMonth)
+        );
+      })
+      .reduce((sum, move) => {
+        const amount = parseFlexibleNumber(move.amount || 0);
+        return sum + (move.kind === 'income' ? amount : move.kind === 'expense' ? -amount : 0);
+      }, 0);
+  const kpiOpeningBalanceForMonth = (cur: string) => {
+    const projected = projectionRows.find(row => row.currency === cur)?.months.find(m => m.month === planningMonth);
+    if (projected) return sumMoneyValues([projected.opening, postedDeltaForPlanningMonth(cur)]);
+    return openingBalanceForMonth(cur);
+  };
   const salaryKpisFor = (cur: string) =>
-    computeSalaryMonthKpis(openingBalanceForMonth(cur), monthItems as unknown as FinanceRecord[], cur);
+    computeSalaryMonthKpis(kpiOpeningBalanceForMonth(cur), monthItems as unknown as FinanceRecord[], cur);
   const cardIdsInMonthPlan = new Set(monthItems.map(item => item.sourceCardId).filter(Boolean));
   const unplannedLedgerExpenses: RecordItem[] = (all.money ?? [])
     .filter(
@@ -2242,11 +2423,21 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               ? matching.filter(candidate => candidate.plannerType === 'income')
                               : matching.filter(candidate => candidate.plannerType === 'commitment' && candidate.kind !== 'expense');
                           if (interactive.length > 0) {
-                            const isDone =
-                              line.kind === 'income-item'
-                                ? interactive.every(candidate => candidate.status === 'received')
-                                : interactive.every(candidate => candidate.status === 'paid');
+                            const doneStatus = line.kind === 'income-item' ? 'received' : 'paid';
+                            const isDone = interactive.every(candidate => candidate.status === doneStatus);
+                            const isPartial = !isDone && interactive.some(candidate => candidate.status === 'partial' || candidate.status === doneStatus);
+                            const plannedSum = sumMoneyValues(interactive.map(candidate => candidate.amount || 0));
+                            const paidSum = sumMoneyValues(
+                              interactive.map(candidate => {
+                                if (candidate.status === doneStatus) return effectiveRowAmount(candidate);
+                                if (candidate.status === 'partial') return parseFlexibleNumber(candidate.actualAmount || 0);
+                                return 0;
+                              })
+                            );
+                            const remainingSum = isDone ? 0 : Math.max(0, sumMoneyValues([plannedSum, -paidSum]));
                             const isIncome = line.kind === 'income-item';
+                            const cellNumeric = (isDone || isPartial) && paidSum > 0.0005 ? paidSum : value;
+                            const cellDisplayVal = cellNumeric === null ? '—' : plannerAmount(isExpenseLine ? -Math.abs(cellNumeric) : cellNumeric, line.currency);
                             return (
                               <td
                                 key={projectionMonths[index]}
@@ -2261,7 +2452,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                                   <button
                                     type="button"
-                                    className={'sp-cell-tap-btn' + (isDone ? ' is-paid' : '')}
+                                    className={'sp-cell-tap-btn' + (isDone ? ' is-paid' : isPartial ? ' is-partial' : '')}
                                     aria-pressed={isDone}
                                     aria-label={text(
                                       isDone
@@ -2277,16 +2468,18 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                         ? isIncome
                                           ? c('تم الاستلام — اضغط لإلغاء التحديد', 'Received — tap to undo')
                                           : c('مدفوع فعلياً — اضغط لإلغاء التحديد', 'Paid — tap to undo')
-                                        : isIncome
-                                          ? c('اضغط لتحديده كمستلم فعلياً', 'Tap to mark as received')
-                                          : c('اضغط لتحديده كمدفوع فعلياً', 'Tap to mark as paid')
+                                        : isPartial
+                                          ? c('مدفوع جزئياً — اضغط لدفع الباقي أو البدء من جديد', 'Partially paid — tap to pay remaining or reset')
+                                          : isIncome
+                                            ? c('اضغط لتحديده كمستلم فعلياً', 'Tap to mark as received')
+                                            : c('اضغط لتحديده كمدفوع فعلياً', 'Tap to mark as paid')
                                     )}
                                     onClick={event => {
                                       event.stopPropagation();
                                       toggleProjectionStatus(projectionMonths[index], matching, isIncome ? 'income' : 'commitment');
                                     }}
                                   >
-                                    <span className="sp-cell-val">{formattedVal}</span>
+                                    <span className="sp-cell-val">{cellDisplayVal}</span>
                                     {matching.some(candidate => candidate.originalCurrency === 'USD') && (
                                       <span className="sp-fx-caption">
                                         {currencyFormat(
@@ -2306,8 +2499,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     <span className="sp-cell-state">
                                       {isDone
                                         ? text(isIncome ? c('مستلم ✓', 'Received ✓') : c('مدفوع ✓', 'Paid ✓'))
-                                        : text(c('متوقع', 'Planned'))}
+                                        : isPartial
+                                          ? text(isIncome ? c('مستلم', 'Received') : c('مدفوع', 'Paid'))
+                                          : text(c('متوقع', 'Planned'))}
                                     </span>
+                                    {isPartial && remainingSum > 0.0005 && (
+                                      <span className="sp-cell-rem">
+                                        {text(c('متبقي ', 'Remaining '))}
+                                        {money(remainingSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
+                                      </span>
+                                    )}
                                   </button>
                                   {isIncome &&
                                     matching.some(
@@ -2561,11 +2762,18 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                       : text(c('من مصاريف البيت', 'From household module'))}
                                   </span>
                                 </div>
-                              ) : !row.isUnplanned ? (
+                              ) : !row.isUnplanned ? (() => {
+                                const doneStat = row.plannerType === 'income' ? 'received' : 'paid';
+                                const isFullyDone = matchingMonthItems.length > 0
+                                  ? matchingMonthItems.every(candidate => candidate.status === doneStat)
+                                  : row.isPosted && row.variance <= 0.0005;
+                                const isPartialRow = !isFullyDone && (row.actualAmount > 0 || matchingMonthItems.some(candidate => candidate.status === 'partial'));
+                                const remainingRowAmt = isFullyDone ? 0 : Math.max(0, sumMoneyValues([row.plannedAmount, -row.actualAmount]));
+                                return (
                                 <button
                                   type="button"
-                                  className={'sp-cell-tap-btn sp-cell-tap-compact' + (row.isPosted ? ' is-paid' : '')}
-                                  aria-pressed={row.isPosted}
+                                  className={'sp-cell-tap-btn sp-cell-tap-compact' + (isFullyDone ? ' is-paid' : isPartialRow ? ' is-partial' : '')}
+                                  aria-pressed={isFullyDone}
                                   onClick={event => {
                                     event.stopPropagation();
                                     toggleProjectionStatus(planningMonth, matchingMonthItems, row.plannerType);
@@ -2577,12 +2785,21 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                       : '0'}
                                   </span>
                                   <span className="sp-cell-state">
-                                    {row.isPosted
+                                    {isFullyDone
                                       ? text(row.plannerType === 'income' ? c('مستلم ✓', 'Received ✓') : c('مدفوع ✓', 'Paid ✓'))
-                                      : text(c('متوقع', 'Planned'))}
+                                      : isPartialRow
+                                        ? text(row.plannerType === 'income' ? c('مستلم', 'Received') : c('مدفوع', 'Paid'))
+                                        : text(c('متوقع', 'Planned'))}
                                   </span>
+                                  {isPartialRow && remainingRowAmt > 0.0005 && (
+                                    <span className="sp-cell-rem">
+                                      {text(c('متبقي ', 'Remaining '))}
+                                      {money(remainingRowAmt, row.currency)} {row.currency === 'KWD' ? text(c('د.ك', 'KWD')) : row.currency}
+                                    </span>
+                                  )}
                                 </button>
-                              ) : (
+                                );
+                              })() : (
                                 <span>
                                   {row.actualAmount > 0
                                     ? plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)
@@ -3231,7 +3448,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   >
                     {bankAccountOptions.map(acc => (
                       <option key={acc.id} value={acc.id}>
-                        {acc.title} · {acc.currency}
+                        {acc.title} · {acc.currency} ({acc.kind === 'cash' ? text(c('كاش', 'Cash')) : text(c('بنك', 'Bank'))})
                         {acc.country === 'EG' ? (rtl ? ' (مصر)' : ' (Egypt)') : acc.country === 'KW' ? (rtl ? ' (الكويت)' : ' (Kuwait)') : ''}
                       </option>
                     ))}
@@ -3241,148 +3458,449 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   </select>
                 </label>
 
-                {isTransfer && salaryPaymentTarget.fromAccountId && (
-                  <label>
-                    {text(c('إلى حساب (بنك في مصر)', 'To account (Egypt bank)'))}
-                    <select
-                      required
-                      value={salaryPaymentTarget.toAccountId}
-                      onChange={e => {
-                        const nextToId = e.target.value;
-                        const nextTo = bankAccountOptions.find(acc => acc.id === nextToId);
-                        setSalaryPaymentTarget({
-                          ...salaryPaymentTarget,
-                          toAccountId: nextToId,
-                          convertedAmount: computeAutoConverted(salaryPaymentTarget.amount, fromAcc, nextTo),
-                        });
-                      }}
-                    >
-                      <option value="">{text(c('اختر البنك المحوَّل إليه (في مصر)', 'Select destination bank (Egypt)'))}</option>
-                      {destinationOptions.map(acc => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.title} · {acc.currency}
-                          {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                {(() => {
+                  const itemCur = (salaryPaymentTarget.currency || 'KWD').toUpperCase();
+                  const fromCurUpper = (fromAcc?.currency || itemCur).toUpperCase();
+                  const remBefore = Math.max(0, sumMoneyValues([salaryPaymentTarget.plannedTotal ?? 0, -(salaryPaymentTarget.alreadyPaid ?? 0)]));
+                  const toItemCur = (num: number): number => {
+                    if (!Number.isFinite(num) || num <= 0) return 0;
+                    if (fromCurUpper === itemCur) return num;
+                    if (itemCur === 'KWD') {
+                      if (fromCurUpper === 'EGP' && egpToKwd && egpToKwd > 0) return Number((num * egpToKwd).toFixed(3));
+                      if (fromCurUpper === 'USD' && usdToKwd && usdToKwd > 0) return Number((num * usdToKwd).toFixed(3));
+                    }
+                    if (itemCur === 'EGP' && fromCurUpper === 'KWD' && egpToKwd && egpToKwd > 0) {
+                      return Math.round(num / egpToKwd);
+                    }
+                    return num;
+                  };
+                  const numEntered = parseFlexibleNumber(salaryPaymentTarget.amount || 0);
+                  const enteredInItemCur = toItemCur(numEntered);
+                  const eps = itemCur === 'EGP' ? 0.5 : 0.0005;
+                  const excessInItemCur = remBefore > 0 ? sumMoneyValues([enteredInItemCur, -remBefore]) : 0;
+                  const isOverpay = excessInItemCur > eps;
+                  const underpayAmt = remBefore > 0 ? sumMoneyValues([remBefore, -enteredInItemCur]) : 0;
+                  const isUnderpay = !isOverpay && numEntered > 0 && underpayAmt > eps;
+                  const paidBefore = salaryPaymentTarget.alreadyPaid ?? 0;
+                  const afterRemaining =
+                    (salaryPaymentTarget.settlementMode ?? 'full') === 'full' || isOverpay
+                      ? 0
+                      : Math.max(0, sumMoneyValues([remBefore, -enteredInItemCur]));
+                  const curLabel = itemCur === 'KWD' ? text(c('د.ك', 'KWD')) : itemCur;
 
-                {isTransfer && salaryPaymentTarget.fromAccountId && destinationOptions.length === 0 && (
-                  <p className="aw-notice" role="status">
-                    {text(
-                      c(
-                        'لا يوجد حساب بنكي آخر في مصر للتحويل إليه بعد. أضف حساب البنك المصري من قسم الحسابات، أو غيّر نوع الحركة أعلاه إلى «مصروف مباشر».',
-                        'No second bank account in Egypt found yet. Add your Egypt bank in Accounts, or switch the type above to Direct expense.'
-                      )
-                    )}
-                  </p>
-                )}
+                  return (
+                    <>
+                      {!isUnderpay && (
+                        <div className="tr-settlement-field">
+                          <span className="tr-settlement-label">{text(c('حالة السداد', 'Payment status'))}</span>
+                          <div className="tr-settlement-toggle" role="radiogroup" aria-label={text(c('حالة السداد', 'Payment status'))}>
+                            <button
+                              type="button"
+                              className={'tr-settlement-btn' + ((salaryPaymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                              onClick={() => {
+                                const nextAmt = remBefore > 0 ? remBefore.toFixed(itemCur === 'EGP' ? 0 : 3) : salaryPaymentTarget.amount;
+                                setNotice('');
+                                setSalaryPaymentTarget({
+                                  ...salaryPaymentTarget,
+                                  settlementMode: 'full',
+                                  amount: nextAmt,
+                                  overpayConfirmed: false,
+                                  convertedAmount: isTransfer ? computeAutoConverted(nextAmt, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount : '',
+                                });
+                              }}
+                            >
+                              {text(isIncome ? c('مستلم كليًا', 'Received in full') : c('مدفوع كليًا', 'Paid in full'))}
+                            </button>
+                            <button
+                              type="button"
+                              className={'tr-settlement-btn is-partial' + (salaryPaymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                              onClick={() => setSalaryPaymentTarget({ ...salaryPaymentTarget, settlementMode: 'partial' })}
+                            >
+                              {text(c('مدفوع جزئيًا', 'Partial payment'))}
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                <div className="aw-form-grid">
-                  <label>
-                    {text(
-                      c(
-                        `المبلغ الفعلي (${fromAcc?.currency || salaryPaymentTarget.currency})`,
-                        `Actual amount (${fromAcc?.currency || salaryPaymentTarget.currency})`
-                      )
-                    )}
-                    <input
-                      required
-                      type="text"
-                      inputMode="decimal"
-                      value={salaryPaymentTarget.amount}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setSalaryPaymentTarget({
-                          ...salaryPaymentTarget,
-                          amount: val,
-                          convertedAmount: isTransfer
-                            ? computeAutoConverted(val, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount
-                            : '',
-                        });
-                      }}
-                    />
-                  </label>
-                  <label>
-                    {text(c('التاريخ الفعلي', 'Actual date'))}
-                    <input
-                      required
-                      type="date"
-                      value={salaryPaymentTarget.date}
-                      onChange={e => setSalaryPaymentTarget({ ...salaryPaymentTarget, date: e.target.value })}
-                    />
-                  </label>
-                </div>
+                      {isTransfer && salaryPaymentTarget.fromAccountId && (
+                        <label>
+                          {text(c('إلى حساب (بنك في مصر)', 'To account (Egypt bank)'))}
+                          <select
+                            required
+                            value={salaryPaymentTarget.toAccountId}
+                            onChange={e => {
+                              const nextToId = e.target.value;
+                              const nextTo = bankAccountOptions.find(acc => acc.id === nextToId);
+                              setSalaryPaymentTarget({
+                                ...salaryPaymentTarget,
+                                toAccountId: nextToId,
+                                convertedAmount: computeAutoConverted(salaryPaymentTarget.amount, fromAcc, nextTo),
+                              });
+                            }}
+                          >
+                            <option value="">{text(c('اختر البنك المحوَّل إليه (في مصر)', 'Select destination bank (Egypt)'))}</option>
+                            {destinationOptions.map(acc => (
+                              <option key={acc.id} value={acc.id}>
+                                {acc.title} · {acc.currency} ({acc.kind === 'cash' ? text(c('كاش', 'Cash')) : text(c('بنك', 'Bank'))})
+                                {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
 
-                {needsConverted && toAcc && (
-                  <label>
-                    {text(
-                      c(
-                        `المبلغ الواصل إلى «${toAcc.title}» بعملة (${toAcc.currency})`,
-                        `Amount credited to "${toAcc.title}" in (${toAcc.currency})`
-                      )
-                    )}
-                    <input
-                      required
-                      type="text"
-                      inputMode="decimal"
-                      value={salaryPaymentTarget.convertedAmount}
-                      onChange={e => setSalaryPaymentTarget({ ...salaryPaymentTarget, convertedAmount: e.target.value })}
-                      placeholder={toAcc.currency === 'EGP' ? '0' : '0.000'}
-                    />
-                  </label>
-                )}
-
-                <p className="aw-footnote">
-                  {!fromAcc
-                    ? text(
-                        c(
-                          'لم تختر حساباً؛ سيتم تحديث حالة جدول الرواتب فقط دون تسجيل حركة بنكية.',
-                          'No account selected; only the salary table status will be updated without a bank transaction.'
-                        )
-                      )
-                    : isTransfer && toAcc
-                      ? text(
-                          c(
-                            `سيتم تثبيت حركة تحويل بنكي من «${fromAcc.title}» إلى «${toAcc.title}» أولاً، ثم عند الضغط على «مدفوع» داخل جدول مصر سيتم خصم المدفوعات من بنك مصر.`,
-                            `A bank transfer from "${fromAcc.title}" to "${toAcc.title}" will be posted first; then marking items Paid inside the Egypt table will deduct payments from the Egypt bank.`
-                          )
-                        )
-                      : isIncome
-                        ? text(
+                      {isTransfer && salaryPaymentTarget.fromAccountId && destinationOptions.length === 0 && (
+                        <p className="aw-notice" role="status">
+                          {text(
                             c(
-                              `سيتم تثبيت حركة إيراد وإضافة المبلغ تلقائياً إلى رصيد «${fromAcc.title}».`,
-                              `An income transaction will be posted and added to "${fromAcc.title}" automatically.`
-                            )
-                          )
-                        : text(
-                            c(
-                              `سيتم تثبيت حركة مصروف وخصم المبلغ تلقائياً من رصيد «${fromAcc.title}».`,
-                              `An expense transaction will be posted and deducted from "${fromAcc.title}" automatically.`
+                              'لا يوجد حساب بنكي آخر في مصر للتحويل إليه بعد. أضف حساب البنك المصري من قسم الحسابات، أو غيّر نوع الحركة أعلاه إلى «مصروف مباشر».',
+                              'No second bank account in Egypt found yet. Add your Egypt bank in Accounts, or switch the type above to Direct expense.'
                             )
                           )}
-                </p>
+                        </p>
+                      )}
 
-                {notice && (
-                  <p className="aw-notice" role="alert">
-                    {notice}
-                  </p>
-                )}
-                <footer>
-                  <button type="button" className="aw-secondary" onClick={() => setSalaryPaymentTarget(null)}>
+                      <div className="aw-form-grid">
+                        <label>
+                          {text(
+                            c(
+                              `المبلغ الفعلي (${fromAcc?.currency || salaryPaymentTarget.currency})`,
+                              `Actual amount (${fromAcc?.currency || salaryPaymentTarget.currency})`
+                            )
+                          )}
+                          <input
+                            required
+                            type="text"
+                            inputMode="decimal"
+                            value={salaryPaymentTarget.amount}
+                            onChange={e => {
+                              const val = e.target.value;
+                              const numVal = parseFlexibleNumber(val);
+                              const itemVal = toItemCur(numVal);
+                              const nextMode: 'full' | 'partial' =
+                                numVal > 0 && remBefore > 0 && itemVal + eps < remBefore
+                                  ? 'partial'
+                                  : numVal > 0 && (remBefore <= 0 || itemVal + eps >= remBefore)
+                                    ? 'full'
+                                    : salaryPaymentTarget.settlementMode ?? 'full';
+                              setNotice('');
+                              setSalaryPaymentTarget({
+                                ...salaryPaymentTarget,
+                                amount: val,
+                                settlementMode: nextMode,
+                                overpayConfirmed: false,
+                                convertedAmount: isTransfer
+                                  ? computeAutoConverted(val, fromAcc, toAcc) || salaryPaymentTarget.convertedAmount
+                                  : '',
+                              });
+                            }}
+                          />
+                        </label>
+                        <label>
+                          {text(c('التاريخ الفعلي', 'Actual date'))}
+                          <input
+                            required
+                            type="date"
+                            value={salaryPaymentTarget.date}
+                            onChange={e => setSalaryPaymentTarget({ ...salaryPaymentTarget, date: e.target.value })}
+                          />
+                        </label>
+                      </div>
+
+                      {isUnderpay && (
+                        <div className="tr-underpay-box" role="group" aria-label={text(c('تحديد مصير الباقي', 'Handle remaining balance'))}>
+                          <p className="tr-underpay-title">
+                            {text(
+                              isIncome
+                                ? c(
+                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, itemCur)} ${curLabel}) — هل سيتم استلام الباقي لاحقاً؟`,
+                                    `Amount is less than expected (${money(underpayAmt, itemCur)} ${curLabel} short) — will you receive the remaining later?`
+                                  )
+                                : c(
+                                    `المبلغ أقل من المتوقع (الفرق ${money(underpayAmt, itemCur)} ${curLabel}) — هل هندفع الباقي لاحقاً؟`,
+                                    `Amount is less than expected (${money(underpayAmt, itemCur)} ${curLabel} short) — will you pay the remaining later?`
+                                  )
+                            )}
+                          </p>
+                          <div className="tr-underpay-actions">
+                            <button
+                              type="button"
+                              className={'tr-underpay-btn is-keep' + (salaryPaymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                              onClick={() => {
+                                setNotice('');
+                                setSalaryPaymentTarget({ ...salaryPaymentTarget, settlementMode: 'partial' });
+                              }}
+                            >
+                              {text(
+                                isIncome
+                                  ? c(`نعم، سيُستلم الباقي (متبقي ${money(underpayAmt, itemCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, itemCur)} ${curLabel} remaining`)
+                                  : c(`نعم، هندفع الباقي (متبقي ${money(underpayAmt, itemCur)} ${curLabel})`, `Yes, keep ${money(underpayAmt, itemCur)} ${curLabel} remaining`)
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className={'tr-underpay-btn is-close' + ((salaryPaymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                              onClick={() => {
+                                setNotice('');
+                                setSalaryPaymentTarget({
+                                  ...salaryPaymentTarget,
+                                  settlementMode: 'full',
+                                  overpayConfirmed: false,
+                                });
+                              }}
+                            >
+                              {text(
+                                isIncome
+                                  ? c('لا، خلاص اعتماد المستلم بالكامل (بدون متبقي)', 'No, settle received amount in full (no remaining)')
+                                  : c('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {(paidBefore > 0 || salaryPaymentTarget.settlementMode === 'partial' || isUnderpay) && (
+                        <div className="tr-settlement-preview">
+                          <span>
+                            {text(c('المدفوع سابقاً: ', 'Paid so far: '))}
+                            {money(paidBefore, itemCur)} {curLabel}
+                          </span>
+                          <span>
+                            {text(c('المتبقي بعد الدفعة: ', 'Remaining after payment: '))}
+                            {money(afterRemaining, itemCur)} {curLabel}
+                          </span>
+                        </div>
+                      )}
+
+                      {isOverpay && (
+                        <div className="tr-overpay-warning" role="alert">
+                          <p>
+                            {text(
+                              c(
+                                `تنبيه: المبلغ المدخل أكبر من المستحق بـ ${money(excessInItemCur, itemCur)} ${curLabel}. يمكنك اعتماده وسيتم خصمه بالكامل من الحساب وإغلاق البند.`,
+                                `Warning: Entered amount exceeds due balance by ${money(excessInItemCur, itemCur)} ${curLabel}. You can approve it to post the full amount and close the item.`
+                              )
+                            )}
+                          </p>
+                          <label className="tr-overpay-check">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(salaryPaymentTarget.overpayConfirmed)}
+                              onChange={e => {
+                                setNotice('');
+                                setSalaryPaymentTarget({ ...salaryPaymentTarget, overpayConfirmed: e.target.checked });
+                              }}
+                            />
+                            <span>
+                              {text(c('أعتمد تسجيل المبلغ الأكبر وتثبيت الحركة', 'I approve posting the higher amount'))}
+                            </span>
+                          </label>
+                        </div>
+                      )}
+
+                      {needsConverted && toAcc && (
+                        <label>
+                          {text(
+                            c(
+                              `المبلغ الواصل إلى «${toAcc.title}» بعملة (${toAcc.currency})`,
+                              `Amount credited to "${toAcc.title}" in (${toAcc.currency})`
+                            )
+                          )}
+                          <input
+                            required
+                            type="text"
+                            inputMode="decimal"
+                            value={salaryPaymentTarget.convertedAmount}
+                            onChange={e => setSalaryPaymentTarget({ ...salaryPaymentTarget, convertedAmount: e.target.value })}
+                            placeholder={toAcc.currency === 'EGP' ? '0' : '0.000'}
+                          />
+                        </label>
+                      )}
+
+                      <p className="aw-footnote">
+                        {!fromAcc
+                          ? text(
+                              c(
+                                'لم تختر حساباً؛ سيتم تحديث حالة جدول الرواتب فقط دون تسجيل حركة بنكية.',
+                                'No account selected; only the salary table status will be updated without a bank transaction.'
+                              )
+                            )
+                          : isTransfer && toAcc
+                            ? text(
+                                c(
+                                  `سيتم تثبيت حركة تحويل بنكي من «${fromAcc.title}» إلى «${toAcc.title}» أولاً، ثم عند الضغط على «مدفوع» داخل جدول مصر سيتم خصم المدفوعات من بنك مصر.`,
+                                  `A bank transfer from "${fromAcc.title}" to "${toAcc.title}" will be posted first; then marking items Paid inside the Egypt table will deduct payments from the Egypt bank.`
+                                )
+                              )
+                            : isIncome
+                              ? text(
+                                  c(
+                                    `سيتم تثبيت حركة إيراد وإضافة المبلغ تلقائياً إلى رصيد «${fromAcc.title}».`,
+                                    `An income transaction will be posted and added to "${fromAcc.title}" automatically.`
+                                  )
+                                )
+                              : text(
+                                  c(
+                                    `سيتم تثبيت حركة مصروف وخصم المبلغ تلقائياً من رصيد «${fromAcc.title}».`,
+                                    `An expense transaction will be posted and deducted from "${fromAcc.title}" automatically.`
+                                  )
+                                )}
+                      </p>
+
+                      {notice && (
+                        <p className="aw-notice" role="alert">
+                          {notice}
+                        </p>
+                      )}
+                      <footer>
+                        {(salaryPaymentTarget.alreadyPaid ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            className="aw-secondary"
+                            onClick={() => {
+                              revertCandidatesForMonth(salaryPaymentTarget.month, salaryPaymentTarget.candidates);
+                              setSalaryPaymentTarget(null);
+                              setNotice(text(c('تم التراجع عن الدفعات السابقة وحذف قيودها من البنك/الكاش.', 'Previous payments reverted and bank/cash entries removed.')));
+                            }}
+                          >
+                            {text(c('تراجع عن الدفعات السابقة', 'Undo prior payments'))}
+                          </button>
+                        )}
+                        <button type="button" className="aw-secondary" onClick={() => setSalaryPaymentTarget(null)}>
+                          {text(c('إلغاء', 'Cancel'))}
+                        </button>
+                        <button type="submit" className="aw-primary">
+                          <Check size={16} />
+                          {isOverpay
+                            ? text(c('اعتماد المبلغ الأكبر وتثبيت الحركة', 'Approve excess & post payment'))
+                            : isUnderpay && (salaryPaymentTarget.settlementMode ?? 'full') === 'full'
+                              ? text(isIncome ? c('اعتماد المستلم بالكامل وتثبيت الحركة', 'Settle received in full') : c('اعتماد المدفوع بالكامل وتثبيت الحركة', 'Settle paid in full'))
+                              : isTransfer
+                                ? text(c('تأكيد التحويل وتثبيت الحركة', 'Confirm & post transfer'))
+                                : isIncome
+                                  ? text(c('تأكيد الاستلام وتثبيت الحركة', 'Confirm & post receipt'))
+                                  : text(c('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment'))}
+                        </button>
+                      </footer>
+                    </>
+                  );
+                })()}
+              </form>
+            </div>
+          );
+        })()}
+
+      {partialPromptTarget &&
+        (() => {
+          const curLabel = partialPromptTarget.currency === 'KWD' ? text(c('د.ك', 'KWD')) : partialPromptTarget.currency;
+          const isInc = partialPromptTarget.targetType === 'income';
+          return (
+            <div
+              className="aw-backdrop"
+              role="presentation"
+              onMouseDown={e => {
+                if (e.target === e.currentTarget) setPartialPromptTarget(null);
+              }}
+            >
+              <div className="aw-modal" role="dialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+                <header>
+                  <div>
+                    <span className="aw-eyebrow">{text(c('سداد جزئي قائم', 'PARTIAL PAYMENT'))}</span>
+                    <h2>
+                      {text(isInc ? c('هل تريد استلام الباقي؟', 'Receive remaining balance?') : c('هل تريد دفع الباقي؟', 'Pay the remaining balance?'))}{' '}
+                      — {partialPromptTarget.title}
+                    </h2>
+                  </div>
+                  <button type="button" onClick={() => setPartialPromptTarget(null)} aria-label={text(c('إغلاق', 'Close'))}>
+                    <X size={20} />
+                  </button>
+                </header>
+                <div className="tr-partial-summary">
+                  <div>
+                    <span>{text(c('المبلغ الأساسي', 'Original amount'))}</span>
+                    <strong>
+                      {money(partialPromptTarget.plannedTotal, partialPromptTarget.currency)} {curLabel}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{text(isInc ? c('المستلم سابقاً', 'Received so far') : c('المدفوع سابقاً', 'Paid so far'))}</span>
+                    <strong>
+                      {money(partialPromptTarget.alreadyPaid, partialPromptTarget.currency)} {curLabel}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{text(c('متبقي', 'Remaining'))}</span>
+                    <strong className="is-warn">
+                      {money(partialPromptTarget.remaining, partialPromptTarget.currency)} {curLabel}
+                    </strong>
+                  </div>
+                </div>
+                <div className="tr-partial-actions">
+                  <button
+                    type="button"
+                    className="aw-primary"
+                    onClick={() => {
+                      const target = partialPromptTarget;
+                      setPartialPromptTarget(null);
+                      openSalaryPaymentModal(target.month, target.candidates, target.targetType, false);
+                    }}
+                  >
+                    <Check size={16} />
+                    <span>{text(isInc ? c('نعم، استلام الباقي', 'Yes, receive remaining') : c('نعم، دفع الباقي', 'Yes, pay remaining'))}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="aw-secondary"
+                    onClick={() => {
+                      const target = partialPromptTarget;
+                      setPartialPromptTarget(null);
+                      settleSalaryRemainingInFull(target.month, target.candidates);
+                    }}
+                  >
+                    <Check size={16} />
+                    <span>
+                      {text(
+                        isInc
+                          ? c('لا، خلاص اعتماد المستلم بالكامل (بدون متبقي)', 'No, settle received in full (close remaining)')
+                          : c('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')
+                      )}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="aw-secondary"
+                    onClick={() => {
+                      const target = partialPromptTarget;
+                      setPartialPromptTarget(null);
+                      revertCandidatesForMonth(target.month, target.candidates);
+                      const cleanCandidates = target.candidates.map(item => {
+                        const nextOcc = { ...(item.occurrences ?? {}) };
+                        delete nextOcc[target.month];
+                        return {
+                          ...item,
+                          status: target.targetType === 'income' ? 'expected' : 'due',
+                          actualAmount: '',
+                          paidDate: '',
+                          ledgerEntryId: undefined,
+                          occurrences: nextOcc,
+                        };
+                      });
+                      openSalaryPaymentModal(target.month, cleanCandidates, target.targetType, true);
+                    }}
+                  >
+                    <span>
+                      {text(
+                        isInc
+                          ? c('لا، جعله غير مستلم وإدخاله من الأول', 'No, reset as unreceived & enter from start')
+                          : c('لا، جعله غير مدفوع والدفع من الأول', 'No, reset as unpaid & pay from scratch')
+                      )}
+                    </span>
+                  </button>
+                  <button type="button" className="aw-secondary" onClick={() => setPartialPromptTarget(null)}>
                     {text(c('إلغاء', 'Cancel'))}
                   </button>
-                  <button type="submit" className="aw-primary">
-                    <Check size={16} />
-                    {isTransfer
-                      ? text(c('تأكيد التحويل وتثبيت الحركة', 'Confirm & post transfer'))
-                      : isIncome
-                        ? text(c('تأكيد الاستلام وتثبيت الحركة', 'Confirm & post receipt'))
-                        : text(c('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment'))}
-                  </button>
-                </footer>
-              </form>
+                </div>
+              </div>
             </div>
           );
         })()}

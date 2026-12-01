@@ -174,10 +174,21 @@ export function EgyptTransferTracker({
   const [paymentTarget, setPaymentTarget] = useState<{
     item: EgyptTransferItem;
     targetMonth: string;
+    settlementMode?: 'full' | 'partial';
     amountEgp: string;
     accountId: string;
     convertedDebitAmount: string;
     paidDate: string;
+    paymentSessionId?: string;
+    overpayConfirmed?: boolean;
+  } | null>(null);
+
+  const [partialPromptTarget, setPartialPromptTarget] = useState<{
+    item: EgyptTransferItem;
+    targetMonth: string;
+    plannedEgp: number;
+    paidBeforeEgp: number;
+    remainingEgp: number;
   } | null>(null);
 
   // Inline actual-amount edit state inside the Planned vs Actual table
@@ -646,6 +657,13 @@ export function EgyptTransferTracker({
         actualAmountEgp: actualEgpForMonth,
         paidDate: existingOccurrence?.paidDate || todayIso(),
       };
+    } else if (draftStatus === 'planned' && existingOccurrence?.status === 'partial' && existingOccurrence.payments?.length) {
+      const paidSoFar = existingOccurrence.payments.reduce((sum, p) => sum + Math.max(0, Number(p.amountEgp) || 0), 0);
+      nextOccurrences[occTargetMonth] = {
+        ...existingOccurrence,
+        status: paidSoFar + 0.5 >= amountEgp ? 'paid' : 'partial',
+        actualAmountEgp: paidSoFar,
+      };
     } else if (draftStatus === 'planned' || needsBankPosting) {
       delete nextOccurrences[occTargetMonth];
     }
@@ -725,10 +743,13 @@ export function EgyptTransferTracker({
       setPaymentTarget({
         item: record,
         targetMonth: occTargetMonth,
+        settlementMode: 'full',
         amountEgp: String(actualEgpForMonth),
         accountId: defaultAccount?.id ?? '',
         convertedDebitAmount: defaultDebit,
         paidDate: draftDate || todayIso(),
+        paymentSessionId: `egy-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        overpayConfirmed: false,
       });
       setNotice(t('تم حفظ البند. أكّد حساب الخصم لتسجيل السداد في البنك.', 'Item saved. Confirm the debit account to post the payment to the bank.'));
       return;
@@ -742,44 +763,66 @@ export function EgyptTransferTracker({
     );
   };
 
-  // Tap Paid <-> Planned for ANY specific month (prompts for Egypt bank account on Paid, reverses bank movement on Undo)
-  const toggleItemMonthStatus = (itemId: string, targetMonth: string) => {
-    const targetItem = store.items.find((item) => item.id === itemId);
-    if (!targetItem) return;
-    const resolved = resolveEgyptItemForMonth(targetItem, targetMonth);
-    const currentlyPaid = Boolean(resolved?.isPaid);
-
-    if (currentlyPaid) {
-      persistStore((prev) => ({
-        ...prev,
-        items: prev.items.map((item) => {
-          if (item.id !== itemId) return item;
-          const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
-          delete occurrences[targetMonth];
-          return {
-            ...item,
-            status: getItemRecurrence(item) === 'once' ? 'planned' : item.status,
-            occurrences,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-      if (onRemoveBankExpense) {
-        onRemoveBankExpense({
-          ledgerEntryId: resolved?.ledgerEntryId,
-          sourceEgyptItemId: targetItem.id,
-          sourceEgyptMonth: targetMonth,
-        });
-      }
-      setNotice(
-        t(
-          'تم إلغاء السداد وحذف حركة المدفوعات المرتبطة من البنك.',
-          'Payment reverted and linked bank payment entry removed.',
-        ),
-      );
-      return;
+  const revertEgyptItemMonth = (targetItem: EgyptTransferItem, targetMonth: string, ledgerEntryId?: string) => {
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== targetItem.id) return item;
+        const occurrences: Record<string, EgyptTransferOccurrence> = { ...(item.occurrences ?? {}) };
+        delete occurrences[targetMonth];
+        return {
+          ...item,
+          status: getItemRecurrence(item) === 'once' ? 'planned' : item.status,
+          occurrences,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+    if (onRemoveBankExpense) {
+      onRemoveBankExpense({
+        ledgerEntryId,
+        sourceEgyptItemId: targetItem.id,
+        sourceEgyptMonth: targetMonth,
+      });
     }
+  };
 
+  const settleEgyptRemainingInFull = (targetItem: EgyptTransferItem, targetMonth: string) => {
+    const resolved = resolveEgyptItemForMonth(targetItem, targetMonth);
+    const paidEgp = resolved?.actualEgp || 0;
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== targetItem.id) return item;
+        const previous = item.occurrences?.[targetMonth];
+        const occurrences: Record<string, EgyptTransferOccurrence> = {
+          ...(item.occurrences ?? {}),
+          [targetMonth]: {
+            ...(previous ?? {}),
+            status: 'paid',
+            settledInFull: true,
+            actualAmountEgp: previous?.actualAmountEgp ?? paidEgp,
+            paidDate: previous?.paidDate || item.date || todayIso(),
+          },
+        };
+        return {
+          ...item,
+          status: getItemRecurrence(item) === 'once' ? 'paid' : item.status,
+          occurrences,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+    setNotice(
+      t(
+        'تم اعتماد المدفوع بالكامل وإغلاق المتبقي دون تغيير في رصيد البنك/الكاش.',
+        'Paid amount settled in full and remaining balance closed without changing bank/cash balance.',
+      ),
+    );
+  };
+
+  const openEgyptPaymentModal = (targetItem: EgyptTransferItem, targetMonth: string, overridePaidZero = false) => {
+    const resolved = overridePaidZero ? null : resolveEgyptItemForMonth(targetItem, targetMonth);
     const defaultAccount = pickDefaultBankAccount(bankAccounts, {
       preferredCurrency: 'EGP',
       preferredCountry: 'EG',
@@ -790,14 +833,50 @@ export function EgyptTransferTracker({
         ? (plannedEgp * egpToKwd).toFixed(3)
         : '';
 
+    setNotice('');
     setPaymentTarget({
       item: targetItem,
       targetMonth,
+      settlementMode: 'full',
       amountEgp: String(plannedEgp),
       accountId: defaultAccount?.id ?? '',
       convertedDebitAmount: convertedDefault,
       paidDate: todayIso(),
+      paymentSessionId: `egy-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      overpayConfirmed: false,
     });
+  };
+
+  // Tap Paid <-> Planned for ANY specific month (prompts for Egypt bank account on Paid, reverses bank movement on Undo)
+  const toggleItemMonthStatus = (itemId: string, targetMonth: string) => {
+    const targetItem = store.items.find((item) => item.id === itemId);
+    if (!targetItem) return;
+    const resolved = resolveEgyptItemForMonth(targetItem, targetMonth);
+    const currentlyPaid = Boolean(resolved?.isPaid);
+
+    if (currentlyPaid) {
+      revertEgyptItemMonth(targetItem, targetMonth, resolved?.ledgerEntryId);
+      setNotice(
+        t(
+          'تم إلغاء السداد وحذف حركة المدفوعات المرتبطة من البنك.',
+          'Payment reverted and linked bank payment entry removed.',
+        ),
+      );
+      return;
+    }
+
+    if (resolved?.isPartial && resolved.actualEgp > 0) {
+      setPartialPromptTarget({
+        item: targetItem,
+        targetMonth,
+        plannedEgp: resolved.plannedEgp,
+        paidBeforeEgp: resolved.actualEgp,
+        remainingEgp: resolved.remainingEgp,
+      });
+      return;
+    }
+
+    openEgyptPaymentModal(targetItem, targetMonth, false);
   };
 
   const confirmEgyptPayment = (e: FormEvent) => {
@@ -815,8 +894,14 @@ export function EgyptTransferTracker({
     const actualEgp = Math.round(parsedEgp);
     const currentResolved = resolveEgyptItemForMonth(paymentTarget.item, paymentTarget.targetMonth);
     const remainingEgp = Math.max(0, (currentResolved?.plannedEgp || paymentTarget.item.amountEgp) - (currentResolved?.actualEgp || 0));
-    if (actualEgp > remainingEgp + 0.5) {
-      setNotice(t(`المبلغ أكبر من المتبقي (${remainingEgp.toLocaleString('en-US')} ج.م).`, `Amount exceeds the remaining balance (${remainingEgp.toLocaleString('en-US')} EGP).`));
+    const overpayDiff = remainingEgp > 0 ? actualEgp - remainingEgp : 0;
+    if (overpayDiff > 0.5 && !paymentTarget.overpayConfirmed) {
+      setNotice(
+        t(
+          'المبلغ المدخل أكبر من المستحق — فعّل خيار اعتماد الزيادة للمتابعة.',
+          'Entered amount exceeds remaining balance — check the approval box to proceed.',
+        ),
+      );
       return;
     }
     const selectedAccount = paymentTarget.accountId
@@ -842,12 +927,14 @@ export function EgyptTransferTracker({
     }
 
     const existingPayments = paymentTarget.item.occurrences?.[paymentTarget.targetMonth]?.payments ?? [];
-    const duplicatePayment = existingPayments.find(payment =>
-      payment.amountEgp === actualEgp &&
-      payment.paidDate === paymentTarget.paidDate &&
-      (payment.accountId || '') === (selectedAccount?.id || '')
-    );
-    const paymentId = duplicatePayment?.id || `egypt-payment-${Date.now()}`;
+    const duplicatePayment = !paymentTarget.paymentSessionId
+      ? existingPayments.find(payment =>
+          payment.amountEgp === actualEgp &&
+          payment.paidDate === paymentTarget.paidDate &&
+          (payment.accountId || '') === (selectedAccount?.id || '')
+        )
+      : undefined;
+    const paymentId = paymentTarget.paymentSessionId || duplicatePayment?.id || `egypt-payment-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
     if (selectedAccount && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
@@ -889,10 +976,12 @@ export function EgyptTransferTracker({
           ? priorPayments.map(entry => entry.id === paymentId ? payment : entry)
           : [...priorPayments, payment];
         const totalPaid = payments.reduce((sum, entry) => sum + entry.amountEgp, 0);
+        const isFull = Boolean(paymentTarget.settlementMode === 'full' || totalPaid + 0.5 >= item.amountEgp);
         const occurrences: Record<string, EgyptTransferOccurrence> = {
           ...(item.occurrences ?? {}),
           [paymentTarget.targetMonth]: {
-            status: totalPaid + 0.5 >= item.amountEgp ? 'paid' : 'partial',
+            status: isFull ? 'paid' : 'partial',
+            ...(isFull ? { settledInFull: paymentTarget.settlementMode === 'full' || totalPaid + 0.5 >= item.amountEgp } : {}),
             payments,
             actualAmountEgp: totalPaid,
             paidDate: paymentTarget.paidDate,
@@ -902,7 +991,7 @@ export function EgyptTransferTracker({
         };
         return {
           ...item,
-          status: getItemRecurrence(item) === 'once' ? 'paid' : item.status,
+          status: getItemRecurrence(item) === 'once' ? (isFull ? 'paid' : 'planned') : item.status,
           occurrences,
           updatedAt: new Date().toISOString(),
         };
@@ -916,7 +1005,7 @@ export function EgyptTransferTracker({
             `تم تأكيد السداد وتثبيت حركة مدفوعات داخل «${selectedAccount.title}».`,
             `Payment confirmed and expense posted inside "${selectedAccount.title}".`,
           )
-        : t('تم تحديث حالة البند إلى مدفوع.', 'Item marked as paid.'),
+        : t('تم تحديث حالة السداد في الجدول.', 'Payment status updated in table.'),
     );
   };
 
@@ -989,11 +1078,13 @@ export function EgyptTransferTracker({
       ...prev,
       items: prev.items.map((item) => {
         if (item.id !== itemId) return item;
+        const isFullOverride = actualEgp + 0.5 >= item.amountEgp;
         const occurrences: Record<string, EgyptTransferOccurrence> = {
           ...(item.occurrences ?? {}),
           [targetMonth]: {
             ...(item.occurrences?.[targetMonth] ?? {}),
-            status: 'paid',
+            status: isFullOverride ? 'paid' : 'partial',
+            payments: undefined,
             actualAmountEgp: actualEgp,
             paidDate: item.occurrences?.[targetMonth]?.paidDate || todayIso(),
             ...(postedEntryId ? { ledgerEntryId: postedEntryId } : {}),
@@ -1001,7 +1092,7 @@ export function EgyptTransferTracker({
         };
         return {
           ...item,
-          status: getItemRecurrence(item) === 'once' ? 'paid' : item.status,
+          status: getItemRecurrence(item) === 'once' ? (isFullOverride ? 'paid' : 'planned') : item.status,
           occurrences,
           updatedAt: new Date().toISOString(),
         };
@@ -1086,8 +1177,8 @@ export function EgyptTransferTracker({
   };
 
   const getVarianceStatusMeta = (row: ResolvedEgyptTransferRow) => {
-    if (!row.isPaid && row.actualEgp > 0) {
-      return { label: t('مدفوع جزئياً', 'Partially paid'), tone: 'is-muted' };
+    if (row.isPartial) {
+      return { label: t(`مدفوع · متبقي ${formatNum(row.remainingEgp)} ج.م`, `Paid · Remaining ${formatNum(row.remainingEgp)} EGP`), tone: 'is-muted' };
     }
     if (!row.isPaid) {
       return { label: t('متوقع', 'Planned'), tone: 'is-muted' };
@@ -1686,12 +1777,14 @@ export function EgyptTransferTracker({
                             <td key={m} className="sp-tap-cell is-expense">
                               <button
                                 type="button"
-                                className={'sp-cell-tap-btn' + (resolved.isPaid ? ' is-paid' : '')}
+                                className={'sp-cell-tap-btn' + (resolved.isPaid ? ' is-paid' : resolved.isPartial ? ' is-partial' : '')}
                                 aria-pressed={resolved.isPaid}
                                 title={
                                   resolved.isPaid
                                     ? t('مدفوع فعلياً — اضغط لإعادته كمتوقع', 'Paid — tap to revert to planned')
-                                    : t('متوقع — اضغط لتحديده كمدفوع فعلياً', 'Planned — tap to mark as paid')
+                                    : resolved.isPartial
+                                      ? t('مدفوع جزئياً — اضغط لإضافة دفعة أو إكمال السداد', 'Partial — tap to add payment or complete')
+                                      : t('متوقع — اضغط لتحديده كمدفوع فعلياً', 'Planned — tap to mark as paid')
                                 }
                                 onClick={() => toggleItemMonthStatus(item.id, m)}
                               >
@@ -1699,8 +1792,13 @@ export function EgyptTransferTracker({
                                   −{formatNum(val)}
                                 </span>
                                 <span className="sp-cell-state">
-                                  {resolved.isPaid ? t('مدفوع ✓', 'Paid ✓') : resolved.actualEgp > 0 ? t('مدفوع جزئياً', 'Partially paid') : t('متوقع', 'Planned')}
+                                  {resolved.isPaid ? t('مدفوع ✓', 'Paid ✓') : resolved.isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
                                 </span>
+                                {resolved.isPartial && (
+                                  <span className="sp-cell-rem">
+                                    {t(`متبقي ${formatNum(resolved.remainingEgp)} ج.م`, `Remaining ${formatNum(resolved.remainingEgp)} EGP`)}
+                                  </span>
+                                )}
                               </button>
                             </td>
                           );
@@ -1976,7 +2074,7 @@ export function EgyptTransferTracker({
                             <div className="sp-variance-tap-wrap">
                               <button
                                 type="button"
-                                className={'sp-cell-tap-btn sp-cell-tap-compact' + (row.isPaid ? ' is-paid' : '')}
+                                className={'sp-cell-tap-btn sp-cell-tap-compact' + (row.isPaid ? ' is-paid' : row.isPartial ? ' is-partial' : '')}
                                 aria-pressed={row.isPaid}
                                 onClick={() => toggleItemMonthStatus(row.item.id, month)}
                               >
@@ -1984,8 +2082,13 @@ export function EgyptTransferTracker({
                                   {row.actualEgp > 0 ? `−${formatNum(row.actualEgp)}` : '0'}
                                 </span>
                                 <span className="sp-cell-state">
-                                  {row.isPaid ? t('مدفوع ✓', 'Paid ✓') : row.actualEgp > 0 ? t('مدفوع جزئياً', 'Partially paid') : t('متوقع', 'Planned')}
+                                  {row.isPaid ? t('مدفوع ✓', 'Paid ✓') : row.isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
                                 </span>
+                                {row.isPartial && (
+                                  <span className="sp-cell-rem">
+                                    {t(`متبقي ${formatNum(row.remainingEgp)} ج.م`, `Remaining ${formatNum(row.remainingEgp)} EGP`)}
+                                  </span>
+                                )}
                               </button>
                               <button
                                 type="button"
@@ -2423,7 +2526,7 @@ export function EgyptTransferTracker({
                 >
                   {sortedAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.title} · {acc.currency}
+                      {acc.title} · {acc.currency} ({acc.kind === 'cash' ? t('كاش', 'Cash') : t('بنك', 'Bank')})
                       {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
                     </option>
                   ))}
@@ -2433,84 +2536,316 @@ export function EgyptTransferTracker({
                 </select>
               </label>
 
-              <div className="aw-form-grid">
-                <label>
-                  {t('المبلغ المدفوع فعلياً (ج.م)', 'Actual paid amount (EGP)')}
-                  <input
-                    required
-                    type="text"
-                    inputMode="decimal"
-                    value={paymentTarget.amountEgp}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const amt = parseFlexibleNumber(val);
-                      const autoConv =
-                        selectedAcc && selectedAcc.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0 && amt > 0
-                          ? (amt * egpToKwd).toFixed(3)
-                          : paymentTarget.convertedDebitAmount;
-                      setPaymentTarget({
-                        ...paymentTarget,
-                        amountEgp: val,
-                        convertedDebitAmount: autoConv,
-                      });
-                    }}
-                  />
-                </label>
-                <label>
-                  {t('تاريخ السداد الفعلي', 'Actual payment date')}
-                  <input
-                    required
-                    type="date"
-                    value={paymentTarget.paidDate}
-                    onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              {needsCrossCurrency && selectedAcc && (
-                <label>
-                  {t(
-                    `قيمة الخصم الفعلية من الحساب بعملة (${selectedAcc.currency})`,
-                    `Actual debit from account in (${selectedAcc.currency})`,
-                  )}
-                  <input
-                    required
-                    type="text"
-                    inputMode="decimal"
-                    value={paymentTarget.convertedDebitAmount}
-                    onChange={(e) =>
-                      setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
-                    }
-                    placeholder="0.000"
-                  />
-                </label>
-              )}
-
-              <p className="aw-footnote">
-                {selectedAcc
-                  ? t(
-                      `سيتم تثبيت حركة مدفوعات (مصروف) داخل «${selectedAcc.title}» وخصمها من رصيد الحساب فوراً.`,
-                      `A payment (expense) transaction will be posted inside "${selectedAcc.title}" and deducted from its balance immediately.`,
-                    )
-                  : t(
-                      'لم تختر حساباً؛ سيتم تحديث حالة البند في جدول مصر فقط دون قيد بنكي.',
-                      'No account selected; only the Egypt table status will be updated without a bank transaction.',
+              {(() => {
+                const resolvedNow = resolveEgyptItemForMonth(paymentTarget.item, paymentTarget.targetMonth);
+                const paidBefore = resolvedNow?.actualEgp || 0;
+                const plannedTotal = resolvedNow?.plannedEgp || paymentTarget.item.amountEgp;
+                const remBefore = Math.max(0, plannedTotal - paidBefore);
+                const enteredEgp = Math.max(0, Math.round(parseFlexibleNumber(paymentTarget.amountEgp || 0)));
+                const excessEgp = remBefore > 0 ? enteredEgp - remBefore : 0;
+                const isOverpay = excessEgp > 0.5;
+                const underpayEgp = remBefore > 0 ? remBefore - enteredEgp : 0;
+                const isUnderpay = !isOverpay && enteredEgp > 0 && underpayEgp > 0.5;
+                const remAfter = (paymentTarget.settlementMode ?? 'full') === 'full' || isOverpay ? 0 : Math.max(0, remBefore - enteredEgp);
+                return (
+                  <>
+                    {!isUnderpay && (
+                      <div className="tr-settlement-field">
+                        <span className="tr-settlement-label">{t('حالة السداد', 'Payment status')}</span>
+                        <div className="tr-settlement-toggle" role="radiogroup" aria-label={t('حالة السداد', 'Payment status')}>
+                          <button
+                            type="button"
+                            className={'tr-settlement-btn' + ((paymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                            onClick={() => {
+                              const nextVal = String(remBefore > 0 ? remBefore : plannedTotal);
+                              const autoConv =
+                                selectedAcc && selectedAcc.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0 && Number(nextVal) > 0
+                                  ? (Number(nextVal) * egpToKwd).toFixed(3)
+                                  : paymentTarget.convertedDebitAmount;
+                              setNotice('');
+                              setPaymentTarget({
+                                ...paymentTarget,
+                                settlementMode: 'full',
+                                amountEgp: nextVal,
+                                overpayConfirmed: false,
+                                convertedDebitAmount: autoConv,
+                              });
+                            }}
+                          >
+                            {t('مدفوع كليًا', 'Paid in full')}
+                          </button>
+                          <button
+                            type="button"
+                            className={'tr-settlement-btn is-partial' + (paymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                            onClick={() => setPaymentTarget({ ...paymentTarget, settlementMode: 'partial' })}
+                          >
+                            {t('مدفوع جزئيًا', 'Partial payment')}
+                          </button>
+                        </div>
+                      </div>
                     )}
-              </p>
 
-              <footer>
-                <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
-                  {t('إلغاء', 'Cancel')}
-                </button>
-                <button type="submit" className="aw-primary">
-                  <Check size={16} />
-                  <span>{t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}</span>
-                </button>
-              </footer>
+                    <div className="aw-form-grid">
+                      <label>
+                        {t('المبلغ المدفوع فعلياً (ج.م)', 'Actual paid amount (EGP)')}
+                        <input
+                          required
+                          type="text"
+                          inputMode="decimal"
+                          value={paymentTarget.amountEgp}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const amt = parseFlexibleNumber(val);
+                            const nextMode: 'full' | 'partial' =
+                              amt > 0 && remBefore > 0 && amt + 0.5 < remBefore
+                                ? 'partial'
+                                : amt > 0 && (remBefore <= 0 || amt + 0.5 >= remBefore)
+                                  ? 'full'
+                                  : paymentTarget.settlementMode ?? 'full';
+                            const autoConv =
+                              selectedAcc && selectedAcc.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0 && amt > 0
+                                ? (amt * egpToKwd).toFixed(3)
+                                : paymentTarget.convertedDebitAmount;
+                            setNotice('');
+                            setPaymentTarget({
+                              ...paymentTarget,
+                              amountEgp: val,
+                              settlementMode: nextMode,
+                              overpayConfirmed: false,
+                              convertedDebitAmount: autoConv,
+                            });
+                          }}
+                        />
+                      </label>
+                      <label>
+                        {t('تاريخ السداد الفعلي', 'Actual payment date')}
+                        <input
+                          required
+                          type="date"
+                          value={paymentTarget.paidDate}
+                          onChange={(e) => setPaymentTarget({ ...paymentTarget, paidDate: e.target.value })}
+                        />
+                      </label>
+                    </div>
+
+                    {isUnderpay && (
+                      <div className="tr-underpay-box" role="group" aria-label={t('تحديد مصير الباقي', 'Handle remaining balance')}>
+                        <p className="tr-underpay-title">
+                          {t(
+                            `المبلغ أقل من المتوقع (الفرق ${formatNum(underpayEgp)} ج.م) — هل هندفع الباقي لاحقاً؟`,
+                            `Amount is less than expected (${formatNum(underpayEgp)} EGP short) — will you pay the remaining later?`,
+                          )}
+                        </p>
+                        <div className="tr-underpay-actions">
+                          <button
+                            type="button"
+                            className={'tr-underpay-btn is-keep' + (paymentTarget.settlementMode === 'partial' ? ' is-active' : '')}
+                            onClick={() => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, settlementMode: 'partial' });
+                            }}
+                          >
+                            {t(`نعم، هندفع الباقي (متبقي ${formatNum(underpayEgp)} ج.م)`, `Yes, keep ${formatNum(underpayEgp)} EGP remaining`)}
+                          </button>
+                          <button
+                            type="button"
+                            className={'tr-underpay-btn is-close' + ((paymentTarget.settlementMode ?? 'full') === 'full' ? ' is-active' : '')}
+                            onClick={() => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, settlementMode: 'full', overpayConfirmed: false });
+                            }}
+                          >
+                            {t('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(paidBefore > 0 || paymentTarget.settlementMode === 'partial' || isUnderpay) && (
+                      <div className="tr-settlement-preview">
+                        <span>{t(`المدفوع سابقاً: ${formatNum(paidBefore)} ج.م`, `Paid so far: ${formatNum(paidBefore)} EGP`)}</span>
+                        <span>{t(`المتبقي بعد الدفعة: ${formatNum(remAfter)} ج.م`, `Remaining after payment: ${formatNum(remAfter)} EGP`)}</span>
+                      </div>
+                    )}
+
+                    {isOverpay && (
+                      <div className="tr-overpay-warning" role="alert">
+                        <p>
+                          {t(
+                            `تنبيه: المبلغ المدخل أكبر من المستحق بـ ${formatNum(excessEgp)} ج.م. يمكنك اعتماده وسيتم خصمه بالكامل من الحساب وإغلاق البند.`,
+                            `Warning: Entered amount exceeds due balance by ${formatNum(excessEgp)} EGP. Approve below to post the full deduction and settle the item.`,
+                          )}
+                        </p>
+                        <label className="tr-overpay-check">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(paymentTarget.overpayConfirmed)}
+                            onChange={(e) => {
+                              setNotice('');
+                              setPaymentTarget({ ...paymentTarget, overpayConfirmed: e.target.checked });
+                            }}
+                          />
+                          <span>{t('أعتمد تسجيل المبلغ الأكبر وتثبيت الحركة', 'I approve posting the higher amount')}</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {needsCrossCurrency && selectedAcc && (
+                      <label>
+                        {t(
+                          `قيمة الخصم الفعلية من الحساب بعملة (${selectedAcc.currency})`,
+                          `Actual debit from account in (${selectedAcc.currency})`,
+                        )}
+                        <input
+                          required
+                          type="text"
+                          inputMode="decimal"
+                          value={paymentTarget.convertedDebitAmount}
+                          onChange={(e) =>
+                            setPaymentTarget({ ...paymentTarget, convertedDebitAmount: e.target.value })
+                          }
+                          placeholder="0.000"
+                        />
+                      </label>
+                    )}
+
+                    <p className="aw-footnote">
+                      {selectedAcc
+                        ? t(
+                            `سيتم تثبيت حركة مدفوعات (مصروف) داخل «${selectedAcc.title}» وخصمها من رصيد الحساب فوراً.`,
+                            `A payment (expense) transaction will be posted inside "${selectedAcc.title}" and deducted from its balance immediately.`,
+                          )
+                        : t(
+                            'لم تختر حساباً؛ سيتم تحديث حالة البند في جدول مصر فقط دون قيد بنكي.',
+                            'No account selected; only the Egypt table status will be updated without a bank transaction.',
+                          )}
+                    </p>
+
+                    {notice && (
+                      <p className="aw-notice" role="alert">
+                        {notice}
+                      </p>
+                    )}
+
+                    <footer>
+                      {paidBefore > 0 && (
+                        <button
+                          type="button"
+                          className="aw-secondary"
+                          onClick={() => {
+                            revertEgyptItemMonth(paymentTarget.item, paymentTarget.targetMonth);
+                            setPaymentTarget(null);
+                            setNotice(t('تم التراجع عن الدفعات السابقة وحذف قيودها من البنك/الكاش.', 'Previous payments reverted and bank/cash entries removed.'));
+                          }}
+                        >
+                          {t('تراجع عن الدفعات السابقة', 'Undo prior payments')}
+                        </button>
+                      )}
+                      <button type="button" className="aw-secondary" onClick={() => setPaymentTarget(null)}>
+                        {t('إلغاء', 'Cancel')}
+                      </button>
+                      <button type="submit" className="aw-primary">
+                        <Check size={16} />
+                        <span>
+                          {isOverpay
+                            ? t('اعتماد المبلغ الأكبر وتثبيت الحركة', 'Approve excess & post payment')
+                            : isUnderpay && (paymentTarget.settlementMode ?? 'full') === 'full'
+                              ? t('اعتماد المدفوع بالكامل وتثبيت الحركة', 'Settle paid in full')
+                              : t('تأكيد السداد وتثبيت الحركة', 'Confirm & post payment')}
+                        </span>
+                      </button>
+                    </footer>
+                  </>
+                );
+              })()}
             </form>
           </div>
         );
       })()}
+
+      {partialPromptTarget && (
+        <div
+          className="aw-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPartialPromptTarget(null);
+          }}
+        >
+          <div className="aw-modal" role="dialog" aria-modal="true" dir={rtl ? 'rtl' : 'ltr'}>
+            <header>
+              <div>
+                <span className="aw-eyebrow">{t('سداد جزئي قائم', 'PARTIAL PAYMENT')}</span>
+                <h2>{t('هل تريد دفع الباقي؟', 'Pay the remaining balance?')} — {partialPromptTarget.item.title}</h2>
+              </div>
+              <button type="button" onClick={() => setPartialPromptTarget(null)} aria-label={t('إغلاق', 'Close')}>
+                <X size={20} />
+              </button>
+            </header>
+            <div className="tr-partial-summary">
+              <div>
+                <span>{t('المبلغ الأساسي', 'Original amount')}</span>
+                <strong>{formatNum(partialPromptTarget.plannedEgp)} {t('ج.م', 'EGP')}</strong>
+              </div>
+              <div>
+                <span>{t('المدفوع سابقاً', 'Paid so far')}</span>
+                <strong>{formatNum(partialPromptTarget.paidBeforeEgp)} {t('ج.م', 'EGP')}</strong>
+              </div>
+              <div>
+                <span>{t('متبقي', 'Remaining')}</span>
+                <strong className="is-warn">{formatNum(partialPromptTarget.remainingEgp)} {t('ج.م', 'EGP')}</strong>
+              </div>
+            </div>
+            <div className="tr-partial-actions">
+              <button
+                type="button"
+                className="aw-primary"
+                onClick={() => {
+                  const target = partialPromptTarget;
+                  setPartialPromptTarget(null);
+                  openEgyptPaymentModal(target.item, target.targetMonth, false);
+                }}
+              >
+                <Check size={16} />
+                <span>{t('نعم، دفع الباقي', 'Yes, pay remaining')}</span>
+              </button>
+              <button
+                type="button"
+                className="aw-secondary"
+                onClick={() => {
+                  const target = partialPromptTarget;
+                  setPartialPromptTarget(null);
+                  settleEgyptRemainingInFull(target.item, target.targetMonth);
+                }}
+              >
+                <Check size={16} />
+                <span>{t('لا، خلاص مش هندفع الباقي — اعتماد المدفوع بالكامل', 'No, will not pay remaining — settle paid in full')}</span>
+              </button>
+              <button
+                type="button"
+                className="aw-secondary"
+                onClick={() => {
+                  const target = partialPromptTarget;
+                  setPartialPromptTarget(null);
+                  revertEgyptItemMonth(target.item, target.targetMonth);
+                  const cleanOccurrences: Record<string, EgyptTransferOccurrence> = { ...(target.item.occurrences ?? {}) };
+                  delete cleanOccurrences[target.targetMonth];
+                  const cleanItem: EgyptTransferItem = {
+                    ...target.item,
+                    status: getItemRecurrence(target.item) === 'once' ? 'planned' : target.item.status,
+                    occurrences: cleanOccurrences,
+                  };
+                  openEgyptPaymentModal(cleanItem, target.targetMonth, true);
+                }}
+              >
+                <span>{t('لا، جعله غير مدفوع والدفع من الأول', 'No, reset as unpaid & pay from scratch')}</span>
+              </button>
+              <button type="button" className="aw-secondary" onClick={() => setPartialPromptTarget(null)}>
+                {t('إلغاء', 'Cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
