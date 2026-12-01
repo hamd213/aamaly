@@ -2691,9 +2691,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             <span className="sp-variance-metric-label">{text(c('الصرف الفعلي', 'Actual spending'))}</span>
             <strong className="sp-variance-metric-val">{money(varianceReport.totalActualSpending, varianceReport.currency)}</strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.totalSpendingVariance >= 0 ? 'is-good' : 'is-bad')}>
-              {varianceReport.unplannedLedgerExpenses > 0
-                ? text(c('خارج الخطة: ', 'Unplanned: ')) + money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)
-                : text(c('الفرق: ', 'Diff: ')) + formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
+              {text(c('الفرق: ', 'Diff: '))}
+              {formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
+              {varianceReport.unplannedLedgerExpenses > 0 && (
+                <small className="sp-variance-unplanned-note">
+                  {text(c('خارج الخطة: ', 'Unplanned: '))}
+                  {money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)}
+                </small>
+              )}
             </span>
           </article>
           <article className="sp-variance-metric">
