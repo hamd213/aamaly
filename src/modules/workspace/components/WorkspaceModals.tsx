@@ -1539,15 +1539,18 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                 {draft.kind === 'transfer' && (
                   <div className="aw-form-grid">
                     <label>
-                      {text(c('اتجاه الطرف الخارجي (اختياري)', 'External party direction (optional)'))}
+                      {text(c('اتجاه التحويل إلى / من شخص', 'Transfer direction to / from person'))}
                       <select value={draft.transferPartyDirection ?? 'to'} onChange={e => setDraft({ ...draft, transferPartyDirection: e.target.value as 'from' | 'to' })}>
                         <option value="to">{text(c('أحوّل من حسابي إلى شخص / جهة', 'My account to a person / entity'))}</option>
                         <option value="from">{text(c('أستقبل من شخص / جهة إلى حسابي', 'Person / entity to my account'))}</option>
                       </select>
                     </label>
                     <label>
-                      {text(c('اسم الشخص أو الجهة (غير مطلوب إضافته مسبقاً)', 'Person or entity name (no prior setup required)'))}
-                      <input value={draft.counterpartyName ?? ''} onChange={e => setDraft({ ...draft, counterpartyName: e.target.value })} placeholder={text(c('اكتب الاسم', 'Enter a name'))} />
+                      {text(c('الشخص من دليل الأشخاص', 'Person from People directory'))}
+                      <select value={draft.counterpartyId ?? ''} onChange={e => { const person = (all.people ?? []).find(item => item.id === e.target.value); setDraft({ ...draft, counterpartyId: e.target.value, counterpartyName: person?.title ?? '' }); }}>
+                        <option value="">{text(c('اختر شخصاً مسجلاً', 'Select a registered person'))}</option>
+                        {(all.people ?? []).filter(item => !item.isDemo && (item.entityType ?? 'person') !== 'company').map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                      </select>
                     </label>
                   </div>
                 )}
