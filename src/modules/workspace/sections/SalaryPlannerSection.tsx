@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   Banknote,
@@ -114,6 +114,25 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     newCommitmentCategory,
     setNewCommitmentCategory,
   } = ctrl;
+
+  // Keep the salary planner's household actual in sync with the Household Expenses module.
+  const [householdSourceActualKwd, setHouseholdSourceActualKwd] = useState(() =>
+    readHouseholdPaidExpensesKwd(planningMonth, egpToKwd),
+  );
+
+  useEffect(() => {
+    const refreshHouseholdActual = () => {
+      setHouseholdSourceActualKwd(readHouseholdPaidExpensesKwd(planningMonth, egpToKwd));
+    };
+
+    refreshHouseholdActual();
+    window.addEventListener('aamaly-household-expenses-updated', refreshHouseholdActual);
+    window.addEventListener('aamaly-cloud-data-updated', refreshHouseholdActual);
+    return () => {
+      window.removeEventListener('aamaly-household-expenses-updated', refreshHouseholdActual);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshHouseholdActual);
+    };
+  }, [planningMonth, egpToKwd]);
 
   const currentMonthForRange = today().slice(0, 7);
   const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
@@ -1858,7 +1877,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
   );
   const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
-  const householdSourceActualKwd = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
+  const householdSourceActualKwd = householdSourceActualKwd;
   const householdSourceActual =
     varianceCurrency === 'KWD'
       ? householdSourceActualKwd
