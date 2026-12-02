@@ -2247,16 +2247,13 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
     }
 
     const occ = row.occurrences?.[targetMonth];
-    const directSettled =
-      occ?.status === 'paid' || (!occ && (!row.recurrence || row.recurrence === 'once') && row.status === 'paid');
-    const directOccPaidRaw =
-      occ?.actualAmount !== undefined && occ.actualAmount !== null && String(occ.actualAmount).trim() !== ''
-        ? parseFlexibleNumber(occ.actualAmount)
-        : !occ && (!row.recurrence || row.recurrence === 'once') && (row.status === 'paid' || row.status === 'partial')
-          ? parseFlexibleNumber(row.actualAmount || 0)
-          : 0;
-    const directPaid = Math.max(0, roundAmount(directOccPaidRaw));
-    const combinedPaid = roundAmount(alloc.syncedPaid + directPaid);
+    // Household candidate rows are a read-only mirror of Household Expenses.
+    // Ignore legacy Salary Planner occurrence payments here: those amounts may
+    // represent the same household spending and adding them to alloc.syncedPaid
+    // double-counts the exact payments already recorded in the source module.
+    const directSettled = false;
+    const directPaid = 0;
+    const combinedPaid = roundAmount(alloc.syncedPaid);
     const plannedAmt = Math.max(0, parseFlexibleNumber(row.amount || 0));
 
     const isSettled =
