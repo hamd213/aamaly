@@ -1884,7 +1884,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       : varianceCurrency === 'EGP' && egpToKwd && egpToKwd > 0
         ? householdSourceActualKwd / egpToKwd
         : 0;
-  const householdActualAmount = householdActualOverrides[planningMonth] ?? householdSourceActual;
+  // Household actuals are authoritative from the Household Expenses module; ignore legacy salary overrides.
+  const householdActualAmount = householdSourceActual;
   const householdOldActual = sumMoneyValues(householdPlanRows.map(row => row.actualAmount));
   const householdVariance = sumMoneyValues([householdPlannedAmount, -householdActualAmount]);
   const householdStatus: SalaryVarianceRow['status'] =
@@ -2890,9 +2891,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     {plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)}
                                   </span>
                                   <span className="sp-cell-state">
-                                    {householdActualOverrides[planningMonth] !== undefined
-                                      ? text(c('تعديل يدوي', 'Manual override'))
-                                      : text(c('من مصاريف البيت', 'From household module'))}
+                                    {text(c('من مصاريف البيت', 'From household module'))}
                                   </span>
                                 </div>
                               ) : !row.isUnplanned ? (() => {
@@ -2939,7 +2938,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     : '0'}
                                 </span>
                               )}
-                              {!row.isUnplanned && (
+                              {!row.isUnplanned && row.key !== 'household-expenses-module' && (
                                 <button
                                   type="button"
                                   className="sp-variance-edit-btn"
