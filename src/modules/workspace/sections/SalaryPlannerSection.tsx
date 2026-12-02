@@ -88,7 +88,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     draggedSalaryLine,
     setDraggedSalaryLine,
     reorderSalaryLine,
-    householdActualOverrides,
     setHouseholdActualOverrides,
     varianceFilter,
     setVarianceFilter,
