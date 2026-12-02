@@ -1892,7 +1892,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       row.plannerType === 'commitment' &&
       /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
   );
-  const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
   const householdSourceActualKwd = householdPaidTotalKwd;
   const householdSourceActual =
     varianceCurrency === 'KWD'
