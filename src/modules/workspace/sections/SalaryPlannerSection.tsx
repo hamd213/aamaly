@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   Banknote,
@@ -88,8 +88,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     draggedSalaryLine,
     setDraggedSalaryLine,
     reorderSalaryLine,
-    householdActualOverrides,
-    setHouseholdActualOverrides,
     varianceFilter,
     setVarianceFilter,
     editingVarianceKey,
@@ -114,6 +112,32 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     newCommitmentCategory,
     setNewCommitmentCategory,
   } = ctrl;
+
+  // Keep the salary planner's household actual in sync with the Household Expenses module.
+  const [householdPaidTotalKwd, setHouseholdPaidTotalKwd] = useState(() =>
+    readHouseholdPaidExpensesKwd(planningMonth, egpToKwd),
+  );
+
+  const isHouseholdExpenseLabel = (label: string, category = '') =>
+    /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(
+      `${label} ${category}`,
+    );
+  const isHouseholdExpensePlanItem = (item: RecordItem) =>
+    isHouseholdExpenseLabel(item.title || '', item.plannerCategory || item.category || '');
+
+  useEffect(() => {
+    const refreshHouseholdActual = () => {
+      setHouseholdPaidTotalKwd(readHouseholdPaidExpensesKwd(planningMonth, egpToKwd));
+    };
+
+    refreshHouseholdActual();
+    window.addEventListener('aamaly-household-expenses-updated', refreshHouseholdActual);
+    window.addEventListener('aamaly-cloud-data-updated', refreshHouseholdActual);
+    return () => {
+      window.removeEventListener('aamaly-household-expenses-updated', refreshHouseholdActual);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshHouseholdActual);
+    };
+  }, [planningMonth, egpToKwd]);
 
   const currentMonthForRange = today().slice(0, 7);
   const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
@@ -867,6 +891,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   const settleSalaryRemainingInFull = (targetMonth: string, itemsToSettle: RecordItem[]) => {
+    // Household payments are recorded only in the Household Expenses module.
+    const independentItems = itemsToSettle.filter(item => !isHouseholdExpensePlanItem(item));
+    if (!independentItems.length) return;
     setAll(prev => {
       let working: WorkspacePaymentSlice = {
         money: (prev.money ?? []) as unknown as FinanceRecord[],
@@ -875,7 +902,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         salary: (prev.salary ?? []) as unknown as FinanceRecord[],
         wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
       };
-      for (const item of itemsToSettle) {
+      for (const item of independentItems) {
         const isInc = item.plannerType === 'income';
         const occKey = occurrenceKeyForItem(item, targetMonth);
         const existingPaid =
@@ -943,6 +970,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     targetType: 'income' | 'commitment',
     overrideAsClean = false
   ) => {
+    // Never create a second bank/cash posting for household expenses; their payment ledger
+    // is owned by the Household Expenses module and is reflected here as a read-only actual.
+    eligible = eligible.filter(item => !isHouseholdExpensePlanItem(item));
+    if (!eligible.length) return;
     let linkedEgyptIds: string[] = [];
     try {
       const rawEgypt = localStorage.getItem('aamaly-egypt-transfer-v1');
@@ -1043,7 +1074,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
   const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
     const eligible = candidates.filter(item =>
-      targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
+      targetType === 'income'
+        ? item.plannerType === 'income'
+        : item.plannerType === 'commitment' && item.kind !== 'expense' && !isHouseholdExpensePlanItem(item)
     );
     if (!eligible.length) return;
     const doneStatus = targetType === 'income' ? 'received' : 'paid';
@@ -1094,6 +1127,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     event.preventDefault();
     if (!salaryPaymentTarget) return;
     const { month, candidates: eligible, targetType, mode, date } = salaryPaymentTarget;
+    if (eligible.some(isHouseholdExpensePlanItem)) {
+      setSalaryPaymentTarget(null);
+      setNotice(text(c('مصروف البيت يُسجَّل من جدول مصاريف المنزل فقط، وتم منع إنشاء خصم بنكي مكرر من جدول الراتب.', 'Household expenses are posted only from the Household Expenses module; duplicate salary-planner bank posting was blocked.')));
+      return;
+    }
     const parsedAmount = parseFlexibleNumber(salaryPaymentTarget.amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر.', 'Enter a valid amount greater than zero.')));
@@ -1411,18 +1449,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     }
   };
 
-  const saveHouseholdVarianceActualAmount = (month: string, rawInput: string) => {
-    const parsed = parseFlexibleNumber(rawInput);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      setNotice(text(c('أدخل مبلغ مصروفات بيت صحيحاً (صفر أو أكثر).', 'Enter a valid household expense amount (zero or greater).')));
-      return;
-    }
-    setHouseholdActualOverrides(prev => ({ ...prev, [month]: Number(parsed.toFixed(3)) }));
-    setEditingVarianceKey(null);
-    setVarianceActualDraft('');
-    setNotice(text(c('تم حفظ التعديل اليدوي لمصاريف البيت لهذا الشهر.', 'Manual household expense override saved for this month.')));
-  };
-
   const saveVarianceActualAmount = (
     month: string,
     candidates: RecordItem[],
@@ -1669,11 +1695,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           values: row.months.map((_, index) => {
             const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key);
             if (!matching.length) return null;
+            if (isHouseholdExpenseLabel(group.title, group.category)) {
+              const targetMonth = projectionMonths[index];
+              return targetMonth === planningMonth
+                ? householdPaidTotalKwd
+                : readHouseholdPaidExpensesKwd(targetMonth, egpToKwd);
+            }
             const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
             return Math.abs(total) < 0.0005 ? null : total;
           }),
         }))
-        .filter(line => line.values.some(val => val !== null && Math.abs(val) >= 0.0005))
+        .filter(line =>
+          line.values.some(val => val !== null && Math.abs(val) >= 0.0005) ||
+          isHouseholdExpenseLabel(line.label, line.detail)
+        )
         .sort((a, b) =>
           targetType === 'commitment'
             ? commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail) || a.label.localeCompare(b.label, 'ar')
@@ -1857,35 +1892,19 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       row.plannerType === 'commitment' &&
       /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
   );
-  const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
-  const householdSourceActualKwd = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
+  const householdSourceActualKwd = householdPaidTotalKwd;
   const householdSourceActual =
     varianceCurrency === 'KWD'
       ? householdSourceActualKwd
       : varianceCurrency === 'EGP' && egpToKwd && egpToKwd > 0
         ? householdSourceActualKwd / egpToKwd
         : 0;
-  const householdActualAmount = householdActualOverrides[planningMonth] ?? householdSourceActual;
+  // Household actuals are authoritative from the Household Expenses module; ignore legacy salary overrides.
+  const householdActualAmount = householdSourceActual;
   const householdOldActual = sumMoneyValues(householdPlanRows.map(row => row.actualAmount));
-  const householdVariance = sumMoneyValues([householdPlannedAmount, -householdActualAmount]);
-  const householdStatus: SalaryVarianceRow['status'] =
-    Math.abs(householdVariance) < 0.0005 ? 'matched' : householdVariance > 0 ? 'saved' : 'overspent';
-  const householdVarianceRow: SalaryVarianceRow = {
-    key: 'household-expenses-module',
-    title: text(c('مصاريف البيت', 'Household expenses')),
-    category: text(c('مصاريف البيت', 'Household expenses')),
-    plannerType: 'commitment',
-    currency: varianceCurrency,
-    plannedAmount: householdPlannedAmount,
-    actualAmount: householdActualAmount,
-    variance: householdVariance,
-    status: householdStatus,
-    isPosted: true,
-  };
-  const adjustedRows = [
-    ...baseVarianceReport.rows.filter(row => !householdPlanRows.some(householdRow => householdRow.key === row.key)),
-    householdVarianceRow,
-  ];
+  const adjustedRows = baseVarianceReport.rows.filter(
+    row => !householdPlanRows.some(householdRow => householdRow.key === row.key)
+  );
   const actualPaidCommitments = sumMoneyValues([baseVarianceReport.actualPaidCommitments, -householdOldActual, householdActualAmount]);
   const commitmentVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -actualPaidCommitments]);
   const totalActualSpending = sumMoneyValues([baseVarianceReport.totalActualSpending, -householdOldActual, householdActualAmount]);
@@ -2527,8 +2546,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               : projectionItemsByMonth[index].filter(
                                   candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, '')
                                 );
-                          const interactive =
-                            line.kind === 'income-item'
+                          const isHouseholdAutoLine = matching.some(isHouseholdExpensePlanItem);
+                          const interactive = isHouseholdAutoLine
+                            ? []
+                            : line.kind === 'income-item'
                               ? matching.filter(candidate => candidate.plannerType === 'income')
                               : matching.filter(candidate => candidate.plannerType === 'commitment' && candidate.kind !== 'expense');
                           if (interactive.length > 0) {
@@ -2827,11 +2848,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 onKeyDown={e => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    if (row.key === 'household-expenses-module') {
-                                      saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft);
-                                    } else {
-                                      saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
-                                    }
+                                    saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
                                   } else if (e.key === 'Escape') {
                                     setEditingVarianceKey(null);
                                     setVarianceActualDraft('');
@@ -2844,9 +2861,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 className="sp-inline-act is-save"
                                 aria-label={text(c('حفظ', 'Save'))}
                                 onClick={() =>
-                                  row.key === 'household-expenses-module'
-                                    ? saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft)
-                                    : saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)
+                                  saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)
                                 }
                               >
                                 <Check size={12} />
@@ -2865,18 +2880,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             </div>
                           ) : (
                             <div className="sp-variance-tap-wrap">
-                              {row.key === 'household-expenses-module' ? (
-                                <div className="sp-cell-tap-btn sp-cell-tap-compact is-paid">
-                                  <span className="sp-cell-val">
-                                    {plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)}
-                                  </span>
-                                  <span className="sp-cell-state">
-                                    {householdActualOverrides[planningMonth] !== undefined
-                                      ? text(c('تعديل يدوي', 'Manual override'))
-                                      : text(c('من مصاريف البيت', 'From household module'))}
-                                  </span>
-                                </div>
-                              ) : !row.isUnplanned ? (() => {
+                              {!row.isUnplanned ? (() => {
                                 const doneStat = row.plannerType === 'income' ? 'received' : 'paid';
                                 const isFullyDone = matchingMonthItems.length > 0
                                   ? matchingMonthItems.every(candidate => candidate.status === doneStat)
@@ -2930,7 +2934,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     event.stopPropagation();
                                     setEditingVarianceKey(row.key);
                                     setVarianceActualDraft(
-                                      String(row.key === 'household-expenses-module' || row.isPosted ? row.actualAmount : row.plannedAmount)
+                                      String(row.isPosted ? row.actualAmount : row.plannedAmount)
                                     );
                                   }}
                                 >
