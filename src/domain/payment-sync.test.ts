@@ -1693,6 +1693,55 @@ describe('payment-sync Single Source of Truth', () => {
     expect(reSyncedAfterRem[0].actualAmount).toBe('150.000');
   });
 
+  it('ignores legacy Salary Planner payments when household expenses already provide the paid total', () => {
+    const summary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [{
+          id: 'hh-source',
+          month: '2026-11',
+          category: 'groceries',
+          status: 'paid',
+          amount: 92.91,
+          currency: 'KWD',
+          payments: [{ id: 'hh-pay-1', amount: 92.91, date: '2026-11-29' }],
+        }],
+      },
+      month: '2026-11',
+    });
+
+    const legacySalaryRow: FinanceRecord = {
+      id: 'household-plan',
+      title: 'مصاريف المنزل الكويت',
+      amount: '150.000',
+      currency: 'KWD',
+      date: '2026-11-28',
+      status: 'partial',
+      actualAmount: '92.910',
+      plannerType: 'commitment',
+      plannerCategory: 'سكن',
+      recurrence: 'monthly',
+      occurrences: {
+        '2026-11': {
+          status: 'partial',
+          actualAmount: '92.910',
+          payments: [{ id: 'old-salary-payment', amount: '92.910', date: '2026-11-29' }],
+        },
+      },
+    };
+
+    const synced = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: [legacySalaryRow],
+      summary,
+      targetMonth: '2026-11',
+      currencyFilter: 'KWD',
+    });
+
+    expect(synced[0].actualAmount).toBe('92.910');
+    expect(synced[0].householdSyncedPaidKwd).toBe(92.91);
+    expect(synced[0].householdDirectPaidKwd).toBe(0);
+    expect(synced[0].status).toBe('partial');
+  });
+
   it('30. applyHouseholdExpensesToSalaryMonthItems adds synthetic read-only row when no household budget line exists', () => {
     const summary = summarizeHouseholdMonthForSalary({
       store: {
