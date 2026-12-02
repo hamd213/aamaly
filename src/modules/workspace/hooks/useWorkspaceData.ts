@@ -368,7 +368,9 @@ export function useWorkspaceData({
               (!filter.sourceEgyptMonth || row.sourceEgyptMonth === filter.sourceEgyptMonth)
           );
           const matchesHousehold = Boolean(
-            filter.sourceHouseholdItemId && row.sourceHouseholdItemId === filter.sourceHouseholdItemId
+            filter.sourceHouseholdItemId &&
+              row.sourceHouseholdItemId === filter.sourceHouseholdItemId &&
+              (!filter.excludeLedgerEntryId || row.id !== filter.excludeLedgerEntryId)
           );
           if (matchesId || matchesEgypt || matchesHousehold) {
             removedIds.push(row.id);

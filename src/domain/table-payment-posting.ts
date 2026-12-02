@@ -41,6 +41,8 @@ export interface BankExpenseRemovalFilter {
   sourceEgyptItemId?: string;
   sourceEgyptMonth?: string;
   sourceHouseholdItemId?: string;
+  /** Preserve the one ledger movement that represents the item's existing payment. */
+  excludeLedgerEntryId?: string;
 }
 
 const EGYPT_BANK_HINT_RE =
