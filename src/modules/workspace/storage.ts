@@ -80,6 +80,7 @@ export const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | n
       ? (JSON.parse(raw) as {
           items?: Array<{
             month?: string;
+            date?: string;
             category?: string;
             status?: string;
             amount?: number | string;
@@ -88,13 +89,27 @@ export const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | n
           }>;
         })
       : {};
+    const items = Array.isArray(parsed.items) ? parsed.items : [];
     return sumMoneyValues(
-      (parsed.items ?? [])
-        .filter(item => item.month === month)
+      items
+        // Match HouseholdExpensesTracker's 28th–27th cycle classification.
+        // Legacy rows may still have their original calendar month persisted.
+        .filter(item => {
+          const date = typeof item.date === 'string' ? item.date : '';
+          const cycleMonth = /^\\d{4}-\\d{2}-\\d{2}$/.test(date)
+            ? (() => {
+                const [year, monthNumber, day] = date.split('-').map(Number);
+                const cycleStart = new Date(year, monthNumber - 1 - (day < 28 ? 1 : 0), 1);
+                return `${cycleStart.getFullYear()}-${String(cycleStart.getMonth() + 1).padStart(2, '0')}`;
+              })()
+            : `${String(item.month || month).slice(0, 7)}`;
+          return cycleMonth === month;
+        })
         .map(item => {
           const plannedAmount = parseFlexibleNumber(item.amount ?? 0);
-          const amount = item.payments?.length
-            ? item.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount ?? 0), 0)
+          const payments = Array.isArray(item.payments) ? item.payments : [];
+          const amount = payments.length
+            ? payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount ?? 0), 0)
             : item.status === 'paid' ? plannedAmount : 0;
           const currency = String(item.currency || 'KWD').toUpperCase();
           if (currency === 'KWD') return amount;
