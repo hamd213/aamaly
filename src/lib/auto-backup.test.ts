@@ -4,6 +4,7 @@ import {
   AUTO_BACKUP_PREF_KEY,
   buildAutoBackupLabel,
   hasMeaningfulBackupData,
+  findAutoBackupForDate,
   localDateKey,
   readAutoBackupPref,
   runDailyAutoBackupIfNeeded,
@@ -103,6 +104,18 @@ function createFakeClient(userId: string | null = 'user-1') {
 }
 
 describe('daily automatic online backup', () => {
+  it('uses the explicit date in an automatic backup label before its server creation timestamp', () => {
+    const previousDayBackup = {
+      id: 'auto-previous-day',
+      label: 'نسخة تلقائية يومية · 2026-12-01',
+      // Simulate a server timestamp that falls on the following local day.
+      created_at: '2026-12-02T01:00:00.000Z',
+    };
+
+    expect(findAutoBackupForDate([previousDayBackup], '2026-12-01')).toEqual(previousDayBackup);
+    expect(findAutoBackupForDate([previousDayBackup], '2026-12-02')).toBeNull();
+  });
+
   it('defaults to enabled and detects meaningful backup payloads', () => {
     const emptyStorage = createMemoryStorage();
     expect(readAutoBackupPref(emptyStorage).enabled).toBe(true);
