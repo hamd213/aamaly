@@ -166,7 +166,15 @@ const readStore = (): HouseholdStore => {
     const parsed = JSON.parse(raw) as Partial<HouseholdStore>;
     return {
       months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      items: Array.isArray(parsed.items)
+        ? parsed.items.map((item) => ({
+            ...item,
+            // Reclassify legacy calendar-month entries into the 28th-to-27th budget cycle.
+            month: householdCycleMonthForDate(
+              typeof item.date === 'string' && item.date ? item.date : `${item.month || currentYearMonth()}-28`,
+            ),
+          }))
+        : [],
       linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
         ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined,
