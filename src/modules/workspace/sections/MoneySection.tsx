@@ -550,7 +550,7 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                   .join(' · ')}
               </p>
             </div>
-            <div className="fc-panel-actions">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button type="button" className="fc-panel-edit-btn" onClick={exportBankStatement} disabled={isExportingStatement}>
                 <Download size={14} />
                 <span>{isExportingStatement ? text(c('جاري التصدير...', 'Exporting...')) : text(c('تصدير Excel', 'Export Excel'))}</span>
