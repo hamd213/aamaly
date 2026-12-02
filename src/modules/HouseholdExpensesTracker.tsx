@@ -146,7 +146,7 @@ const currentYearMonth = () => {
 // Household budget cycles run from the 28th through the 27th of the next month.
 // The cycle is named after the month in which it starts (e.g. Nov 28–Dec 27 = November).
 const householdCycleMonthForDate = (date: string) => {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return currentYearMonth();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return currentYearMonth();
   const [year, month, day] = date.split('-').map(Number);
   const cycleStart = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
   return `${cycleStart.getFullYear()}-${String(cycleStart.getMonth() + 1).padStart(2, '0')}`;
@@ -675,7 +675,7 @@ export function HouseholdExpensesTracker({
     setDraftQuantity('1');
     setDraftAmount('');
     setDraftMerchant('');
-    setDraftDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-05`);
+    setDraftDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-28`);
     setDraftBudgetMonth(month);
     setDraftStatus('paid');
     setDraftNotes('');
@@ -713,7 +713,7 @@ export function HouseholdExpensesTracker({
       return;
     }
     const itemDate = draftDate || `${month}-01`;
-    const budgetMonth = /^\\d{4}-\\d{2}$/.test(draftBudgetMonth) ? draftBudgetMonth : householdCycleMonthForDate(itemDate);
+    const budgetMonth = /^\d{4}-\d{2}$/.test(draftBudgetMonth) ? draftBudgetMonth : householdCycleMonthForDate(itemDate);
     const needsBankPosting =
       draftStatus === 'paid' && (!existing?.ledgerEntryId || !existing?.accountId) && bankAccounts.length > 0 && Boolean(onPostBankExpense);
     const shouldRemoveExistingBank = Boolean(existing && existing.status === 'paid' && draftStatus === 'planned');
@@ -1066,7 +1066,7 @@ export function HouseholdExpensesTracker({
     setScanFileName('');
     setScanPreviewUrl(null);
     setScanMerchant('');
-    setScanDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-05`);
+    setScanDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-28`);
     setScanBudgetMonth(month);
     setScanCurrency(activeCurrency);
     setScanDiscount('0');
@@ -1187,7 +1187,10 @@ export function HouseholdExpensesTracker({
       }
 
       setScanMerchant(normalized.merchant);
-      if (normalized.date) setScanDate(normalized.date);
+      if (normalized.date) {
+        setScanDate(normalized.date);
+        setScanBudgetMonth(householdCycleMonthForDate(normalized.date));
+      }
       const resolvedCur = normalized.currency || activeCurrency;
       setScanCurrency(resolvedCur);
       const decs = resolvedCur === 'KWD' ? 3 : 2;
@@ -1245,7 +1248,7 @@ export function HouseholdExpensesTracker({
     }
 
     const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(scanDate) ? scanDate : `${month}-05`;
-    const targetMonth = /^\\d{4}-\\d{2}$/.test(scanBudgetMonth) ? scanBudgetMonth : householdCycleMonthForDate(effectiveDate);
+    const targetMonth = /^\d{4}-\d{2}$/.test(scanBudgetMonth) ? scanBudgetMonth : householdCycleMonthForDate(effectiveDate);
     const nowIso = new Date().toISOString();
     const cur = scanCurrency || activeCurrency;
     const decimals = cur === 'KWD' ? 3 : 2;
