@@ -181,7 +181,7 @@ export function findAutoBackupForDate(
     // The date embedded in an automatic-backup label is the intended local
     // backup day. Server created_at is UTC and may fall on an adjacent local
     // date, so only use it as a fallback for legacy labels without a date.
-    const labelDate = String(row.label || '').match(/(\\d{4}-\\d{2}-\\d{2})/)?.[1];
+    const labelDate = String(row.label || '').match(/(\d{4}-\d{2}-\d{2})/)?.[1];
     if (labelDate) {
       if (labelDate === dateKey) return row;
       continue;
