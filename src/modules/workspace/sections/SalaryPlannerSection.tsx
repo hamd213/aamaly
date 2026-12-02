@@ -891,6 +891,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   const settleSalaryRemainingInFull = (targetMonth: string, itemsToSettle: RecordItem[]) => {
+    // Household payments are recorded only in the Household Expenses module.
+    const independentItems = itemsToSettle.filter(item => !isHouseholdExpensePlanItem(item));
+    if (!independentItems.length) return;
     setAll(prev => {
       let working: WorkspacePaymentSlice = {
         money: (prev.money ?? []) as unknown as FinanceRecord[],
@@ -899,7 +902,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         salary: (prev.salary ?? []) as unknown as FinanceRecord[],
         wealth: (prev.wealth ?? []) as unknown as FinanceRecord[],
       };
-      for (const item of itemsToSettle) {
+      for (const item of independentItems) {
         const isInc = item.plannerType === 'income';
         const occKey = occurrenceKeyForItem(item, targetMonth);
         const existingPaid =
@@ -967,6 +970,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     targetType: 'income' | 'commitment',
     overrideAsClean = false
   ) => {
+    // Never create a second bank/cash posting for household expenses; their payment ledger
+    // is owned by the Household Expenses module and is reflected here as a read-only actual.
+    eligible = eligible.filter(item => !isHouseholdExpensePlanItem(item));
+    if (!eligible.length) return;
     let linkedEgyptIds: string[] = [];
     try {
       const rawEgypt = localStorage.getItem('aamaly-egypt-transfer-v1');
@@ -1067,7 +1074,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
   const toggleProjectionStatus = (month: string, candidates: RecordItem[], targetType: 'income' | 'commitment') => {
     const eligible = candidates.filter(item =>
-      targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
+      targetType === 'income'
+        ? item.plannerType === 'income'
+        : item.plannerType === 'commitment' && item.kind !== 'expense' && !isHouseholdExpensePlanItem(item)
     );
     if (!eligible.length) return;
     const doneStatus = targetType === 'income' ? 'received' : 'paid';
@@ -1118,6 +1127,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     event.preventDefault();
     if (!salaryPaymentTarget) return;
     const { month, candidates: eligible, targetType, mode, date } = salaryPaymentTarget;
+    if (eligible.some(isHouseholdExpensePlanItem)) {
+      setSalaryPaymentTarget(null);
+      setNotice(text(c('مصروف البيت يُسجَّل من جدول مصاريف المنزل فقط، وتم منع إنشاء خصم بنكي مكرر من جدول الراتب.', 'Household expenses are posted only from the Household Expenses module; duplicate salary-planner bank posting was blocked.')));
+      return;
+    }
     const parsedAmount = parseFlexibleNumber(salaryPaymentTarget.amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر.', 'Enter a valid amount greater than zero.')));
