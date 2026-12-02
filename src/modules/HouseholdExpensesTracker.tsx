@@ -143,6 +143,17 @@ const currentYearMonth = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 };
 
+// Household budget cycles run from the 28th through the 27th of the next month.
+// The cycle is named after the month in which it starts (e.g. Nov 28–Dec 27 = November).
+const householdCycleMonthForDate = (date: string) => {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return currentYearMonth();
+  const [year, month, day] = date.split('-').map(Number);
+  const cycleStart = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
+  return `${cycleStart.getFullYear()}-${String(cycleStart.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const currentHouseholdCycleMonth = () => householdCycleMonthForDate(todayIso());
+
 const todayIso = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -277,7 +288,7 @@ export function HouseholdExpensesTracker({
   const t = (ar: string, en: string) => (rtl ? ar : en);
   const { syncNow } = useCloudSync();
 
-  const [month, setMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
+  const [month, setMonth] = useState<string>(() => currentHouseholdCycleMonth());
   const [tableStartMonth, setTableStartMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
   const [tableEndMonth, setTableEndMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
@@ -330,6 +341,7 @@ export function HouseholdExpensesTracker({
   const [draftAmount, setDraftAmount] = useState('');
   const [draftMerchant, setDraftMerchant] = useState('');
   const [draftDate, setDraftDate] = useState(todayIso());
+  const [draftBudgetMonth, setDraftBudgetMonth] = useState<string>(() => currentHouseholdCycleMonth());
   const [draftStatus, setDraftStatus] = useState<'paid' | 'planned'>('paid');
   const [draftNotes, setDraftNotes] = useState('');
 
@@ -341,6 +353,7 @@ export function HouseholdExpensesTracker({
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
   const [scanMerchant, setScanMerchant] = useState('');
   const [scanDate, setScanDate] = useState(todayIso());
+  const [scanBudgetMonth, setScanBudgetMonth] = useState<string>(() => currentHouseholdCycleMonth());
   const [scanCurrency, setScanCurrency] = useState('KWD');
   const [scanDiscount, setScanDiscount] = useState('0');
   const [scanFinalTotal, setScanFinalTotal] = useState('');
@@ -662,7 +675,8 @@ export function HouseholdExpensesTracker({
     setDraftQuantity('1');
     setDraftAmount('');
     setDraftMerchant('');
-    setDraftDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
+    setDraftDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-05`);
+    setDraftBudgetMonth(month);
     setDraftStatus('paid');
     setDraftNotes('');
     setModalOpen(true);
@@ -676,6 +690,7 @@ export function HouseholdExpensesTracker({
     setDraftAmount(String(item.amount));
     setDraftMerchant(item.merchant || '');
     setDraftDate(item.date || `${month}-01`);
+    setDraftBudgetMonth(item.month || month);
     setDraftStatus(item.status);
     setDraftNotes(item.notes || '');
     setModalOpen(true);
@@ -698,6 +713,7 @@ export function HouseholdExpensesTracker({
       return;
     }
     const itemDate = draftDate || `${month}-01`;
+    const budgetMonth = /^\\d{4}-\\d{2}$/.test(draftBudgetMonth) ? draftBudgetMonth : householdCycleMonthForDate(itemDate);
     const needsBankPosting =
       draftStatus === 'paid' && (!existing?.ledgerEntryId || !existing?.accountId) && bankAccounts.length > 0 && Boolean(onPostBankExpense);
     const shouldRemoveExistingBank = Boolean(existing && existing.status === 'paid' && draftStatus === 'planned');
@@ -727,7 +743,7 @@ export function HouseholdExpensesTracker({
         const catDef = allCategories.find((cat) => cat.id === draftCategory);
         const updatedEntry = buildHouseholdExpenseLedgerEntry({
           itemId: recordId,
-          month,
+          month: budgetMonth,
           title: name,
           categoryLabel: catDef ? (rtl ? catDef.ar : catDef.en) : t('مصاريف البيت', 'Household expenses'),
           merchant: draftMerchant.trim(),
@@ -749,7 +765,7 @@ export function HouseholdExpensesTracker({
       : Boolean(existing?.payments?.length && (existing?.settledInFull || paidSoFar + 0.0005 >= roundedAmount));
     const record: HouseholdExpenseItem = {
       id: recordId,
-      month,
+      month: budgetMonth,
       name,
       category: draftCategory,
       quantity: qty,
@@ -1050,7 +1066,8 @@ export function HouseholdExpensesTracker({
     setScanFileName('');
     setScanPreviewUrl(null);
     setScanMerchant('');
-    setScanDate(month === currentYearMonth() ? todayIso() : `${month}-05`);
+    setScanDate(month === currentHouseholdCycleMonth() ? todayIso() : `${month}-05`);
+    setScanBudgetMonth(month);
     setScanCurrency(activeCurrency);
     setScanDiscount('0');
     setScanFinalTotal('');
@@ -1228,7 +1245,7 @@ export function HouseholdExpensesTracker({
     }
 
     const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(scanDate) ? scanDate : `${month}-05`;
-    const targetMonth = effectiveDate.slice(0, 7);
+    const targetMonth = /^\\d{4}-\\d{2}$/.test(scanBudgetMonth) ? scanBudgetMonth : householdCycleMonthForDate(effectiveDate);
     const nowIso = new Date().toISOString();
     const cur = scanCurrency || activeCurrency;
     const decimals = cur === 'KWD' ? 3 : 2;
@@ -2095,6 +2112,10 @@ export function HouseholdExpensesTracker({
               </button>
             </header>
             <label>
+              {t('المصروف يخص شهر', 'Expense budget month')}
+              <input type="month" value={draftBudgetMonth} onChange={(e) => setDraftBudgetMonth(e.target.value)} />
+            </label>
+            <label>
               {t('اسم الصنف / البند', 'Item name')}
               <input
                 value={draftName}
@@ -2192,7 +2213,11 @@ export function HouseholdExpensesTracker({
             <div className="aw-form-grid">
               <label>
                 {t('التاريخ', 'Date')}
-                <input type="date" value={draftDate} onChange={(e) => setDraftDate(e.target.value)} />
+                <input type="date" value={draftDate} onChange={(e) => {
+                const nextDate = e.target.value;
+                setDraftDate(nextDate);
+                setDraftBudgetMonth(householdCycleMonthForDate(nextDate));
+              }} />
               </label>
               <label>
                 {t('الحالة', 'Status')}
@@ -2340,7 +2365,15 @@ export function HouseholdExpensesTracker({
                     </label>
                     <label>
                       {t('تاريخ الفاتورة', 'Receipt date')}
-                      <input type="date" value={scanDate} onChange={(e) => setScanDate(e.target.value)} />
+                      <input type="date" value={scanDate} onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setScanDate(nextDate);
+                        setScanBudgetMonth(householdCycleMonthForDate(nextDate));
+                      }} />
+                    </label>
+                    <label>
+                      {t('المصروف يخص شهر', 'Expense budget month')}
+                      <input type="month" value={scanBudgetMonth} onChange={(e) => setScanBudgetMonth(e.target.value)} />
                     </label>
                     <label>
                       {t('العملة', 'Currency')}
