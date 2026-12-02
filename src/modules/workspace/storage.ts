@@ -2,9 +2,13 @@ import { parseFlexibleNumber } from '../../domain/money';
 import {
   buildSyncedCardFeeCommitments,
   getActiveCardRepaymentPlanRows,
-  sumMoneyValues,
   type FinanceRecord,
 } from '../../domain/finance-selectors';
+import {
+  summarizeHouseholdMonthForSalary,
+  type HouseholdMonthSummary,
+  type HouseholdStoreSnapshot,
+} from '../../domain/installment-currency';
 import {
   CARD_COMMITMENT_PREFIX,
   EMPLOYMENT_PROFILE_KEY,
@@ -50,39 +54,30 @@ export function readAll(): Record<string, RecordItem[]> {
   }
 }
 
-export const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | null) => {
+export function readHouseholdStoreSnapshot(): HouseholdStoreSnapshot {
   try {
     const raw = localStorage.getItem(HOUSEHOLD_EXPENSES_STORAGE_KEY);
-    const parsed = raw
-      ? (JSON.parse(raw) as {
-          items?: Array<{
-            month?: string;
-            category?: string;
-            status?: string;
-            amount?: number | string;
-            currency?: string;
-            payments?: Array<{ amount?: number | string }>;
-          }>;
-        })
-      : {};
-    return sumMoneyValues(
-      (parsed.items ?? [])
-        .filter(item => item.month === month)
-        .map(item => {
-          const plannedAmount = parseFlexibleNumber(item.amount ?? 0);
-          const amount = item.payments?.length
-            ? item.payments.reduce((sum, payment) => sum + parseFlexibleNumber(payment.amount ?? 0), 0)
-            : item.status === 'paid' ? plannedAmount : 0;
-          const currency = String(item.currency || 'KWD').toUpperCase();
-          if (currency === 'KWD') return amount;
-          if (currency === 'EGP' && egpToKwd && egpToKwd > 0) return amount * egpToKwd;
-          return 0;
-        })
-    );
+    const parsed = raw ? (JSON.parse(raw) as HouseholdStoreSnapshot) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    return 0;
+    return {};
   }
-};
+}
+
+export function readHouseholdMonthSummary(
+  month: string,
+  egpToKwd: number | null,
+  store?: HouseholdStoreSnapshot,
+): HouseholdMonthSummary {
+  return summarizeHouseholdMonthForSalary({
+    store: store ?? readHouseholdStoreSnapshot(),
+    month,
+    egpToKwd,
+  });
+}
+
+export const readHouseholdPaidExpensesKwd = (month: string, egpToKwd: number | null) =>
+  readHouseholdMonthSummary(month, egpToKwd).totalPaidKwd;
 
 export const readHouseholdVarianceOverrides = (): Record<string, number> => {
   try {

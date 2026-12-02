@@ -182,6 +182,11 @@ export type RecordItem = {
   bankStatementId?: string;
   balanceEffect?: 'live' | 'statement_only';
   updatedAt?: string;
+  isSyntheticHouseholdRow?: boolean;
+  householdSyncedPaidKwd?: number;
+  householdSyncedUnpaidKwd?: number;
+  householdDirectPaidKwd?: number;
+  householdDirectSettled?: boolean;
 };
 
 export type Draft = Omit<RecordItem, 'id' | 'scheduleId'>;
@@ -336,6 +341,9 @@ export type SalaryPaymentTarget = {
   mode: 'income' | 'expense' | 'transfer';
   settlementMode?: 'full' | 'partial';
   alreadyPaid?: number;
+  directAlreadyPaid?: number;
+  householdSyncedPaid?: number;
+  householdSyncedUnpaid?: number;
   plannedTotal?: number;
   isEgpOrigin?: boolean;
   egpPlannedTotal?: number;

@@ -277,14 +277,28 @@ export interface ExtractedEgyptTransferBudget {
 
 const CARD_FEE_TITLE_RE = /مصروفات\s*بطاق[ةه]|رسوم\s*بطاق[ةه]|card\s*fee/i;
 
-const HOUSEHOLD_EXCLUDE_RE =
+export const HOUSEHOLD_EXCLUDE_RE =
   /إيجار|ايجار|قسط|أقساط|اقساط|جمعي[ةه]|تحويل|(?:^|[\s\-–·/(])(?:ل|ب)?مصر(?=$|[\s\-–·/)])|فيزا|بطاق[ةه]|ادخار|تأمين|تامين|مقدم\s*عقار|وديع[ةه]|rent|installment|association|transfer|egypt|credit\s*card|visa|saving/i;
 
-const HOUSEHOLD_HOME_RE =
+export const HOUSEHOLD_HOME_RE =
   /مصروفات\s*ال?بيت|مصاريف\s*ال?بيت|مصروف\s*ال?بيت|مصاريف\s*منزلي[ةه]|مصروفات\s*منزلي[ةه]|مصاريف\s*ال?منزل|مصروفات\s*ال?منزل|البيت|منزل|معيش[ةه]|الأسرة|الاسرة|أسرة|اسرة|تموين|مقاضي|أكل|اكل|غذاء|طعام|سوبر\s*ماركت|مشتريات\s*ال?بيت|احتياجات\s*ال?بيت|نثريات|household|grocer|living|home\s*expense|family\s*expense/i;
 
-const HOUSEHOLD_CAR_RE =
+export const HOUSEHOLD_CAR_RE =
   /(?:مصاريف|مصروفات|مصروف|صيان[ةه])\s*ال?سيار|بنزين|وقود|بترول|غسيل\s*سيار|car\s*expense|fuel|petrol|gas/i;
+
+export function isHouseholdCarCandidate(title?: string, category?: string): boolean {
+  const blob = `${title ?? ''} ${category ?? ''}`;
+  return !HOUSEHOLD_EXCLUDE_RE.test(blob) && HOUSEHOLD_CAR_RE.test(blob);
+}
+
+export function isHouseholdHomeCandidate(title?: string, category?: string): boolean {
+  const blob = `${title ?? ''} ${category ?? ''}`;
+  return !HOUSEHOLD_EXCLUDE_RE.test(blob) && !HOUSEHOLD_CAR_RE.test(blob) && HOUSEHOLD_HOME_RE.test(blob);
+}
+
+export function isHouseholdBudgetCandidate(title?: string, category?: string): boolean {
+  return isHouseholdHomeCandidate(title, category) || isHouseholdCarCandidate(title, category);
+}
 
 // Strict Arabic word boundaries so "مصر" NEVER matches inside "مصروف" / "مصروفات" / "مصرف".
 export const EGYPT_TRANSFER_RE =
@@ -645,6 +659,167 @@ export function extractEgyptTransferFromSalaryPlan({
     matchedTitles: matched.map((c) => c.title),
     candidates,
     usingCustomLinks: Boolean(customLinkSet),
+  };
+}
+
+export interface HouseholdStoreItemSnapshot {
+  id?: string;
+  month?: string;
+  category?: string;
+  status?: string;
+  settledInFull?: boolean;
+  amount?: number | string;
+  currency?: string;
+  date?: string;
+  accountId?: string;
+  ledgerEntryId?: string;
+  payments?: Array<{
+    amount?: number | string;
+    accountDebitAmount?: number | string;
+    accountCurrency?: string;
+    accountId?: string;
+    ledgerEntryId?: string;
+  }>;
+}
+
+export interface HouseholdStoreSnapshot {
+  items?: HouseholdStoreItemSnapshot[];
+  linkedSalaryIds?: string[];
+}
+
+export interface HouseholdMonthSummary {
+  month: string;
+  totalPaidKwd: number;
+  totalUnpaidKwd: number;
+  homePaidKwd: number;
+  homeUnpaidKwd: number;
+  carPaidKwd: number;
+  carUnpaidKwd: number;
+  hasBankPosted: boolean;
+  homeHasBankPosted: boolean;
+  carHasBankPosted: boolean;
+  primaryAccountId?: string;
+  homePrimaryAccountId?: string;
+  carPrimaryAccountId?: string;
+  linkedSalaryIds?: string[];
+}
+
+export function householdCycleMonthForDate(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const [year, month, day] = date.split('-').map(Number);
+  const cycleStart = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
+  return `${cycleStart.getFullYear()}-${String(cycleStart.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function summarizeHouseholdMonthForSalary({
+  store,
+  month,
+  egpToKwd = null,
+}: {
+  store: HouseholdStoreSnapshot | null | undefined;
+  month: string;
+  egpToKwd?: number | null;
+}): HouseholdMonthSummary {
+  const round3 = (v: number) => Math.round(v * 1000) / 1000;
+  const toKwd = (val: number, cur: string) => {
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    const upper = cur.toUpperCase();
+    if (upper === 'KWD') return val;
+    if (upper === 'EGP' && egpToKwd && egpToKwd > 0) return val * egpToKwd;
+    return 0;
+  };
+
+  let homePaidKwd = 0;
+  let homeUnpaidKwd = 0;
+  let carPaidKwd = 0;
+  let carUnpaidKwd = 0;
+  let homeHasBankPosted = false;
+  let carHasBankPosted = false;
+  let homePrimaryAccountId: string | undefined;
+  let carPrimaryAccountId: string | undefined;
+
+  const items = Array.isArray(store?.items) ? store!.items : [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const resolvedMonth =
+      typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
+        ? item.month
+        : typeof item.date === 'string'
+          ? householdCycleMonthForDate(item.date.slice(0, 10))
+          : '';
+    if (resolvedMonth !== month) continue;
+
+    const itemCur = String(item.currency || 'KWD').trim().toUpperCase();
+    const plannedRaw = Math.max(0, parseNumericAmount(item.amount));
+    const payments = Array.isArray(item.payments) ? item.payments : [];
+
+    let paidInItemCur = 0;
+    let paidInKwd = 0;
+    let itemHasBank = false;
+    let itemAccId: string | undefined;
+
+    if (payments.length > 0) {
+      for (const p of payments) {
+        const pAmt = Math.max(0, parseNumericAmount(p?.amount));
+        paidInItemCur += pAmt;
+        const pCur = String(p?.accountCurrency || '').trim().toUpperCase();
+        const pDebit = Math.max(0, parseNumericAmount(p?.accountDebitAmount));
+        if (pCur === 'KWD' && pDebit > 0) {
+          paidInKwd += pDebit;
+        } else {
+          paidInKwd += toKwd(pAmt, itemCur);
+        }
+        if (p?.accountId || p?.ledgerEntryId) {
+          itemHasBank = true;
+          if (!itemAccId && p.accountId) itemAccId = p.accountId;
+        }
+      }
+    } else if (item.status === 'paid') {
+      paidInItemCur = plannedRaw;
+      paidInKwd = toKwd(plannedRaw, itemCur);
+      if (item.accountId || item.ledgerEntryId) {
+        itemHasBank = true;
+        if (item.accountId) itemAccId = item.accountId;
+      }
+    }
+
+    const isSettled = item.status === 'paid' || Boolean(item.settledInFull);
+    const unpaidRaw = isSettled ? 0 : Math.max(0, plannedRaw - paidInItemCur);
+    const unpaidInKwd = toKwd(unpaidRaw, itemCur);
+
+    const isCar = String(item.category || '').trim().toLowerCase() === 'car';
+    if (isCar) {
+      carPaidKwd += paidInKwd;
+      carUnpaidKwd += unpaidInKwd;
+      if (itemHasBank) carHasBankPosted = true;
+      if (!carPrimaryAccountId && itemAccId) carPrimaryAccountId = itemAccId;
+    } else {
+      homePaidKwd += paidInKwd;
+      homeUnpaidKwd += unpaidInKwd;
+      if (itemHasBank) homeHasBankPosted = true;
+      if (!homePrimaryAccountId && itemAccId) homePrimaryAccountId = itemAccId;
+    }
+  }
+
+  const linkedSalaryIds = Array.isArray(store?.linkedSalaryIds)
+    ? store!.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : undefined;
+
+  return {
+    month,
+    totalPaidKwd: round3(homePaidKwd + carPaidKwd),
+    totalUnpaidKwd: round3(homeUnpaidKwd + carUnpaidKwd),
+    homePaidKwd: round3(homePaidKwd),
+    homeUnpaidKwd: round3(homeUnpaidKwd),
+    carPaidKwd: round3(carPaidKwd),
+    carUnpaidKwd: round3(carUnpaidKwd),
+    hasBankPosted: homeHasBankPosted || carHasBankPosted,
+    homeHasBankPosted,
+    carHasBankPosted,
+    primaryAccountId: homePrimaryAccountId || carPrimaryAccountId,
+    homePrimaryAccountId,
+    carPrimaryAccountId,
+    linkedSalaryIds: linkedSalaryIds?.length ? linkedSalaryIds : undefined,
   };
 }
 

@@ -122,6 +122,11 @@ export interface FinanceRecord {
   bankStatementBalance?: number;
   bankStatementId?: string;
   balanceEffect?: 'live' | 'statement_only';
+  isSyntheticHouseholdRow?: boolean;
+  householdSyncedPaidKwd?: number;
+  householdSyncedUnpaidKwd?: number;
+  householdDirectPaidKwd?: number;
+  householdDirectSettled?: boolean;
 }
 
 export interface CreditCardAccountLite {

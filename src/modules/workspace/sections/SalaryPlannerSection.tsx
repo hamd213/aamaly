@@ -36,6 +36,7 @@ import {
   type BankAccountOption,
 } from '../../../domain/table-payment-posting';
 import {
+  applyHouseholdExpensesToSalaryMonthItems,
   applySalaryPlannerPayment,
   computeInstallmentPaymentState,
   reverseSalaryPlannerPayment,
@@ -60,7 +61,7 @@ import { recordDeletedIds } from '../../../lib/cloud-sync';
 import { c, CREDIT_CARDS_KEY, KUWAIT_OFFICIAL_HOLIDAYS } from '../constants';
 import type { CreditCardAccount, CreditCardMove, RecordItem } from '../types';
 import { currencyFormat, shareOrDownloadFile, today } from '../utils';
-import { readHouseholdPaidExpensesKwd } from '../storage';
+import { readHouseholdMonthSummary, readHouseholdStoreSnapshot } from '../storage';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
 import { EmploymentDecisionPlanner } from '../components/EmploymentDecisionPlanner';
 
@@ -88,8 +89,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     draggedSalaryLine,
     setDraggedSalaryLine,
     reorderSalaryLine,
-    householdActualOverrides,
-    setHouseholdActualOverrides,
     varianceFilter,
     setVarianceFilter,
     editingVarianceKey,
@@ -127,6 +126,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     plannedTotal: number;
     alreadyPaid: number;
     remaining: number;
+    householdSyncedPaid?: number;
+    householdSyncedUnpaid?: number;
   } | null>(null);
 
   if (salarySubview === 'end-service') {
@@ -784,7 +785,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       }
     }
     const scheduled = getInstallmentSalaryItems(targetMonth).filter(row => !currencyFilter || row.currency === currencyFilter);
-    return [...manual, ...advanceItems, ...scheduled];
+    const householdStoreSnapshot = readHouseholdStoreSnapshot();
+    const householdSummary = readHouseholdMonthSummary(targetMonth, egpToKwd, householdStoreSnapshot);
+    return applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: [...manual, ...advanceItems, ...scheduled] as unknown as FinanceRecord[],
+      summary: householdSummary,
+      targetMonth,
+      currencyFilter,
+    }) as unknown as RecordItem[];
   };
 
   const monthItems = resolveSalaryMonthItems(planningMonth);
@@ -972,6 +980,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           );
     const remainingEgp = Math.max(0, sumMoneyValues([egpPlannedTotal, -egpAlreadyPaid]));
 
+    const syncedPaid = overrideAsClean ? 0 : sumMoneyValues(eligible.map(item => item.householdSyncedPaidKwd ?? 0));
+    const syncedUnpaid = sumMoneyValues(eligible.map(item => item.householdSyncedUnpaidKwd ?? 0));
     const totalPlanned = sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
     const alreadyPaid = overrideAsClean
       ? 0
@@ -984,10 +994,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             return parseFlexibleNumber(item.occurrences?.[month]?.actualAmount || 0);
           })
         );
+    const directAlreadyPaid = Math.max(0, sumMoneyValues([alreadyPaid, -syncedPaid]));
     const remainingPlanned =
       isEgpOrigin && egpToKwd && egpToKwd > 0 && remainingEgp > 0
         ? Number((remainingEgp * egpToKwd).toFixed(3))
-        : Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid]));
+        : Math.max(Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid])), syncedUnpaid);
     const rowCurrency = eligible[0]?.currency || 'KWD';
     const defaultFromAccount = pickDefaultBankAccount(bankAccountOptions, {
       preferredAccountId: eligible[0]?.accountId,
@@ -1026,6 +1037,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       mode: initialMode,
       settlementMode: 'full',
       alreadyPaid,
+      directAlreadyPaid,
+      householdSyncedPaid: syncedPaid,
+      householdSyncedUnpaid: syncedUnpaid,
       plannedTotal: totalPlanned,
       isEgpOrigin,
       egpPlannedTotal,
@@ -1046,17 +1060,50 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
     );
     if (!eligible.length) return;
-    const doneStatus = targetType === 'income' ? 'received' : 'paid';
-    const markDone = !eligible.every(item => item.status === doneStatus);
-
-    if (!markDone) {
-      revertCandidatesForMonth(month, eligible);
+    if (eligible.every(item => item.isSyntheticHouseholdRow)) {
       setNotice(
         text(
           c(
-            'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة وتحديث كافة الجداول.',
-            'Status reverted, linked bank entry removed, and all tables synced.'
+            'مصاريف البيت تُدار وتُسدد من صفحة مصاريف البيت تلقائياً ولا تُدفع مرة ثانية من جدول الراتب.',
+            'Household expenses are managed and paid directly in the Household Expenses section and sync automatically here.'
           )
+        )
+      );
+      return;
+    }
+    const doneStatus = targetType === 'income' ? 'received' : 'paid';
+    const markDone = !eligible.every(item => item.status === doneStatus);
+
+    const syncedPaid = sumMoneyValues(eligible.map(item => item.householdSyncedPaidKwd ?? 0));
+    const syncedUnpaid = sumMoneyValues(eligible.map(item => item.householdSyncedUnpaidKwd ?? 0));
+    const hasDirectSalarySettlement = eligible.some(
+      item => (item.householdDirectPaidKwd ?? 0) > 0.0005 || Boolean(item.householdDirectSettled)
+    );
+
+    if (!markDone) {
+      if (syncedPaid > 0.0005 && !hasDirectSalarySettlement) {
+        setNotice(
+          text(
+            c(
+              'هذا البند مدفوع بالفعل من جدول مصاريف البيت — لتعديله أو إلغائه افتح صفحة مصاريف البيت.',
+              'This item was already paid from the Household Expenses table — edit or undo it inside Household Expenses.'
+            )
+          )
+        );
+        return;
+      }
+      revertCandidatesForMonth(month, eligible);
+      setNotice(
+        text(
+          syncedPaid > 0.0005
+            ? c(
+                'تم التراجع عن الدفعة المسجلة من جدول الراتب فقط، بينما تبقى مدفوعات مصاريف البيت كما هي.',
+                'Reverted only the Salary Table payment while keeping Household Expenses payments intact.'
+              )
+            : c(
+                'تم إلغاء الحالة وحذف الحركة البنكية المرتبطة وتحديث كافة الجداول.',
+                'Status reverted, linked bank entry removed, and all tables synced.'
+              )
         )
       );
       return;
@@ -1074,6 +1121,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     );
     const isPartiallyPaid = alreadyPaid > 0.0005 || eligible.some(item => item.status === 'partial');
     if (isPartiallyPaid) {
+      const plannedRemaining = Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid]));
       setPartialPromptTarget({
         month,
         candidates: eligible,
@@ -1082,7 +1130,9 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         currency: eligible[0]?.currency || 'KWD',
         plannedTotal: totalPlanned,
         alreadyPaid,
-        remaining: Math.max(0, sumMoneyValues([totalPlanned, -alreadyPaid])),
+        remaining: Math.max(plannedRemaining, syncedUnpaid),
+        householdSyncedPaid: syncedPaid,
+        householdSyncedUnpaid: syncedUnpaid,
       });
       return;
     }
@@ -1093,7 +1143,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   const confirmSalaryPayment = (event: FormEvent) => {
     event.preventDefault();
     if (!salaryPaymentTarget) return;
-    const { month, candidates: eligible, targetType, mode, date } = salaryPaymentTarget;
+    const { month, candidates: rawEligible, targetType, mode, date } = salaryPaymentTarget;
+    const eligible = rawEligible.filter(item => !item.isSyntheticHouseholdRow);
+    if (!eligible.length) {
+      setSalaryPaymentTarget(null);
+      setNotice(
+        text(
+          c(
+            'مصاريف البيت تُدار وتُسدد من صفحة مصاريف البيت تلقائياً ولا تُدفع مرة ثانية من جدول الراتب.',
+            'Household expenses are paid directly in Household Expenses and cannot be paid again here.'
+          )
+        )
+      );
+      return;
+    }
     const parsedAmount = parseFlexibleNumber(salaryPaymentTarget.amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setNotice(text(c('أدخل مبلغاً صحيحاً أكبر من صفر.', 'Enter a valid amount greater than zero.')));
@@ -1173,7 +1236,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
     const plannedForValidation = salaryPaymentTarget.plannedTotal ?? sumMoneyValues(eligible.map(item => parseFlexibleNumber(item.amount || 0)));
     const paidForValidation = salaryPaymentTarget.alreadyPaid ?? 0;
-    const remainingForValidation = Math.max(0, sumMoneyValues([plannedForValidation, -paidForValidation]));
+    const remainingForValidation = Math.max(
+      Math.max(0, sumMoneyValues([plannedForValidation, -paidForValidation])),
+      salaryPaymentTarget.householdSyncedUnpaid ?? 0
+    );
     const egpPlannedVal = salaryPaymentTarget.egpPlannedTotal ?? 0;
     const egpPaidVal = salaryPaymentTarget.egpAlreadyPaid ?? 0;
     const remainingEgpValidation = Math.max(0, sumMoneyValues([egpPlannedVal, -egpPaidVal]));
@@ -1411,18 +1477,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     }
   };
 
-  const saveHouseholdVarianceActualAmount = (month: string, rawInput: string) => {
-    const parsed = parseFlexibleNumber(rawInput);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      setNotice(text(c('أدخل مبلغ مصروفات بيت صحيحاً (صفر أو أكثر).', 'Enter a valid household expense amount (zero or greater).')));
-      return;
-    }
-    setHouseholdActualOverrides(prev => ({ ...prev, [month]: Number(parsed.toFixed(3)) }));
-    setEditingVarianceKey(null);
-    setVarianceActualDraft('');
-    setNotice(text(c('تم حفظ التعديل اليدوي لمصاريف البيت لهذا الشهر.', 'Manual household expense override saved for this month.')));
-  };
-
   const saveVarianceActualAmount = (
     month: string,
     candidates: RecordItem[],
@@ -1438,6 +1492,32 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
     );
     if (!eligible.length) return;
+    if (eligible.every(item => item.isSyntheticHouseholdRow)) {
+      setEditingVarianceKey(null);
+      setVarianceActualDraft('');
+      setNotice(
+        text(
+          c(
+            'مصاريف البيت تُحدَّث تلقائياً من صفحة مصاريف البيت ولا يمكن تعديلها أو إعادة دفعها من هنا.',
+            'Household expenses sync automatically from Household Expenses and cannot be edited here.'
+          )
+        )
+      );
+      return;
+    }
+    const syncedTotal = sumMoneyValues(eligible.map(item => item.householdSyncedPaidKwd ?? 0));
+    if (syncedTotal > 0.0005 && parsed < syncedTotal - 0.0005) {
+      setNotice(
+        text(
+          c(
+            `المبلغ الفعلي لا يمكن أن يقل عن المدفوع بالفعل من مصاريف البيت (${syncedTotal.toFixed(3)})؛ عدّل الدفعات من صفحة مصاريف البيت.`,
+            `Actual amount cannot be below the already paid Household Expenses total (${syncedTotal.toFixed(3)}); edit those in Household Expenses.`
+          )
+        )
+      );
+      return;
+    }
+    const effectiveDirectTarget = syncedTotal > 0.0005 ? Math.max(0, sumMoneyValues([parsed, -syncedTotal])) : parsed;
     const totalPlanned = sumMoneyValues(eligible.map(item => item.amount || 0));
     setAll(prev => {
       let working: WorkspacePaymentSlice = {
@@ -1449,7 +1529,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       };
       const allRemovedIds = new Set<string>();
       eligible.forEach((item, idx) => {
-        if (parsed <= 0.0005) {
+        if (effectiveDirectTarget <= 0.0005) {
           const res = reverseSalaryPlannerPayment(working, {
             sourceRecord: item as unknown as FinanceRecord,
             month,
@@ -1457,26 +1537,49 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           });
           working = res.nextWorkspace;
           res.removedMoneyIds.forEach(id => allRemovedIds.add(id));
+          if (syncedTotal > 0.0005 && parsed >= totalPlanned - 0.0005) {
+            const settleRes = applySalaryPlannerPayment(working, {
+              sourceRecord: item as unknown as FinanceRecord,
+              month,
+              actualAmount: 0,
+              date: item.paidDate || today(),
+              isPartial: false,
+              settledInFull: true,
+              fromAccount: null,
+              salaryDay,
+              rtl,
+            });
+            working = settleRes.nextWorkspace;
+          }
           return;
+        }
+        if (syncedTotal > 0.0005) {
+          const revRes = reverseSalaryPlannerPayment(working, {
+            sourceRecord: item as unknown as FinanceRecord,
+            month,
+            salaryDay,
+          });
+          working = revRes.nextWorkspace;
+          revRes.removedMoneyIds.forEach(id => allRemovedIds.add(id));
         }
         const itemPlanned = parseFlexibleNumber(item.amount || 0);
         const allocatedKwd =
           eligible.length === 1
-            ? parsed
+            ? effectiveDirectTarget
             : idx === eligible.length - 1
               ? Math.max(
                   0,
-                  parsed -
+                  effectiveDirectTarget -
                     eligible
                       .slice(0, -1)
                       .reduce(
                         (s, other) =>
-                          s + (totalPlanned > 0 ? Number(((parseFlexibleNumber(other.amount || 0) / totalPlanned) * parsed).toFixed(3)) : 0),
+                          s + (totalPlanned > 0 ? Number(((parseFlexibleNumber(other.amount || 0) / totalPlanned) * effectiveDirectTarget).toFixed(3)) : 0),
                         0
                       )
                 )
               : totalPlanned > 0
-                ? Number(((itemPlanned / totalPlanned) * parsed).toFixed(3))
+                ? Number(((itemPlanned / totalPlanned) * effectiveDirectTarget).toFixed(3))
                 : 0;
         const existingAccount = item.accountId ? (bankAccountOptions.find(acc => acc.id === item.accountId) ?? null) : null;
         const storageAmt = parseFlexibleNumber(toStorageAmount(item, allocatedKwd));
@@ -1486,6 +1589,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           actualAmount: allocatedKwd,
           installmentCurrencyAmount: storageAmt > 0 ? storageAmt : allocatedKwd,
           date: item.paidDate || today(),
+          isPartial: parsed < totalPlanned - 0.0005,
+          settledInFull: parsed >= totalPlanned - 0.0005,
           fromAccount: existingAccount,
           salaryDay,
           rtl,
@@ -1845,62 +1950,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     };
   };
   const varianceCurrency = currencies[0] || 'KWD';
-  const baseVarianceReport = computeSalaryVarianceReport(
+  const varianceReport = computeSalaryVarianceReport(
     openingBalanceForMonth(varianceCurrency),
     monthItems as unknown as FinanceRecord[],
     unplannedLedgerExpenses as unknown as FinanceRecord[],
     varianceCurrency,
     varianceKeyMeta
   );
-  const householdPlanRows = baseVarianceReport.rows.filter(
-    row =>
-      row.plannerType === 'commitment' &&
-      /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
-  );
-  const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
-  const householdSourceActualKwd = readHouseholdPaidExpensesKwd(planningMonth, egpToKwd);
-  const householdSourceActual =
-    varianceCurrency === 'KWD'
-      ? householdSourceActualKwd
-      : varianceCurrency === 'EGP' && egpToKwd && egpToKwd > 0
-        ? householdSourceActualKwd / egpToKwd
-        : 0;
-  const householdActualAmount = householdActualOverrides[planningMonth] ?? householdSourceActual;
-  const householdOldActual = sumMoneyValues(householdPlanRows.map(row => row.actualAmount));
-  const householdVariance = sumMoneyValues([householdPlannedAmount, -householdActualAmount]);
-  const householdStatus: SalaryVarianceRow['status'] =
-    Math.abs(householdVariance) < 0.0005 ? 'matched' : householdVariance > 0 ? 'saved' : 'overspent';
-  const householdVarianceRow: SalaryVarianceRow = {
-    key: 'household-expenses-module',
-    title: text(c('مصاريف البيت', 'Household expenses')),
-    category: text(c('مصاريف البيت', 'Household expenses')),
-    plannerType: 'commitment',
-    currency: varianceCurrency,
-    plannedAmount: householdPlannedAmount,
-    actualAmount: householdActualAmount,
-    variance: householdVariance,
-    status: householdStatus,
-    isPosted: true,
-  };
-  const adjustedRows = [
-    ...baseVarianceReport.rows.filter(row => !householdPlanRows.some(householdRow => householdRow.key === row.key)),
-    householdVarianceRow,
-  ];
-  const actualPaidCommitments = sumMoneyValues([baseVarianceReport.actualPaidCommitments, -householdOldActual, householdActualAmount]);
-  const commitmentVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -actualPaidCommitments]);
-  const totalActualSpending = sumMoneyValues([baseVarianceReport.totalActualSpending, -householdOldActual, householdActualAmount]);
-  const totalSpendingVariance = sumMoneyValues([baseVarianceReport.plannedCommitments, -totalActualSpending]);
-  const actualNetRemaining = sumMoneyValues([baseVarianceReport.actualNetRemaining, householdOldActual, -householdActualAmount]);
-  const varianceReport = {
-    ...baseVarianceReport,
-    rows: adjustedRows,
-    actualPaidCommitments,
-    commitmentVariance,
-    totalActualSpending,
-    totalSpendingVariance,
-    actualNetRemaining,
-    netVariance: sumMoneyValues([actualNetRemaining, -baseVarianceReport.plannedNetRemaining]),
-  };
   const money = (amount: number, cur: string) =>
     cur === 'KWD' ? new Intl.NumberFormat('en-KW', { maximumFractionDigits: 3 }).format(amount) : currencyFormat(String(amount), cur, language);
   const plannerAmount = (amount: number, cur: string) => {
@@ -2543,7 +2599,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 return 0;
                               })
                             );
-                            const remainingSum = isDone ? 0 : Math.max(0, sumMoneyValues([plannedSum, -paidSum]));
+                            const syncedUnpaidSum = sumMoneyValues(
+                              interactive.map(candidate => candidate.householdSyncedUnpaidKwd ?? 0)
+                            );
+                            const remainingSum = isDone
+                              ? 0
+                              : Math.max(Math.max(0, sumMoneyValues([plannedSum, -paidSum])), syncedUnpaidSum);
                             const isIncome = line.kind === 'income-item';
                             const cellNumeric = (isDone || isPartial) && paidSum > 0.0005 ? paidSum : value;
                             const cellDisplayVal = cellNumeric === null ? '—' : plannerAmount(isExpenseLine ? -Math.abs(cellNumeric) : cellNumeric, line.currency);
@@ -2827,11 +2888,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 onKeyDown={e => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    if (row.key === 'household-expenses-module') {
-                                      saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft);
-                                    } else {
-                                      saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
-                                    }
+                                    saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft);
                                   } else if (e.key === 'Escape') {
                                     setEditingVarianceKey(null);
                                     setVarianceActualDraft('');
@@ -2844,9 +2901,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 className="sp-inline-act is-save"
                                 aria-label={text(c('حفظ', 'Save'))}
                                 onClick={() =>
-                                  row.key === 'household-expenses-module'
-                                    ? saveHouseholdVarianceActualAmount(planningMonth, varianceActualDraft)
-                                    : saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)
+                                  saveVarianceActualAmount(planningMonth, matchingMonthItems, row.plannerType, varianceActualDraft)
                                 }
                               >
                                 <Check size={12} />
@@ -2865,24 +2920,18 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             </div>
                           ) : (
                             <div className="sp-variance-tap-wrap">
-                              {row.key === 'household-expenses-module' ? (
-                                <div className="sp-cell-tap-btn sp-cell-tap-compact is-paid">
-                                  <span className="sp-cell-val">
-                                    {plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)}
-                                  </span>
-                                  <span className="sp-cell-state">
-                                    {householdActualOverrides[planningMonth] !== undefined
-                                      ? text(c('تعديل يدوي', 'Manual override'))
-                                      : text(c('من مصاريف البيت', 'From household module'))}
-                                  </span>
-                                </div>
-                              ) : !row.isUnplanned ? (() => {
+                              {!row.isUnplanned ? (() => {
                                 const doneStat = row.plannerType === 'income' ? 'received' : 'paid';
                                 const isFullyDone = matchingMonthItems.length > 0
                                   ? matchingMonthItems.every(candidate => candidate.status === doneStat)
                                   : row.isPosted && row.variance <= 0.0005;
                                 const isPartialRow = !isFullyDone && (row.actualAmount > 0 || matchingMonthItems.some(candidate => candidate.status === 'partial'));
-                                const remainingRowAmt = isFullyDone ? 0 : Math.max(0, sumMoneyValues([row.plannedAmount, -row.actualAmount]));
+                                const syncedUnpaidRow = sumMoneyValues(
+                                  matchingMonthItems.map(candidate => candidate.householdSyncedUnpaidKwd ?? 0)
+                                );
+                                const remainingRowAmt = isFullyDone
+                                  ? 0
+                                  : Math.max(Math.max(0, sumMoneyValues([row.plannedAmount, -row.actualAmount])), syncedUnpaidRow);
                                 return (
                                 <button
                                   type="button"
@@ -2920,7 +2969,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     : '0'}
                                 </span>
                               )}
-                              {!row.isUnplanned && (
+                              {!row.isUnplanned && !matchingMonthItems.every(candidate => candidate.isSyntheticHouseholdRow) && (
                                 <button
                                   type="button"
                                   className="sp-variance-edit-btn"
@@ -2930,7 +2979,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     event.stopPropagation();
                                     setEditingVarianceKey(row.key);
                                     setVarianceActualDraft(
-                                      String(row.key === 'household-expenses-module' || row.isPosted ? row.actualAmount : row.plannedAmount)
+                                      String(row.isPosted ? row.actualAmount : row.plannedAmount)
                                     );
                                   }}
                                 >
@@ -3864,6 +3913,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             {text(c('المتبقي بعد الدفعة: ', 'Remaining after payment: '))}
                             {money(afterRemaining, displayCur)} {curLabel}
                           </span>
+                          {(salaryPaymentTarget.householdSyncedPaid ?? 0) > 0.0005 && !isEgpCrossPayment && (
+                            <span style={{ color: '#0f766e', fontWeight: 600 }}>
+                              {text(
+                                c(
+                                  `منها ${money(salaryPaymentTarget.householdSyncedPaid ?? 0, displayCur)} ${curLabel} مسددة مسبقاً من مصاريف البيت ولن تُخصم مرة ثانية`,
+                                  `Includes ${money(salaryPaymentTarget.householdSyncedPaid ?? 0, displayCur)} ${curLabel} already paid in Household Expenses (will not double-debit)`
+                                )
+                              )}
+                            </span>
+                          )}
                         </div>
                       )}
 
@@ -3948,14 +4007,26 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                         </p>
                       )}
                       <footer>
-                        {(salaryPaymentTarget.alreadyPaid ?? 0) > 0 && (
+                        {(salaryPaymentTarget.directAlreadyPaid ?? (salaryPaymentTarget.alreadyPaid ?? 0)) > 0.0005 && (
                           <button
                             type="button"
                             className="aw-secondary"
                             onClick={() => {
                               revertCandidatesForMonth(salaryPaymentTarget.month, salaryPaymentTarget.candidates);
                               setSalaryPaymentTarget(null);
-                              setNotice(text(c('تم التراجع عن الدفعات السابقة وحذف قيودها من البنك/الكاش.', 'Previous payments reverted and bank/cash entries removed.')));
+                              setNotice(
+                                text(
+                                  (salaryPaymentTarget.householdSyncedPaid ?? 0) > 0.0005
+                                    ? c(
+                                        'تم التراجع عن الدفعات المسجلة من جدول الراتب فقط، بينما تبقى مدفوعات مصاريف البيت كما هي.',
+                                        'Reverted only Salary Table payments while keeping Household Expenses payments intact.'
+                                      )
+                                    : c(
+                                        'تم التراجع عن الدفعات السابقة وحذف قيودها من البنك/الكاش.',
+                                        'Previous payments reverted and bank/cash entries removed.'
+                                      )
+                                )
+                              );
                             }}
                           >
                             {text(c('تراجع عن الدفعات السابقة', 'Undo prior payments'))}
@@ -4030,6 +4101,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                     </strong>
                   </div>
                 </div>
+                {(partialPromptTarget.householdSyncedPaid ?? 0) > 0.0005 && (
+                  <p className="aw-footnote" style={{ marginTop: 8, color: '#0f766e', fontWeight: 600 }}>
+                    {text(
+                      c(
+                        `مبلغ ${money(partialPromptTarget.householdSyncedPaid ?? 0, partialPromptTarget.currency)} ${curLabel} مدفوع بالفعل من جدول مصاريف البيت ولن يُخصم مرة أخرى؛ يمكنك فقط دفع المتبقي (${money(partialPromptTarget.remaining, partialPromptTarget.currency)} ${curLabel}) أو اعتماده بالكامل.`,
+                        `${money(partialPromptTarget.householdSyncedPaid ?? 0, partialPromptTarget.currency)} ${curLabel} was already paid from Household Expenses and will not be double-charged; you can pay only the remaining ${money(partialPromptTarget.remaining, partialPromptTarget.currency)} ${curLabel} or settle it in full.`
+                      )
+                    )}
+                  </p>
+                )}
                 <div className="tr-partial-actions">
                   <button
                     type="button"
@@ -4061,36 +4142,38 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                       )}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="aw-secondary"
-                    onClick={() => {
-                      const target = partialPromptTarget;
-                      setPartialPromptTarget(null);
-                      revertCandidatesForMonth(target.month, target.candidates);
-                      const cleanCandidates = target.candidates.map(item => {
-                        const nextOcc = { ...(item.occurrences ?? {}) };
-                        delete nextOcc[target.month];
-                        return {
-                          ...item,
-                          status: target.targetType === 'income' ? 'expected' : 'due',
-                          actualAmount: '',
-                          paidDate: '',
-                          ledgerEntryId: undefined,
-                          occurrences: nextOcc,
-                        };
-                      });
-                      openSalaryPaymentModal(target.month, cleanCandidates, target.targetType, true);
-                    }}
-                  >
-                    <span>
-                      {text(
-                        isInc
-                          ? c('لا، جعله غير مستلم وإدخاله من الأول', 'No, reset as unreceived & enter from start')
-                          : c('لا، جعله غير مدفوع والدفع من الأول', 'No, reset as unpaid & pay from scratch')
-                      )}
-                    </span>
-                  </button>
+                  {(partialPromptTarget.householdSyncedPaid ?? 0) <= 0.0005 && (
+                    <button
+                      type="button"
+                      className="aw-secondary"
+                      onClick={() => {
+                        const target = partialPromptTarget;
+                        setPartialPromptTarget(null);
+                        revertCandidatesForMonth(target.month, target.candidates);
+                        const cleanCandidates = target.candidates.map(item => {
+                          const nextOcc = { ...(item.occurrences ?? {}) };
+                          delete nextOcc[target.month];
+                          return {
+                            ...item,
+                            status: target.targetType === 'income' ? 'expected' : 'due',
+                            actualAmount: '',
+                            paidDate: '',
+                            ledgerEntryId: undefined,
+                            occurrences: nextOcc,
+                          };
+                        });
+                        openSalaryPaymentModal(target.month, cleanCandidates, target.targetType, true);
+                      }}
+                    >
+                      <span>
+                        {text(
+                          isInc
+                            ? c('لا، جعله غير مستلم وإدخاله من الأول', 'No, reset as unreceived & enter from start')
+                            : c('لا، جعله غير مدفوع والدفع من الأول', 'No, reset as unpaid & pay from scratch')
+                        )}
+                      </span>
+                    </button>
+                  )}
                   <button type="button" className="aw-secondary" onClick={() => setPartialPromptTarget(null)}>
                     {text(c('إلغاء', 'Cancel'))}
                   </button>

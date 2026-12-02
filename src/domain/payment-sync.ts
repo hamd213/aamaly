@@ -22,6 +22,12 @@ import {
   resolveEgyptItemForMonth,
   type EgyptTransferItem,
 } from './egypt-transfer';
+import {
+  isHouseholdBudgetCandidate,
+  isHouseholdCarCandidate,
+  isHouseholdHomeCandidate,
+  type HouseholdMonthSummary,
+} from './installment-currency';
 
 export type PropertyChargeType = 'downPayment' | 'adminFees' | 'insurance' | 'maintenanceDeposit';
 
@@ -2103,6 +2109,180 @@ export function applyHouseholdItemPayment<T extends HouseholdExpenseLike>(params
   );
 
   return { nextItems, ledgerEntry };
+}
+
+/**
+ * Merges Household Expenses (`مصاريف البيت`) paid & remaining amounts for `targetMonth`
+ * into the resolved Salary Planner month items without modifying account balances twice.
+ */
+export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord>({
+  monthItems,
+  summary,
+  targetMonth,
+  currencyFilter,
+}: {
+  monthItems: readonly T[];
+  summary: HouseholdMonthSummary | null | undefined;
+  targetMonth: string;
+  currencyFilter?: string;
+}): T[] {
+  if (!summary || (currencyFilter && currencyFilter !== 'KWD')) {
+    return [...monthItems];
+  }
+  const hasAnyHouseholdActivity =
+    summary.totalPaidKwd > EPSILON || summary.totalUnpaidKwd > EPSILON;
+  if (!hasAnyHouseholdActivity) {
+    return [...monthItems];
+  }
+
+  const customLinkSet =
+    Array.isArray(summary.linkedSalaryIds) && summary.linkedSalaryIds.length > 0
+      ? new Set(summary.linkedSalaryIds)
+      : null;
+
+  const isCommitmentCandidate = (row: T) =>
+    row.plannerType === 'commitment' && row.kind !== 'expense' && (row.currency || 'KWD').toUpperCase() === 'KWD';
+
+  const customMatched = customLinkSet
+    ? monthItems.filter(
+        row =>
+          isCommitmentCandidate(row) &&
+          (customLinkSet.has(row.id) || Boolean(row.sourceSalaryId && customLinkSet.has(row.sourceSalaryId))),
+      )
+    : [];
+
+  const matchedRows =
+    customMatched.length > 0
+      ? customMatched
+      : monthItems.filter(
+          row =>
+            isCommitmentCandidate(row) &&
+            isHouseholdBudgetCandidate(row.title, row.plannerCategory || row.category),
+        );
+
+  if (matchedRows.length === 0) {
+    const plannedTotal = roundAmount(summary.totalPaidKwd + summary.totalUnpaidKwd);
+    const paidTotal = roundAmount(summary.totalPaidKwd);
+    const unpaidTotal = roundAmount(summary.totalUnpaidKwd);
+    const status = unpaidTotal > EPSILON ? (paidTotal > EPSILON ? 'partial' : 'expected') : 'paid';
+    const syntheticRow = {
+      id: `household-synced-${targetMonth}`,
+      title: 'مصاريف البيت',
+      amount: plannedTotal.toFixed(3),
+      actualAmount: paidTotal > EPSILON ? paidTotal.toFixed(3) : undefined,
+      currency: 'KWD',
+      date: `${targetMonth}-28`,
+      startDate: `${targetMonth}-28`,
+      dueDay: 28,
+      status,
+      details: 'مدرج تلقائياً من جدول مصاريف البيت',
+      related: 'household-expenses-module',
+      plannerType: 'commitment',
+      plannerCategory: 'مصاريف البيت',
+      recurrence: 'once',
+      accountId: summary.hasBankPosted ? summary.primaryAccountId || 'household-expenses-module' : undefined,
+      isSyntheticHouseholdRow: true,
+      householdSyncedPaidKwd: paidTotal,
+      householdSyncedUnpaidKwd: unpaidTotal,
+      householdDirectPaidKwd: 0,
+      householdDirectSettled: unpaidTotal <= EPSILON && paidTotal > EPSILON,
+    } as unknown as T;
+    return [...monthItems, syntheticRow];
+  }
+
+  const carRows = matchedRows.filter(
+    row =>
+      isHouseholdCarCandidate(row.title, row.plannerCategory || row.category) &&
+      !isHouseholdHomeCandidate(row.title, row.plannerCategory || row.category),
+  );
+  const homeRows = matchedRows.filter(row => !carRows.includes(row));
+  const useSplitBuckets = carRows.length > 0 && homeRows.length > 0;
+
+  type RowAllocation = {
+    syncedPaid: number;
+    syncedUnpaid: number;
+    hasBankPosted: boolean;
+    primaryAccountId?: string;
+  };
+  const allocationById = new Map<string, RowAllocation>();
+
+  const allocateGroup = (
+    rows: T[],
+    groupPaid: number,
+    groupUnpaid: number,
+    groupBankPosted: boolean,
+    groupAccountId?: string,
+  ) => {
+    if (!rows.length) return;
+    let remPaid = Math.max(0, groupPaid);
+    let remUnpaid = Math.max(0, groupUnpaid);
+    rows.forEach((row, idx) => {
+      const planned = Math.max(0, parseFlexibleNumber(row.amount || 0));
+      const isLast = idx === rows.length - 1;
+      const allocPaid = isLast ? roundAmount(remPaid) : roundAmount(Math.min(remPaid, planned));
+      remPaid = Math.max(0, roundAmount(remPaid - allocPaid));
+      const capLeft = Math.max(0, roundAmount(planned - allocPaid));
+      const allocUnpaid = isLast ? roundAmount(remUnpaid) : roundAmount(Math.min(remUnpaid, capLeft));
+      remUnpaid = Math.max(0, roundAmount(remUnpaid - allocUnpaid));
+      allocationById.set(row.id, {
+        syncedPaid: allocPaid,
+        syncedUnpaid: allocUnpaid,
+        hasBankPosted: groupBankPosted && allocPaid > EPSILON,
+        primaryAccountId: groupAccountId,
+      });
+    });
+  };
+
+  if (useSplitBuckets) {
+    allocateGroup(homeRows, summary.homePaidKwd, summary.homeUnpaidKwd, summary.homeHasBankPosted, summary.homePrimaryAccountId);
+    allocateGroup(carRows, summary.carPaidKwd, summary.carUnpaidKwd, summary.carHasBankPosted, summary.carPrimaryAccountId);
+  } else {
+    allocateGroup(matchedRows, summary.totalPaidKwd, summary.totalUnpaidKwd, summary.hasBankPosted, summary.primaryAccountId);
+  }
+
+  return monthItems.map((row) => {
+    const alloc = allocationById.get(row.id);
+    if (!alloc || (alloc.syncedPaid <= EPSILON && alloc.syncedUnpaid <= EPSILON)) {
+      return row;
+    }
+
+    const occ = row.occurrences?.[targetMonth];
+    const directSettled =
+      occ?.status === 'paid' || (!occ && (!row.recurrence || row.recurrence === 'once') && row.status === 'paid');
+    const directOccPaidRaw =
+      occ?.actualAmount !== undefined && occ.actualAmount !== null && String(occ.actualAmount).trim() !== ''
+        ? parseFlexibleNumber(occ.actualAmount)
+        : !occ && (!row.recurrence || row.recurrence === 'once') && (row.status === 'paid' || row.status === 'partial')
+          ? parseFlexibleNumber(row.actualAmount || 0)
+          : 0;
+    const directPaid = Math.max(0, roundAmount(directOccPaidRaw));
+    const combinedPaid = roundAmount(alloc.syncedPaid + directPaid);
+    const plannedAmt = Math.max(0, parseFlexibleNumber(row.amount || 0));
+
+    const isSettled =
+      directSettled || (combinedPaid >= plannedAmt - EPSILON && alloc.syncedUnpaid <= EPSILON);
+    const nextStatus = isSettled ? 'paid' : combinedPaid > EPSILON ? 'partial' : row.status;
+    const nextActual =
+      combinedPaid > EPSILON
+        ? combinedPaid.toFixed(3)
+        : isSettled
+          ? plannedAmt.toFixed(3)
+          : row.actualAmount;
+
+    return {
+      ...row,
+      status: nextStatus,
+      actualAmount: nextActual,
+      accountId:
+        row.accountId ||
+        occ?.accountId ||
+        (alloc.hasBankPosted ? alloc.primaryAccountId || 'household-expenses-module' : undefined),
+      householdSyncedPaidKwd: alloc.syncedPaid,
+      householdSyncedUnpaidKwd: alloc.syncedUnpaid,
+      householdDirectPaidKwd: directPaid,
+      householdDirectSettled: directSettled,
+    } as T;
+  });
 }
 
 /**

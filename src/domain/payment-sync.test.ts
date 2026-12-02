@@ -9,6 +9,7 @@ import {
 } from './finance-selectors';
 import {
   applyEgyptItemPayment,
+  applyHouseholdExpensesToSalaryMonthItems,
   applyHouseholdItemPayment,
   applyInstallmentPayment,
   applySalaryPlannerPayment,
@@ -25,6 +26,7 @@ import {
   type HouseholdExpenseLike,
   type WorkspacePaymentSlice,
 } from './payment-sync';
+import { summarizeHouseholdMonthForSalary } from './installment-currency';
 import { resolveEgyptItemForMonth, type EgyptTransferItem } from './egypt-transfer';
 import type { BankAccountOption } from './table-payment-posting';
 
@@ -1570,5 +1572,161 @@ describe('payment-sync Single Source of Truth', () => {
     expect(res.byCurrency.KWD.income).toBe(2580);
     expect(res.byCurrency.KWD.expense).toBe(300);
     expect(res.byCurrency.EGP.expense).toBe(5000);
+  });
+
+  it('29. summarizeHouseholdMonthForSalary and applyHouseholdExpensesToSalaryMonthItems sync paid & unpaid amounts without double-deducting KPIs or duplicating variance rows', () => {
+    const store = {
+      items: [
+        {
+          id: 'hh-1',
+          month: '2026-11',
+          category: 'groceries',
+          status: 'paid',
+          amount: 96.765,
+          currency: 'KWD',
+          date: '2026-12-01',
+          accountId: 'acc-kw',
+          ledgerEntryId: 'hh-ledger-1',
+          payments: [
+            {
+              amount: 96.765,
+              accountDebitAmount: 96.765,
+              accountCurrency: 'KWD',
+              accountId: 'acc-kw',
+              ledgerEntryId: 'hh-ledger-1',
+            },
+          ],
+        },
+        {
+          id: 'hh-2',
+          month: '2026-11',
+          category: 'produce',
+          status: 'planned',
+          amount: 20,
+          currency: 'KWD',
+          date: '2026-12-02',
+        },
+      ],
+    };
+
+    const summary = summarizeHouseholdMonthForSalary({ store, month: '2026-11', egpToKwd: 0.0063 });
+    expect(summary.totalPaidKwd).toBe(96.765);
+    expect(summary.totalUnpaidKwd).toBe(20);
+    expect(summary.hasBankPosted).toBe(true);
+    expect(summary.primaryAccountId).toBe('acc-kw');
+
+    const baseSalaryRows: FinanceRecord[] = [
+      {
+        id: 'sal-income',
+        title: 'الراتب',
+        amount: '1500.000',
+        currency: 'KWD',
+        date: '2026-11-28',
+        status: 'received',
+        actualAmount: '1500.000',
+        accountId: 'acc-kw',
+        plannerType: 'income',
+      },
+      {
+        id: 'hh-plan-row',
+        title: 'مصاريف المنزل الكويت',
+        amount: '150.000',
+        currency: 'KWD',
+        date: '2026-11-28',
+        status: 'expected',
+        plannerType: 'commitment',
+        plannerCategory: 'معيشة',
+        recurrence: 'monthly',
+      },
+    ];
+
+    const synced = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: baseSalaryRows,
+      summary,
+      targetMonth: '2026-11',
+      currencyFilter: 'KWD',
+    });
+
+    expect(synced).toHaveLength(2);
+    const householdRow = synced.find((r) => r.id === 'hh-plan-row')!;
+    expect(householdRow.status).toBe('partial');
+    expect(householdRow.actualAmount).toBe('96.765');
+    expect(householdRow.accountId).toBe('acc-kw');
+    expect(householdRow.householdSyncedPaidKwd).toBe(96.765);
+    expect(householdRow.householdSyncedUnpaidKwd).toBe(20);
+
+    // Bank balance already deducted 96.765 (1500 - 96.765 = 1403.235).
+    // KPI must count ONLY remaining 53.235, giving exact 1500 - 150 = 1350.000 (zero double deduction).
+    const kpi = computeSalaryMonthKpis(1403.235, synced, 'KWD');
+    expect(kpi.paidCommitments).toBe(96.765);
+    expect(kpi.expectedCommitments).toBe(53.235);
+    expect(kpi.unpostedPaidCommitments).toBe(0);
+    expect(kpi.expectedRemaining).toBe(1350);
+
+    // Variance report includes ONLY مصاريف المنزل الكويت and no duplicate household-expenses-module row
+    const variance = computeSalaryVarianceReport(0, synced, [], 'KWD');
+    expect(variance.rows.filter((r) => r.plannerType === 'commitment')).toHaveLength(1);
+    expect(variance.rows.find((r) => r.plannerType === 'commitment')?.title).toBe('مصاريف المنزل الكويت');
+    expect(variance.rows.find((r) => r.plannerType === 'commitment')?.actualAmount).toBe(96.765);
+    expect(variance.actualPaidCommitments).toBe(96.765);
+
+    // Paying ONLY the remaining 53.235 from Salary Table marks the row paid in full and avoids re-paying 96.765
+    const ws = makeBaseWorkspace();
+    ws.commitments = [baseSalaryRows[1]];
+    const paidRemRes = applySalaryPlannerPayment(ws, {
+      sourceRecord: householdRow,
+      month: '2026-11',
+      actualAmount: 53.235,
+      date: '2026-12-03',
+      isPartial: false,
+      settledInFull: true,
+      fromAccount: bankKwd,
+      salaryDay: 25,
+    });
+    expect(computeAccountBalances(paidRemRes.nextWorkspace.money)['acc-kw']).toBe(5000 - 53.235);
+    const reSyncedAfterRem = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: paidRemRes.nextWorkspace.commitments,
+      summary: { ...summary, totalUnpaidKwd: 0, homeUnpaidKwd: 0 },
+      targetMonth: '2026-11',
+    });
+    expect(reSyncedAfterRem[0].status).toBe('paid');
+    expect(reSyncedAfterRem[0].actualAmount).toBe('150.000');
+  });
+
+  it('30. applyHouseholdExpensesToSalaryMonthItems adds synthetic read-only row when no household budget line exists', () => {
+    const summary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [
+          { id: 'h1', month: '2026-12', status: 'paid', amount: 45, currency: 'KWD', accountId: 'acc-kw' },
+          { id: 'h2', month: '2026-12', status: 'planned', amount: 15, currency: 'KWD' },
+        ],
+      },
+      month: '2026-12',
+    });
+    const monthRows: FinanceRecord[] = [
+      {
+        id: 'rent',
+        title: 'إيجار',
+        amount: '220.000',
+        currency: 'KWD',
+        date: '2026-12-01',
+        status: 'expected',
+        plannerType: 'commitment',
+      },
+    ];
+    const synced = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: monthRows,
+      summary,
+      targetMonth: '2026-12',
+    });
+
+    expect(synced).toHaveLength(2);
+    const syn = synced[1];
+    expect(syn.isSyntheticHouseholdRow).toBe(true);
+    expect(syn.amount).toBe('60.000');
+    expect(syn.actualAmount).toBe('45.000');
+    expect(syn.status).toBe('partial');
+    expect(syn.householdSyncedPaidKwd).toBe(45);
+    expect(syn.householdSyncedUnpaidKwd).toBe(15);
   });
 });
