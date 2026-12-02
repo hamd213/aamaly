@@ -118,6 +118,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     readHouseholdPaidExpensesKwd(planningMonth, egpToKwd),
   );
 
+  const isHouseholdExpenseLabel = (label: string, category = '') =>
+    /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(
+      `${label} ${category}`,
+    );
+  const isHouseholdExpensePlanItem = (item: RecordItem) =>
+    isHouseholdExpenseLabel(item.title || '', item.plannerCategory || item.category || '');
+
   useEffect(() => {
     const refreshHouseholdActual = () => {
       setHouseholdPaidTotalKwd(readHouseholdPaidExpensesKwd(planningMonth, egpToKwd));
@@ -1674,11 +1681,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           values: row.months.map((_, index) => {
             const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key);
             if (!matching.length) return null;
+            if (isHouseholdExpenseLabel(group.title, group.category)) {
+              const targetMonth = projectionMonths[index];
+              return targetMonth === planningMonth
+                ? householdPaidTotalKwd
+                : readHouseholdPaidExpensesKwd(targetMonth, egpToKwd);
+            }
             const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
             return Math.abs(total) < 0.0005 ? null : total;
           }),
         }))
-        .filter(line => line.values.some(val => val !== null && Math.abs(val) >= 0.0005))
+        .filter(line =>
+          line.values.some(val => val !== null && Math.abs(val) >= 0.0005) ||
+          isHouseholdExpenseLabel(line.label, line.detail)
+        )
         .sort((a, b) =>
           targetType === 'commitment'
             ? commitmentSortRank(a.label, a.detail) - commitmentSortRank(b.label, b.detail) || a.label.localeCompare(b.label, 'ar')
@@ -2517,8 +2533,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               : projectionItemsByMonth[index].filter(
                                   candidate => salaryDetailKey(candidate) === line.key.replace(/^detail-/, '')
                                 );
-                          const interactive =
-                            line.kind === 'income-item'
+                          const isHouseholdAutoLine = matching.some(isHouseholdExpensePlanItem);
+                          const interactive = isHouseholdAutoLine
+                            ? []
+                            : line.kind === 'income-item'
                               ? matching.filter(candidate => candidate.plannerType === 'income')
                               : matching.filter(candidate => candidate.plannerType === 'commitment' && candidate.kind !== 'expense');
                           if (interactive.length > 0) {
