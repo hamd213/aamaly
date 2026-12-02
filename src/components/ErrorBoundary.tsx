@@ -55,6 +55,11 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, Er
           <p style={{ margin: '0 0 18px', fontSize: '14px', lineHeight: 1.8, color: '#655862' }}>
             بياناتك المالية محفوظة بأمان ولم تتأثر. يمكنك إعادة تحميل التطبيق للمتابعة.
           </p>
+          {window.location.hostname.endsWith('.vercel.app') && this.state.message && (
+            <p dir="ltr" style={{ margin: '0 0 16px', padding: '10px', borderRadius: '8px', background: '#F4F1EE', color: '#49313F', fontSize: '12px', lineHeight: 1.6, textAlign: 'left', overflowWrap: 'anywhere' }}>
+              Preview diagnostic: {this.state.message}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => window.location.reload()}
