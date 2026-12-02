@@ -749,7 +749,8 @@ export function HouseholdExpensesTracker({
           else if (itemCur === 'KWD' && accCur === 'EGP') debitInAcc = Math.round(roundedAmount / egpToKwd);
         }
         const catDef = allCategories.find((cat) => cat.id === draftCategory);
-        const updatedEntry = buildHouseholdExpenseLedgerEntry({
+        const updatedEntry = {
+          ...buildHouseholdExpenseLedgerEntry({
           itemId: recordId,
           month: budgetMonth,
           title: name,
@@ -759,6 +760,14 @@ export function HouseholdExpensesTracker({
           date: itemDate,
           account: linkedAccount,
           rtl,
+          }),
+          // Editing a paid item must update its existing bank movement, not create a second debit.
+          id: existing.ledgerEntryId!,
+        };
+        // Remove any duplicate movements left by earlier edits, but retain the linked payment.
+        onRemoveBankExpense?.({
+          sourceHouseholdItemId: existing.id,
+          excludeLedgerEntryId: updatedEntry.id,
         });
         nextAccountId = linkedAccount.id;
         nextAccountName = linkedAccount.title;
