@@ -35,8 +35,12 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
         scheduleAmount: string;
         scheduleMonths: string;
         scheduleInterest: string;
-        moveKind: 'purchase' | 'payment';
+        moveKind: 'purchase' | 'payment' | 'cash_advance';
+        advanceAccountId: string;
+        advanceCardId: string;
+        advanceCounterpartyId: string;
         paymentAccountId: string;
+        paymentCounterpartyId: string;
         amount: string;
         date: string;
         note: string;
@@ -93,12 +97,24 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [scheduleAmount, setScheduleAmount] = useState(savedCardForm.scheduleAmount || '');
   const [scheduleMonths, setScheduleMonths] = useState(savedCardForm.scheduleMonths || '3');
   const [scheduleInterest, setScheduleInterest] = useState(savedCardForm.scheduleInterest || '0');
-  const [moveKind, setMoveKind] = useState<'purchase' | 'payment'>(savedCardForm.moveKind || 'purchase');
+  const [moveKind, setMoveKind] = useState<'purchase' | 'payment' | 'cash_advance'>(savedCardForm.moveKind || 'purchase');
+  const [advanceAccountId, setAdvanceAccountId] = useState(savedCardForm.advanceAccountId || '');
+  const [advanceCardId, setAdvanceCardId] = useState(savedCardForm.advanceCardId || '');
+  const [advanceCounterpartyId, setAdvanceCounterpartyId] = useState(savedCardForm.advanceCounterpartyId || '');
   const [paymentAccountId, setPaymentAccountId] = useState(savedCardForm.paymentAccountId || '');
+  const [paymentCounterpartyId, setPaymentCounterpartyId] = useState(savedCardForm.paymentCounterpartyId || '');
   const [amount, setAmount] = useState(savedCardForm.amount || '');
   const [date, setDate] = useState(savedCardForm.date || today());
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
+  const [people, setPeople] = useState<RecordItem[]>(() => {
+    try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo); } catch { return []; }
+  });
+  useEffect(() => {
+    const refreshPeople = () => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo)); } catch { setPeople([]); } };
+    window.addEventListener('aamaly-workspace-updated', refreshPeople); window.addEventListener('storage', refreshPeople);
+    return () => { window.removeEventListener('aamaly-workspace-updated', refreshPeople); window.removeEventListener('storage', refreshPeople); };
+  }, []);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [planRevision, setPlanRevision] = useState(0);
   const skipCardStoreWriteRef = useRef(false);
@@ -181,7 +197,11 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           scheduleMonths,
           scheduleInterest,
           moveKind,
+          advanceAccountId,
+          advanceCardId,
+          advanceCounterpartyId,
           paymentAccountId,
+          paymentCounterpartyId,
           amount,
           date,
           note,
@@ -206,13 +226,17 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     scheduleMonths,
     scheduleInterest,
     moveKind,
+    advanceAccountId,
+    advanceCardId,
+    advanceCounterpartyId,
     paymentAccountId,
+    paymentCounterpartyId,
     amount,
     date,
     note,
   ]);
   const balanceFor = (id: string) =>
-    sumMoneyValues(moves.filter(m => m.cardId === id).map(m => (m.kind === 'purchase' ? m.amount : -m.amount)));
+    sumMoneyValues(moves.filter(m => m.cardId === id).map(m => (m.kind === 'payment' ? -m.amount : m.amount)));
   const fmt = (n: number) => formatCardMoney(n, 'KWD');
   const submitMove = (e: FormEvent) => {
     e.preventDefault();
@@ -227,7 +251,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       return;
     }
     const outstanding = Math.max(0, balanceFor(card.id));
-    if (moveKind === 'purchase' && value > card.limit - outstanding + 0.0001) {
+    if ((moveKind === 'purchase' || moveKind === 'cash_advance') && value > card.limit - outstanding + 0.0001) {
       setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.', 'Amount exceeds the available credit limit.'));
       return;
     }
@@ -247,8 +271,24 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       }
     })();
     const fundingAccount = moveKind === 'payment' ? accounts.find((row: RecordItem) => row.id === paymentAccountId) : undefined;
-    if (moveKind === 'payment' && !fundingAccount) {
-      setNotice(text('اختار الحساب البنكي أو الكاش الذي تم السداد منه.', 'Choose the bank account or cash wallet used for this payment.'));
+    const receivingAccount = moveKind === 'cash_advance' ? accounts.find((row: RecordItem) => row.id === advanceAccountId) : undefined;
+    const receivingCard = moveKind === 'cash_advance' ? cards.find(row => row.id === advanceCardId) : undefined;
+    const externalRecipient = people.find(person => person.id === advanceCounterpartyId);
+    if (moveKind === 'cash_advance' && !receivingAccount && !receivingCard && !externalRecipient) {
+      setNotice(text('اختر حساباً أو فيزا أو شخصاً مسجلاً لاستلام المبلغ.', 'Choose a receiving account, card, or registered person.'));
+      return;
+    }
+    if (moveKind === 'cash_advance' && [Boolean(receivingAccount), Boolean(receivingCard), Boolean(externalRecipient)].filter(Boolean).length !== 1) {
+      setNotice(text('اختر وجهة واحدة فقط: حساب أو فيزا أو شخص.', 'Choose one destination only: account, card, or person.'));
+      return;
+    }
+    const externalPayer = people.find(person => person.id === paymentCounterpartyId);
+    if (moveKind === 'payment' && !fundingAccount && !externalPayer) {
+      setNotice(text('اختر حساب السداد أو شخصاً مسجلاً.', 'Choose a payment account or a registered person.'));
+      return;
+    }
+    if (moveKind === 'payment' && fundingAccount && externalPayer) {
+      setNotice(text('اختر مصدر سداد واحداً فقط: حساب أو شخص.', 'Choose only one payment source: an account or a person.'));
       return;
     }
     const moveId = 'cc-' + Date.now();
@@ -261,7 +301,68 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       note: note.trim(),
       updatedAt: new Date().toISOString(),
       ...(fundingAccount ? { accountId: fundingAccount.id } : {}),
+      ...(externalPayer ? { counterpartyName: externalPayer.title, counterpartyId: externalPayer.id } : {}),
     };
+    if (moveKind === 'cash_advance' && receivingCard && receivingCard.id === card.id) {
+      setNotice(text('لا يمكن التحويل إلى نفس البطاقة.', 'Cannot transfer to the same card.'));
+      return;
+    }
+    if (moveKind === 'cash_advance') {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : {};
+        const ledger = Array.isArray(data.money) ? data.money : [];
+        const entry: RecordItem = {
+          id: 'card-advance-' + moveId,
+          sourceCardMoveId: moveId,
+          sourceCardId: card.id,
+          title: receivingAccount ? 'سحب نقدي من ' + card.bank : receivingCard ? 'تحويل من ' + card.bank + ' إلى ' + receivingCard.bank : 'تحويل من ' + card.bank + ' إلى ' + (externalRecipient?.title || ''),
+          amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
+          details: note.trim() || 'تحويل / سحب نقدي من بطاقة ائتمانية',
+          related: receivingAccount ? card.bank : receivingCard ? receivingCard.bank : (externalRecipient?.title || ''),
+          kind: receivingAccount || receivingCard ? 'transfer' : externalRecipient?.entityType === 'company' ? 'company_funds' : 'person_ledger',
+          category: 'تحويل من بطاقة ائتمانية',
+          ...(receivingAccount ? { fromAccount: 'بطاقة ائتمانية · ' + card.bank, toAccount: receivingAccount.title, toAccountId: receivingAccount.id, toCurrency: 'KWD' } : receivingCard ? { counterpartyName: receivingCard.bank } : { counterpartyName: externalRecipient?.title, counterpartyId: externalRecipient?.id, counterpartyType: externalRecipient?.entityType === 'company' ? 'company' as const : 'person' as const, accountingType: externalRecipient?.entityType === 'company' ? 'company_receivable' as const : 'person_receivable' as const, movementDirection: 'out' as const }),
+        };
+        data.money = receivingCard ? ledger : [entry, ...ledger];
+        if (receivingCard) {
+          const currentStoreRaw = localStorage.getItem(CREDIT_CARDS_KEY);
+          const currentStore = currentStoreRaw ? JSON.parse(currentStoreRaw) : {};
+          const currentMoves = Array.isArray(currentStore.moves) ? currentStore.moves : [];
+          currentStore.moves = [...currentMoves, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, accountId: undefined, transferPairId: moveId, updatedAt: new Date().toISOString() }];
+          localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify(currentStore));
+          setMoves(prev => [...prev, { id: moveId + '-destination', cardId: receivingCard.id, kind: 'payment', amount: value, date, note: 'تحويل من ' + card.bank, transferPairId: moveId, updatedAt: new Date().toISOString() }]);
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      } catch {
+        setNotice(text('تعذر ربط التحويل بالدفتر المالي، ولم تُسجل حركة البطاقة.', 'Could not link the transfer to the financial ledger. The card movement was not saved.'));
+        return;
+      }
+    }
+    if (moveKind === 'payment' && externalPayer) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : {};
+        const ledger = Array.isArray(data.money) ? data.money : [];
+        const entry: RecordItem = {
+          id: 'card-person-payment-' + moveId,
+          sourceCardMoveId: moveId,
+          sourceCardId: card.id,
+          title: 'سداد ' + card.bank + ' بواسطة ' + externalPayer.title,
+          amount: value.toFixed(3), currency: 'KWD', date, status: 'completed',
+          details: note.trim() || 'سداد مباشر للبطاقة بواسطة شخص / جهة', related: externalPayer.title,
+          kind: externalPayer.entityType === 'company' ? 'company_funds' : 'person_ledger', category: 'سداد بطاقة بواسطة طرف خارجي',
+          counterpartyName: externalPayer.title, counterpartyId: externalPayer.id, counterpartyType: externalPayer.entityType === 'company' ? 'company' : 'person', accountingType: externalPayer.entityType === 'company' ? 'company_advance' : 'person_payable', movementDirection: 'in',
+        };
+        data.money = [entry, ...ledger];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        window.dispatchEvent(new Event('aamaly-workspace-updated'));
+      } catch {
+        setNotice(text('تعذر تسجيل سداد الطرف الخارجي، ولم تُسجل حركة البطاقة.', 'Could not record the external payment. The card movement was not saved.'));
+        return;
+      }
+    }
     if (moveKind === 'payment' && fundingAccount) {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -308,6 +409,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     setMoves(prev => [move, ...prev]);
     setAmount('');
     setNote('');
+    setAdvanceCounterpartyId('');
+    setAdvanceCardId('');
+    setPaymentCounterpartyId('');
     setDate(today());
     setPaymentAccountId('');
     setNotice(text('تم تسجيل الحركة بنجاح.', 'Transaction recorded.'));
@@ -343,7 +447,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date));
     let balance = sumMoneyValues(
-      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'purchase' ? move.amount : -move.amount))
+      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'payment' ? -move.amount : move.amount))
     );
     balance = Math.max(0, balance);
     const [year, month] = monthKey.split('-').map(Number);
@@ -762,7 +866,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
 
           <form className="fc-panel fc-form-panel fc-form-panel--compact" onSubmit={submitMove}>
             <div className="fc-panel-head fc-compact-head">
-              <h2>{text('تسجيل مشتريات أو سداد', 'Record purchase or repayment')}</h2>
+              <h2>{text('حركة البطاقة', 'Card activity')}</h2>
               <div className="fc-seg-switch fc-seg-switch--compact" role="tablist" aria-label={text('نوع الحركة', 'Transaction type')}>
                 <button
                   type="button"
@@ -773,6 +877,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 >
                   {text('مشتريات / استخدام', 'Purchase / charge')}
                 </button>
+                <button type="button" role="tab" aria-selected={moveKind === 'cash_advance'} className={moveKind === 'cash_advance' ? 'is-active' : ''} onClick={() => setMoveKind('cash_advance')}>
+                  {text('تحويل من الفيزا', 'Transfer from card')}
+                </button>
                 <button
                   type="button"
                   role="tab"
@@ -780,7 +887,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   className={moveKind === 'payment' ? 'is-active' : ''}
                   onClick={() => setMoveKind('payment')}
                 >
-                  {text('سداد مديونية', 'Repayment')}
+                  {text('من الحساب إلى الفيزا · سداد', 'Account to card · Repayment')}
                 </button>
               </div>
             </div>
@@ -817,11 +924,33 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 <input value={note} onChange={e => setNote(e.target.value)} placeholder={text('مثال: مشتريات سوبرماركت', 'e.g. Groceries')} />
               </label>
             </div>
+            {moveKind === 'cash_advance' && (
+              <div className="fc-form-grid fc-form-grid--compact">
+                <label className="fc-field">
+                  <span>{text('إلى فيزا أخرى (اختياري)', 'To another credit card (optional)')}</span>
+                  <select value={advanceCardId} onChange={e => setAdvanceCardId(e.target.value)}>
+                    <option value="">{text('بدون — اختر حساباً أو شخصاً', 'None — choose account or person')}</option>
+                    {cards.filter(row => row.id !== selected && row.active !== false).map(row => <option key={row.id} value={row.id}>{row.bank}</option>)}
+                  </select>
+                </label>
+                <label className="fc-field">
+                  <span>{text('إلى حساب / كاش (اختياري)', 'To bank / cash (optional)')}</span>
+                  <select value={advanceAccountId} onChange={e => setAdvanceAccountId(e.target.value)}>
+                    <option value="">{text('بدون حساب — تحويل لشخص / جهة', 'No account — send to a person / entity')}</option>
+                    {(() => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; return (Array.isArray(data.money) ? data.money : []).filter((row: RecordItem) => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency === 'KWD').map((row: RecordItem) => <option key={row.id} value={row.id}>{row.title} · {row.currency}</option>); } catch { return null; } })()}
+                  </select>
+                </label>
+                <label className="fc-field">
+                  <span>{text('إلى شخص / شركة مسجلة', 'To registered person / company')}</span>
+                  <select value={advanceCounterpartyId} onChange={e => setAdvanceCounterpartyId(e.target.value)}><option value="">{text('اختر شخصاً أو شركة من الدليل', 'Select a person or company')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}</option>)}</select>
+                </label>
+              </div>
+            )}
             {moveKind === 'payment' && (
               <label className="fc-field">
-                <span>{text('السداد من حساب / كاش', 'Pay from bank / cash')}</span>
-                <select required value={paymentAccountId} onChange={e => setPaymentAccountId(e.target.value)}>
-                  <option value="">{text('اختر الحساب الذي خرج منه المبلغ', 'Select the funding account')}</option>
+                <span>{text('سداد من حساب / كاش', 'Pay from bank / cash')}</span>
+                <select value={paymentAccountId} onChange={e => { setPaymentAccountId(e.target.value); if (e.target.value) setPaymentCounterpartyId(''); }}>
+                  <option value="">{text('بدون حساب — شخص / شركة تسدد مباشرة', 'No account — person / company pays directly')}</option>
                   {(() => {
                     try {
                       const raw = localStorage.getItem(STORAGE_KEY);
@@ -838,6 +967,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                     }
                   })()}
                 </select>
+                <span>{text('أو السداد بواسطة شخص / شركة مسجلة', 'Or paid by a registered person / company')}</span><select value={paymentCounterpartyId} onChange={e => { setPaymentCounterpartyId(e.target.value); if (e.target.value) setPaymentAccountId(''); }}><option value="">{text('اختر شخصاً أو شركة (اختياري)', 'Select a person or company (optional)')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}</option>)}</select>
               </label>
             )}
             {notice && (
@@ -1328,9 +1458,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       <tr key={move.id}>
                         <td>{move.date}</td>
                         <td>{cards.find(card => card.id === move.cardId)?.bank ?? '—'}</td>
-                        <td>{move.kind === 'purchase' ? text('مشتريات', 'Purchase') : text('سداد', 'Repayment')}</td>
-                        <td className={move.kind === 'purchase' ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
-                          {(move.kind === 'purchase' ? '+ ' : '− ') + fmt(move.amount)}
+                        <td>{move.kind === 'purchase' ? text('مشتريات', 'Purchase') : move.kind === 'cash_advance' ? text('تحويل من البطاقة', 'Card transfer') : text('سداد من حساب / شخص', 'Account / person repayment')}</td>
+                        <td className={move.kind === 'payment' ? 'fc-amt-in' : 'fc-amt-out'} dir="ltr">
+                          {(move.kind === 'payment' ? '− ' : '+ ') + fmt(move.amount)}
                         </td>
                         <td>{move.note || '—'}</td>
                         <td>

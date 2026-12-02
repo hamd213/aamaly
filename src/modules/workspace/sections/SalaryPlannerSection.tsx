@@ -3,7 +3,6 @@ import { Capacitor } from '@capacitor/core';
 import {
   Banknote,
   Check,
-  ChevronDown,
   Download,
   FileText,
   GripVertical,
@@ -81,10 +80,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     fxUpdatedAt,
     convertSalaryItemToKwd,
     planningMonth,
-    setPlanningMonth,
     availableBalances,
     accountReconciliation,
     unlinkedMoneyTotals,
+    incompleteTransferCount,
     salaryLineOrder,
     draggedSalaryLine,
     setDraggedSalaryLine,
@@ -1620,38 +1619,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
 
   const projectionRows = projectionCurrencies.map(currency => {
-    const projectedMonthSet = new Set(projectionMonths);
-    const linkedPostedSalaryMoves = (all.money ?? []).filter(move => {
-      if (move.isDemo || move.status === 'pending' || move.currency !== currency) return false;
-
-      // Regular salary-plan rows carry sourceSalaryId/sourceSalaryMonth. Installments
-      // paid from this table are posted by applyInstallmentPayment instead, so their
-      // ledger rows carry sourceInstallmentPaymentId = salary-inst-<id>-<salary month>.
-      // Include both kinds when reversing posted movements from the live balance;
-      // otherwise a paid installment (e.g. the 174 KWD debit) is counted in opening
-      // balance and again in the salary table's commitment row.
-      const salaryMonth = move.sourceSalaryMonth || (move.date || '').slice(0, 7);
-      const paymentId = String((move as RecordItem & { sourceInstallmentPaymentId?: string }).sourceInstallmentPaymentId || '');
-      const installmentSalaryMonth = paymentId.startsWith('salary-inst-') ? paymentId.slice(-7) : '';
-
-      return (
-        (Boolean(move.sourceSalaryId) && projectedMonthSet.has(salaryMonth)) ||
-        (Boolean(move.sourceInstallmentId) &&
-          /^salary-inst-.+-\d{4}-\d{2}$/.test(paymentId) &&
-          projectedMonthSet.has(installmentSalaryMonth))
-      );
-    });
-    // The live bank balance already includes posted salary-plan movements. Reverse
-    // those movements from the starting figure so they remain visible in their
-    // own income/commitment rows instead of being absorbed into "opening balance".
-    const postedSalaryDelta = linkedPostedSalaryMoves.reduce((sum, move) => {
-      const amount = parseFlexibleNumber(move.amount || 0);
-      return sum + (move.kind === 'income' ? amount : move.kind === 'expense' ? -amount : 0);
-    }, 0);
-    let opening =
-      (all.money ?? [])
-        .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
-        .reduce((sum, account) => sum + (availableBalances[account.id] ?? 0), 0) - postedSalaryDelta;
+    // The salary table starts from the account's configured opening balances,
+    // not today's live balances. All projected monthly income/commitments are
+    // then rolled forward exactly once from the first displayed month.
+    let opening = (all.money ?? [])
+      .filter(account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === currency)
+      .reduce((sum, account) => {
+        const storedOpening = account.openingBalance;
+        const accountOpening =
+          storedOpening === undefined || storedOpening === null ||
+          (typeof storedOpening === 'string' && storedOpening.trim() === '')
+            ? account.amount ?? 0
+            : storedOpening;
+        return sum + parseFlexibleNumber(accountOpening);
+      }, 0);
     const months = projectionMonths.map((month, idx) => {
       const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
       const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
@@ -1786,6 +1767,48 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const projected = projectionRows.find(row => row.currency === cur)?.months.find(m => m.month === planningMonth);
     if (projected) return sumMoneyValues([projected.opening, postedDeltaForPlanningMonth(cur)]);
     return openingBalanceForMonth(cur);
+  };
+  // Live available liquidity: current posted balances in cash/bank accounts,
+  // plus posted movements from the previous and selected planning months that
+  // are not linked to an account (linked movements are already in account balances).
+  const actualAvailableNowFor = (cur: string) => {
+    const accounts = (all.money ?? []).filter(
+      account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === cur
+    );
+    const accountBalance = sumMoneyValues(
+      accounts.map(account =>
+        availableBalances[account.id] ??
+        parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0)
+      )
+    );
+    const accountIds = new Set(accounts.map(account => account.id));
+    const accountNames = new Set(accounts.map(account => (account.title || '').trim().toLocaleLowerCase()));
+    const previousMonth = previousCalendarMonth(planningMonth);
+    const unlinkedActualDelta = (all.money ?? [])
+      .filter(move => {
+        if (
+          move.isDemo ||
+          move.status === 'pending' ||
+          move.balanceEffect === 'statement_only' ||
+          move.currency !== cur ||
+          ![previousMonth, planningMonth].includes(move.sourceSalaryMonth || (move.date || '').slice(0, 7))
+        ) return false;
+        if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified'].includes(String(move.kind || ''))) return false;
+        const linked = move.accountId
+          ? accountIds.has(move.accountId)
+          : accountNames.has((move.accountName ?? move.related ?? '').trim().toLocaleLowerCase());
+        return !linked;
+      })
+      .reduce((sum, move) => {
+        const amount = parseFlexibleNumber(move.amount || 0);
+        const inflow = move.kind === 'income'
+          ? true
+          : move.kind === 'expense'
+            ? false
+            : move.movementDirection === 'in';
+        return sum + (inflow ? amount : -amount);
+      }, 0);
+    return sumMoneyValues([accountBalance, unlinkedActualDelta]);
   };
   const salaryKpisFor = (cur: string) =>
     computeSalaryMonthKpis(kpiOpeningBalanceForMonth(cur), monthItems as unknown as FinanceRecord[], cur);
@@ -2261,7 +2284,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   return (
-    <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen'} dir={rtl ? 'rtl' : 'ltr'}>
+    <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen sp-salary-planner-screen'} dir={rtl ? 'rtl' : 'ltr'}>
       <header className="sp-hero">
         <div className="sp-hero-copy">
           <span className="sp-hero-eyebrow">{text(c('إدارة الدخل والتدفقات', 'INCOME & CASH FLOW'))}</span>
@@ -2288,63 +2311,44 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         </div>
       </header>
 
-      <div className="sp-month-wrap">
-        <label className="sp-month-card">
-          <span className="sp-month-label">{text(c('شهر التخطيط', 'Planning month'))}</span>
-          <span className="sp-month-value">
-            <ChevronDown size={18} strokeWidth={2.4} className="sp-month-chevron" aria-hidden="true" />
-            <span>{formatPlanningMonthLabel(planningMonth)}</span>
-          </span>
-          <input
-            type="month"
-            className="sp-month-native"
-            value={planningMonth}
-            onChange={e => setPlanningMonth(e.target.value)}
-            aria-label={text(c('شهر التخطيط', 'Planning month'))}
-          />
-        </label>
-        <p className="sp-fx-caption">
-          {egpToKwd
-            ? text(c('سعر الصرف: 1 جنيه = ', 'Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
-            : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.', 'Loading exchange rate; installments will appear after the rate loads.'))}
-        </p>
-      </div>
+      <p className="sp-fx-caption sp-salary-fx-caption">
+        {egpToKwd
+          ? text(c('سعر الصرف: 1 جنيه = ', 'Exchange rate: 1 EGP = ')) + egpToKwd.toFixed(6) + ' KWD' + (fxUpdatedAt ? ' · ' + fxUpdatedAt : '')
+          : text(c('جارٍ تحميل سعر الصرف؛ ستظهر الأقساط بعد وصول السعر.', 'Loading exchange rate; installments will appear after the rate loads.'))}
+      </p>
 
-      <div className="sp-kpi-grid">
+      <div className="sp-kpi-grid sp-salary-kpi-grid">
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('إجمالي المتاح المتوقع', 'Total expected available'))}</span>
+          <span className="sp-kpi-label">{text(c('المتاح الفعلي الآن', 'Actual available now'))}</span>
           <strong className="sp-kpi-val is-bronze">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).totalExpectedAvailable, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => money(actualAvailableNowFor(cur), cur)).join(' · ')}
           </strong>
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الدخل المستلم فعلياً', 'Income actually received'))}</span>
+          <span className="sp-kpi-label">{text(c('الدخل المتوقع خلال الشهر', 'Expected income this month'))}</span>
           <strong className="sp-kpi-val is-ink">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).receivedIncome, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([kpi.receivedIncome, kpi.unreceivedIncome]), cur);
+            }).join(' · ')}
           </strong>
-          {cashflowCurrencies.length === 1 && salaryKpisFor(cashflowCurrencies[0]).expectedIncomeTotal > 0 && (
-            <span className="sp-kpi-sub">
-              {text(c('من أصل ', 'Out of '))}
-              {money(salaryKpisFor(cashflowCurrencies[0]).expectedIncomeTotal, cashflowCurrencies[0])}
-            </span>
-          )}
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الالتزامات المتوقعة', 'Expected commitments'))}</span>
+          <span className="sp-kpi-label">{text(c('المصروفات المتوقعة خلال الشهر', 'Expected expenses this month'))}</span>
           <strong className="sp-kpi-val is-bronze">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).activeCommitmentsTotal, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([kpi.paidCommitments, kpi.expectedCommitments]), cur);
+            }).join(' · ')}
           </strong>
-          {cashflowCurrencies.length === 1 && salaryKpisFor(cashflowCurrencies[0]).paidCommitments > 0 && (
-            <span className="sp-kpi-sub">
-              {text(c('المتبقي غير المدفوع: ', 'Remaining unpaid: '))}
-              {money(salaryKpisFor(cashflowCurrencies[0]).expectedCommitments, cashflowCurrencies[0])}
-            </span>
-          )}
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('إجمالي المدفوع الفعلي', 'Total actually paid'))}</span>
+          <span className="sp-kpi-label">{text(c('الصافي المتوقع بنهاية الشهر', 'Expected balance at month end'))}</span>
           <strong className="sp-kpi-val is-ink">
-            {cashflowCurrencies.map(cur => money(salaryKpisFor(cur).paidCommitments, cur)).join(' · ')}
+            {cashflowCurrencies.map(cur => {
+              const kpi = salaryKpisFor(cur);
+              return money(sumMoneyValues([actualAvailableNowFor(cur), kpi.unreceivedIncome, -kpi.expectedCommitments]), cur);
+            }).join(' · ')}
           </strong>
         </article>
       </div>
@@ -2357,13 +2361,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         <div className="sp-cashflow-rows">
           {cashflowCurrencies.map(cur => {
             const kpi = salaryKpisFor(cur);
-            const expectedRemaining = kpi.expectedRemaining;
-            const actualRemaining = kpi.actualRemaining;
+            const actualAvailable = actualAvailableNowFor(cur);
+            const expectedRemaining = sumMoneyValues([actualAvailable, kpi.unreceivedIncome, -kpi.expectedCommitments]);
             return (
               <div key={cur} className="sp-cashflow-split">
                 <div className="sp-cashflow-col">
                   <span className="sp-cashflow-col-label">
-                    {text(c('المتبقي المتوقع - ', 'Expected remaining - '))}
+                    {text(c('الصافي المتوقع بنهاية الشهر - ', 'Expected balance at month end - '))}
                     {cur}
                   </span>
                   <strong className={'sp-cashflow-val is-bronze' + (expectedRemaining < 0 ? ' is-negative' : '')}>
@@ -2371,22 +2375,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   </strong>
                   <span className="sp-cashflow-formula">
                     {text(c('المتاح ', 'Available '))}
-                    {money(kpi.totalExpectedAvailable, cur)} − {text(c('الالتزامات ', 'Commitments '))}
-                    {money(kpi.activeCommitmentsTotal, cur)}
+                    {money(actualAvailable, cur)} + {text(c('الدخل المتبقي ', 'Remaining income '))}
+                    {money(kpi.unreceivedIncome, cur)} − {text(c('المصروفات المتبقية ', 'Remaining expenses '))}
+                    {money(kpi.expectedCommitments, cur)}
                   </span>
                 </div>
                 <div className="sp-cashflow-col">
                   <span className="sp-cashflow-col-label">
-                    {text(c('المتاح الفعلي بعد المستلم والمدفوع', 'Actual cash after received income and paid commitments'))}
+                    {text(c('المتاح الفعلي الآن', 'Actual available now'))}
                   </span>
-                  <strong className={'sp-cashflow-val is-ink' + (actualRemaining < 0 ? ' is-negative' : '')}>
-                    {money(actualRemaining, cur)}
+                  <strong className={'sp-cashflow-val is-ink' + (actualAvailable < 0 ? ' is-negative' : '')}>
+                    {money(actualAvailable, cur)}
                   </strong>
                   <span className="sp-cashflow-formula">
-                    {text(c('افتتاحي ', 'Opening '))}
-                    {money(kpi.openingBalance, cur)} + {text(c('مستلم ', 'Received '))}
-                    {money(kpi.unpostedReceivedIncome, cur)} − {text(c('مدفوع ', 'Paid '))}
-                    {money(kpi.unpostedPaidCommitments, cur)}
+                    {text(c('رصيد الحسابات الفعلي + صافي الحركات غير المرتبطة بالحساب خلال الشهر السابق والحالي.', 'Live account balances + net unlinked posted movements in the previous and current months.'))}
                   </span>
                 </div>
               </div>
@@ -2415,11 +2417,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                 <span>Excel</span>
               </button>
             </div>
+            <div className="tr-month-range-filters sp-budget-range-filters" aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
+              <label>{text(c('من', 'From'))} <input className="sp-budget-month-input" type="month" value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
+              <label>{text(c('إلى', 'To'))} <input className="sp-budget-month-input" type="month" value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
+            </div>
           </div>
-        </div>
-        <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={text(c('تصفية نطاق الشهور', 'Filter month range'))}>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('من', 'From'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
-          <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{text(c('إلى', 'To'))} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
         </div>
         <div className="sp-table-frame">
           <div className="sp-table-wrap">
@@ -2725,9 +2727,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             <span className="sp-variance-metric-label">{text(c('الصرف الفعلي', 'Actual spending'))}</span>
             <strong className="sp-variance-metric-val">{money(varianceReport.totalActualSpending, varianceReport.currency)}</strong>
             <span className={'sp-variance-metric-diff ' + (varianceReport.totalSpendingVariance >= 0 ? 'is-good' : 'is-bad')}>
-              {varianceReport.unplannedLedgerExpenses > 0
-                ? text(c('خارج الخطة: ', 'Unplanned: ')) + money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)
-                : text(c('الفرق: ', 'Diff: ')) + formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
+              {text(c('الفرق: ', 'Diff: '))}
+              {formatSignedVariance(varianceReport.totalSpendingVariance, varianceReport.currency)}
+              {varianceReport.unplannedLedgerExpenses > 0 && (
+                <small className="sp-variance-unplanned-note">
+                  {text(c('خارج الخطة: ', 'Unplanned: '))}
+                  {money(varianceReport.unplannedLedgerExpenses, varianceReport.currency)}
+                </small>
+              )}
             </span>
           </article>
           <article className="sp-variance-metric">
@@ -3059,8 +3066,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           <h2>{text(c('مطابقة الحسابات مع السجل المالي', 'Accounts & ledger reconciliation'))}</h2>
           <span className="aw-footnote">{text(c('مراجعة تلقائية حسب العملة', 'Automatic check by currency'))}</span>
         </div>
-        {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0 ? (
-          <p>{text(c('أرصدة الحسابات متطابقة مع الحركات المالية المرتبطة المسجلة.', 'Account balances match the linked financial transactions recorded.'))}</p>
+        {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0 && incompleteTransferCount === 0 ? (
+          <p>{accountReconciliation.length ? text(c('تمت مطابقة الرصيد الافتتاحي مع الحركات المسجلة المرتبطة بكل حساب، والتحويلات المكتملة.', 'Opening balances reconcile with linked ledger movements and completed transfers.')) : text(c('لا توجد حسابات بنكية أو نقدية لإجراء المطابقة.', 'No bank or cash accounts are available to reconcile.'))}</p>
         ) : (
           <>
             <p className="aw-notice" role="alert">
@@ -3103,6 +3110,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   </div>
                 ))}
               </div>
+            )}
+            {incompleteTransferCount > 0 && (
+              <p className="aw-notice" role="alert">
+                {text(c('توجد تحويلات بين عملات مختلفة بدون مبلغ مستلم محدد؛ لم يتم احتساب طرفيها في أرصدة الحسابات حتى تكتمل بيانات التحويل. عدد التحويلات: ', 'Cross-currency transfers are missing their received amounts, so neither side is posted to account balances until completed. Transfers: '))}
+                {incompleteTransferCount}
+              </p>
             )}
             <p className="aw-footnote">
               {text(

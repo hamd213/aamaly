@@ -57,6 +57,7 @@ export type RecordItem = {
   toAccountId?: string;
   toCurrency?: string;
   convertedAmount?: string;
+  transferPartyDirection?: 'from' | 'to';
   status: string;
   details: string;
   related: string;
@@ -227,11 +228,14 @@ export type EmploymentProfile = {
 export type CreditCardMove = {
   id: string;
   cardId: string;
-  kind: 'purchase' | 'payment';
+  kind: 'purchase' | 'payment' | 'cash_advance';
   amount: number;
   date: string;
   note: string;
   accountId?: string;
+  counterpartyName?: string;
+  counterpartyId?: string;
+  transferPairId?: string;
   kfhAllocations?: KfhCommitmentAllocation[];
   updatedAt?: string;
 };
