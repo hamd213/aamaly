@@ -48,6 +48,25 @@ const labels: Record<Section, [string, string]> = {
   goals: ['الأهداف المالية', 'Financial goals'], family: ['العائلة', 'Family'], life: ['الحياة والفواتير', 'Life & home'], documents: ['المستندات', 'Documents'],
   reports: ['التقارير', 'Reports'], islamic: ['الصلاة والعبادات', 'Prayer & worship'], assistant: ['المساعد الذكي', 'AI assistant'], settings: ['الإعدادات', 'Settings'], account: ['مساحتك', 'Your space'],
 };
+function readWorkspaceData(): Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}>> {
+  try {
+    const raw = localStorage.getItem('aamaly-workspace-v1');
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const normalized: Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}>> = {};
+    for (const [section, value] of Object.entries(parsed as Record<string, unknown>)) {
+      let rows: unknown = value;
+      if (typeof rows === 'string') {
+        try { rows = JSON.parse(rows); } catch { rows = []; }
+      }
+      normalized[section] = Array.isArray(rows) ? rows as Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}> : [];
+    }
+    return normalized;
+  } catch {
+    return {};
+  }
+}
+
 function readPreference<T>(key: string, fallback: T): T {
   try {
     const stored = window.localStorage.getItem(key);
@@ -96,9 +115,7 @@ function App() {
       return [];
     }
   });
-  const [workspaceData, setWorkspaceData] = useState<Record<string, Array<{id:string;title:string;amount:string;currency:string;date:string;status:string;kind?:string;related?:string;details?:string;isDemo?:boolean}>>>(() => {
-    try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
-  });
+  const [workspaceData, setWorkspaceData] = useState(() => readWorkspaceData());
   const [entries, setEntries] = useState<Entry[]>(() => { try { const saved = localStorage.getItem('aamaly-demo-entries'); return saved ? JSON.parse(saved) as Entry[] : []; } catch { return []; } });
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -141,9 +158,7 @@ function App() {
     } catch { /* ignore */ }
   }, [readAlertIds, syncNow]);
   useEffect(() => {
-    const refreshWorkspace = () => {
-      try { const raw = localStorage.getItem('aamaly-workspace-v1'); const parsed = raw ? JSON.parse(raw) : {}; setWorkspaceData(parsed && typeof parsed === 'object' ? parsed : {}); } catch { setWorkspaceData({}); }
-    };
+    const refreshWorkspace = () => setWorkspaceData(readWorkspaceData());
     window.addEventListener('aamaly-workspace-updated', refreshWorkspace);
     window.addEventListener('focus', refreshWorkspace);
     const refreshFromCloud = () => {
