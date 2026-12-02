@@ -116,13 +116,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   } = ctrl;
 
   // Keep the salary planner's household actual in sync with the Household Expenses module.
-  const [householdSourceActualKwd, setHouseholdSourceActualKwd] = useState(() =>
+  const [householdPaidTotalKwd, setHouseholdPaidTotalKwd] = useState(() =>
     readHouseholdPaidExpensesKwd(planningMonth, egpToKwd),
   );
 
   useEffect(() => {
     const refreshHouseholdActual = () => {
-      setHouseholdSourceActualKwd(readHouseholdPaidExpensesKwd(planningMonth, egpToKwd));
+      setHouseholdPaidTotalKwd(readHouseholdPaidExpensesKwd(planningMonth, egpToKwd));
     };
 
     refreshHouseholdActual();
@@ -1877,7 +1877,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       /مصاريف\s*(?:ال)?بيت|مصروفات\s*(?:ال)?بيت|مصروف\s*(?:ال)?بيت|household\s*expenses|home\s*expenses/i.test(row.title)
   );
   const householdPlannedAmount = sumMoneyValues(householdPlanRows.map(row => row.plannedAmount));
-  const householdSourceActualKwd = householdSourceActualKwd;
+  const householdSourceActualKwd = householdPaidTotalKwd;
   const householdSourceActual =
     varianceCurrency === 'KWD'
       ? householdSourceActualKwd
