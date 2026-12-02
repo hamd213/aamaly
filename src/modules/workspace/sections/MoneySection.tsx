@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { CirclePlus, Landmark, MoreHorizontal, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
+import { CirclePlus, Download, Landmark, MoreHorizontal, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
 import { parseFlexibleNumber } from '../../../domain/money';
 import { sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
 import { applyStatementImport, getBankAccountStatementRows } from '../../../domain/bank-statement-accounting';
 import WarbaStatementImporter from '../../WarbaStatementImporter';
 import { c } from '../constants';
 import type { RecordItem } from '../types';
-import { formatCardMoney } from '../utils';
+import { formatCardMoney, shareStyledExcel, today } from '../utils';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
 
 export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
@@ -154,6 +154,8 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
 
   const Icon = cfg.icon;
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [isExportingStatement, setIsExportingStatement] = useState(false);
+  const [statementExportNotice, setStatementExportNotice] = useState('');
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -228,6 +230,121 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
 
   const activeAccount = visible.find(acc => acc.id === selectedAccountId) ?? visible[0] ?? null;
   const activeAccountStats = activeAccount ? accountStatsFor(activeAccount) : null;
+
+  const exportBankStatement = async () => {
+    if (!activeAccount || !activeAccountStats || isExportingStatement) return;
+    setIsExportingStatement(true);
+    setStatementExportNotice('');
+    try {
+      const accountName = activeAccount.title.trim().toLocaleLowerCase();
+      const chronological = activeAccountStats.movements
+        .map((move, index) => ({ move, index }))
+        .sort((a, b) => (a.move.date || '').localeCompare(b.move.date || '') || a.index - b.index);
+      let runningBalance = activeAccountStats.opening;
+      let totalDebits = 0;
+      let totalCredits = 0;
+      const rows: (string | number | null)[][] = [[
+        activeAccount.date || '—',
+        text(c('الرصيد الافتتاحي', 'Opening balance')),
+        text(c('رصيد افتتاحي', 'Opening balance')),
+        0,
+        0,
+        runningBalance,
+        '',
+        text(c('مرحل', 'Posted')),
+        '',
+      ]];
+      for (const { move } of chronological) {
+        const isOutgoingTransfer =
+          move.kind === 'transfer' &&
+          (move.fromAccountId ? move.fromAccountId === activeAccount.id : (move.fromAccount ?? '').trim().toLocaleLowerCase() === accountName);
+        const isIncomingTransfer = move.kind === 'transfer' && !isOutgoingTransfer;
+        const isDebit =
+          move.kind === 'expense' ||
+          isOutgoingTransfer ||
+          (move.kind !== 'income' && move.kind !== 'transfer' && move.movementDirection === 'out');
+        const amount = parseFlexibleNumber(
+          isIncomingTransfer && move.toCurrency && move.toCurrency !== move.currency
+            ? move.convertedAmount || move.amount || 0
+            : move.amount || 0
+        );
+        const isPending = move.status === 'pending';
+        const debit = !isPending && isDebit ? amount : 0;
+        const credit = !isPending && !isDebit ? amount : 0;
+        if (!isPending) {
+          totalDebits += debit;
+          totalCredits += credit;
+          if (Number.isFinite(move.bankStatementBalance)) {
+            runningBalance = Number(move.bankStatementBalance);
+          } else if (move.balanceEffect !== 'statement_only') {
+            runningBalance += credit - debit;
+          }
+        }
+        const movementType = move.kind === 'transfer'
+          ? (isOutgoingTransfer ? text(c('تحويل صادر', 'Transfer out')) : text(c('تحويل وارد', 'Transfer in')))
+          : move.kind === 'income'
+            ? text(c('إيداع', 'Deposit'))
+            : move.kind === 'expense'
+              ? text(c('مصروف', 'Expense'))
+              : move.movementDirection === 'in'
+                ? text(c('وارد', 'Incoming'))
+                : move.movementDirection === 'out'
+                  ? text(c('صادر', 'Outgoing'))
+                  : text(c('حركة أخرى', 'Other movement'));
+        rows.push([
+          move.date || '—',
+          move.title || move.related || '—',
+          movementType,
+          debit,
+          credit,
+          runningBalance,
+          move.category || move.accountingType || '',
+          isPending ? text(c('معلق', 'Pending')) : text(c('مرحل', 'Posted')),
+          move.details || move.counterpartyName || '',
+        ]);
+      }
+      const sheet = {
+        name: 'كشف الحساب',
+        title: text(c('كشف حساب بنكي', 'Bank Account Statement')),
+        subtitle: [activeAccount.title, activeAccount.currency || 'KWD', text(c('حتى', 'Through')) + ' ' + today()].join(' · '),
+        headers: [
+          text(c('التاريخ', 'Date')),
+          text(c('البيان', 'Description')),
+          text(c('نوع الحركة', 'Movement type')),
+          text(c('مدين', 'Debit')),
+          text(c('دائن', 'Credit')),
+          text(c('الرصيد التراكمي', 'Running balance')),
+          text(c('التصنيف', 'Category')),
+          text(c('الحالة', 'Status')),
+          text(c('ملاحظات', 'Notes')),
+        ],
+        rows,
+        totalsRow: [
+          text(c('الإجمالي', 'TOTAL')),
+          '',
+          '',
+          totalDebits,
+          totalCredits,
+          activeAccountStats.current,
+          '',
+          '',
+          '',
+        ],
+        colWidths: [14, 34, 18, 14, 14, 19, 20, 14, 38],
+      };
+      const safeName = activeAccount.title.trim().replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '') || 'account';
+      await shareStyledExcel(
+        [sheet],
+        'aamaly-bank-statement-' + safeName + '-' + today() + '.xlsx',
+        text(c('كشف حساب ' + activeAccount.title, 'Bank statement - ' + activeAccount.title)),
+        language === 'ar'
+      );
+    } catch {
+      setStatementExportNotice(text(c('تعذر تصدير كشف الحساب إلى Excel. حاول مرة أخرى.', 'Could not export the bank statement to Excel. Please try again.')));
+    } finally {
+      setIsExportingStatement(false);
+    }
+  };
 
   const statementImporterNode = (
     <WarbaStatementImporter
@@ -433,11 +550,18 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                   .join(' · ')}
               </p>
             </div>
-            <button type="button" className="fc-panel-edit-btn" onClick={() => openEdit(activeAccount)}>
-              <Pencil size={14} />
-              <span>{text(c('تعديل الحساب', 'Edit account'))}</span>
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <button type="button" className="fc-panel-edit-btn" onClick={exportBankStatement} disabled={isExportingStatement}>
+                <Download size={14} />
+                <span>{isExportingStatement ? text(c('جاري التصدير...', 'Exporting...')) : text(c('تصدير Excel', 'Export Excel'))}</span>
+              </button>
+              <button type="button" className="fc-panel-edit-btn" onClick={() => openEdit(activeAccount)}>
+                <Pencil size={14} />
+                <span>{text(c('تعديل الحساب', 'Edit account'))}</span>
+              </button>
+            </div>
           </div>
+          {statementExportNotice && <p className="aw-notice" role="alert">{statementExportNotice}</p>}
           <div className="fc-account-mini-stats" aria-label={text(c('ملخص الحساب', 'Account summary'))}>
             <div>
               <span>{text(c('الرصيد الافتتاحي', 'Opening balance'))}</span>
