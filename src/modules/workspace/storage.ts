@@ -42,9 +42,32 @@ export function readAll(): Record<string, RecordItem[]> {
       };
     }
     const value: unknown = JSON.parse(raw);
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, RecordItem[]>)
-      : {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+    // Older cloud snapshots may store a workspace section as a JSON-encoded
+    // string (notably "money"). Decode only valid arrays so the existing
+    // financial records are preserved and consumers always receive arrays.
+    const normalized: Record<string, RecordItem[]> = {};
+    for (const [section, rows] of Object.entries(value as Record<string, unknown>)) {
+      if (Array.isArray(rows)) {
+        normalized[section] = rows as RecordItem[];
+        continue;
+      }
+      if (typeof rows === 'string') {
+        try {
+          const decoded: unknown = JSON.parse(rows);
+          if (Array.isArray(decoded)) {
+            normalized[section] = decoded as RecordItem[];
+            continue;
+          }
+        } catch {
+          // Leave malformed sections out rather than passing a non-array
+          // value into workspace selectors and crashing the entire app.
+        }
+      }
+      normalized[section] = [];
+    }
+    return normalized;
   } catch {
     return {};
   }
