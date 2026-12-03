@@ -1011,7 +1011,7 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                           <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
                           <option value="cash">{text(c('نقدي', 'Cash'))}</option>
                           <option value="card">{text(c('بطاقة', 'Card'))}</option>
-                          {editingSchedule.currency !== 'EGP' && editingSchedule.scheduleType !== 'association' && <option value="visa">Visa</option>}
+                          {editingSchedule.currency !== 'EGP' && <option value="visa">Visa</option>}
                           {editingSchedule.downPaymentPaymentMethod && !['bank', 'cash', 'card', 'visa'].includes(editingSchedule.downPaymentPaymentMethod) && (
                             <option value={editingSchedule.downPaymentPaymentMethod}>{editingSchedule.downPaymentPaymentMethod}</option>
                           )}
