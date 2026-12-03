@@ -467,3 +467,50 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
     margin-top: 6px !important;
   }
 }
+
+
+/* Keep the assistant attached to the iOS visual viewport while the keyboard is open. */
+@media (max-width: 720px) {
+  .assistant-overlay {
+    top: var(--assistant-keyboard-top, calc(44px + var(--safe-top))) !important;
+    bottom: var(--assistant-keyboard-bottom, calc(54px + var(--safe-bottom))) !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  .assistant-floating {
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .assistant-floating .assistant-page {
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .assistant-floating .chat-window {
+    min-height: 0 !important;
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+  }
+
+  .assistant-floating .chat-composer {
+    position: relative !important;
+    flex-shrink: 0 !important;
+    padding-bottom: max(7px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .assistant-floating .chat-composer textarea {
+    max-height: 96px !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    scroll-margin-bottom: 8px !important;
+  }
+}
