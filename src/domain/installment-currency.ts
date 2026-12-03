@@ -744,13 +744,14 @@ export function summarizeHouseholdMonthForSalary({
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
 
-    // Both planned balances and actual payments belong to the household budget cycle
-    // assigned to the expense item, matching the Household Expenses monthly totals.
+    // Match HouseholdExpensesTracker.readStore: derive the 28th-to-27th budget
+    // cycle from the expense date first. The stored month can still be the raw
+    // calendar month (e.g. Dec 1 stored as 2026-12 but belongs to November's cycle).
     const itemMonth =
-      typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
-        ? item.month
-        : typeof item.date === 'string'
-          ? householdCycleMonthForDate(item.date.slice(0, 10))
+      typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date.slice(0, 10))
+        ? householdCycleMonthForDate(item.date.slice(0, 10))
+        : typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
+          ? item.month
           : '';
     const itemCur = String(item.currency || 'KWD').trim().toUpperCase();
     const plannedRaw = Math.max(0, parseNumericAmount(item.amount));
@@ -768,9 +769,8 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Household Expenses groups paid amounts by the expense item's budget cycle.
-        // Keep Salary Planner on that same source-of-truth cycle, even when a payment
-        // happened before the item's cycle starts (e.g. an advance payment).
+        // Household Expenses totals all payment tranches under the expense item,
+        // regardless of payment date. Mirror that same item-cycle grouping here.
         if (itemMonth !== month) continue;
 
         paidInItemCurForCycle += pAmt;
