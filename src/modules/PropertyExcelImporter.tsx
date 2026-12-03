@@ -811,12 +811,26 @@ export function PropertyExcelImporter({ language, onImport, onOpenSchedule, onVi
                   </label>
                   <label className="eos-field">
                     <span>{text('طريقة الدفع', 'Method')}</span>
-                    <input
-                      type="text"
+                    <select
                       value={dpChoice.paymentMethod || ''}
                       onChange={e => setDpChoice(prev => ({ ...prev, paymentMethod: e.target.value }))}
-                      placeholder={text('تحويل بنكي / كاش', 'Bank transfer / cash')}
-                    />
+                    >
+                      <option value="">{text('غير محدد', 'Not specified')}</option>
+                      {currency === 'EGP' ? (
+                        <option value="qnb_bank">{text('بنك QNB', 'QNB Bank')}</option>
+                      ) : (
+                        <>
+                          <option value="cash">{text('كاش', 'Cash')}</option>
+                          <option value="warba_bank">{text('بنك وربة', 'Warba Bank')}</option>
+                          <option value="burgan_bank">{text('بنك برقان', 'Burgan Bank')}</option>
+                          <option value="warba_visa">{text('فيزا وربة', 'Warba Visa')}</option>
+                          <option value="kfh_visa">{text('فيزا بيت التمويل', 'KFH Visa')}</option>
+                        </>
+                      )}
+                      {dpChoice.paymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(dpChoice.paymentMethod) && (
+                        <option value={dpChoice.paymentMethod}>{dpChoice.paymentMethod}</option>
+                      )}
+                    </select>
                   </label>
                 </div>
               )}
