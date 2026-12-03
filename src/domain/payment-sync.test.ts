@@ -1670,27 +1670,65 @@ describe('payment-sync Single Source of Truth', () => {
     expect(variance.rows.find((r) => r.plannerType === 'commitment')?.actualAmount).toBe(96.765);
     expect(variance.actualPaidCommitments).toBe(96.765);
 
-    // Paying ONLY the remaining 53.235 from Salary Table marks the row paid in full and avoids re-paying 96.765
-    const ws = makeBaseWorkspace();
-    ws.commitments = [baseSalaryRows[1]];
-    const paidRemRes = applySalaryPlannerPayment(ws, {
-      sourceRecord: householdRow,
+    // The remaining 53.235 is paid in Household Expenses, while another unrelated
+    // household item remains unpaid. That unrelated 20 must not keep this 150 row partial.
+    const completedHouseholdSummary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [
+          {
+            id: 'hh-1',
+            month: '2026-11',
+            category: 'groceries',
+            status: 'paid',
+            amount: 150,
+            currency: 'KWD',
+            date: '2026-12-01',
+            accountId: 'acc-kw',
+            ledgerEntryId: 'hh-ledger-1',
+            payments: [
+              {
+                amount: 96.765,
+                accountDebitAmount: 96.765,
+                accountCurrency: 'KWD',
+                accountId: 'acc-kw',
+                ledgerEntryId: 'hh-ledger-1',
+              },
+              {
+                amount: 53.235,
+                accountDebitAmount: 53.235,
+                accountCurrency: 'KWD',
+                accountId: 'acc-kw',
+                ledgerEntryId: 'hh-ledger-2',
+              },
+            ],
+          },
+          {
+            id: 'hh-2',
+            month: '2026-11',
+            category: 'produce',
+            status: 'planned',
+            amount: 20,
+            currency: 'KWD',
+            date: '2026-12-02',
+          },
+        ],
+      },
       month: '2026-11',
-      actualAmount: 53.235,
-      date: '2026-12-03',
-      isPartial: false,
-      settledInFull: true,
-      fromAccount: bankKwd,
-      salaryDay: 25,
+      egpToKwd: 0.0063,
     });
-    expect(computeAccountBalances(paidRemRes.nextWorkspace.money)['acc-kw']).toBe(5000 - 53.235);
-    const reSyncedAfterRem = applyHouseholdExpensesToSalaryMonthItems({
-      monthItems: paidRemRes.nextWorkspace.commitments,
-      summary: { ...summary, totalUnpaidKwd: 0, homeUnpaidKwd: 0 },
+    expect(completedHouseholdSummary.totalPaidKwd).toBe(150);
+    expect(completedHouseholdSummary.totalUnpaidKwd).toBe(20);
+
+    const reSyncedAfterHouseholdPayment = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: synced,
+      summary: completedHouseholdSummary,
       targetMonth: '2026-11',
+      currencyFilter: 'KWD',
     });
-    expect(reSyncedAfterRem[0].status).toBe('paid');
-    expect(reSyncedAfterRem[0].actualAmount).toBe('150.000');
+    expect(reSyncedAfterHouseholdPayment[0].status).toBe('paid');
+    expect(reSyncedAfterHouseholdPayment[0].actualAmount).toBe('150.000');
+    expect(reSyncedAfterHouseholdPayment[0].householdSyncedPaidKwd).toBe(150);
+    expect(reSyncedAfterHouseholdPayment[0].householdSyncedUnpaidKwd).toBe(0);
   });
 
   it('ignores legacy Salary Planner payments when household expenses already provide the paid total', () => {
