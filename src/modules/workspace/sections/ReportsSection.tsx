@@ -90,6 +90,13 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
     if (row.kind === 'transfer') return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
     return !has(row.accountId, row.accountName || row.related, row.currency);
   });
+  const incompleteTransferRows = allMoneyRows.filter(row =>
+    !row.isDemo &&
+    row.status !== 'pending' &&
+    row.kind === 'transfer' &&
+    Boolean(row.toCurrency && row.toCurrency.toUpperCase() !== (row.currency || 'KWD').toUpperCase()) &&
+    !row.convertedAmount
+  );
   const receivables = { ...accountingLedgers.personalReceivablesByCurrency };
   const payables = { ...accountingLedgers.personalPayablesByCurrency };
   const periodLabel = period === 'month'
@@ -115,7 +122,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       <div className="aw-panel aw-report-card">
         <div className="aw-report-toolbar">
           <div>
-            <h2>{text(c('الفترة المالية', 'Financial period'))}</h2>
+            <h2>{text(c('ملخص الدخل والمصروف الشخصي', 'Personal income and expense summary'))}</h2>
             <p className="aw-footnote">{periodLabel} · {personalRows.length} {text(c('حركة شخصية فعلية', 'posted personal movements'))}</p>
           </div>
           <select className="aw-report-period" value={period} onChange={event => setPeriod(event.target.value as typeof period)}>
@@ -312,6 +319,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
         <h2>{text(c('حركات غير مرتبطة بحساب', 'Transactions not linked to an account'))}</h2>
         <p className="aw-footnote">{text(c('عدد الحركات التي تحتاج مراجعة ربط: ', 'Movements requiring account-link review: '))}{unlinkedRows.length} · {unlinkedRows.length > 12 ? text(c('يعرض أول 12 حركة فقط', 'showing first 12 only')) : null} · {text(c('تحويلات عملتها غير مكتملة: ', 'Incomplete cross-currency transfers: '))}{incompleteTransferCount}</p>
         {unlinkedRows.length > 0 && <div className="aw-report-list aw-report-rows">{unlinkedRows.slice(0, 12).map(row => <div key={row.id}><span><strong>{row.title || row.related || row.kind}</strong><small>{row.date || text(c('بدون تاريخ', 'Undated'))} · {row.currency || 'KWD'} · {text(c('الحركة: ', 'Type: '))}{row.kind}</small></span><strong>{currencyFormat(String(row.amount || 0), row.currency || 'KWD', language)}</strong></div>)}</div>}
+        {incompleteTransferRows.length > 0 && <>
+          <h3>{text(c('تحويلات بين عملتين تحتاج استكمال سعر التحويل', 'Cross-currency transfers missing converted amounts'))}</h3>
+          <div className="aw-report-list aw-report-rows">{incompleteTransferRows.slice(0, 12).map(row => <div key={'fx-'+row.id}><span><strong>{row.title || text(c('تحويل عملات', 'Currency transfer'))}</strong><small>{row.date || text(c('بدون تاريخ', 'Undated'))} · {row.currency || 'KWD'} → {row.toCurrency} · {text(c('المبلغ المحول غير مسجل', 'Converted amount missing'))}</small></span><strong>{currencyFormat(String(row.amount || 0), row.currency || 'KWD', language)}</strong></div>)}</div>
+        </>}
         {Object.keys(unlinkedMoneyTotals).length ? (
           <div className="aw-report-list aw-report-rows">
             {Object.entries(unlinkedMoneyTotals).map(([currency, values]) => (
