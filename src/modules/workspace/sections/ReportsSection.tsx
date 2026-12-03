@@ -55,7 +55,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
   const monthlyTotals = useMemo(() => {
     const grouped: Record<string, { month: string; currency: string; income: number; expense: number }> = {};
     for (const row of personalRows) {
-      if (!/^\\d{4}-\\d{2}/.test(row.date || '')) continue;
+      if (!/^\d{4}-\d{2}/.test(row.date || '')) continue;
       const currency = (row.currency || 'KWD').toUpperCase();
       const month = row.date.slice(0, 7);
       const key = month + '|||' + currency;
