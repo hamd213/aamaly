@@ -875,6 +875,17 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   };
 
   const settleSalaryRemainingInFull = (targetMonth: string, itemsToSettle: RecordItem[]) => {
+    if (itemsToSettle.some(item => item.isSyntheticHouseholdRow || item.isHouseholdManaged)) {
+      setNotice(
+        text(
+          c(
+            'مصاريف البيت تُسدد من جدول مصاريف البيت فقط، ولا يمكن إغلاقها من جدول الرواتب.',
+            'Household expenses can only be settled from the Household Expenses section.'
+          )
+        )
+      );
+      return;
+    }
     setAll(prev => {
       let working: WorkspacePaymentSlice = {
         money: (prev.money ?? []) as unknown as FinanceRecord[],
@@ -951,6 +962,17 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     targetType: 'income' | 'commitment',
     overrideAsClean = false
   ) => {
+    if (eligible.some(item => item.isSyntheticHouseholdRow || item.isHouseholdManaged)) {
+      setNotice(
+        text(
+          c(
+            'مصاريف البيت تُسدد من جدول مصاريف البيت فقط، ولا يمكن إنشاء خصم لها من جدول الرواتب.',
+            'Household expenses must be paid in Household Expenses; Salary Planner cannot post another debit.'
+          )
+        )
+      );
+      return;
+    }
     let linkedEgyptIds: string[] = [];
     try {
       const rawEgypt = localStorage.getItem('aamaly-egypt-transfer-v1');
@@ -1060,12 +1082,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
     );
     if (!eligible.length) return;
-    if (eligible.every(item => item.isSyntheticHouseholdRow)) {
+    if (eligible.some(item => item.isSyntheticHouseholdRow || item.isHouseholdManaged)) {
       setNotice(
         text(
           c(
-            'مصاريف البيت تُدار وتُسدد من صفحة مصاريف البيت تلقائياً ولا تُدفع مرة ثانية من جدول الراتب.',
-            'Household expenses are managed and paid directly in the Household Expenses section and sync automatically here.'
+            'مصاريف البيت تُدار وتُسدد من صفحة مصاريف البيت فقط، وجدول الراتب يعكس المدفوعات دون إنشاء خصم بنكي.',
+            'Household expenses can only be paid in Household Expenses. Salary Planner mirrors payments without creating another bank debit.'
           )
         )
       );
@@ -1144,7 +1166,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     event.preventDefault();
     if (!salaryPaymentTarget) return;
     const { month, candidates: rawEligible, targetType, mode, date } = salaryPaymentTarget;
-    const eligible = rawEligible.filter(item => !item.isSyntheticHouseholdRow);
+    const eligible = rawEligible.filter(item => !item.isSyntheticHouseholdRow && !item.isHouseholdManaged);
     if (!eligible.length) {
       setSalaryPaymentTarget(null);
       setNotice(
