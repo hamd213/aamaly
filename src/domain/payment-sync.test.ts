@@ -1649,6 +1649,7 @@ describe('payment-sync Single Source of Truth', () => {
 
     expect(synced).toHaveLength(2);
     const householdRow = synced.find((r) => r.id === 'hh-plan-row')!;
+    expect(householdRow.isHouseholdManaged).toBe(true);
     expect(householdRow.status).toBe('partial');
     expect(householdRow.actualAmount).toBe('96.765');
     expect(householdRow.accountId).toBe('acc-kw');
@@ -1817,4 +1818,54 @@ describe('payment-sync Single Source of Truth', () => {
     expect(syn.householdSyncedPaidKwd).toBe(45);
     expect(syn.householdSyncedUnpaidKwd).toBe(15);
   });
+  it('assigns each household payment to its actual 28th-to-27th salary cycle, including cash and bank tranches', () => {
+    const store = {
+      items: [
+        {
+          id: 'hh-split-payment',
+          month: '2026-11',
+          category: 'groceries',
+          status: 'paid',
+          amount: 100,
+          currency: 'KWD',
+          date: '2026-12-02',
+          payments: [
+            { id: 'cash-before-cycle', amount: 40, date: '2026-11-27' },
+            { id: 'cash-cycle-start', amount: 20, date: '2026-11-28' },
+            { id: 'bank-cycle-payment', amount: 40, date: '2026-12-02', accountCurrency: 'KWD', accountDebitAmount: 40, accountId: 'bank-kw', ledgerEntryId: 'ledger-1' },
+          ],
+        },
+      ],
+    };
+
+    const octoberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-10' });
+    expect(octoberCycle.totalPaidKwd).toBe(40);
+    expect(octoberCycle.hasBankPosted).toBe(false);
+
+    const novemberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-11' });
+    expect(novemberCycle.totalPaidKwd).toBe(60);
+    expect(novemberCycle.hasBankPosted).toBe(true);
+    expect(novemberCycle.primaryAccountId).toBe('bank-kw');
+  });
+
+  it('keeps cash-only household payments in the salary mirror without reporting a bank debit', () => {
+    const summary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [{
+          id: 'hh-cash-only',
+          month: '2026-11',
+          category: 'groceries',
+          status: 'paid',
+          amount: 25,
+          currency: 'KWD',
+          date: '2026-11-29',
+          payments: [{ id: 'cash-1', amount: 25, date: '2026-11-29', accountCurrency: 'KWD' }],
+        }],
+      },
+      month: '2026-11',
+    });
+    expect(summary.totalPaidKwd).toBe(25);
+    expect(summary.hasBankPosted).toBe(false);
+  });
+
 });
