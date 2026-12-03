@@ -30,6 +30,10 @@ jobs:
           name: Verify build output
           command: test -d dist && echo "Aamaly build completed successfully"
 
+      - run:
+          name: Upload bundle to OtaKit (no release)
+          command: npx -y @otakit/cli@latest upload
+
 workflows:
   aamaly-build:
     jobs:
