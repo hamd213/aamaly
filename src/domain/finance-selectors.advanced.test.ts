@@ -1133,7 +1133,7 @@ describe('selected financial regression coverage', () => {
 
   it('reconciles legacy KWD accounts when the currency field is missing', () => {
     const rows: FinanceRecord[] = [
-      { id: 'legacy-bank', title: 'حساب قديم', kind: 'bank', openingBalance: '100.000', amount: '100.000', date: '2026-01-01', status: 'active' },
+      { id: 'legacy-bank', title: 'حساب قديم', kind: 'bank', openingBalance: '100.000', amount: '100.000', date: '2026-01-01', status: 'active' } as unknown as FinanceRecord,
       { id: 'legacy-income', title: 'راتب', kind: 'income', amount: '50.000', currency: 'KWD', date: '2026-11-01', status: 'completed', accountId: 'legacy-bank', accountingType: 'personal_income' },
       { id: 'legacy-expense', title: 'مشتريات', kind: 'expense', amount: '10.000', currency: 'KWD', date: '2026-11-02', status: 'completed', accountId: 'legacy-bank', accountingType: 'personal_expense' },
     ];
