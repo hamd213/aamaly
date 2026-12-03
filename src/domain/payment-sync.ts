@@ -1455,14 +1455,27 @@ export function reverseSalaryPlannerPayment<T extends FinanceRecord>(
       } as T;
     });
 
+  const occurrencePayments = existingOcc?.payments ?? [];
   const occPaymentLedgerIds = new Set(
-    (existingOcc?.payments ?? []).map((payment) => payment.ledgerEntryId).filter(Boolean) as string[],
+    occurrencePayments.map((payment) => payment.ledgerEntryId).filter(Boolean) as string[],
+  );
+  // Legacy payment rows may have lost their source metadata/reference while retaining
+  // the deterministic ledger ID generated when the payment was posted.
+  const occPaymentFallbackLedgerIds = new Set(
+    occurrencePayments
+      .filter((payment) => Boolean(payment.id))
+      .flatMap((payment) => [
+        `salary-expense-${sourceRecord.id}-${month}-${payment.id}`,
+        `salary-income-${sourceRecord.id}-${month}-${payment.id}`,
+        `salary-transfer-${sourceRecord.id}-${month}-${payment.id}`,
+      ]),
   );
   const removedMoneyIds: string[] = [];
   const nextMoney = workspace.money.filter((m) => {
     const matches =
       (occLedgerId && m.id === occLedgerId) ||
       occPaymentLedgerIds.has(m.id) ||
+      occPaymentFallbackLedgerIds.has(m.id) ||
       (m.sourceSalaryId === sourceRecord.id && (!m.sourceSalaryMonth || m.sourceSalaryMonth === month));
     if (matches) {
       removedMoneyIds.push(m.id);
