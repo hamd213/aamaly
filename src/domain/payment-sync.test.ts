@@ -1848,6 +1848,37 @@ describe('payment-sync Single Source of Truth', () => {
     expect(novemberCycle.primaryAccountId).toBe('bank-kw');
   });
 
+  it('keeps undated legacy household payments in their saved budget cycle, not the edited expense date cycle', () => {
+    const store = {
+      items: [{
+        id: 'hh-undated-legacy-payment',
+        month: '2026-11',
+        category: 'groceries',
+        status: 'paid',
+        amount: 1.24,
+        currency: 'KWD',
+        // The expense date was later edited; it is not proof of when the payment happened.
+        date: '2026-12-29',
+        payments: [{
+          id: 'legacy-payment-without-date',
+          amount: 1.24,
+          accountCurrency: 'KWD',
+          accountDebitAmount: 1.24,
+          accountId: 'bank-kw',
+          ledgerEntryId: 'ledger-legacy',
+        }],
+      }],
+    };
+
+    const novemberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-11' });
+    expect(novemberCycle.totalPaidKwd).toBe(1.24);
+    expect(novemberCycle.hasBankPosted).toBe(true);
+
+    const decemberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-12' });
+    expect(decemberCycle.totalPaidKwd).toBe(0);
+    expect(decemberCycle.hasBankPosted).toBe(false);
+  });
+
   it('keeps cash-only household payments in the salary mirror without reporting a bank debit', () => {
     const summary = summarizeHouseholdMonthForSalary({
       store: {
