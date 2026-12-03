@@ -357,3 +357,113 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
   .assistant-floating .assistant-intro p{display:none}
   .chat-clear-button{padding:6px 7px;font-size:8px}
 }
+
+
+/* iPhone assistant: compact intro and use the full space above bottom navigation. */
+@media (max-width: 720px) {
+  .assistant-overlay {
+    inset: calc(44px + var(--safe-top)) 0 calc(54px + var(--safe-bottom)) !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    background: var(--bg) !important;
+  }
+
+  .assistant-floating {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .assistant-floating-header {
+    height: 42px !important;
+    min-height: 42px !important;
+    flex-basis: 42px !important;
+    padding: 0 12px !important;
+  }
+
+  .assistant-floating .assistant-page {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    gap: 0 !important;
+    padding: 7px 10px 8px !important;
+    overflow: hidden !important;
+  }
+
+  .assistant-floating .assistant-intro {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin: 0 0 6px !important;
+    min-height: 42px !important;
+  }
+
+  .assistant-floating .assistant-orb {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    flex-basis: 32px !important;
+    border-radius: 10px !important;
+  }
+
+  .assistant-floating .assistant-intro-copy {
+    min-width: 0 !important;
+  }
+
+  .assistant-floating .assistant-intro .eyebrow {
+    display: none !important;
+  }
+
+  .assistant-floating .assistant-intro h2 {
+    margin: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .assistant-floating .assistant-intro p {
+    display: none !important;
+  }
+
+  .assistant-floating .chat-clear-button {
+    padding: 5px 7px !important;
+    font-size: 8px !important;
+  }
+
+  .assistant-floating .chat-disclosure {
+    flex: 0 0 auto !important;
+    margin: 0 0 6px !important;
+    padding: 5px 7px !important;
+    gap: 5px !important;
+    font-size: 8px !important;
+    line-height: 1.4 !important;
+  }
+
+  .assistant-floating .chat-window {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 0 !important;
+    max-height: none !important;
+    padding: 9px !important;
+    overflow-y: auto !important;
+  }
+
+  .assistant-floating .chat-welcome {
+    min-height: 0 !important;
+    gap: 6px !important;
+  }
+
+  .assistant-floating .chat-composer {
+    flex: 0 0 auto !important;
+    margin-top: 6px !important;
+  }
+}
