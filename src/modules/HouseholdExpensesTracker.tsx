@@ -75,7 +75,7 @@ export interface HouseholdExpenseItem {
   accountId?: string;
   accountName?: string;
   ledgerEntryId?: string;
-  payments?: Array<{ id: string; amount: number; accountDebitAmount: number; accountCurrency: string; accountId?: string; accountName?: string; date: string; ledgerEntryId?: string }>;
+  payments?: Array<{ id: string; amount: number; accountDebitAmount: number; accountCurrency: string; accountId?: string; accountName?: string; paymentMethod?: string; date: string; ledgerEntryId?: string }>;
   updatedAt?: string;
 }
 
@@ -320,6 +320,7 @@ export function HouseholdExpensesTracker({
     settlementMode?: 'full' | 'partial';
     amount: string;
     accountId: string;
+    paymentMethod: string;
     convertedDebitAmount: string;
     paidDate: string;
     paymentSessionId?: string;
@@ -828,6 +829,7 @@ export function HouseholdExpensesTracker({
         settlementMode: 'full',
         amount: String(record.amount),
         accountId: defaultAccount?.id ?? '',
+        paymentMethod: 'bank',
         convertedDebitAmount: autoConverted,
         paidDate: itemDate || todayIso(),
         paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -897,6 +899,7 @@ export function HouseholdExpensesTracker({
       settlementMode: 'full',
       amount: String(remaining),
       accountId: defaultAccount?.id ?? '',
+      paymentMethod: 'bank',
       convertedDebitAmount: autoConverted,
       paidDate: todayIso(),
       paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1001,7 +1004,7 @@ export function HouseholdExpensesTracker({
       onPostBankExpense(postedEntry);
     }
 
-    const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
+    const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), paymentMethod: paymentTarget.paymentMethod, date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
     const existingPaymentHistory = paymentTarget.item.payments ?? [];
     const paymentHistory = existingPaymentHistory.some(existingPayment => existingPayment.id === paymentId)
       ? existingPaymentHistory.map(existingPayment => existingPayment.id === paymentId ? payment : existingPayment)
@@ -2660,6 +2663,19 @@ export function HouseholdExpensesTracker({
                   <option value="">
                     {t('بدون ربط بحساب (تحديث الجدول فقط)', 'No account link (update table only)')}
                   </option>
+                </select>
+              </label>
+
+              <label>
+                {t('طريقة الدفع', 'Payment method')}
+                <select
+                  value={paymentTarget.paymentMethod}
+                  onChange={(e) => setPaymentTarget({ ...paymentTarget, paymentMethod: e.target.value })}
+                >
+                  <option value="bank">{t('تحويل بنكي', 'Bank transfer')}</option>
+                  <option value="cash">{t('نقدي', 'Cash')}</option>
+                  <option value="card">{t('بطاقة', 'Card')}</option>
+                  {itemCur !== 'EGP' && <option value="visa">Visa</option>}
                 </select>
               </label>
 
