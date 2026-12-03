@@ -266,8 +266,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       setNotice(text('أدخل مبلغًا صحيحًا.', 'Enter a valid amount.'));
       return;
     }
-    const outstanding = Math.max(0, balanceFor(card.id));
-    if ((moveKind === 'purchase' || moveKind === 'cash_advance') && value > card.limit - outstanding + 0.0001) {
+    const availableCredit = Math.max(0, card.limit - balanceFor(card.id));
+    if ((moveKind === 'purchase' || moveKind === 'cash_advance') && value > availableCredit + 0.0001) {
       setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.', 'Amount exceeds the available credit limit.'));
       return;
     }
@@ -665,8 +665,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
         <>
           <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية', 'Credit cards')}>
             {cards.map((card, index) => {
-              const outstanding = Math.max(0, balanceFor(card.id));
-              const available = Math.max(0, card.limit - outstanding);
+              const available = Math.max(0, card.limit - balanceFor(card.id));
               const isActive = card.active !== false;
               const isSelected = selected === card.id;
               const isMenuOpen = openMenuId === card.id;
@@ -794,7 +793,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
               if (!selectedCard) return null;
               const selBalance = balanceFor(selectedCard.id);
               const selOutstanding = Math.max(0, selBalance);
-              const selAvailable = Math.max(0, selectedCard.limit - selOutstanding);
+              const selAvailable = Math.max(0, selectedCard.limit - selBalance);
               const activePlanRows = readActiveCardPlanRows(selectedCard.id);
               const scheduledPrincipal = Math.min(
                 selOutstanding,
