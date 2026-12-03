@@ -2139,11 +2139,16 @@ export function buildFinancialContextForAI(
   const cashFlow = computeMonthlyCashFlow(moneyRows, currentMonth);
   const prevCashFlow = computeMonthlyCashFlow(moneyRows, prevMonth);
   const cardSummary = computeCreditCardSummary(cardStore, [...(workspaceData.commitments || []), ...(workspaceData.salary || [])]);
+  const accountReconciliation = computeAccountReconciliation(moneyRows);
 
   const lines: string[] = [];
   lines.push(ar
     ? `لقطة مالية موثّقة من تطبيق أعمالي بتاريخ ${todayStr} (الشهر الحالي: ${currentMonth}):`
     : `Verified Aamaly financial snapshot as of ${todayStr} (current month: ${currentMonth}):`);
+
+  lines.push(ar
+    ? '\n[0] منهجية قراءة اللقطة: الأرصدة الحالية من الحسابات البنكية/النقدية؛ التدفق النقدي في [2] حركات فعلية مرحّلة خلال الشهر فقط ويستبعد المعلّق؛ خطة الدخل المتوقع في [6] منفصلة عن الدخل الفعلي؛ أحدث الحركات في [3] عينة من آخر 7 حركات وليست إجمالي الشهر؛ لا تجمع العملات المختلفة ولا تعتبر التحويل بين حسابات المستخدم مصروفًا شخصيًا.'
+    : '\n[0] Snapshot methodology: balances are current bank/cash balances; [2] is posted actual ledger activity for the month and excludes pending rows; planned income is separate in [6]; [3] shows only the latest 7 movements and is not a monthly total; never combine currencies or treat an internal transfer as personal spending.');
 
   // 1. Currency Totals & Per-Account Balances
   const totalEntries = Object.entries(currencyTotals);
@@ -2158,6 +2163,26 @@ export function buildFinancialContextForAI(
     for (const acc of accounts.slice(0, 12)) {
       lines.push(`- ${acc.title} (${acc.kind}): ${fmtNum(acc.balance, acc.currency)}`);
     }
+  }
+
+  // 1B. Account reconciliation and unlinked movements
+  lines.push(ar
+    ? '\n[1ب] مطابقة الأرصدة والحركات غير المرتبطة: الفرق = الرصيد الحالي - الرصيد المحسوب من الافتتاحي والحركات المرتبطة.'
+    : '\n[1B] Account reconciliation and unlinked movements: difference = current balance - balance reconstructed from opening balance and linked movements.');
+  for (const item of accountReconciliation.accountReconciliation) {
+    lines.push(`- ${item.currency}: افتتاحي ${fmtNum(item.opening, item.currency)} | دخل مرتبط ${fmtNum(item.linkedIncome, item.currency)} | مصروف مرتبط ${fmtNum(item.linkedExpense, item.currency)} | تحويلات داخلة ${fmtNum(item.incomingTransfers, item.currency)} | تحويلات خارجة ${fmtNum(item.outgoingTransfers, item.currency)} | رصيد محسوب ${fmtNum(item.expected, item.currency)} | رصيد حالي ${fmtNum(item.ending, item.currency)} | فرق ${fmtNum(item.difference, item.currency)}`);
+  }
+  for (const [cur, totals] of Object.entries(accountReconciliation.unlinkedMoneyTotals)) {
+    if (totals.income > 0 || totals.expense > 0) {
+      lines.push(ar
+        ? `- ${cur}: حركات غير مرتبطة بحساب مسجل (غير داخلة في رصيد الحساب): دخل ${fmtNum(totals.income, cur)} | مصروف ${fmtNum(totals.expense, cur)}`
+        : `- ${cur}: movements not linked to a recorded account (not included in account balances): income ${fmtNum(totals.income, cur)} | expense ${fmtNum(totals.expense, cur)}`);
+    }
+  }
+  if (accountReconciliation.incompleteTransferCount > 0) {
+    lines.push(ar
+      ? `- تنبيه: ${accountReconciliation.incompleteTransferCount} تحويلًا بين عملتين بلا مبلغ وجهة مؤكد؛ لا يمكن تسويته بدقة.`
+      : `- Warning: ${accountReconciliation.incompleteTransferCount} cross-currency transfer(s) lack a confirmed destination amount and cannot be reconciled exactly.`);
   }
 
   // 2. Current Month vs Previous Month Cash Flow & Expense Categories
@@ -2256,8 +2281,8 @@ export function buildFinancialContextForAI(
   if (cardSummary.cards.length) {
     for (const c of cardSummary.cards.slice(0, 8)) {
       lines.push(ar
-        ? `- ${c.bank} (${c.active ? 'نشطة' : 'مغلقة'}): حد ${c.limit.toFixed(3)} | مستخدم ${c.outstanding.toFixed(3)} | متاح ${c.available.toFixed(3)} | مستحق السداد ${c.due.toFixed(3)} KWD`
-        : `- ${c.bank} (${c.active ? 'active' : 'closed'}): limit ${c.limit.toFixed(3)} | used ${c.outstanding.toFixed(3)} | available ${c.available.toFixed(3)} | due ${c.due.toFixed(3)} KWD`);
+        ? `- ${c.bank} (${c.active ? 'نشطة' : 'مغلقة'}): حد ${c.limit.toFixed(3)} | مستخدم ${c.outstanding.toFixed(3)} | متاح ${c.available.toFixed(3)} | رصيد غير مغطى بخطة سداد ${c.due.toFixed(3)} KWD`
+        : `- ${c.bank} (${c.active ? 'active' : 'closed'}): limit ${c.limit.toFixed(3)} | used ${c.outstanding.toFixed(3)} | available ${c.available.toFixed(3)} | uncovered balance without a repayment plan ${c.due.toFixed(3)} KWD`);
     }
   } else {
     lines.push(ar ? '- لا توجد بطاقات ائتمانية مسجلة.' : '- No credit cards recorded.');
@@ -2370,6 +2395,9 @@ export function buildFinancialContextForAI(
 
   if (salaryRows.length || openCommitments.length || openInstallments.length || propertyChargeObligations.length || pendingExpenseObligations.length) {
     lines.push(ar ? '\n[6] خطة الراتب وتوقعات التدفق النقدي لـ 3 أشهر قادمة:' : '\n[6] Salary Plan & 3-Month Cash-Flow Projection:');
+    lines.push(ar
+      ? `- عدد سجلات خطة الراتب: ${salaryRows.length} (المعروض أدناه أول 6 فقط).`
+      : `- Salary-plan records: ${salaryRows.length} (only the first 6 are listed below).`);
     for (const s of salaryRows.slice(0, 6)) {
       const amt = parseFlexibleNumber(s.amount || 0);
       lines.push(`- ${s.title} (${s.plannerType || 'income'}, ${s.recurrence || 'monthly'}): ${fmtNum(amt, s.currency || 'KWD')}`);
@@ -2425,12 +2453,18 @@ export function buildFinancialContextForAI(
             .map(r => effectivePropertyChargeAmount(r))
         );
         const inst = sumMoneyValues([installmentTotal, propertyChargeTotal]);
-        const cardDue = cur === 'KWD' ? cardSummary.totalDue : 0;
-        const out = sumMoneyValues([com, inst, cardDue]);
+        // Card outstanding is a current uncovered balance, not a dated monthly installment.
+        // It is shown in section [4] and deliberately excluded from each monthly projection.
+        const out = sumMoneyValues([com, inst]);
         const net = sumMoneyValues([inc, -out]);
         return `${m}: +${inc.toFixed(cur === 'KWD' ? 3 : 2)} / -${out.toFixed(cur === 'KWD' ? 3 : 2)} (${net.toFixed(cur === 'KWD' ? 3 : 2)})`;
       });
-      lines.push(`- ${cur} (${ar ? 'توقع 3 أشهر: دخل / التزامات (صافي)' : '3-mo projection: in / out (net)'}): ${monthSummaries.join(' | ')}`);
+      lines.push(`- ${cur} (${ar ? 'توقع 3 أشهر: دخل / التزامات المؤرخة (صافي)' : '3-mo projection: income / dated obligations (net)'}): ${monthSummaries.join(' | ')}`);
+    }
+    if (cardSummary.totalDue > 0) {
+      lines.push(ar
+        ? `- رصيد بطاقات غير مغطى بخطة سداد: ${fmtNum(cardSummary.totalDue, 'KWD')}؛ معروض في [4] ولا يُخصم من كل شهر في التوقع لعدم وجود تاريخ قسط شهري محدد.`
+        : `- Uncovered credit-card balance: ${fmtNum(cardSummary.totalDue, 'KWD')}; shown in [4] and not deducted from every projected month because no dated monthly installment is specified.`);
     }
   }
 
@@ -2538,5 +2572,7 @@ export function buildFinancialContextForAI(
   }
 
   const fullText = lines.join('\n');
-  return fullText.length > 18000 ? fullText.slice(0, 17850) + '\n[تم اختصار السياق للحفاظ على حدود الطلب]' : fullText;
+  return fullText.length > 18000
+    ? fullText.slice(0, 17800) + '\n[تنبيه اكتمال البيانات: تم اختصار نهاية اللقطة؛ قد تكون تفاصيل الأقسام الأخيرة غير مكتملة، فلا تصدر حكمًا نهائيًا اعتمادًا عليها.]'
+    : fullText;
 }
