@@ -769,11 +769,16 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
               </label>
               <label>
                 {text(c('طريقة الدفع', 'Payment method'))}
-                <input
-                  value={draft.paymentMethod || ''}
-                  onChange={e => setDraft({ ...draft, paymentMethod: e.target.value })}
-                  placeholder={text(c('تحويل بنكي / كاش', 'Bank transfer / cash'))}
-                />
+                <select value={draft.paymentMethod || ''} onChange={e => setDraft({ ...draft, paymentMethod: e.target.value })}>
+                  <option value="">{text(c('غير محدد', 'Not specified'))}</option>
+                  <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
+                  <option value="cash">{text(c('نقدي', 'Cash'))}</option>
+                  <option value="card">{text(c('بطاقة', 'Card'))}</option>
+                  {draft.currency !== 'EGP' && selectedGroup.head.scheduleType !== 'association' && <option value="visa">Visa</option>}
+                  {draft.paymentMethod && !['bank', 'cash', 'card', 'visa'].includes(draft.paymentMethod) && (
+                    <option value={draft.paymentMethod}>{draft.paymentMethod}</option>
+                  )}
+                </select>
               </label>
             </div>
             <label>
@@ -998,11 +1003,19 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                       </label>
                       <label>
                         {text(c('طريقة دفع المقدم', 'Down payment method'))}
-                        <input
+                        <select
                           value={editingSchedule.downPaymentPaymentMethod}
                           onChange={e => setEditingSchedule({ ...editingSchedule, downPaymentPaymentMethod: e.target.value })}
-                          placeholder={text(c('تحويل بنكي / كاش', 'Bank transfer / cash'))}
-                        />
+                        >
+                          <option value="">{text(c('غير محدد', 'Not specified'))}</option>
+                          <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
+                          <option value="cash">{text(c('نقدي', 'Cash'))}</option>
+                          <option value="card">{text(c('بطاقة', 'Card'))}</option>
+                          {editingSchedule.currency !== 'EGP' && editingSchedule.scheduleType !== 'association' && <option value="visa">Visa</option>}
+                          {editingSchedule.downPaymentPaymentMethod && !['bank', 'cash', 'card', 'visa'].includes(editingSchedule.downPaymentPaymentMethod) && (
+                            <option value={editingSchedule.downPaymentPaymentMethod}>{editingSchedule.downPaymentPaymentMethod}</option>
+                          )}
+                        </select>
                       </label>
                     </div>
                     <label>
