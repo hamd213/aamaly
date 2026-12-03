@@ -115,7 +115,17 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   } = ctrl;
 
   const currentMonthForRange = today().slice(0, 7);
-  const householdDiagnosticMonths = [shiftYearMonth(planningMonth, -1), planningMonth];
+  const householdDiagnosticMonths = (() => {
+    const firstMonth = tableStartMonth <= tableEndMonth ? tableStartMonth : tableEndMonth;
+    const lastMonth = tableStartMonth <= tableEndMonth ? tableEndMonth : tableStartMonth;
+    const months: string[] = [];
+    let cursor = firstMonth;
+    while (cursor <= lastMonth && months.length < 36) {
+      months.push(cursor);
+      cursor = shiftYearMonth(cursor, 1);
+    }
+    return months;
+  })();
   const householdPaymentDiagnostics = (() => {
     const snapshot = readHouseholdStoreSnapshot();
     const normalizeDiagnosticDate = (value: unknown) => {
@@ -2474,7 +2484,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       <section className="sp-household-diagnostic" style={{ margin: '12px 0 18px', padding: '14px', border: '1px solid var(--aw-border, #d7d0d4)', borderRadius: '12px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
           <h2 style={{ margin: 0, fontSize: '16px' }}>
-            {text(c('تفاصيل مدفوعات المنزل — آخر دورتين', 'Household payment details — last two salary cycles'))}
+            {text(c('تفاصيل مدفوعات المنزل — الفترة المختارة', 'Household payment details — selected period'))}
           </h2>
           <span style={{ fontSize: '12px', opacity: 0.75 }}>{householdDiagnosticMonths.join(' · ')}</span>
         </div>
