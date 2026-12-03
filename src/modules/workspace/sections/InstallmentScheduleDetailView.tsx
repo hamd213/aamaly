@@ -774,7 +774,7 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                   <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
                   <option value="cash">{text(c('نقدي', 'Cash'))}</option>
                   <option value="card">{text(c('بطاقة', 'Card'))}</option>
-                  {draft.currency !== 'EGP' && selectedGroup.head.scheduleType !== 'association' && <option value="visa">Visa</option>}
+                  {draft.currency !== 'EGP' && <option value="visa">Visa</option>}
                   {draft.paymentMethod && !['bank', 'cash', 'card', 'visa'].includes(draft.paymentMethod) && (
                     <option value={draft.paymentMethod}>{draft.paymentMethod}</option>
                   )}
