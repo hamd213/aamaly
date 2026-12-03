@@ -27,8 +27,14 @@ jobs:
           command: npm run build
 
       - run:
-          name: Verify build output
-          command: test -d dist && echo "Aamaly build completed successfully"
+          name: Verify build output and embedded Supabase configuration
+          command: |
+            test -d dist || (echo "::error::Aamaly dist folder is missing" && exit 1)
+            test -n "${VITE_SUPABASE_URL:-}" || (echo "::error::VITE_SUPABASE_URL is missing" && exit 1)
+            test -n "${VITE_SUPABASE_PUBLISHABLE_KEY:-}" || (echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing" && exit 1)
+            grep -Fq -- "$VITE_SUPABASE_URL" dist/assets/*.js || (echo "::error::Supabase URL was not embedded in the OTA bundle" && exit 1)
+            grep -Fq -- "$VITE_SUPABASE_PUBLISHABLE_KEY" dist/assets/*.js || (echo "::error::Supabase publishable key was not embedded in the OTA bundle" && exit 1)
+            echo "Aamaly build and Supabase bundle verification completed successfully"
 
       - run:
           name: Verify required release secrets
@@ -42,7 +48,7 @@ jobs:
             done
 
       - run:
-          name: Build Aamaly
+          name: Upload and automatically release bundle to OtaKit
           command: |
             BASE_VERSION="$(node -p "require('./package.json').version")"
             OTAKIT_VERSION="${BASE_VERSION}.$(printf '%06d' "${CIRCLE_BUILD_NUM}")"
