@@ -958,7 +958,11 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 </label>
                 <label className="fc-field">
                   <span>{text('إلى شخص / شركة مسجلة', 'To registered person / company')}</span>
-                  <select value={advanceCounterpartyId} onChange={e => setAdvanceCounterpartyId(e.target.value)}><option value="">{text('اختر شخصاً أو شركة من الدليل', 'Select a person or company')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}{person.entityType === 'company' ? text(' · شركة', ' · Company') : text(' · شخص', ' · Person')}</option>)}</select>
+                  <select value={advanceCounterpartyId} onChange={e => setAdvanceCounterpartyId(e.target.value)}><option value="">{text('اختر شخصاً أو شركة من الدليل', 'Select a person or company')}</option>{people.map(person => {
+                  const isCompany = person.entityType === 'company' || person.counterpartyType === 'company' ||
+                    person.category === 'شركة / جهة' || String(person.details || '').includes('حساب شركة');
+                  return <option key={person.id} value={person.id}>{person.title}{isCompany ? text(' · شركة', ' · Company') : text(' · شخص', ' · Person')}</option>;
+                })}</select>
                 </label>
               </div>
             )}
