@@ -1733,6 +1733,39 @@ describe('payment-sync Single Source of Truth', () => {
     expect(fullyPaidHouseholdRow.householdSyncedUnpaidKwd).toBe(0);
   });
 
+  it('keeps early household payments in the expense item budget cycle when mirroring Salary Planner', () => {
+    const store = {
+      items: [{
+        id: 'hh-early-payment',
+        month: '2026-11',
+        category: 'other',
+        status: 'paid',
+        amount: 1,
+        currency: 'KWD',
+        date: '2026-11-29',
+        payments: [{
+          id: 'hh-pay-early',
+          amount: 1,
+          date: '2026-11-26',
+          accountDebitAmount: 1,
+          accountCurrency: 'KWD',
+          accountId: 'acc-kw',
+          ledgerEntryId: 'hh-ledger-early',
+        }],
+      }],
+    };
+
+    const november = summarizeHouseholdMonthForSalary({ store, month: '2026-11' });
+    const october = summarizeHouseholdMonthForSalary({ store, month: '2026-10' });
+
+    // Household Expenses groups the payment with its expense item (November),
+    // even though the payment date itself is before the 28th-cycle boundary.
+    expect(november.totalPaidKwd).toBe(1);
+    expect(november.homePaidKwd).toBe(1);
+    expect(november.hasBankPosted).toBe(true);
+    expect(october.totalPaidKwd).toBe(0);
+  });
+
   it('ignores legacy Salary Planner payments when household expenses already provide the paid total', () => {
     const summary = summarizeHouseholdMonthForSalary({
       store: {
