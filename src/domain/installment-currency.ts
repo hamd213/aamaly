@@ -744,8 +744,8 @@ export function summarizeHouseholdMonthForSalary({
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
 
-    // The planned/unpaid balance belongs to the household budget cycle.
-    // Actual payments are assigned independently by their own payment dates.
+    // Both planned balances and actual payments belong to the household budget cycle
+    // assigned to the expense item, matching the Household Expenses monthly totals.
     const itemMonth =
       typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month
@@ -768,16 +768,10 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Legacy payment records without a date fall back to the item's date/cycle.
-        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
-          ? p.date
-          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-            ? item.date
-            : '';
-        const paymentCycle = paymentDate
-          ? householdCycleMonthForDate(paymentDate)
-          : itemMonth;
-        if (paymentCycle !== month) continue;
+        // Household Expenses groups paid amounts by the expense item's budget cycle.
+        // Keep Salary Planner on that same source-of-truth cycle, even when a payment
+        // happened before the item's cycle starts (e.g. an advance payment).
+        if (itemMonth !== month) continue;
 
         paidInItemCurForCycle += pAmt;
         const pCur = String(p?.accountCurrency || '').trim().toUpperCase();
