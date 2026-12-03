@@ -1144,7 +1144,24 @@ describe('selected financial regression coverage', () => {
     expect(reconciliation.accountReconciliation[0].expected).toBe(140);
     expect(reconciliation.accountReconciliation[0].ending).toBe(140);
     expect(reconciliation.accountReconciliation[0].difference).toBe(0);
+    expect(reconciliation.accountReconciliation[0].accounts[0].statementDifference).toBeUndefined();
     expect(reconciliation.unlinkedMoneyTotals).toEqual({});
+  });
+
+
+  it('compares each account ledger against the latest imported bank statement balance', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'stmt-bank', title: 'بنك وربة', kind: 'bank', currency: 'KWD', openingBalance: '100.000', amount: '100.000', date: '2026-01-01', status: 'active' },
+      { id: 'stmt-live-income', title: 'دخل', kind: 'income', accountingType: 'personal_income', amount: '50.000', currency: 'KWD', date: '2026-11-01', status: 'completed', accountId: 'stmt-bank', accountName: 'بنك وربة' },
+      { id: 'stmt-imported-expense', title: 'خصم بالكشف', kind: 'expense', accountingType: 'personal_expense', amount: '25.000', currency: 'KWD', date: '2026-11-30', status: 'completed', accountId: 'stmt-bank', accountName: 'بنك وربة', bankStatementImported: true, bankStatementBalance: 125, bankStatementId: 'batch-1', balanceEffect: 'statement_only' },
+    ];
+    const reconciliation = computeAccountReconciliation(rows);
+    const account = reconciliation.accountReconciliation[0].accounts[0];
+    expect(account.statementDate).toBe('2026-11-30');
+    expect(account.statementBalance).toBe(125);
+    expect(account.statementExpected).toBe(150);
+    expect(account.statementDifference).toBe(25);
+    expect(account.ending).toBe(150);
   });
 
 });
