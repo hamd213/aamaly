@@ -326,3 +326,34 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
     padding-right: max(14px, env(safe-area-inset-right, 0px));
   }
 }
+
+
+/* Compact AI assistant window and clear-chat control */
+.assistant-floating{width:min(440px,calc(100vw - 32px));max-height:70dvh;border-radius:20px}
+.assistant-floating .assistant-page{max-height:calc(70dvh - 52px);padding:12px}
+.assistant-floating .assistant-intro{gap:10px;margin-bottom:8px}
+.assistant-floating .assistant-orb{width:40px;height:40px;flex-basis:40px;border-radius:13px}
+.assistant-intro-copy{flex:1;min-width:0}
+.chat-clear-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font-size:9px;font-weight:700}
+.chat-clear-button:not(:disabled){color:#b45345}
+.chat-clear-button:disabled{opacity:.35}
+.assistant-floating .chat-window{min-height:120px;max-height:30dvh;padding:10px}
+.assistant-floating .chat-welcome{min-height:150px;gap:7px}
+.assistant-floating .chat-bubble{font-size:10px;line-height:1.7;padding:8px 10px}
+.assistant-floating .chat-thread{gap:10px}
+.assistant-floating .chat-composer{margin-top:8px;padding:7px}
+.assistant-floating .chat-composer textarea{min-height:34px;max-height:80px;padding:5px}
+.assistant-floating .chat-composer button{width:35px;height:35px}
+.mobile-tabbar .tab-add.assistant-tab{background:transparent;color:var(--green);border-radius:10px;box-shadow:none;gap:2px}
+.mobile-tabbar .tab-add.assistant-tab.selected{background:color-mix(in srgb,var(--green) 9%,var(--surface))}
+.mobile-tabbar .tab-add.assistant-tab span{font-size:7px;font-weight:700;white-space:nowrap}
+@media(max-width:720px){
+  .assistant-overlay{padding:8px 10px calc(72px + env(safe-area-inset-bottom))}
+  .assistant-floating{width:100%;max-height:66dvh;border-radius:18px}
+  .assistant-floating .assistant-page{max-height:calc(66dvh - 52px);padding:10px}
+  .assistant-floating .chat-window{min-height:105px;max-height:25dvh}
+  .assistant-floating .chat-welcome{min-height:125px}
+  .assistant-floating .assistant-intro h2{font-size:12px}
+  .assistant-floating .assistant-intro p{display:none}
+  .chat-clear-button{padding:6px 7px;font-size:8px}
+}
