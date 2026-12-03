@@ -31,17 +31,18 @@ jobs:
           command: test -d dist && echo "Aamaly build completed successfully"
 
       - run:
-          name: Check OtaKit authentication variable
+          name: Verify required release secrets
           command: |
-            if [ -n "${OTAKIT_TOKEN:-}" ]; then
-              echo "OTAKIT_TOKEN is configured"
-            else
-              echo "OTAKIT_TOKEN is MISSING in CircleCI project environment variables"
-              exit 1
-            fi
+            for NAME in OTAKIT_TOKEN VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
+              if [ -z "${!NAME:-}" ]; then
+                echo "::error::$NAME is MISSING in CircleCI project environment variables"
+                exit 1
+              fi
+              echo "$NAME is configured"
+            done
 
       - run:
-          name: Upload and automatically release bundle to OtaKit
+          name: Build Aamaly
           command: |
             BASE_VERSION="$(node -p "require('./package.json').version")"
             OTAKIT_VERSION="${BASE_VERSION}.$(printf '%06d' "${CIRCLE_BUILD_NUM}")"
