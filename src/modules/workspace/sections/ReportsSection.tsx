@@ -299,6 +299,11 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                     {currencyFormat(String(item.incomingTransfers), item.currency, language)} · {text(c('تحويلات صادرة: ', 'Transfers out: '))}
                     {currencyFormat(String(item.outgoingTransfers), item.currency, language)}
                   </small>
+                  {item.accounts.map(account => (
+                    <small className="aw-report-account-line" key={account.id}>
+                      {account.title} · {text(c('افتتاحي: ', 'Opening: '))}{currencyFormat(String(account.opening), item.currency, language)} · {text(c('متوقع: ', 'Expected: '))}{currencyFormat(String(account.expected), item.currency, language)} · {text(c('حالي: ', 'Current: '))}{currencyFormat(String(account.ending), item.currency, language)} · {text(c('الفرق: ', 'Difference: '))}{currencyFormat(String(account.difference), item.currency, language)}
+                    </small>
+                  ))}
                 </span>
                 <strong>
                   {text(c('المتوقع: ', 'Expected: '))}
@@ -316,7 +321,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.', 'Add a bank or cash account to view reconciliation.'))}</p>
         )}
         <p className="aw-footnote">
-          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. التحويل بين حسابين ظاهر كخروج من حساب ودخول للآخر، ولا يُعد دخلاً أو مصروفاً شخصياً.', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. A transfer between two accounts appears as an outflow from one and inflow to the other, never as personal income or expense.'))}
+          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. راجع الفرق لكل حساب؛ فقد يخفي إجمالي العملة فروقاً متعاكسة. التحويل بين حسابين لا يُعد دخلاً أو مصروفاً شخصياً.', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. Review each account: currency totals can hide offsetting account-level differences. Transfers are never personal income or expenses.'))}
         </p>
       </div>
       <div className="aw-panel aw-report-card">
