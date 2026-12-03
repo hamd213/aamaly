@@ -166,12 +166,19 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                   onChange={e => setEditingLinkedInstallment({ ...editingLinkedInstallment, paymentMethod: e.target.value })}
                 >
                   <option value="">{text(c('غير محدد', 'Not specified'))}</option>
-                  <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
-                  <option value="cash">{text(c('نقدي', 'Cash'))}</option>
-                  <option value="card">{text(c('بطاقة', 'Card'))}</option>
-                  {editingLinkedInstallment.currency !== 'EGP' && <option value="visa">Visa</option>}
-                  {editingLinkedInstallment.paymentMethod && !['bank', 'cash', 'card', 'visa'].includes(editingLinkedInstallment.paymentMethod) && (
-                    <option value={editingLinkedInstallment.paymentMethod}>{editingLinkedInstallment.paymentMethod}</option>
+                  {editingLinkedInstallment.currency === 'EGP' ? (
+                    <option value="qnb_bank">{text(c('بنك QNB', 'QNB Bank'))}</option>
+                  ) : (
+                    <>
+                      <option value="cash">{text(c('كاش', 'Cash'))}</option>
+                      <option value="warba_bank">{text(c('بنك وربة', 'Warba Bank'))}</option>
+                      <option value="burgan_bank">{text(c('بنك برقان', 'Burgan Bank'))}</option>
+                      <option value="warba_visa">{text(c('فيزا وربة', 'Warba Visa'))}</option>
+                      <option value="kfh_visa">{text(c('فيزا بيت التمويل', 'KFH Visa'))}</option>
+                    </>
+                  )}
+                  {editingLinkedInstallment.paymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(editingLinkedInstallment.paymentMethod) && (
+                    <option value={editingLinkedInstallment.paymentMethod}>{editingLinkedInstallment.paymentMethod === 'bank' ? text(c('تحويل بنكي (قديم)', 'Legacy bank transfer')) : editingLinkedInstallment.paymentMethod === 'card' ? text(c('بطاقة (قديمة)', 'Legacy card')) : editingLinkedInstallment.paymentMethod === 'visa' ? 'Visa (legacy)' : editingLinkedInstallment.paymentMethod}</option>
                   )}
                 </select>
               </label>
@@ -900,11 +907,26 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       </label>
                       <label>
                         {text(c('طريقة دفع المقدم', 'Down payment method'))}
-                        <input
+                        <select
                           value={editingSchedule.downPaymentPaymentMethod}
                           onChange={e => setEditingSchedule({ ...editingSchedule, downPaymentPaymentMethod: e.target.value })}
-                          placeholder={text(c('تحويل بنكي / كاش', 'Bank transfer / cash'))}
-                        />
+                        >
+                          <option value="">{text(c('غير محدد', 'Not specified'))}</option>
+                          {editingSchedule.currency === 'EGP' ? (
+                            <option value="qnb_bank">{text(c('بنك QNB', 'QNB Bank'))}</option>
+                          ) : (
+                            <>
+                              <option value="cash">{text(c('كاش', 'Cash'))}</option>
+                              <option value="warba_bank">{text(c('بنك وربة', 'Warba Bank'))}</option>
+                              <option value="burgan_bank">{text(c('بنك برقان', 'Burgan Bank'))}</option>
+                              <option value="warba_visa">{text(c('فيزا وربة', 'Warba Visa'))}</option>
+                              <option value="kfh_visa">{text(c('فيزا بيت التمويل', 'KFH Visa'))}</option>
+                            </>
+                          )}
+                          {editingSchedule.downPaymentPaymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(editingSchedule.downPaymentPaymentMethod) && (
+                            <option value={editingSchedule.downPaymentPaymentMethod}>{editingSchedule.downPaymentPaymentMethod === 'bank' ? text(c('تحويل بنكي (قديم)', 'Legacy bank transfer')) : editingSchedule.downPaymentPaymentMethod === 'card' ? text(c('بطاقة (قديمة)', 'Legacy card')) : editingSchedule.downPaymentPaymentMethod === 'visa' ? 'Visa (legacy)' : editingSchedule.downPaymentPaymentMethod}</option>
+                          )}
+                        </select>
                       </label>
                     </div>
                     <label>
@@ -1463,10 +1485,20 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       {text(c(draft.kind === 'expense' ? 'طريقة الدفع' : 'طريقة التحصيل', draft.kind === 'expense' ? 'Payment method' : 'Collection method'))}
                       <select value={draft.paymentMethod ?? ''} onChange={e => setDraft({ ...draft, paymentMethod: e.target.value })}>
                         <option value="">{text(c('غير محدد', 'Not specified'))}</option>
-                        <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
-                        <option value="cash">{text(c('نقدي', 'Cash'))}</option>
-                        <option value="card">{text(c('بطاقة', 'Card'))}</option>
-                        {draft.currency !== 'EGP' && <option value="visa">Visa</option>}
+                        {draft.currency === 'EGP' ? (
+                          <option value="qnb_bank">{text(c('بنك QNB', 'QNB Bank'))}</option>
+                        ) : (
+                          <>
+                            <option value="cash">{text(c('كاش', 'Cash'))}</option>
+                            <option value="warba_bank">{text(c('بنك وربة', 'Warba Bank'))}</option>
+                            <option value="burgan_bank">{text(c('بنك برقان', 'Burgan Bank'))}</option>
+                            <option value="warba_visa">{text(c('فيزا وربة', 'Warba Visa'))}</option>
+                            <option value="kfh_visa">{text(c('فيزا بيت التمويل', 'KFH Visa'))}</option>
+                          </>
+                        )}
+                        {draft.paymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(draft.paymentMethod) && (
+                          <option value={draft.paymentMethod}>{draft.paymentMethod === 'bank' ? text(c('تحويل بنكي (قديم)', 'Legacy bank transfer')) : draft.paymentMethod === 'card' ? text(c('بطاقة (قديمة)', 'Legacy card')) : draft.paymentMethod === 'visa' ? 'Visa (legacy)' : draft.paymentMethod}</option>
+                        )}
                       </select>
                     </label>
                     <label>
