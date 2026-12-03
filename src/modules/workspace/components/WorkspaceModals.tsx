@@ -1466,9 +1466,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                         <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
                         <option value="cash">{text(c('نقدي', 'Cash'))}</option>
                         <option value="card">{text(c('بطاقة', 'Card'))}</option>
-                        {draft.currency !== 'EGP' && (all.money ?? []).find(row => row.id === draft.accountId)?.country !== 'EG' && (
-                          <option value="visa">Visa</option>
-                        )}
+                        {draft.currency !== 'EGP' && <option value="visa">Visa</option>}
                       </select>
                     </label>
                     <label>
