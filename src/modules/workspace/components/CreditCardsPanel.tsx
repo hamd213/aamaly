@@ -112,8 +112,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   });
   useEffect(() => {
     const refreshPeople = () => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo)); } catch { setPeople([]); } };
-    window.addEventListener('aamaly-workspace-updated', refreshPeople); window.addEventListener('storage', refreshPeople);
-    return () => { window.removeEventListener('aamaly-workspace-updated', refreshPeople); window.removeEventListener('storage', refreshPeople); };
+    window.addEventListener('aamaly-workspace-updated', refreshPeople); window.addEventListener('aamaly-cloud-data-updated', refreshPeople); window.addEventListener('storage', refreshPeople);
+    return () => { window.removeEventListener('aamaly-workspace-updated', refreshPeople); window.removeEventListener('aamaly-cloud-data-updated', refreshPeople); window.removeEventListener('storage', refreshPeople); };
   }, []);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [planRevision, setPlanRevision] = useState(0);
@@ -942,7 +942,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                 </label>
                 <label className="fc-field">
                   <span>{text('إلى شخص / شركة مسجلة', 'To registered person / company')}</span>
-                  <select value={advanceCounterpartyId} onChange={e => setAdvanceCounterpartyId(e.target.value)}><option value="">{text('اختر شخصاً أو شركة من الدليل', 'Select a person or company')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}</option>)}</select>
+                  <select value={advanceCounterpartyId} onChange={e => setAdvanceCounterpartyId(e.target.value)}><option value="">{text('اختر شخصاً أو شركة من الدليل', 'Select a person or company')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}{person.entityType === 'company' ? text(' · شركة', ' · Company') : text(' · شخص', ' · Person')}</option>)}</select>
                 </label>
               </div>
             )}
@@ -967,7 +967,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                     }
                   })()}
                 </select>
-                <span>{text('أو السداد بواسطة شخص / شركة مسجلة', 'Or paid by a registered person / company')}</span><select value={paymentCounterpartyId} onChange={e => { setPaymentCounterpartyId(e.target.value); if (e.target.value) setPaymentAccountId(''); }}><option value="">{text('اختر شخصاً أو شركة (اختياري)', 'Select a person or company (optional)')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}</option>)}</select>
+                <span>{text('أو السداد بواسطة شخص / شركة مسجلة', 'Or paid by a registered person / company')}</span><select value={paymentCounterpartyId} onChange={e => { setPaymentCounterpartyId(e.target.value); if (e.target.value) setPaymentAccountId(''); }}><option value="">{text('اختر شخصاً أو شركة (اختياري)', 'Select a person or company (optional)')}</option>{people.map(person => <option key={person.id} value={person.id}>{person.title}{person.entityType === 'company' ? text(' · شركة', ' · Company') : text(' · شخص', ' · Person')}</option>)}</select>
               </label>
             )}
             {notice && (
