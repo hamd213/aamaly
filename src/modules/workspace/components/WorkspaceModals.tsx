@@ -161,11 +161,19 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
               </label>
               <label>
                 {text(c('طريقة الدفع', 'Payment method'))}
-                <input
+                <select
                   value={editingLinkedInstallment.paymentMethod || ''}
                   onChange={e => setEditingLinkedInstallment({ ...editingLinkedInstallment, paymentMethod: e.target.value })}
-                  placeholder={text(c('تحويل بنكي / كاش', 'Bank transfer / cash'))}
-                />
+                >
+                  <option value="">{text(c('غير محدد', 'Not specified'))}</option>
+                  <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
+                  <option value="cash">{text(c('نقدي', 'Cash'))}</option>
+                  <option value="card">{text(c('بطاقة', 'Card'))}</option>
+                  {editingLinkedInstallment.currency !== 'EGP' && <option value="visa">Visa</option>}
+                  {editingLinkedInstallment.paymentMethod && !['bank', 'cash', 'card', 'visa'].includes(editingLinkedInstallment.paymentMethod) && (
+                    <option value={editingLinkedInstallment.paymentMethod}>{editingLinkedInstallment.paymentMethod}</option>
+                  )}
+                </select>
               </label>
             </div>
             <label>
@@ -1458,6 +1466,9 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                         <option value="bank">{text(c('تحويل بنكي', 'Bank transfer'))}</option>
                         <option value="cash">{text(c('نقدي', 'Cash'))}</option>
                         <option value="card">{text(c('بطاقة', 'Card'))}</option>
+                        {draft.currency !== 'EGP' && (all.money ?? []).find(row => row.id === draft.accountId)?.country !== 'EG' && (
+                          <option value="visa">Visa</option>
+                        )}
                       </select>
                     </label>
                     <label>
