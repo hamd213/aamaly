@@ -1579,7 +1579,7 @@ describe('payment-sync Single Source of Truth', () => {
       items: [
         {
           id: 'hh-1',
-          month: '2026-11',
+          month: '2026-12',
           category: 'groceries',
           status: 'paid',
           amount: 96.765,
@@ -1599,7 +1599,7 @@ describe('payment-sync Single Source of Truth', () => {
         },
         {
           id: 'hh-2',
-          month: '2026-11',
+          month: '2026-12',
           category: 'produce',
           status: 'planned',
           amount: 20,
@@ -1733,37 +1733,59 @@ describe('payment-sync Single Source of Truth', () => {
     expect(fullyPaidHouseholdRow.householdSyncedUnpaidKwd).toBe(0);
   });
 
-  it('keeps early household payments in the expense item budget cycle when mirroring Salary Planner', () => {
+  it('mirrors Household Expenses item-cycle totals for early payments and Dec 1 expenses', () => {
     const store = {
-      items: [{
-        id: 'hh-early-payment',
-        month: '2026-11',
-        category: 'other',
-        status: 'paid',
-        amount: 1,
-        currency: 'KWD',
-        date: '2026-11-29',
-        payments: [{
-          id: 'hh-pay-early',
+      items: [
+        {
+          id: 'hh-early-payment',
+          month: '2026-11',
+          category: 'other',
+          status: 'paid',
           amount: 1,
-          date: '2026-11-26',
-          accountDebitAmount: 1,
-          accountCurrency: 'KWD',
-          accountId: 'acc-kw',
-          ledgerEntryId: 'hh-ledger-early',
-        }],
-      }],
+          currency: 'KWD',
+          date: '2026-11-29',
+          payments: [{
+            id: 'hh-pay-early',
+            amount: 1,
+            date: '2026-11-26',
+            accountDebitAmount: 1,
+            accountCurrency: 'KWD',
+            accountId: 'acc-kw',
+            ledgerEntryId: 'hh-ledger-early',
+          }],
+        },
+        {
+          id: 'hh-december-calendar-month',
+          month: '2026-12',
+          category: 'other',
+          status: 'paid',
+          amount: 3.855,
+          currency: 'KWD',
+          date: '2026-12-01',
+          payments: [{
+            id: 'hh-pay-december-first',
+            amount: 3.855,
+            date: '2026-12-01',
+            accountDebitAmount: 3.855,
+            accountCurrency: 'KWD',
+            accountId: 'acc-kw',
+            ledgerEntryId: 'hh-ledger-december-first',
+          }],
+        },
+      ],
     };
 
     const november = summarizeHouseholdMonthForSalary({ store, month: '2026-11' });
     const october = summarizeHouseholdMonthForSalary({ store, month: '2026-10' });
+    const december = summarizeHouseholdMonthForSalary({ store, month: '2026-12' });
 
-    // Household Expenses groups the payment with its expense item (November),
-    // even though the payment date itself is before the 28th-cycle boundary.
-    expect(november.totalPaidKwd).toBe(1);
-    expect(november.homePaidKwd).toBe(1);
+    // The expense item's date defines the 28th-to-27th cycle. The stored
+    // calendar month and payment date must not split the Household table total.
+    expect(november.totalPaidKwd).toBe(4.855);
+    expect(november.homePaidKwd).toBe(4.855);
     expect(november.hasBankPosted).toBe(true);
     expect(october.totalPaidKwd).toBe(0);
+    expect(december.totalPaidKwd).toBe(0);
   });
 
   it('ignores legacy Salary Planner payments when household expenses already provide the paid total', () => {
@@ -1851,7 +1873,7 @@ describe('payment-sync Single Source of Truth', () => {
     expect(syn.householdSyncedPaidKwd).toBe(45);
     expect(syn.householdSyncedUnpaidKwd).toBe(15);
   });
-  it('assigns each household payment to its actual 28th-to-27th salary cycle, including cash and bank tranches', () => {
+  it('keeps all payment tranches in the expense item cycle to mirror Household Expenses', () => {
     const store = {
       items: [
         {
@@ -1872,11 +1894,11 @@ describe('payment-sync Single Source of Truth', () => {
     };
 
     const octoberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-10' });
-    expect(octoberCycle.totalPaidKwd).toBe(40);
+    expect(octoberCycle.totalPaidKwd).toBe(0);
     expect(octoberCycle.hasBankPosted).toBe(false);
 
     const novemberCycle = summarizeHouseholdMonthForSalary({ store, month: '2026-11' });
-    expect(novemberCycle.totalPaidKwd).toBe(60);
+    expect(novemberCycle.totalPaidKwd).toBe(100);
     expect(novemberCycle.hasBankPosted).toBe(true);
     expect(novemberCycle.primaryAccountId).toBe('bank-kw');
   });
