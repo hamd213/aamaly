@@ -1480,6 +1480,13 @@ export function HouseholdExpensesTracker({
     const remainingAmt = isPaid ? 0 : Math.max(0, Number(item.amount) - paidAmount);
     const curUnit = item.currency === 'KWD' ? t('د.ك', 'KWD') : item.currency === 'EGP' ? t('ج.م', 'EGP') : item.currency;
     const displayAmt = (isPaid || isPartial) && paidAmount > 0.0005 ? paidAmount : Number(item.amount);
+    const paymentSources = [...new Set([
+      ...(item.payments ?? []).map(payment => payment.accountName || ''),
+      item.accountName || '',
+    ].map(value => value.trim()).filter(Boolean))];
+    const paymentSourceLabel = paymentSources.length
+      ? paymentSources.join('، ')
+      : item.status === 'paid' ? t('غير محدد', 'Not specified') : '—';
     return (
       <tr key={item.id} className="sp-row-expense-item">
         <th scope="row" className="sp-sticky-col">
@@ -1491,6 +1498,7 @@ export function HouseholdExpensesTracker({
         <td>{getCategoryLabel(item.category)}</td>
         <td dir="ltr">{item.quantity || 1}</td>
         <td dir="ltr">{item.date || '—'}</td>
+        <td><span className="tr-payment-source-cell">{paymentSourceLabel}</span></td>
         <td className="is-expense sp-tap-cell">
           <button
             type="button"
@@ -1968,6 +1976,7 @@ export function HouseholdExpensesTracker({
                     <th>{t('التصنيف', 'Category')}</th>
                     <th>{t('الكمية', 'Qty')}</th>
                     <th>{t('التاريخ', 'Date')}</th>
+                    <th>{t('جهة الدفع', 'Payment source')}</th>
                     <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
                     <th>{t('إجراء', 'Actions')}</th>
                   </tr>
@@ -2020,6 +2029,7 @@ export function HouseholdExpensesTracker({
                             {row.items.length} {t('صنف', 'items')}
                           </td>
                           <td dir="ltr">{row.dateLabel}</td>
+                          <td>{[...new Set(row.items.flatMap(item => [...(item.payments ?? []).map(payment => payment.accountName || ''), item.accountName || '']).map(value => value.trim()).filter(Boolean))].join('، ') || '—'}</td>
                           <td dir="ltr" className="tr-receipt-group-total">
                             {formatAmt(total, activeCurrency)} {activeCurrency}
                           </td>
