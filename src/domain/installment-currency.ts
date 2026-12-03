@@ -768,15 +768,12 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Legacy payment records without a date fall back to the item's date/cycle.
-        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
-          ? p.date
-          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-            ? item.date
-            : '';
-        const paymentCycle = paymentDate
-          ? householdCycleMonthForDate(paymentDate)
-          : itemMonth;
+        // An undated legacy payment stays in the item's saved household budget cycle.
+        // Do not borrow item.date: that editable expense date can be changed after payment
+        // and would incorrectly move an old payment into a later salary cycle.
+        const paymentDate =
+          typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '';
+        const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
         if (paymentCycle !== month) continue;
 
         paidInItemCurForCycle += pAmt;
