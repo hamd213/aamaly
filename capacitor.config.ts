@@ -10,9 +10,9 @@ const config: CapacitorConfig = {
     OtaKit: {
       appId: '246edb9c-a9b0-4e2c-adbb-e63801f0463a',
       runtimeVersion: '1.6.3',
-      launchPolicy: 'off',
-      resumePolicy: 'off',
-      runtimePolicy: 'off',
+      launchPolicy: 'apply-staged',
+      resumePolicy: 'shadow',
+      runtimePolicy: 'immediate',
     },
   },
 };
