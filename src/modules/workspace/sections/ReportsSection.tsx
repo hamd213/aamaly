@@ -87,7 +87,11 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       (account.currency || 'KWD') === (currency || 'KWD') &&
       (id ? account.id === id : Boolean(name && name.trim().toLocaleLowerCase() === (account.title || '').trim().toLocaleLowerCase()))
     );
-    if (row.kind === 'transfer') return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
+    if (row.kind === 'transfer') {
+      const incompleteFx = Boolean(row.toCurrency && row.toCurrency.toUpperCase() !== (row.currency || 'KWD').toUpperCase() && !row.convertedAmount);
+      if (incompleteFx) return false;
+      return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
+    }
     return !has(row.accountId, row.accountName || row.related, row.currency);
   });
   const incompleteTransferRows = allMoneyRows.filter(row =>
