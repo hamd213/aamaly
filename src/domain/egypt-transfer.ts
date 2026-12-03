@@ -92,15 +92,17 @@ export function normalizeStartMonth(
   item: Pick<EgyptTransferItem, 'startMonth' | 'month' | 'date' | 'budgetMonth' | 'recurrence'>,
 ): string {
   if (item.budgetMonth && /^\d{4}-\d{2}$/.test(item.budgetMonth)) return item.budgetMonth;
-  // Explicit schedule months must take precedence over deriving a 28th-to-27th
-  // budget cycle from the date. Otherwise a one-time item dated before the 28th
-  // can be moved into the previous month despite an explicit startMonth/month.
+  // An explicit startMonth is a schedule choice and takes precedence.
   if (item.startMonth && /^\d{4}-\d{2}$/.test(item.startMonth)) return item.startMonth;
-  if (item.month && /^\d{4}-\d{2}$/.test(item.month)) return item.month;
-  if (getItemRecurrence(item) === 'once') {
+  // Items explicitly marked as one-time use the same 28th-to-27th budget
+  // cycle as Household Expenses, even when their legacy month stores the
+  // calendar month of the transaction. budgetMonth above remains the override.
+  if (item.recurrence === 'once') {
     const cycleMonth = egyptCycleMonthForDate(item.date || '');
     if (cycleMonth) return cycleMonth;
   }
+  // Older records without an explicit recurrence retain their legacy month.
+  if (item.month && /^\d{4}-\d{2}$/.test(item.month)) return item.month;
   if (item.date && /^\d{4}-\d{2}/.test(item.date)) return item.date.slice(0, 7);
   return '';
 }
