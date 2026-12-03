@@ -803,7 +803,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           {(() => {
               const selectedCard = cards.find(c => c.id === selected) ?? cards[0];
               if (!selectedCard) return null;
-              const selOutstanding = Math.max(0, balanceFor(selectedCard.id));
+              const selBalance = balanceFor(selectedCard.id);
+              const selOutstanding = Math.max(0, selBalance);
               const selAvailable = Math.max(0, selectedCard.limit - selOutstanding);
               const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
               const selBrand = creditCardBrand(selectedCard);
@@ -865,8 +866,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       <strong dir="ltr">{fmt(selAvailable)}</strong>
                     </div>
                     <div>
-                      <span>{text('المستخدم', 'Used')}</span>
-                      <strong dir="ltr">{fmt(selOutstanding)}</strong>
+                      <span>{text('الرصيد الحالي', 'Current balance')}</span>
+                      <strong dir="ltr">{fmt(selBalance)}</strong>
                     </div>
                   </div>
                   <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
