@@ -716,7 +716,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
             : row.movementDirection === 'in';
         delta += isInflow ? amount : -amount;
       } else if (row.kind === 'transfer') {
-        if (row.status === 'pending' || (row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount)) continue;
+        if (row.status === 'pending' || (row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount)) continue;
         const isSource = row.fromAccountId
           ? row.fromAccountId === account.id
           : (row.fromAccount ?? '').trim().toLocaleLowerCase() === accountName;
@@ -798,7 +798,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
           : row.movementDirection === 'in'
             ? 'income'
             : 'expense';
-      addUnlinked(row.currency || 'KWD', direction, row.amount || 0);
+      addUnlinked(normalizeCurrency(row.currency), direction, row.amount || 0);
     }
   }
 
@@ -853,7 +853,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
     const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
     const incomingTransfers = sumMoneyValues(incomingTransferRows.map(row =>
-      row.toCurrency && row.toCurrency !== row.currency ? row.convertedAmount || 0 : row.amount || 0
+      row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) ? row.convertedAmount || 0 : row.amount || 0
     ));
     const expected = sumMoneyValues([
       ...openingValues,
