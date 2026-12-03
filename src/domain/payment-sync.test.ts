@@ -1725,10 +1725,11 @@ describe('payment-sync Single Source of Truth', () => {
       targetMonth: '2026-11',
       currencyFilter: 'KWD',
     });
-    expect(reSyncedAfterHouseholdPayment[0].status).toBe('paid');
-    expect(reSyncedAfterHouseholdPayment[0].actualAmount).toBe('150.000');
-    expect(reSyncedAfterHouseholdPayment[0].householdSyncedPaidKwd).toBe(150);
-    expect(reSyncedAfterHouseholdPayment[0].householdSyncedUnpaidKwd).toBe(0);
+    const fullyPaidHouseholdRow = reSyncedAfterHouseholdPayment.find((r) => r.id === 'hh-plan-row')!;
+    expect(fullyPaidHouseholdRow.status).toBe('paid');
+    expect(fullyPaidHouseholdRow.actualAmount).toBe('150.000');
+    expect(fullyPaidHouseholdRow.householdSyncedPaidKwd).toBe(150);
+    expect(fullyPaidHouseholdRow.householdSyncedUnpaidKwd).toBe(0);
   });
 
   it('ignores legacy Salary Planner payments when household expenses already provide the paid total', () => {
