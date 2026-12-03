@@ -117,10 +117,24 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   const currentMonthForRange = today().slice(0, 7);
   const householdPaymentDiagnostics = (() => {
     const snapshot = readHouseholdStoreSnapshot();
-    const normalizeDiagnosticDate = (value: unknown) =>
-      typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : '';
+    const normalizeDiagnosticDate = (value: unknown) => {
+      if (typeof value !== 'string') return '';
+      // Accept date-only values and timestamps separated by T or a space.
+      // Keep the stored calendar date without timezone conversion.
+      const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T\s])/);
+      if (!match) return '';
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const parsed = new Date(Date.UTC(year, month - 1, day));
+      return parsed.getUTCFullYear() === year &&
+        parsed.getUTCMonth() === month - 1 &&
+        parsed.getUTCDate() === day
+        ? `${match[1]}-${match[2]}-${match[3]}`
+        : '';
+    };
     const cycleMonth = (value: string) => {
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
       const [year, month, day] = value.split('-').map(Number);
       const start = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
       return start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0');
@@ -134,7 +148,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         }>;
       };
       const itemDate = normalizeDiagnosticDate(item.date);
-      const itemMonth = typeof item.month === 'string' && /^\\d{4}-\\d{2}$/.test(item.month)
+      const itemMonth = typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month : cycleMonth(itemDate);
       const payments = Array.isArray(item.payments) ? item.payments : [];
       if (payments.length) {
