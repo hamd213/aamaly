@@ -1895,47 +1895,19 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     if (projected) return sumMoneyValues([projected.opening, postedDeltaForPlanningMonth(cur)]);
     return openingBalanceForMonth(cur);
   };
-  // Live available liquidity: current posted balances in cash/bank accounts,
-  // plus posted movements from the previous and selected planning months that
-  // are not linked to an account (linked movements are already in account balances).
+  // Keep "actual available now" identical to the Accounts > Liquidity summary.
+  // Unlinked movements are not cash held in a bank/cash account and must not be
+  // added to available liquidity. They remain visible in the reconciliation warnings.
   const actualAvailableNowFor = (cur: string) => {
     const accounts = (all.money ?? []).filter(
       account => !account.isDemo && (account.kind === 'bank' || account.kind === 'cash') && account.currency === cur
     );
-    const accountBalance = sumMoneyValues(
+    return sumMoneyValues(
       accounts.map(account =>
         availableBalances[account.id] ??
         parseFlexibleNumber(account.openingBalance ?? account.amount ?? 0)
       )
     );
-    const accountIds = new Set(accounts.map(account => account.id));
-    const accountNames = new Set(accounts.map(account => (account.title || '').trim().toLocaleLowerCase()));
-    const previousMonth = previousCalendarMonth(planningMonth);
-    const unlinkedActualDelta = (all.money ?? [])
-      .filter(move => {
-        if (
-          move.isDemo ||
-          move.status === 'pending' ||
-          move.balanceEffect === 'statement_only' ||
-          move.currency !== cur ||
-          ![previousMonth, planningMonth].includes(move.sourceSalaryMonth || (move.date || '').slice(0, 7))
-        ) return false;
-        if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified'].includes(String(move.kind || ''))) return false;
-        const linked = move.accountId
-          ? accountIds.has(move.accountId)
-          : accountNames.has((move.accountName ?? move.related ?? '').trim().toLocaleLowerCase());
-        return !linked;
-      })
-      .reduce((sum, move) => {
-        const amount = parseFlexibleNumber(move.amount || 0);
-        const inflow = move.kind === 'income'
-          ? true
-          : move.kind === 'expense'
-            ? false
-            : move.movementDirection === 'in';
-        return sum + (inflow ? amount : -amount);
-      }, 0);
-    return sumMoneyValues([accountBalance, unlinkedActualDelta]);
   };
   const salaryKpisFor = (cur: string) =>
     computeSalaryMonthKpis(kpiOpeningBalanceForMonth(cur), monthItems as unknown as FinanceRecord[], cur);
@@ -2403,20 +2375,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           </strong>
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('الدخل المتوقع خلال الشهر', 'Expected income this month'))}</span>
+          <span className="sp-kpi-label">{text(c('الدخل المتبقي المتوقع خلال الشهر', 'Remaining expected income this month'))}</span>
           <strong className="sp-kpi-val is-ink">
             {cashflowCurrencies.map(cur => {
               const kpi = salaryKpisFor(cur);
-              return money(sumMoneyValues([kpi.receivedIncome, kpi.unreceivedIncome]), cur);
+              return money(kpi.unreceivedIncome, cur);
             }).join(' · ')}
           </strong>
         </article>
         <article className="sp-kpi-card">
-          <span className="sp-kpi-label">{text(c('المصروفات المتوقعة خلال الشهر', 'Expected expenses this month'))}</span>
+          <span className="sp-kpi-label">{text(c('المصروفات المتبقية المتوقعة خلال الشهر', 'Remaining expected expenses this month'))}</span>
           <strong className="sp-kpi-val is-bronze">
             {cashflowCurrencies.map(cur => {
               const kpi = salaryKpisFor(cur);
-              return money(sumMoneyValues([kpi.paidCommitments, kpi.expectedCommitments]), cur);
+              return money(kpi.expectedCommitments, cur);
             }).join(' · ')}
           </strong>
         </article>
@@ -2466,7 +2438,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                     {money(actualAvailable, cur)}
                   </strong>
                   <span className="sp-cashflow-formula">
-                    {text(c('رصيد الحسابات الفعلي + صافي الحركات غير المرتبطة بالحساب خلال الشهر السابق والحالي.', 'Live account balances + net unlinked posted movements in the previous and current months.'))}
+                    {text(c('إجمالي الأرصدة الحالية للحسابات البنكية والمحافظ النقدية فقط. الحركات غير المرتبطة لا تُضاف للسيولة.', 'Current balances of bank and cash accounts only. Unlinked movements are excluded from liquidity.'))}
                   </span>
                 </div>
               </div>
