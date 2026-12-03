@@ -2323,13 +2323,19 @@ export function buildFinancialContextForAI(
   const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations, ...pendingExpenseObligations]
     .filter(r => r.date && effectiveObligationAmount(r) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const overdueCount = upcomingAll.filter(r => r.date < todayStr).length;
+  // A past date alone is not proof that an item is overdue. Keep this section
+  // neutral; overdue status must be explicitly recorded in the source data.
+  const explicitlyOverdueCount = upcomingAll.filter(r =>
+    ['overdue', 'متأخر', 'متأخرة'].includes(String(r.status || '').trim().toLowerCase()),
+  ).length;
   lines.push(ar
-    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
-    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
+    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} التزام، ${openInstallments.length} قسط، متأخر مسجل صراحةً: ${explicitlyOverdueCount}):`
+    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} commitments, ${openInstallments.length} installments, explicitly marked overdue: ${explicitlyOverdueCount}):`);
   for (const row of upcomingAll.slice(0, 10)) {
     const amt = effectiveObligationAmount(row);
-    const tag = row.date < todayStr ? (ar ? ' [متأخر]' : ' [OVERDUE]') : '';
+    const tag = ['overdue', 'متأخر', 'متأخرة'].includes(String(row.status || '').trim().toLowerCase())
+      ? (ar ? ' [متأخر مسجل]' : ' [EXPLICITLY OVERDUE]')
+      : '';
     lines.push(`- ${row.date}${tag} | ${row.title}: ${fmtNum(amt, row.currency || 'KWD')}`);
   }
 
