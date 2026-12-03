@@ -1,0 +1,83 @@
+name: Aamaly iOS IPA (AltStore)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aamaly-altstore-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-unsigned-ipa:
+    name: Test and build unsigned IPA for AltStore
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify required app configuration
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$VITE_SUPABASE_URL" || (echo "::error::Missing GitHub Actions secret VITE_SUPABASE_URL" && exit 1)
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || (echo "::error::Missing GitHub Actions secret VITE_SUPABASE_PUBLISHABLE_KEY" && exit 1)
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build web app
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/AamalyDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA for AltStore
+        run: |
+          APP_PATH="$RUNNER_TEMP/AamalyDerivedData/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH" || (echo "::error::Xcode did not produce App.app" && exit 1)
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          test "$BUNDLE_ID" = "com.aamaly.app" || (echo "::error::Unexpected bundle identifier: $BUNDLE_ID" && exit 1)
+          mkdir -p "$RUNNER_TEMP/AltStorePackage/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/AltStorePackage/Payload/Aamaly.app"
+          cd "$RUNNER_TEMP/AltStorePackage"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/Aamaly-AltStore-Unsigned.ipa"
+          test -s "$GITHUB_WORKSPACE/Aamaly-AltStore-Unsigned.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aamaly-AltStore-Unsigned-IPA
+          path: Aamaly-AltStore-Unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

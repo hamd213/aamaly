@@ -1,0 +1,50 @@
+version: 2.1
+
+jobs:
+  build:
+    docker:
+      - image: cimg/node:22.21
+    working_directory: ~/aamaly
+    steps:
+      - checkout
+
+      - restore_cache:
+          keys:
+            - npm-deps-v1-{{ checksum "package-lock.json" }}
+            - npm-deps-v1-
+
+      - run:
+          name: Install dependencies
+          command: npm install --no-audit --no-fund
+
+      - save_cache:
+          key: npm-deps-v1-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
+
+      - run:
+          name: Build Aamaly
+          command: npm run build
+
+      - run:
+          name: Verify build output
+          command: test -d dist && echo "Aamaly build completed successfully"
+
+      - run:
+          name: Check OtaKit authentication variable
+          command: |
+            if [ -n "${OTAKIT_TOKEN:-}" ]; then
+              echo "OTAKIT_TOKEN is configured"
+            else
+              echo "OTAKIT_TOKEN is MISSING in CircleCI project environment variables"
+              exit 1
+            fi
+
+      - run:
+          name: Upload bundle to OtaKit (no release)
+          command: npx -y @otakit/cli@latest upload
+
+workflows:
+  aamaly-build:
+    jobs:
+      - build
