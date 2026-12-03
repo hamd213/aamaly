@@ -1742,7 +1742,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     ).values(),
   ];
 
-  const reconciliationProblems = accountReconciliation.filter(item => Math.abs(item.difference) > 0.001);
+  const reconciliationAccounts = accountReconciliation.flatMap(item =>
+    item.accounts.map(account => ({ ...account, currency: item.currency }))
+  );
+  const reconciliationProblems = reconciliationAccounts.filter(
+    account => account.statementDifference !== undefined && Math.abs(account.statementDifference) > 0.001
+  );
+  const unverifiedReconciliationAccounts = reconciliationAccounts.filter(account => account.statementDifference === undefined);
   const unlinkedCurrencyCount = Object.keys(unlinkedMoneyTotals).length;
 
   const projectionRows = projectionCurrencies.map(currency => {
@@ -3110,7 +3116,11 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           <span className="aw-footnote">{text(c('مراجعة تلقائية حسب العملة', 'Automatic check by currency'))}</span>
         </div>
         {reconciliationProblems.length === 0 && unlinkedCurrencyCount === 0 && incompleteTransferCount === 0 ? (
-          <p>{accountReconciliation.length ? text(c('تمت مطابقة الرصيد الافتتاحي مع الحركات المسجلة المرتبطة بكل حساب، والتحويلات المكتملة.', 'Opening balances reconcile with linked ledger movements and completed transfers.')) : text(c('لا توجد حسابات بنكية أو نقدية لإجراء المطابقة.', 'No bank or cash accounts are available to reconcile.'))}</p>
+          <p>{!accountReconciliation.length
+            ? text(c('لا توجد حسابات بنكية أو نقدية لإجراء المطابقة.', 'No bank or cash accounts are available to reconcile.'))
+            : unverifiedReconciliationAccounts.length
+              ? text(c('تم احتساب أرصدة الدفتر، لكن لا يمكن تأكيد المطابقة الفعلية قبل استيراد كشف حساب لهذه الحسابات. الحسابات غير المتحقق منها: ', 'Book balances are calculated, but actual reconciliation cannot be confirmed until statements are imported. Accounts not verified: ')) + unverifiedReconciliationAccounts.length
+              : text(c('تمت مقارنة أرصدة الدفتر بأرصدة الكشوف المستوردة لكل حساب دون فروق.', 'Book balances match the imported statement balances for each account.'))}</p>
         ) : (
           <>
             <p className="aw-notice" role="alert">
@@ -3121,23 +3131,23 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                 )
               )}
             </p>
-            {reconciliationProblems.map(item => (
-              <div className="aw-report-list" key={item.currency}>
+            {reconciliationProblems.map(account => (
+              <div className="aw-report-list" key={account.id}>
                 <div>
                   <span>
-                    <strong>{item.currency}</strong>
+                    <strong>{account.title} · {account.currency}</strong>
                     <small>
-                      {text(c('الرصيد المتوقع من الحركات', 'Expected from ledger'))}: {money(item.expected, item.currency)} ·{' '}
-                      {text(c('الرصيد الفعلي', 'Actual account balance'))}: {money(item.ending, item.currency)}
+                      {text(c('الكشف بتاريخ: ', 'Statement date: '))}{account.statementDate} · {text(c('رصيد الكشف: ', 'Statement balance: '))}{money(account.statementBalance || 0, account.currency)} ·{' '}
+                      {text(c('رصيد الدفتر: ', 'Book balance: '))}{money(account.statementExpected || 0, account.currency)}
                     </small>
                   </span>
-                  <strong>
-                    {text(c('الفرق: ', 'Difference: '))}
-                    {money(item.difference, item.currency)}
-                  </strong>
+                  <strong>{text(c('الفرق: ', 'Difference: '))}{money(account.statementDifference || 0, account.currency)}</strong>
                 </div>
               </div>
             ))}
+            {unverifiedReconciliationAccounts.length > 0 && (
+              <p className="aw-footnote">{text(c('لا يوجد كشف مستورد للتحقق من هذه الحسابات: ', 'No imported statements are available to verify these accounts: '))}{unverifiedReconciliationAccounts.map(account => account.title).join('، ')}</p>
+            )}
             {unlinkedCurrencyCount > 0 && (
               <div className="aw-report-list">
                 {Object.entries(unlinkedMoneyTotals).map(([currency, values]) => (
