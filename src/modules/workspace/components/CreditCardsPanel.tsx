@@ -108,12 +108,34 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const [note, setNote] = useState(savedCardForm.note || '');
   const [notice, setNotice] = useState('');
   const [people, setPeople] = useState<RecordItem[]>(() => {
-    try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo); } catch { return []; }
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const data = raw ? JSON.parse(raw) : {};
+      return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) =>
+        !row.isDemo || row.entityType === 'company' || row.counterpartyType === 'company' ||
+        row.category === 'شركة / جهة' || String(row.details || '').includes('حساب شركة')
+      );
+    } catch { return []; }
   });
   useEffect(() => {
-    const refreshPeople = () => { try { const raw = localStorage.getItem(STORAGE_KEY); const data = raw ? JSON.parse(raw) : {}; setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) => !row.isDemo)); } catch { setPeople([]); } };
-    window.addEventListener('aamaly-workspace-updated', refreshPeople); window.addEventListener('aamaly-cloud-data-updated', refreshPeople); window.addEventListener('storage', refreshPeople);
-    return () => { window.removeEventListener('aamaly-workspace-updated', refreshPeople); window.removeEventListener('aamaly-cloud-data-updated', refreshPeople); window.removeEventListener('storage', refreshPeople); };
+    const refreshPeople = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : {};
+        setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) =>
+          !row.isDemo || row.entityType === 'company' || row.counterpartyType === 'company' ||
+          row.category === 'شركة / جهة' || String(row.details || '').includes('حساب شركة')
+        ));
+      } catch { setPeople([]); }
+    };
+    window.addEventListener('aamaly-workspace-updated', refreshPeople);
+    window.addEventListener('aamaly-cloud-data-updated', refreshPeople);
+    window.addEventListener('storage', refreshPeople);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', refreshPeople);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshPeople);
+      window.removeEventListener('storage', refreshPeople);
+    };
   }, []);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [planRevision, setPlanRevision] = useState(0);
