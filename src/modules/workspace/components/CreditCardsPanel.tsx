@@ -111,10 +111,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const data = raw ? JSON.parse(raw) : {};
-      return (Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) =>
-        !row.isDemo || row.entityType === 'company' || row.counterpartyType === 'company' ||
-        row.category === 'شركة / جهة' || String(row.details || '').includes('حساب شركة')
-      );
+      return Array.isArray(data.people) ? data.people : [];
     } catch { return []; }
   });
   useEffect(() => {
@@ -122,10 +119,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         const data = raw ? JSON.parse(raw) : {};
-        setPeople((Array.isArray(data.people) ? data.people : []).filter((row: RecordItem) =>
-          !row.isDemo || row.entityType === 'company' || row.counterpartyType === 'company' ||
-          row.category === 'شركة / جهة' || String(row.details || '').includes('حساب شركة')
-        ));
+        setPeople(Array.isArray(data.people) ? data.people : []);
       } catch { setPeople([]); }
     };
     window.addEventListener('aamaly-workspace-updated', refreshPeople);
