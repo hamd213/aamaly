@@ -281,6 +281,10 @@ describe('finance-selectors', () => {
     // Property liability: 1,000,000 + 50,000 maintenance - 100,000 paid DP = 950,000 EGP
     expect(snapshot).toContain('950000.00 EGP');
     expect(snapshot).toContain('صندوق طوارئ');
+    expect(snapshot).toContain('[0] منهجية قراءة اللقطة:');
+    expect(snapshot).toContain('[1ب] مطابقة الأرصدة والحركات غير المرتبطة:');
+    expect(snapshot).toContain('رصيد غير مغطى بخطة سداد');
+    expect(snapshot).toContain('ولا يُخصم من كل شهر في التوقع');
   });
 
   it('keeps the emergency reserve and upcoming obligations separate before calculating deployable cash', () => {
