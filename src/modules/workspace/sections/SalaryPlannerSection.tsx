@@ -115,13 +115,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   } = ctrl;
 
   const currentMonthForRange = today().slice(0, 7);
+  const householdDiagnosticMonths = [shiftYearMonth(planningMonth, -1), planningMonth];
   const householdPaymentDiagnostics = (() => {
     const snapshot = readHouseholdStoreSnapshot();
     const normalizeDiagnosticDate = (value: unknown) => {
       if (typeof value !== 'string') return '';
-      // Accept date-only values and timestamps separated by T or a space.
-      // Keep the stored calendar date without timezone conversion.
-      const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T\s])/);
+      const match = value.trim().match(/^(\\d{4})-(\\d{2})-(\\d{2})(?=$|[T\\s])/);
       if (!match) return '';
       const year = Number(match[1]);
       const month = Number(match[2]);
@@ -134,7 +133,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         : '';
     };
     const cycleMonth = (value: string) => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return '';
       const [year, month, day] = value.split('-').map(Number);
       const start = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
       return start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0');
@@ -142,56 +141,74 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     return (snapshot?.items ?? []).flatMap((rawItem, itemIndex) => {
       const item = rawItem as {
         id?: string; month?: string; date?: string; amount?: number | string;
-        currency?: string; category?: string; status?: string; payments?: Array<{
+        currency?: string; category?: string; status?: string;
+        title?: string; name?: string; merchant?: string; storeName?: string;
+        description?: string; details?: string; receipt?: { merchant?: string };
+        payments?: Array<{
           id?: string; amount?: number | string; date?: string; accountId?: string;
           ledgerEntryId?: string; accountCurrency?: string; accountDebitAmount?: number | string;
         }>;
       };
       const itemDate = normalizeDiagnosticDate(item.date);
-      const itemMonth = typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
+      const itemMonth = typeof item.month === 'string' && /^\\d{4}-\\d{2}$/.test(item.month)
         ? item.month : cycleMonth(itemDate);
+      const itemTitle = item.title || item.name || item.merchant || item.storeName ||
+        item.receipt?.merchant || item.description || item.details || item.category || 'مصروف بدون وصف';
       const payments = Array.isArray(item.payments) ? item.payments : [];
-      if (payments.length) {
-        return payments.map((payment, paymentIndex) => {
-          const paymentDate = normalizeDiagnosticDate(payment?.date);
-          return {
-            key: String(payment?.id || item.id || itemIndex) + ':' + paymentIndex,
-            category: item.category || '—',
-            itemDate: itemDate || '—',
-            itemMonth: itemMonth || '—',
-            amount: Number(String(payment?.amount ?? 0).replace(/,/g, '')) || 0,
-            paymentDate: paymentDate || 'غير مسجل',
-            paymentCycle: paymentDate ? cycleMonth(paymentDate) : (itemMonth || 'غير محدد'),
-            dateSource: paymentDate ? 'تاريخ الدفعة' : 'دورة بند الميزانية (تاريخ الدفعة غير مسجل)',
-            account: payment?.accountId || payment?.ledgerEntryId || 'نقدي/غير مربوط',
-            accountDebit: payment?.accountDebitAmount ?? '—',
-            accountCurrency: payment?.accountCurrency || item.currency || 'KWD',
-            paymentId: payment?.id || '—',
-          };
-        });
-      }
-      if (item.status === 'paid') {
-        return [{
-          key: String(item.id || itemIndex) + ':legacy',
-          category: item.category || '—',
-          itemDate: itemDate || '—',
-          itemMonth: itemMonth || '—',
-          amount: Number(String(item.amount ?? 0).replace(/,/g, '')) || 0,
-          paymentDate: 'غير متاح',
-          paymentCycle: itemMonth || 'غير محدد',
-          dateSource: 'الدورة المحفوظة للبند (لا يوجد تاريخ دفع)',
-          account: 'غير متاح',
-          accountDebit: '—',
-          accountCurrency: item.currency || 'KWD',
-          paymentId: 'دفعة قديمة بلا سجل تفصيلي',
-        }];
-      }
-      return [];
+      const rows = payments.length
+        ? payments.map((payment, paymentIndex) => {
+            const paymentDate = normalizeDiagnosticDate(payment?.date);
+            return {
+              key: String(payment?.id || item.id || itemIndex) + ':' + paymentIndex,
+              itemId: item.id || '—',
+              paymentId: payment?.id || '—',
+              title: itemTitle,
+              category: item.category || '—',
+              itemDate: itemDate || '—',
+              itemMonth: itemMonth || '—',
+              amount: Number(String(payment?.amount ?? 0).replace(/,/g, '')) || 0,
+              paymentDate: paymentDate || 'غير مسجل',
+              paymentCycle: paymentDate ? cycleMonth(paymentDate) : (itemMonth || 'غير محدد'),
+              dateSource: paymentDate ? 'تاريخ الدفعة' : 'دورة بند الميزانية (تاريخ الدفعة غير مسجل)',
+              accountId: payment?.accountId || '—',
+              ledgerEntryId: payment?.ledgerEntryId || '—',
+              accountDebit: payment?.accountDebitAmount ?? '—',
+              accountCurrency: payment?.accountCurrency || item.currency || 'KWD',
+            };
+          })
+        : item.status === 'paid'
+          ? [{
+              key: String(item.id || itemIndex) + ':legacy',
+              itemId: item.id || '—',
+              paymentId: 'دفعة قديمة بلا سجل تفصيلي',
+              title: itemTitle,
+              category: item.category || '—',
+              itemDate: itemDate || '—',
+              itemMonth: itemMonth || '—',
+              amount: Number(String(item.amount ?? 0).replace(/,/g, '')) || 0,
+              paymentDate: 'غير متاح',
+              paymentCycle: itemMonth || 'غير محدد',
+              dateSource: 'الدورة المحفوظة للبند (لا يوجد تاريخ دفع)',
+              accountId: item.accountId || '—',
+              ledgerEntryId: item.ledgerEntryId || '—',
+              accountDebit: '—',
+              accountCurrency: item.currency || 'KWD',
+            }]
+          : [];
+      return rows;
     }).filter(row =>
-      row.paymentCycle === planningMonth || row.itemMonth === planningMonth ||
-      row.paymentDate.startsWith(planningMonth)
+      householdDiagnosticMonths.includes(row.paymentCycle) ||
+      householdDiagnosticMonths.includes(row.itemMonth) ||
+      householdDiagnosticMonths.some(month => row.paymentDate.startsWith(month))
     );
   })();
+  const householdDiagnosticTotals = householdDiagnosticMonths.map(month => ({
+    month,
+    total: householdPaymentDiagnostics
+      .filter(row => row.paymentCycle === month)
+      .reduce((sum, row) => sum + row.amount, 0),
+    count: householdPaymentDiagnostics.filter(row => row.paymentCycle === month).length,
+  }));
   const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
   const [tableEndMonth, setTableEndMonth] = useState(currentMonthForRange);
   const [partialPromptTarget, setPartialPromptTarget] = useState<{
@@ -2440,28 +2457,41 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
 
   return (
     <section className={'aw-workspace aw-' + cfg.accent + ' sp-salary-screen sp-salary-planner-screen'} dir={rtl ? 'rtl' : 'ltr'}>
-      <details className="sp-household-diagnostic" style={{ margin: '12px 0', padding: '12px', border: '1px solid var(--aw-border, #d7d0d4)', borderRadius: '12px' }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
-          {text(c('تشخيص ربط مدفوعات المنزل بجدول الراتب', 'Household-to-salary payment diagnostics'))}
-          {' · '}{planningMonth}{' · '}{householdPaymentDiagnostics.length}
-        </summary>
-        <p style={{ margin: '8px 0', fontSize: '12px', opacity: 0.8 }}>
-          {text(c('عرض قراءة فقط من سجل مصاريف المنزل. لا يتم تعديل أي دفعة أو حركة بنكية هنا.', 'Read-only view of Household Expenses. No payment or bank transaction is changed here.'))}
+      <section className="sp-household-diagnostic" style={{ margin: '12px 0 18px', padding: '14px', border: '1px solid var(--aw-border, #d7d0d4)', borderRadius: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <h2 style={{ margin: 0, fontSize: '16px' }}>
+            {text(c('تفاصيل مدفوعات المنزل — آخر دورتين', 'Household payment details — last two salary cycles'))}
+          </h2>
+          <span style={{ fontSize: '12px', opacity: 0.75 }}>{householdDiagnosticMonths.join(' · ')}</span>
+        </div>
+        <p style={{ margin: '8px 0 12px', fontSize: '12px', opacity: 0.8 }}>
+          {text(c('جدول ظاهر للقراءة فقط؛ يعرض مصدر كل دفعة وتاريخها ودورة الراتب والحساب ومرجع حركة البنك. لا يتم تعديل المصروفات أو الحركات البنكية من هنا.', 'Read-only table showing each payment source, date, salary cycle, account and bank-ledger reference. No household expenses or bank entries are changed here.'))}
         </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+          {householdDiagnosticTotals.map(entry => (
+            <div key={entry.month} style={{ padding: '8px 10px', border: '1px solid var(--aw-border, #d7d0d4)', borderRadius: '9px', minWidth: '130px' }}>
+              <div style={{ fontSize: '11px', opacity: 0.75 }}>{entry.month} · {text(c('عدد الدفعات', 'Payments'))}: {entry.count}</div>
+              <strong>{entry.total.toFixed(3)} KWD</strong>
+            </div>
+          ))}
+        </div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: '980px', borderCollapse: 'collapse', fontSize: '12px' }}>
+          <table style={{ width: '100%', minWidth: '1420px', borderCollapse: 'collapse', fontSize: '12px' }}>
             <thead><tr>
               {[
-                c('البند', 'Item'), c('المبلغ', 'Amount'), c('تاريخ المصروف', 'Expense date'),
+                c('المصروف / المحل', 'Expense / merchant'), c('التصنيف', 'Category'),
+                c('مبلغ الدفعة', 'Payment amount'), c('تاريخ المصروف', 'Expense date'),
                 c('شهر الميزانية', 'Budget month'), c('تاريخ الدفع', 'Payment date'),
-                c('دورة الراتب المحتسبة', 'Calculated salary cycle'), c('أساس التصنيف', 'Attribution'),
-                c('الحساب/الحركة المرتبطة', 'Linked account/ledger'), c('خصم الحساب', 'Account debit'),
+                c('دورة الراتب', 'Salary cycle'), c('أساس التصنيف', 'Attribution basis'),
+                c('الحساب', 'Account ID'), c('مرجع حركة البنك', 'Bank ledger reference'),
+                c('خصم الحساب', 'Account debit'), c('معرّف البند', 'Item ID'),
                 c('معرّف الدفعة', 'Payment ID'),
-              ].map((label, index) => <th key={index} style={{ textAlign: 'start', padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{text(label)}</th>)}
+              ].map((label, index) => <th key={index} style={{ textAlign: 'start', padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)', whiteSpace: 'nowrap' }}>{text(label)}</th>)}
             </tr></thead>
             <tbody>
               {householdPaymentDiagnostics.length ? householdPaymentDiagnostics.map(row => (
                 <tr key={row.key}>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.title}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.category}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)', whiteSpace: 'nowrap' }}>{row.amount.toFixed(3)} {row.accountCurrency}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.itemDate}</td>
@@ -2469,15 +2499,17 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.paymentDate}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.paymentCycle}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.dateSource}</td>
-                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.account}</td>
-                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{String(row.accountDebit)} {row.accountCurrency}</td>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.accountId}</td>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.ledgerEntryId}</td>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)', whiteSpace: 'nowrap' }}>{String(row.accountDebit)} {row.accountCurrency}</td>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.itemId}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.paymentId}</td>
                 </tr>
-              )) : <tr><td colSpan={10} style={{ padding: '10px' }}>{text(c('لا توجد دفعات منزل مرتبطة بهذه الدورة في السجل المحلي.', 'No household payment records found for this salary cycle.'))}</td></tr>}
+              )) : <tr><td colSpan={13} style={{ padding: '10px' }}>{text(c('لا توجد دفعات منزل مسجلة في هاتين الدورتين.', 'No household payments recorded in these two salary cycles.'))}</td></tr>}
             </tbody>
           </table>
         </div>
-      </details>
+      </section>
       <header className="sp-hero">
         <div className="sp-hero-copy">
           <span className="sp-hero-eyebrow">{text(c('إدارة الدخل والتدفقات', 'INCOME & CASH FLOW'))}</span>
