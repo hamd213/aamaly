@@ -138,38 +138,6 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
         <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. التقارير الزمنية تستبعد الحركات غير المؤرخة، وتستبعد الحركات المعلقة والبيانات التجريبية.', 'Currencies are never combined. Monthly breakdowns exclude undated movements. The selected period affects only personal cash-flow, monthly, and category reports; custody, entity ledgers, and account reconciliation remain cumulative.'))}</p>
       </div>
       <div className="aw-panel aw-report-card">
-        <h2>{text(c('ملخص الحركة المالية الشخصية حسب العملة', 'Personal financial activity by currency'))}</h2>
-        {Object.keys(moneyReportTotals).length ? (
-          <div className="aw-report-list aw-report-rows">
-            {Object.entries(moneyReportTotals).map(([currency, values]) => (
-              <div key={currency}>
-                <span>
-                  <strong>{currency}</strong>
-                  <small>
-                    {text(c('الدخل الشخصي', 'Personal income'))}: {currencyFormat(String(values.income), currency, language)} ·{' '}
-                    {text(c('المصروفات الشخصية', 'Personal expenses'))}: {currencyFormat(String(values.expense), currency, language)}
-                  </small>
-                </span>
-                <strong>
-                  {text(c('الصافي: ', 'Net: '))}
-                  {currencyFormat(String(values.net), currency, language)}
-                </strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p>{text(c('لا توجد حركات دخل أو مصروف شخصية لعرضها بعد.', 'No personal income or expense transactions have been recorded yet.'))}</p>
-        )}
-        <p className="aw-footnote">
-          {text(
-            c(
-              'يشمل الدخل والمصروف الشخصي فقط، ويستبعد أموال الشركات والأمانات للغير وحركات الأشخاص والتحويلات بين الحسابات والحركات غير المصنفة.',
-              'Includes personal income and expenses only, excluding company funds, third-party custody, person ledgers, internal transfers, and unclassified entries.'
-            )
-          )}
-        </p>
-      </div>
-      <div className="aw-panel aw-report-card">
         <h2>
           {text(
             c(
@@ -351,8 +319,8 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                 <span>
                   <strong>{currency}</strong>
                   <small>
-                    {text(c('دخل: ', 'Income: '))}
-                    {currencyFormat(String(values.income), currency, language)} · {text(c('مصروف: ', 'Expenses: '))}
+                    {text(c('وارد: ', 'Inflows: '))}
+                    {currencyFormat(String(values.income), currency, language)} · {text(c('صادر: ', 'Outflows: '))}
                     {currencyFormat(String(values.expense), currency, language)}
                   </small>
                 </span>
@@ -364,8 +332,8 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>
             {text(
               c(
-                'كل حركات الدخل والمصروف مرتبطة بحساب أو لا توجد حركات بعد.',
-                'All income and expense entries are linked to accounts, or no transactions have been recorded yet.'
+                'كل الحركات مرتبطة بحساب أو لا توجد حركات بعد.',
+                'All movements are linked to accounts, or no transactions have been recorded yet.'
               )
             )}
           </p>
