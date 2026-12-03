@@ -271,10 +271,6 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       setNotice(text('المبلغ يتجاوز المتاح من الحد الائتماني.', 'Amount exceeds the available credit limit.'));
       return;
     }
-    if (moveKind === 'payment' && value > outstanding + 0.0001) {
-      setNotice(text('مبلغ السداد أكبر من المديونية الحالية.', 'Payment exceeds the current outstanding balance.'));
-      return;
-    }
     const accounts = (() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
