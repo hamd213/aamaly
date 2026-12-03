@@ -1868,4 +1868,29 @@ describe('payment-sync Single Source of Truth', () => {
     expect(summary.hasBankPosted).toBe(false);
   });
 
+  it('marks linked household budget rows as read-only even before the first household payment', () => {
+    const summary = summarizeHouseholdMonthForSalary({ store: { items: [] }, month: '2026-11' });
+    const salaryRow: FinanceRecord = {
+      id: 'household-budget-row',
+      title: 'مصاريف المنزل الكويت',
+      amount: '150.000',
+      currency: 'KWD',
+      date: '2026-11-28',
+      status: 'expected',
+      plannerType: 'commitment',
+      plannerCategory: 'مصاريف البيت',
+      recurrence: 'monthly',
+    };
+
+    const synced = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: [salaryRow],
+      summary,
+      targetMonth: '2026-11',
+      currencyFilter: 'KWD',
+    });
+
+    expect(synced[0].isHouseholdManaged).toBe(true);
+    expect(synced[0].status).toBe('expected');
+  });
+
 });
