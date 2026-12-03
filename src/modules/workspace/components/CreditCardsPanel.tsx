@@ -795,6 +795,18 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
               const selBalance = balanceFor(selectedCard.id);
               const selOutstanding = Math.max(0, selBalance);
               const selAvailable = Math.max(0, selectedCard.limit - selOutstanding);
+              const activePlanRows = readActiveCardPlanRows(selectedCard.id);
+              const scheduledPrincipal = Math.min(
+                selOutstanding,
+                sumMoneyValues(activePlanRows.map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0)))
+              );
+              const currentMonth = today().slice(0, 7);
+              const scheduledDueThisMonth = sumMoneyValues(
+                activePlanRows
+                  .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
+                  .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
+              );
+              const selRequiredDue = Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
               const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
               const selBrand = creditCardBrand(selectedCard);
               const selMonthNum = Number(today().slice(5, 7));
@@ -855,8 +867,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       <strong dir="ltr">{fmt(selAvailable)}</strong>
                     </div>
                     <div>
-                      <span>{text('الرصيد الحالي', 'Current balance')}</span>
-                      <strong dir="ltr">{fmt(selBalance)}</strong>
+                      <span>{text('السداد المطلوب', 'Repayment due')}</span>
+                      <strong dir="ltr">{fmt(selRequiredDue)}</strong>
                     </div>
                   </div>
                   <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
