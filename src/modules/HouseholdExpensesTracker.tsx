@@ -2691,7 +2691,7 @@ export function HouseholdExpensesTracker({
               </header>
 
               <label>
-                {t('الحساب البنكي / الكاش', 'Bank / cash account')}
+                {t('مصدر الدفع', 'Payment source')}
                 <select
                   value={paymentTarget.accountId}
                   onChange={(e) => {
@@ -2714,7 +2714,7 @@ export function HouseholdExpensesTracker({
                     });
                   }}
                 >
-                  {paymentSourceOptions.map((acc) => (
+                  {paymentSourceOptions.filter(acc => acc.kind !== 'card' || itemCur === 'KWD').map((acc) => (
                     <option key={acc.id} value={acc.id}>
                       {acc.title} · {acc.currency} ({acc.kind === 'cash' ? t('كاش', 'Cash') : acc.kind === 'card' ? t('بطاقة ائتمانية', 'Credit card') : t('بنك', 'Bank')})
                     </option>
