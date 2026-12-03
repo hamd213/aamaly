@@ -83,7 +83,7 @@ const QUICK_SUGGESTIONS = [
 ];
 
 const pickEgyptExpenseAccount = (accounts: BankAccountOption[]) =>
-  accounts.find((account) => /\\bqnb\\b/i.test(`${account.title || ''} ${account.bankName || ''}`)) ||
+  accounts.find((account) => /\bqnb\b/i.test(`${account.title || ''} ${account.bankName || ''}`)) ||
   pickDefaultBankAccount(accounts, { preferredCurrency: 'EGP', preferredCountry: 'EG' });
 
 const currentYearMonth = () => {
@@ -1150,7 +1150,8 @@ export function EgyptTransferTracker({
         id: `egy-${Date.now()}-${idx}`,
         month,
         startMonth: month,
-        date: `${month}-05`,
+        date: `${month}-28`,
+        budgetMonth: month,
         status: 'planned',
         occurrences: {},
         updatedAt: new Date().toISOString(),
@@ -2513,6 +2514,9 @@ export function EgyptTransferTracker({
           : undefined;
         const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== 'EGP');
         const sortedAccounts = [...bankAccounts].sort((a, b) => {
+          const aQnb = /\bqnb\b/i.test(`${a.title || ''} ${a.bankName || ''}`) ? 0 : 1;
+          const bQnb = /\bqnb\b/i.test(`${b.title || ''} ${b.bankName || ''}`) ? 0 : 1;
+          if (aQnb !== bQnb) return aQnb - bQnb;
           const aEg = isEgyptBankAccount(a) ? 0 : 1;
           const bEg = isEgyptBankAccount(b) ? 0 : 1;
           return aEg - bEg;
