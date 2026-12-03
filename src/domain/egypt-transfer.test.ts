@@ -4,6 +4,8 @@ import {
   createCustomEgyptCategory,
   DEFAULT_EGYPT_CATEGORIES,
   egyptItemOccursInMonth,
+  egyptCycleMonthForDate,
+  normalizeStartMonth,
   resolveEgyptItemForMonth,
   type EgyptTransferItem,
 } from './egypt-transfer';
@@ -88,6 +90,30 @@ describe('egypt-transfer domain helpers', () => {
     expect(jan?.plannedEgp).toBe(2500);
     expect(jan?.actualEgp).toBe(0);
     expect(jan?.varianceEgp).toBe(0);
+  });
+
+  it('assigns Egypt expenses to the same 28th-to-27th cycle as Household Expenses', () => {
+    expect(egyptCycleMonthForDate('2026-12-01')).toBe('2026-11');
+    expect(egyptCycleMonthForDate('2026-12-27')).toBe('2026-11');
+    expect(egyptCycleMonthForDate('2026-12-28')).toBe('2026-12');
+
+    const legacyDecemberExpense: EgyptTransferItem = {
+      id: 'egy-dec-legacy',
+      month: '2026-12',
+      title: 'مصروف يوم 1 ديسمبر',
+      recipient: '',
+      category: 'other',
+      amountEgp: 1000,
+      date: '2026-12-01',
+      recurrence: 'once',
+      status: 'planned',
+    };
+    expect(normalizeStartMonth(legacyDecemberExpense)).toBe('2026-11');
+    expect(egyptItemOccursInMonth(legacyDecemberExpense, '2026-11')).toBe(true);
+    expect(egyptItemOccursInMonth(legacyDecemberExpense, '2026-12')).toBe(false);
+
+    // The explicit budget-month choice wins when the user intentionally assigns another cycle.
+    expect(normalizeStartMonth({ ...legacyDecemberExpense, budgetMonth: '2026-12' })).toBe('2026-12');
   });
 
   it('creates unique custom expense categories and builds 12-month forecast windows', () => {
