@@ -129,13 +129,13 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <div className="aw-report-list aw-report-rows">
             {Object.entries(periodTotals).map(([currency, values]) => (
               <div key={currency}>
-                <span><strong>{currency}</strong><small>{text(c('دخل: ', 'Income: '))}{currencyFormat(String(values.income), currency, language)} · {text(c('مصروف: ', 'Expenses: '))}{currencyFormat(String(values.expense), currency, language)}</small></span>
+                <span><strong>{currency}</strong><small>{text(c('وارد: ', 'Inflows: '))}{currencyFormat(String(values.income), currency, language)} · {text(c('صادر: ', 'Outflows: '))}{currencyFormat(String(values.expense), currency, language)}</small></span>
                 <strong>{text(c('الصافي: ', 'Net: '))}{currencyFormat(String(values.net), currency, language)}</strong>
               </div>
             ))}
           </div>
         ) : <p>{text(c('لا توجد حركات شخصية فعلية في الفترة المحددة.', 'No posted personal movements in the selected period.'))}</p>}
-        <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. التقارير الزمنية تستبعد الحركات غير المؤرخة، وتستبعد الحركات المعلقة والبيانات التجريبية.', 'Currencies are never combined. Date-based reports exclude undated movements, pending entries, and demo data.'))}</p>
+        <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. التقارير الزمنية تستبعد الحركات غير المؤرخة، وتستبعد الحركات المعلقة والبيانات التجريبية.', 'Currencies are never combined. Monthly breakdowns exclude undated movements. The selected period affects only personal cash-flow, monthly, and category reports; custody, entity ledgers, and account reconciliation remain cumulative.'))}</p>
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('ملخص الحركة المالية الشخصية حسب العملة', 'Personal financial activity by currency'))}</h2>
@@ -222,7 +222,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                     {currencyFormat(String(item.inflows), item.currency, language)} · {text(c('صادر: ', 'Outflows: '))}
                     {currencyFormat(String(item.outflows), item.currency, language)}
                     {item.receivableBalance > 0 ? <> · {text(c('مستحقات لنا: ', 'Receivable: '))}{currencyFormat(String(item.receivableBalance), item.currency, language)}</> : null}
-                    {item.advanceBalance > 0 ? <> · {text(c('سلفة قائمة: ', 'Outstanding advance: '))}{currencyFormat(String(item.advanceBalance), item.currency, language)}</> : null}
+                    {item.advanceBalance > 0 ? <> · {text(c('سلفة مستلمة قائمة: ', 'Outstanding company advance received: '))}{currencyFormat(String(item.advanceBalance), item.currency, language)}</> : null}
                   </small>
                 </span>
                 <strong>
@@ -342,7 +342,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('حركات غير مرتبطة بحساب', 'Transactions not linked to an account'))}</h2>
-        <p className="aw-footnote">{text(c('عدد الحركات التي تحتاج مراجعة ربط: ', 'Movements requiring account-link review: '))}{unlinkedRows.length} · {text(c('تحويلات عملتها غير مكتملة: ', 'Incomplete cross-currency transfers: '))}{incompleteTransferCount}</p>
+        <p className="aw-footnote">{text(c('عدد الحركات التي تحتاج مراجعة ربط: ', 'Movements requiring account-link review: '))}{unlinkedRows.length} · {unlinkedRows.length > 12 ? text(c('يعرض أول 12 حركة فقط', 'showing first 12 only')) : null} · {text(c('تحويلات عملتها غير مكتملة: ', 'Incomplete cross-currency transfers: '))}{incompleteTransferCount}</p>
         {unlinkedRows.length > 0 && <div className="aw-report-list aw-report-rows">{unlinkedRows.slice(0, 12).map(row => <div key={row.id}><span><strong>{row.title || row.related || row.kind}</strong><small>{row.date || text(c('بدون تاريخ', 'Undated'))} · {row.currency || 'KWD'} · {text(c('الحركة: ', 'Type: '))}{row.kind}</small></span><strong>{currencyFormat(String(row.amount || 0), row.currency || 'KWD', language)}</strong></div>)}</div>}
         {Object.keys(unlinkedMoneyTotals).length ? (
           <div className="aw-report-list aw-report-rows">
