@@ -1,5 +1,8 @@
+import { useMemo, useState } from 'react';
 import { c, config } from '../constants';
 import { currencyFormat, today } from '../utils';
+import { isPersonalIncomeOrExpense, sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
+import { parseFlexibleNumber } from '../../../domain/money';
 import type { ModuleSection } from '../types';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
 
@@ -13,14 +16,92 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
     paid,
     records,
     all,
-    moneyReportTotals,
     accountingLedgers,
-    moneyMonthlyTotals,
     accountReconciliation,
     unlinkedMoneyTotals,
-    moneyCategoryTotals,
+    incompleteTransferCount,
   } = ctx;
   const Icon = cfg.icon;
+  const [period, setPeriod] = useState<'month' | 'quarter' | 'year' | 'all'>('all');
+  const todayIso = today();
+  const currentMonth = todayIso.slice(0, 7);
+  const periodStart = useMemo(() => {
+    if (period === 'all') return '';
+    const monthsBack = period === 'quarter' ? 2 : 0;
+    const [year, month] = currentMonth.split('-').map(Number);
+    const start = new Date(year, month - 1 - monthsBack, 1);
+    if (period === 'year') return `${todayIso.slice(0, 4)}-01-01`;
+    return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
+  }, [period, currentMonth, todayIso]);
+  const personalRows = useMemo(
+    () => ((all.money ?? []) as unknown as FinanceRecord[]).filter(row =>
+      !row.isDemo &&
+      row.status !== 'pending' &&
+      isPersonalIncomeOrExpense(row) &&
+      (!periodStart || Boolean(row.date && row.date >= periodStart && row.date <= todayIso))
+    ),
+    [all.money, periodStart, todayIso]
+  );
+  const periodTotals = useMemo(() => {
+    const totals: Record<string, { income: number; expense: number; net: number }> = {};
+    for (const row of personalRows) {
+      const currency = (row.currency || 'KWD').toUpperCase();
+      const amount = parseFlexibleNumber(row.amount || 0);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      if (!totals[currency]) totals[currency] = { income: 0, expense: 0, net: 0 };
+      const income = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+      totals[currency][income ? 'income' : 'expense'] = sumMoneyValues([totals[currency][income ? 'income' : 'expense'], amount]);
+      totals[currency].net = sumMoneyValues([totals[currency].income, -totals[currency].expense]);
+    }
+    return totals;
+  }, [personalRows]);
+  const monthlyTotals = useMemo(() => {
+    const grouped: Record<string, { month: string; currency: string; income: number; expense: number }> = {};
+    for (const row of personalRows) {
+      if (!/^\\d{4}-\\d{2}/.test(row.date || '')) continue;
+      const currency = (row.currency || 'KWD').toUpperCase();
+      const month = row.date.slice(0, 7);
+      const key = month + '|||' + currency;
+      if (!grouped[key]) grouped[key] = { month, currency, income: 0, expense: 0 };
+      const income = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+      const amount = parseFlexibleNumber(row.amount || 0);
+      grouped[key][income ? 'income' : 'expense'] = sumMoneyValues([grouped[key][income ? 'income' : 'expense'], amount]);
+    }
+    return Object.values(grouped).sort((a, b) => b.month.localeCompare(a.month) || a.currency.localeCompare(b.currency)).slice(0, 18);
+  }, [personalRows]);
+  const categoryTotals = useMemo(() => {
+    const grouped: Record<string, { income: number; expense: number }> = {};
+    for (const row of personalRows) {
+      const currency = (row.currency || 'KWD').toUpperCase();
+      const key = currency + '|||' + (row.category || 'غير مصنف');
+      if (!grouped[key]) grouped[key] = { income: 0, expense: 0 };
+      const income = row.accountingType === 'personal_income' || (!row.accountingType && row.kind === 'income');
+      const amount = parseFlexibleNumber(row.amount || 0);
+      grouped[key][income ? 'income' : 'expense'] = sumMoneyValues([grouped[key][income ? 'income' : 'expense'], amount]);
+    }
+    return grouped;
+  }, [personalRows]);
+  const allMoneyRows = (all.money ?? []) as unknown as FinanceRecord[];
+  const accounts = allMoneyRows.filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
+  const unlinkedRows = allMoneyRows.filter(row => {
+    if (row.isDemo || row.status === 'pending' || row.balanceEffect === 'statement_only') return false;
+    if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified', 'transfer'].includes(String(row.kind))) return false;
+    const has = (id?: string, name?: string, currency?: string) => accounts.some(account =>
+      (account.currency || 'KWD') === (currency || 'KWD') &&
+      (id ? account.id === id : Boolean(name && name.trim().toLocaleLowerCase() === (account.title || '').trim().toLocaleLowerCase()))
+    );
+    if (row.kind === 'transfer') return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
+    return !has(row.accountId, row.accountName || row.related, row.currency);
+  });
+  const receivables = { ...accountingLedgers.personalReceivablesByCurrency };
+  const payables = { ...accountingLedgers.personalPayablesByCurrency };
+  const periodLabel = period === 'month'
+    ? text(c('الشهر الحالي حتى اليوم', 'Current month to date'))
+    : period === 'quarter'
+      ? text(c('آخر 3 أشهر حتى اليوم', 'Last 3 months to date'))
+      : period === 'year'
+        ? text(c('من بداية السنة حتى اليوم', 'Year to date'))
+        : text(c('كل الفترات المسجلة', 'All recorded periods'));
 
   return (
     <section className={'aw-workspace aw-reports-page aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
@@ -34,19 +115,30 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(cfg.description)}</p>
         </div>
       </header>
-      <div className="aw-metrics aw-report-metrics">
-        <article>
-          <span>{text(c('عدد السجلات', 'Records'))}</span>
-          <strong>{count}</strong>
-        </article>
-        <article>
-          <span>{text(c('حالات مكتملة', 'Completed'))}</span>
-          <strong>{paid}</strong>
-        </article>
-        <article>
-          <span>{text(c('سجلات قادمة', 'Upcoming'))}</span>
-          <strong>{records.filter(r => r.date >= today() && !['paid', 'done', 'completed'].includes(r.status)).length}</strong>
-        </article>
+      <div className="aw-panel aw-report-card">
+        <div className="aw-report-toolbar">
+          <div>
+            <h2>{text(c('الفترة المالية', 'Financial period'))}</h2>
+            <p className="aw-footnote">{periodLabel} · {personalRows.length} {text(c('حركة شخصية فعلية', 'posted personal movements'))}</p>
+          </div>
+          <select className="aw-report-period" value={period} onChange={event => setPeriod(event.target.value as typeof period)}>
+            <option value="month">{text(c('الشهر الحالي', 'Current month'))}</option>
+            <option value="quarter">{text(c('آخر 3 أشهر', 'Last 3 months'))}</option>
+            <option value="year">{text(c('السنة الحالية', 'Current year'))}</option>
+            <option value="all">{text(c('كل الفترات', 'All periods'))}</option>
+          </select>
+        </div>
+        {Object.keys(periodTotals).length ? (
+          <div className="aw-report-list aw-report-rows">
+            {Object.entries(periodTotals).map(([currency, values]) => (
+              <div key={currency}>
+                <span><strong>{currency}</strong><small>{text(c('دخل: ', 'Income: '))}{currencyFormat(String(values.income), currency, language)} · {text(c('مصروف: ', 'Expenses: '))}{currencyFormat(String(values.expense), currency, language)}</small></span>
+                <strong>{text(c('الصافي: ', 'Net: '))}{currencyFormat(String(values.net), currency, language)}</strong>
+              </div>
+            ))}
+          </div>
+        ) : <p>{text(c('لا توجد حركات شخصية فعلية في الفترة المحددة.', 'No posted personal movements in the selected period.'))}</p>}
+        <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. التقارير الزمنية تستبعد الحركات غير المؤرخة، وتستبعد الحركات المعلقة والبيانات التجريبية.', 'Currencies are never combined. Date-based reports exclude undated movements, pending entries, and demo data.'))}</p>
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('ملخص الحركة المالية الشخصية حسب العملة', 'Personal financial activity by currency'))}</h2>
@@ -178,9 +270,9 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       )}
       <div className="aw-panel aw-report-card">
         <h2>{text(c('التدفق النقدي الشهري', 'Monthly cash flow'))}</h2>
-        {moneyMonthlyTotals.length ? (
+        {monthlyTotals.length ? (
           <div className="aw-report-list aw-report-rows">
-            {moneyMonthlyTotals.map(item => (
+            {monthlyTotals.map(item => (
               <div key={item.month + '-' + item.currency}>
                 <span>
                   <strong>
@@ -223,11 +315,14 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                     {text(c('رصيد افتتاحي: ', 'Opening: '))}
                     {currencyFormat(String(item.opening), item.currency, language)} · {text(c('دخل مرتبط: ', 'Linked income: '))}
                     {currencyFormat(String(item.linkedIncome), item.currency, language)} · {text(c('مصروف مرتبط: ', 'Linked expenses: '))}
-                    {currencyFormat(String(item.linkedExpense), item.currency, language)}
+                    {currencyFormat(String(item.linkedExpense), item.currency, language)} · {text(c('تحويلات واردة: ', 'Transfers in: '))}
+                    {currencyFormat(String(item.incomingTransfers), item.currency, language)} · {text(c('تحويلات صادرة: ', 'Transfers out: '))}
+                    {currencyFormat(String(item.outgoingTransfers), item.currency, language)}
                   </small>
                 </span>
                 <strong>
-                  {text(c('الرصيد الحالي: ', 'Current balance: '))}
+                  {text(c('المتوقع: ', 'Expected: '))}
+                  {currencyFormat(String(item.expected), item.currency, language)} · {text(c('الحالي: ', 'Current: '))}
                   {currencyFormat(String(item.ending), item.currency, language)}
                   <small className="aw-footnote">
                     {text(c('فرق المطابقة: ', 'Reconciliation difference: '))}
@@ -241,16 +336,13 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.', 'Add a bank or cash account to view reconciliation.'))}</p>
         )}
         <p className="aw-footnote">
-          {text(
-            c(
-              'تُطابق الأرصدة على مستوى الحسابات والحركات المرتبطة بها. التحويلات بين الحسابات لا تغيّر إجمالي الرصيد، والحركات غير المرتبطة بحساب تظهر منفصلة أدناه.',
-              'Balances are reconciled across accounts and their linked transactions. Transfers do not change the combined balance; unlinked transactions are shown separately below.'
-            )
-          )}
+          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. عدد الحسابات بهذه العملة: ', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. Accounts in this currency: '))}{{item.accountCount}}
         </p>
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('حركات غير مرتبطة بحساب', 'Transactions not linked to an account'))}</h2>
+        <p className="aw-footnote">{text(c('عدد الحركات التي تحتاج مراجعة ربط: ', 'Movements requiring account-link review: '))}{unlinkedRows.length} · {text(c('تحويلات عملتها غير مكتملة: ', 'Incomplete cross-currency transfers: '))}{incompleteTransferCount}</p>
+        {unlinkedRows.length > 0 && <div className="aw-report-list aw-report-rows">{unlinkedRows.slice(0, 12).map(row => <div key={row.id}><span><strong>{row.title || row.related || row.kind}</strong><small>{row.date || text(c('بدون تاريخ', 'Undated'))} · {row.currency || 'KWD'} · {text(c('الحركة: ', 'Type: '))}{row.kind}</small></span><strong>{currencyFormat(String(row.amount || 0), row.currency || 'KWD', language)}</strong></div>)}</div>}
         {Object.keys(unlinkedMoneyTotals).length ? (
           <div className="aw-report-list aw-report-rows">
             {Object.entries(unlinkedMoneyTotals).map(([currency, values]) => (
@@ -280,9 +372,9 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('الحركة حسب التصنيف والعملة', 'Activity by category and currency'))}</h2>
-        {Object.keys(moneyCategoryTotals).length ? (
+        {Object.keys(categoryTotals).length ? (
           <div className="aw-report-list aw-report-rows">
-            {Object.entries(moneyCategoryTotals).map(([key, values]) => {
+            {Object.entries(categoryTotals).map(([key, values]) => {
               const [currency, category] = key.split('|||');
               return (
                 <div key={key}>
@@ -302,6 +394,19 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
         ) : (
           <p>{text(c('ستظهر التصنيفات بعد تسجيل حركات مالية.', 'Categories will appear after recording financial transactions.'))}</p>
         )}
+      </div>
+      <div className="aw-panel aw-report-card">
+        <h2>{text(c('مستحقات والتزامات الأشخاص والشركات', 'Receivables and payables'))}</h2>
+        <div className="aw-report-list aw-report-rows">
+          {Object.keys(receivables).length + Object.keys(payables).length + accountingLedgers.companyLedgers.length + accountingLedgers.personLedgers.length > 0 ? (
+            <>
+              {Object.entries(receivables).map(([currency, amount]) => <div key={'rec-'+currency}><span><strong>{currency}</strong><small>{text(c('مستحقات لي لدى أشخاص أو شركات', 'Receivables due to me'))}</small></span><strong>{currencyFormat(String(amount), currency, language)}</strong></div>)}
+              {Object.entries(payables).map(([currency, amount]) => <div key={'pay-'+currency}><span><strong>{currency}</strong><small>{text(c('التزامات لأشخاص', 'Payables owed to people'))}</small></span><strong>{currencyFormat(String(amount), currency, language)}</strong></div>)}
+              {accountingLedgers.companyLedgers.filter(item => item.advanceBalance > 0).map(item => <div key={'adv-'+item.counterpartyId+'-'+item.currency}><span><strong>{item.counterpartyName}</strong><small>{item.currency} · {text(c('سلفة/عهدة شركة قائمة', 'Outstanding company advance'))}</small></span><strong>{currencyFormat(String(item.advanceBalance), item.currency, language)}</strong></div>)}
+            </>
+          ) : <p>{text(c('لا توجد مستحقات أو التزامات مسجلة.', 'No receivables or payables recorded.'))}</p>}
+        </div>
+        <p className="aw-footnote">{text(c('هذه أرصدة دفترية مستقلة وليست دخلاً أو مصروفاً جديداً. لا تُجمع مع الأمانات أو الأرصدة البنكية.', 'These are separate ledger balances, not new income or expenses. Do not add them to custody or bank balances.'))}</p>
       </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('ملخص السجلات حسب الموديول', 'Records by module'))}</h2>
