@@ -70,6 +70,18 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
   const downPaid = (selectedPropertyFinancials?.downPaymentPaid ?? 0) > 0;
   const downDateVal = selectedGroup.head.downPaymentDate || linkedProperty?.downPaymentDate || '';
   const downMethodVal = selectedGroup.head.downPaymentPaymentMethod || linkedProperty?.downPaymentPaymentMethod || '';
+  const paymentMethodLabels: Record<string, string> = {
+    cash: text(c('كاش', 'Cash')),
+    warba_bank: text(c('بنك وربة', 'Warba Bank')),
+    burgan_bank: text(c('بنك برقان', 'Burgan Bank')),
+    warba_visa: text(c('فيزا وربة', 'Warba Visa')),
+    kfh_visa: text(c('فيزا بيت التمويل', 'KFH Visa')),
+    qnb_bank: text(c('بنك QNB', 'QNB Bank')),
+    bank: text(c('تحويل بنكي (قديم)', 'Legacy bank transfer')),
+    card: text(c('بطاقة (قديمة)', 'Legacy card')),
+    visa: 'Visa (legacy)',
+  };
+  const displayPaymentMethod = (method: string) => paymentMethodLabels[method] || method;
   const downNotesVal = selectedGroup.head.downPaymentNotes || linkedProperty?.downPaymentNotes || '';
   const maintDateVal = selectedGroup.head.maintenanceDate || linkedProperty?.maintenanceDate || '';
   const maintStatusVal = selectedGroup.head.maintenanceDepositStatus || linkedProperty?.maintenanceDepositStatus || 'upcoming';
@@ -469,7 +481,7 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                   </div>
                   <div className="sch-dp-cell">
                     <span>{text(c('طريقة دفع المقدم', 'Payment method'))}</span>
-                    <strong>{downMethodVal || text(c('تحويل بنكي', 'Bank transfer'))}</strong>
+                    <strong>{downMethodVal ? displayPaymentMethod(downMethodVal) : text(c('غير محدد', 'Not specified'))}</strong>
                   </div>
                   <div className="sch-dp-cell">
                     <span>{text(c('ملاحظات المقدم', 'Notes'))}</span>
@@ -558,7 +570,7 @@ export function InstallmentScheduleDetailView({ ctx }: { ctx: WorkspaceControlle
                             ? text(c('سنوي', 'Annual'))
                             : text(c('قسط', 'Inst.'));
                     const paymentDetailParts = [
-                      row.paymentMethod ? (rtl ? `مع ${row.paymentMethod}` : row.paymentMethod) : '',
+                      row.paymentMethod ? (rtl ? `مع ${displayPaymentMethod(row.paymentMethod)}` : displayPaymentMethod(row.paymentMethod)) : '',
                       row.paidDate || (isPaid ? row.date : ''),
                     ].filter(Boolean);
                     const partialNote = isPartial
