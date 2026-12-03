@@ -13947,3 +13947,13 @@
   line-height: 1.25;
   color: var(--muted);
 }
+
+
+/* Prevent iOS Safari from zooming the whole screen when focusing compact card-form fields. */
+@media (max-width: 720px) {
+  .fc-form-panel--compact .fc-field input,
+  .fc-form-panel--compact .fc-field select,
+  .fc-form-panel--compact .fc-field textarea {
+    font-size: 16px !important;
+  }
+}
