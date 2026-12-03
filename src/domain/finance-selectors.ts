@@ -737,8 +737,22 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
   return result;
 }
 
+export interface AccountReconciliationAccount {
+  id: string;
+  title: string;
+  opening: number;
+  linkedIncome: number;
+  linkedExpense: number;
+  outgoingTransfers: number;
+  incomingTransfers: number;
+  expected: number;
+  ending: number;
+  difference: number;
+}
+
 export interface AccountReconciliationItem {
   currency: string;
+  accounts: AccountReconciliationAccount[];
   opening: number;
   linkedIncome: number;
   linkedExpense: number;
@@ -862,8 +876,55 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
       -linkedExpense,
       -outgoingTransfers,
     ]);
+    const accountDetails: AccountReconciliationAccount[] = currencyAccounts.map(account => {
+      const accountOpening = getAccountOpeningBalanceValue(account);
+      const accountMovements = movements.filter(row =>
+        normalizeCurrency(row.currency) === currency &&
+        matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency)
+      );
+      const accountIncome = sumMoneyValues(accountMovements.filter(row =>
+        row.kind === 'income' || (row.kind !== 'expense' && row.movementDirection === 'in')
+      ).map(row => row.amount || 0));
+      const accountExpense = sumMoneyValues(accountMovements.filter(row =>
+        row.kind === 'expense' || (row.kind !== 'income' && row.movementDirection === 'out') ||
+        (row.kind !== 'income' && row.kind !== 'expense' && row.movementDirection !== 'in')
+      ).map(row => row.amount || 0));
+      const accountOutgoingTransfers = sumMoneyValues(transfers.filter(row =>
+        normalizeCurrency(row.currency) === currency &&
+        !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
+        matchesNamedAccount(account, row.fromAccountId, row.fromAccount, row.currency)
+      ).map(row => row.amount || 0));
+      const accountIncomingTransfers = sumMoneyValues(transfers.filter(row =>
+        normalizeCurrency(row.toCurrency || row.currency) === currency &&
+        !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
+        matchesNamedAccount(account, row.toAccountId, row.toAccount, row.toCurrency || row.currency)
+      ).map(row => row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency)
+        ? row.convertedAmount || 0
+        : row.amount || 0));
+      const accountExpected = sumMoneyValues([
+        accountOpening,
+        accountIncome,
+        accountIncomingTransfers,
+        -accountExpense,
+        -accountOutgoingTransfers,
+      ]);
+      const accountEnding = balances[account.id] ?? 0;
+      return {
+        id: account.id,
+        title: account.title || account.id,
+        opening: parseFlexibleNumber(accountOpening),
+        linkedIncome: accountIncome,
+        linkedExpense: accountExpense,
+        outgoingTransfers: accountOutgoingTransfers,
+        incomingTransfers: accountIncomingTransfers,
+        expected: accountExpected,
+        ending: accountEnding,
+        difference: sumMoneyValues([accountEnding, -accountExpected]),
+      };
+    });
     return {
       currency,
+      accounts: accountDetails,
       opening,
       linkedIncome,
       linkedExpense,
