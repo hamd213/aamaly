@@ -320,7 +320,6 @@ export function HouseholdExpensesTracker({
     settlementMode?: 'full' | 'partial';
     amount: string;
     accountId: string;
-    paymentMethod: string;
     convertedDebitAmount: string;
     paidDate: string;
     paymentSessionId?: string;
@@ -829,7 +828,6 @@ export function HouseholdExpensesTracker({
         settlementMode: 'full',
         amount: String(record.amount),
         accountId: defaultAccount?.id ?? '',
-        paymentMethod: itemCur === 'EGP' ? 'qnb_bank' : 'warba_bank',
         convertedDebitAmount: autoConverted,
         paidDate: itemDate || todayIso(),
         paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -899,7 +897,6 @@ export function HouseholdExpensesTracker({
       settlementMode: 'full',
       amount: String(remaining),
       accountId: defaultAccount?.id ?? '',
-      paymentMethod: itemCur === 'EGP' ? 'qnb_bank' : 'warba_bank',
       convertedDebitAmount: autoConverted,
       paidDate: todayIso(),
       paymentSessionId: `hh-pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1004,7 +1001,7 @@ export function HouseholdExpensesTracker({
       onPostBankExpense(postedEntry);
     }
 
-    const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), paymentMethod: paymentTarget.paymentMethod, date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
+    const payment = { id: paymentId, amount: roundedItemAmount, accountDebitAmount: debitInAccCurrency, accountCurrency: selectedAccount?.currency || itemCur, ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}), date: paymentTarget.paidDate, ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}) };
     const existingPaymentHistory = paymentTarget.item.payments ?? [];
     const paymentHistory = existingPaymentHistory.some(existingPayment => existingPayment.id === paymentId)
       ? existingPaymentHistory.map(existingPayment => existingPayment.id === paymentId ? payment : existingPayment)
@@ -2666,28 +2663,6 @@ export function HouseholdExpensesTracker({
                 </select>
               </label>
 
-              <label>
-                {t('طريقة الدفع', 'Payment method')}
-                <select
-                  value={paymentTarget.paymentMethod}
-                  onChange={(e) => setPaymentTarget({ ...paymentTarget, paymentMethod: e.target.value })}
-                >
-                  {itemCur === 'EGP' ? (
-                    <option value="qnb_bank">{t('بنك QNB', 'QNB Bank')}</option>
-                  ) : (
-                    <>
-                      <option value="cash">{t('كاش', 'Cash')}</option>
-                      <option value="warba_bank">{t('بنك وربة', 'Warba Bank')}</option>
-                      <option value="burgan_bank">{t('بنك برقان', 'Burgan Bank')}</option>
-                      <option value="warba_visa">{t('فيزا وربة', 'Warba Visa')}</option>
-                      <option value="kfh_visa">{t('فيزا بيت التمويل', 'KFH Visa')}</option>
-                    </>
-                  )}
-                  {paymentTarget.paymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(paymentTarget.paymentMethod) && (
-                    <option value={paymentTarget.paymentMethod}>{paymentTarget.paymentMethod === 'bank' ? t('تحويل بنكي (قديم)', 'Legacy bank transfer') : paymentTarget.paymentMethod === 'card' ? t('بطاقة (قديمة)', 'Legacy card') : paymentTarget.paymentMethod === 'visa' ? 'Visa (legacy)' : paymentTarget.paymentMethod}</option>
-                  )}
-                </select>
-              </label>
 
               {(() => {
                 const paidBefore = householdPaidTotal(paymentTarget.item);
