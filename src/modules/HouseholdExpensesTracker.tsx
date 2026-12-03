@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { parseFlexibleNumber } from '../domain/money';
-import { shiftYearMonth } from '../domain/finance-selectors';
+import { readCreditCardStore, shiftYearMonth } from '../domain/finance-selectors';
 import {
   buildHouseholdDisplayRows,
   renameHouseholdGroup,
@@ -45,6 +45,8 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { OtaKit } from '@otakit/capacitor-updater';
 import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
+import { CREDIT_CARDS_KEY } from './workspace/constants';
+import type { CreditCardAccount } from './workspace/types';
 import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
@@ -300,6 +302,32 @@ export function HouseholdExpensesTracker({
   const [tableStartMonth, setTableStartMonth] = useState<string>(() => shiftYearMonth(currentYearMonth(), -1));
   const [tableEndMonth, setTableEndMonth] = useState<string>(() => currentYearMonth());
   const [store, setStore] = useState<HouseholdStore>(() => readStore());
+  const [creditCards, setCreditCards] = useState<CreditCardAccount[]>(() => readCreditCardStore().cards as CreditCardAccount[]);
+  useEffect(() => {
+    const refreshCreditCards = () => setCreditCards(readCreditCardStore().cards as CreditCardAccount[]);
+    window.addEventListener('aamaly-workspace-updated', refreshCreditCards);
+    window.addEventListener('aamaly-cloud-data-updated', refreshCreditCards);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', refreshCreditCards);
+      window.removeEventListener('aamaly-cloud-data-updated', refreshCreditCards);
+    };
+  }, []);
+  const paymentSourceOptions = useMemo<BankAccountOption[]>(
+    () => [
+      ...bankAccounts,
+      ...creditCards
+        .filter(card => card.active !== false)
+        .map(card => ({
+          id: `credit-card:${card.id}`,
+          title: /وربة|warba/i.test(card.bank) ? 'فيزا وربة' : /بيت التمويل|kfh/i.test(card.bank) ? 'فيزا بيت التمويل' : `فيزا ${card.bank}`,
+          currency: 'KWD',
+          kind: 'card',
+          country: 'KW' as const,
+          bankName: card.bank,
+        })),
+    ],
+    [bankAccounts, creditCards]
+  );
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [expandedReceiptGroups, setExpandedReceiptGroups] = useState<Set<string>>(() => new Set());
   const [addingCategoryInCard, setAddingCategoryInCard] = useState(false);
@@ -955,7 +983,10 @@ export function HouseholdExpensesTracker({
       return;
     }
     const selectedAccount = paymentTarget.accountId
-      ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+      ? paymentSourceOptions.find((acc) => acc.id === paymentTarget.accountId)
+      : undefined;
+    const selectedCard = selectedAccount?.kind === 'card'
+      ? creditCards.find(card => `credit-card:${card.id}` === selectedAccount.id)
       : undefined;
 
     let debitInAccCurrency = parsedAmount;
@@ -974,6 +1005,17 @@ export function HouseholdExpensesTracker({
       }
     }
 
+    if (selectedCard) {
+      const cardStore = readCreditCardStore();
+      const outstanding = cardStore.moves
+        .filter(move => move.cardId === selectedCard.id)
+        .reduce((sum, move) => sum + (move.kind === 'payment' ? -move.amount : move.amount), 0);
+      if (parsedAmount > selectedCard.limit - outstanding + 0.0001) {
+        setNotice(t('المبلغ يتجاوز المتاح من الحد الائتماني للبطاقة.', 'Amount exceeds the available credit limit on this card.'));
+        return;
+      }
+    }
+
     const roundedItemAmount = Math.round(parsedAmount * 1000) / 1000;
     const duplicatePayment = !paymentTarget.paymentSessionId
       ? (paymentTarget.item.payments ?? []).find(payment =>
@@ -984,7 +1026,27 @@ export function HouseholdExpensesTracker({
       : undefined;
     const paymentId = paymentTarget.paymentSessionId || duplicatePayment?.id || `hh-payment-${paymentTarget.item.id}-${Date.now()}`;
     let postedEntry: TableLedgerEntry | null = null;
-    if (selectedAccount && onPostBankExpense) {
+    if (selectedCard) {
+      const cardStore = readCreditCardStore();
+      const cardMoveId = `hh-card-purchase-${paymentId}`;
+      const cardMove = {
+        id: cardMoveId,
+        cardId: selectedCard.id,
+        kind: 'purchase' as const,
+        amount: roundedItemAmount,
+        date: paymentTarget.paidDate,
+        note: `${paymentTarget.item.name}${paymentTarget.item.merchant ? ` · ${paymentTarget.item.merchant}` : ''}`,
+        updatedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({
+        ...cardStore,
+        moves: [...cardStore.moves.filter(move => move.id !== cardMoveId), cardMove],
+      }));
+      window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    }
+
+    if (selectedAccount && selectedAccount.kind !== 'card' && onPostBankExpense) {
       const catDef = allCategories.find((cat) => cat.id === paymentTarget.item.category);
       postedEntry = buildHouseholdExpenseLedgerEntry({
         itemId: paymentTarget.item.id,
@@ -2606,7 +2668,7 @@ export function HouseholdExpensesTracker({
       {paymentTarget && (() => {
         const itemCur = (paymentTarget.item.currency || 'KWD').toUpperCase();
         const selectedAcc = paymentTarget.accountId
-          ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
+          ? paymentSourceOptions.find((acc) => acc.id === paymentTarget.accountId)
           : undefined;
         const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== itemCur);
         return (
@@ -2634,7 +2696,7 @@ export function HouseholdExpensesTracker({
                   value={paymentTarget.accountId}
                   onChange={(e) => {
                     const nextId = e.target.value;
-                    const nextAcc = bankAccounts.find((acc) => acc.id === nextId);
+                    const nextAcc = paymentSourceOptions.find((acc) => acc.id === nextId);
                     const amt = parseFlexibleNumber(paymentTarget.amount);
                     const nextCur = (nextAcc?.currency || itemCur).toUpperCase();
                     const autoConv =
@@ -2652,9 +2714,9 @@ export function HouseholdExpensesTracker({
                     });
                   }}
                 >
-                  {bankAccounts.map((acc) => (
+                  {paymentSourceOptions.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.title} · {acc.currency} ({acc.kind === 'cash' ? t('كاش', 'Cash') : t('بنك', 'Bank')})
+                      {acc.title} · {acc.currency} ({acc.kind === 'cash' ? t('كاش', 'Cash') : acc.kind === 'card' ? t('بطاقة ائتمانية', 'Credit card') : t('بنك', 'Bank')})
                     </option>
                   ))}
                   <option value="">
