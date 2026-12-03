@@ -301,7 +301,13 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                   </small>
                   {item.accounts.map(account => (
                     <small className="aw-report-account-line" key={account.id}>
-                      {account.title} · {text(c('افتتاحي: ', 'Opening: '))}{currencyFormat(String(account.opening), item.currency, language)} · {text(c('متوقع: ', 'Expected: '))}{currencyFormat(String(account.expected), item.currency, language)} · {text(c('حالي: ', 'Current: '))}{currencyFormat(String(account.ending), item.currency, language)} · {text(c('الفرق: ', 'Difference: '))}{currencyFormat(String(account.difference), item.currency, language)}
+                      <strong>{account.title}</strong>
+                      {account.statementDate ? (
+                        <> · {text(c('آخر كشف: ', 'Latest statement: '))}{account.statementDate} · {text(c('رصيد الكشف: ', 'Statement balance: '))}{currencyFormat(String(account.statementBalance), item.currency, language)} · {text(c('رصيد الدفتر بتاريخ الكشف: ', 'Book balance on statement date: '))}{currencyFormat(String(account.statementExpected), item.currency, language)} · {text(c('فرق الكشف: ', 'Statement difference: '))}{currencyFormat(String(account.statementDifference), item.currency, language)}</>
+                      ) : (
+                        <> · {text(c('لا يوجد كشف حساب مستورد للمقارنة', 'No imported statement available for reconciliation'))}</>
+                      )}
+                      {' · '}{text(c('الرصيد الدفتري الحالي: ', 'Current book balance: '))}{currencyFormat(String(account.ending), item.currency, language)}
                     </small>
                   ))}
                 </span>
@@ -321,7 +327,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.', 'Add a bank or cash account to view reconciliation.'))}</p>
         )}
         <p className="aw-footnote">
-          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. راجع الفرق لكل حساب؛ فقد يخفي إجمالي العملة فروقاً متعاكسة. التحويل بين حسابين لا يُعد دخلاً أو مصروفاً شخصياً.', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. Review each account: currency totals can hide offsetting account-level differences. Transfers are never personal income or expenses.'))}
+          {text(c('تتم مقارنة رصيد الدفتر في تاريخ آخر كشف مستورد برصيد الكشف الفعلي لكل حساب. فرق الكشف = رصيد الدفتر في تاريخ الكشف − رصيد الكشف. إذا لم يوجد كشف مستورد فلن يظهر فرق مصطنع. إجمالي العملة لا يغني عن مراجعة كل حساب.', 'Each account compares its book balance on the latest imported statement date with the statement's actual balance. Difference = book balance on statement date − statement balance. No difference is fabricated when no statement is available. Currency totals do not replace account-level review.'))}
         </p>
       </div>
       <div className="aw-panel aw-report-card">
