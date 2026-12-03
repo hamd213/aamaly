@@ -24,6 +24,7 @@ import {
   getItemRecurrence,
   normalizeStartMonth,
   resolveEgyptItemForMonth,
+  egyptCycleMonthForDate,
   type EgyptTransferCategoryDef,
   type EgyptTransferItem,
   type EgyptTransferOccurrence,
@@ -81,6 +82,10 @@ const QUICK_SUGGESTIONS = [
   { ar: 'صيانة ومصاريف شقة', category: 'maintenance' },
 ];
 
+const pickEgyptExpenseAccount = (accounts: BankAccountOption[]) =>
+  accounts.find((account) => /\bqnb\b/i.test(`${account.title || ''} ${account.bankName || ''}`)) ||
+  pickDefaultBankAccount(accounts, { preferredCurrency: 'EGP', preferredCountry: 'EG' });
+
 const currentYearMonth = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -98,7 +103,22 @@ const readStore = (): EgyptTransferStore => {
     const parsed = JSON.parse(raw) as Partial<EgyptTransferStore>;
     return {
       months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      items: Array.isArray(parsed.items)
+        ? parsed.items.map((item) => {
+            // Legacy one-time Egypt expenses were stored by calendar month. Reassign their
+            // display cycle from the expense date while retaining the old occurrence key
+            // as a compatibility copy so linked QNB ledger movements can still be reversed.
+            if (item.budgetMonth || getItemRecurrence(item) !== 'once') return item;
+            const cycleMonth = egyptCycleMonthForDate(typeof item.date === 'string' ? item.date : '');
+            if (!cycleMonth) return item;
+            const legacyMonth = item.startMonth || item.month;
+            const occurrences = { ...(item.occurrences ?? {}) };
+            if (legacyMonth && occurrences[legacyMonth] && !occurrences[cycleMonth]) {
+              occurrences[cycleMonth] = occurrences[legacyMonth];
+            }
+            return { ...item, budgetMonth: cycleMonth, occurrences };
+          })
+        : [],
       linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
         ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined,
@@ -211,6 +231,7 @@ export function EgyptTransferTracker({
   const [draftInputCurrency, setDraftInputCurrency] = useState<'EGP' | 'KWD'>('EGP');
   const [draftRecurrence, setDraftRecurrence] = useState<EgyptTransferRecurrence>('monthly');
   const [draftStartMonth, setDraftStartMonth] = useState(() => currentYearMonth());
+  const [draftBudgetMonth, setDraftBudgetMonth] = useState(() => currentYearMonth());
   const [draftEndMonth, setDraftEndMonth] = useState('');
   const [draftDate, setDraftDate] = useState(todayIso());
   const [draftStatus, setDraftStatus] = useState<'paid' | 'planned'>('planned');
@@ -585,8 +606,9 @@ export function EgyptTransferTracker({
     setDraftInputCurrency('EGP');
     setDraftRecurrence('monthly');
     setDraftStartMonth(month);
+    setDraftBudgetMonth(month);
     setDraftEndMonth('');
-    setDraftDate(todayIso().startsWith(month) ? todayIso() : `${month}-05`);
+    setDraftDate(todayIso());
     setDraftStatus('planned');
     setDraftActualAmount('');
     setDraftNotes('');
@@ -605,6 +627,7 @@ export function EgyptTransferTracker({
     setDraftInputCurrency('EGP');
     setDraftRecurrence(getItemRecurrence(item));
     setDraftStartMonth(normalizeStartMonth(item) || month);
+    setDraftBudgetMonth(item.budgetMonth || normalizeStartMonth(item) || month);
     setDraftEndMonth(item.endMonth || '');
     setDraftDate(item.date || `${month}-05`);
     setDraftStatus(resolved?.isPaid ? 'paid' : 'planned');
@@ -627,9 +650,10 @@ export function EgyptTransferTracker({
     const fx = kpis.fx || liveEgpPerKwd;
     const amountEgp = draftInputCurrency === 'KWD' ? Math.round(rawNum * fx) : Math.round(rawNum);
     const amountKwd = Math.round((amountEgp / fx) * 1000) / 1000;
+    const dateCycleMonth = egyptCycleMonthForDate(draftDate);
     const startMonth =
       draftRecurrence === 'once'
-        ? (draftDate && /^\d{4}-\d{2}/.test(draftDate) ? draftDate.slice(0, 7) : month)
+        ? (/^\d{4}-\d{2}$/.test(draftBudgetMonth) ? draftBudgetMonth : dateCycleMonth || month)
         : (/^\d{4}-\d{2}$/.test(draftStartMonth) ? draftStartMonth : month);
     const endMonth =
       draftRecurrence !== 'once' && /^\d{4}-\d{2}$/.test(draftEndMonth) && draftEndMonth >= startMonth
@@ -687,7 +711,8 @@ export function EgyptTransferTracker({
       category: draftCategory || 'other',
       amountEgp,
       amountKwd,
-      date: draftDate || `${startMonth}-05`,
+      date: draftDate || `${startMonth}-28`,
+      ...(draftRecurrence === 'once' ? { budgetMonth: startMonth } : {}),
       status: draftRecurrence === 'once' ? (needsBankPosting ? 'planned' : draftStatus) : 'planned',
       occurrences: nextOccurrences,
       notes: draftNotes.trim() || undefined,
@@ -740,10 +765,7 @@ export function EgyptTransferTracker({
 
     setModalOpen(false);
     if (needsBankPosting) {
-      const defaultAccount = pickDefaultBankAccount(bankAccounts, {
-        preferredCurrency: 'EGP',
-        preferredCountry: 'EG',
-      });
+      const defaultAccount = pickEgyptExpenseAccount(bankAccounts);
       const defaultDebit =
         defaultAccount && defaultAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
           ? (actualEgpForMonth * egpToKwd).toFixed(3)
@@ -831,10 +853,7 @@ export function EgyptTransferTracker({
 
   const openEgyptPaymentModal = (targetItem: EgyptTransferItem, targetMonth: string, overridePaidZero = false) => {
     const resolved = overridePaidZero ? null : resolveEgyptItemForMonth(targetItem, targetMonth);
-    const defaultAccount = pickDefaultBankAccount(bankAccounts, {
-      preferredCurrency: 'EGP',
-      preferredCountry: 'EG',
-    });
+    const defaultAccount = pickEgyptExpenseAccount(bankAccounts);
     const plannedEgp = Math.max(0, Math.round(targetItem.amountEgp - (resolved?.actualEgp || 0)));
     const convertedDefault =
       defaultAccount && defaultAccount.currency.toUpperCase() === 'KWD' && egpToKwd && egpToKwd > 0
@@ -1146,7 +1165,8 @@ export function EgyptTransferTracker({
         id: `egy-${Date.now()}-${idx}`,
         month,
         startMonth: month,
-        date: `${month}-05`,
+        date: `${month}-28`,
+        budgetMonth: month,
         status: 'planned',
         occurrences: {},
         updatedAt: new Date().toISOString(),
@@ -2414,7 +2434,7 @@ export function EgyptTransferTracker({
             {draftRecurrence !== 'once' ? (
               <div className="aw-form-grid">
                 <label>
-                  {t('شهر البداية', 'Start month')}
+                  {t('شهر بداية الدورة', 'Budget cycle start month')}
                   <input
                     type="month"
                     value={draftStartMonth}
@@ -2431,10 +2451,29 @@ export function EgyptTransferTracker({
                 </label>
               </div>
             ) : (
-              <label>
-                {t('التاريخ', 'Date')}
-                <input type="date" value={draftDate} onChange={(e) => setDraftDate(e.target.value)} />
-              </label>
+              <div className="aw-form-grid">
+                <label>
+                  {t('تاريخ المصروف', 'Expense date')}
+                  <input
+                    type="date"
+                    value={draftDate}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setDraftDate(nextDate);
+                      const nextCycle = egyptCycleMonthForDate(nextDate);
+                      if (nextCycle) setDraftBudgetMonth(nextCycle);
+                    }}
+                  />
+                </label>
+                <label>
+                  {t('يتبع ميزانية شهر', 'Budget cycle month')}
+                  <input
+                    type="month"
+                    value={draftBudgetMonth}
+                    onChange={(e) => setDraftBudgetMonth(e.target.value)}
+                  />
+                </label>
+              </div>
             )}
 
             <div className="aw-form-grid">
@@ -2489,7 +2528,11 @@ export function EgyptTransferTracker({
           ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
           : undefined;
         const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== 'EGP');
-        const sortedAccounts = [...bankAccounts].sort((a, b) => {
+        const qnbAccount = bankAccounts.find((account) =>
+          /\bqnb\b/i.test(`${account.title || ''} ${account.bankName || ''}`),
+        );
+        // Egypt Expenses are paid from QNB whenever that account is configured.
+        const sortedAccounts = qnbAccount ? [qnbAccount] : [...bankAccounts].sort((a, b) => {
           const aEg = isEgyptBankAccount(a) ? 0 : 1;
           const bEg = isEgyptBankAccount(b) ? 0 : 1;
           return aEg - bEg;
@@ -2514,7 +2557,7 @@ export function EgyptTransferTracker({
               </header>
 
               <label>
-                {t('الحساب البنكي / الكاش (بنك في مصر)', 'Bank / cash account (Egypt bank)')}
+                {t('حساب الخصم (QNB)', 'Debit account (QNB)')}
                 <select
                   value={paymentTarget.accountId}
                   onChange={(e) => {
@@ -2538,9 +2581,9 @@ export function EgyptTransferTracker({
                       {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
                     </option>
                   ))}
-                  <option value="">
+                  {!qnbAccount && <option value="">
                     {t('بدون ربط بحساب (تحديث الجدول فقط)', 'No account link (update table only)')}
-                  </option>
+                  </option>}
                 </select>
               </label>
 

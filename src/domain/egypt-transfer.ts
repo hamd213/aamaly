@@ -40,6 +40,8 @@ export interface EgyptTransferItem {
   amountEgp: number; // expected / planned EGP per occurrence
   amountKwd?: number;
   date: string;
+  /** Explicit 28th-to-27th budget cycle month for one-time items. */
+  budgetMonth?: string;
   recurrence?: EgyptTransferRecurrence;
   startMonth?: string; // YYYY-MM
   endMonth?: string; // optional YYYY-MM
@@ -77,7 +79,23 @@ export const DEFAULT_EGYPT_CATEGORIES: EgyptTransferCategoryDef[] = [
   { id: 'other', ar: 'بنود أخرى', en: 'Other' },
 ];
 
-export function normalizeStartMonth(item: Pick<EgyptTransferItem, 'startMonth' | 'month' | 'date'>): string {
+export function egyptCycleMonthForDate(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const [year, month, day] = date.split('-').map(Number);
+  const calendarMonth = `${year}-${String(month).padStart(2, '0')}`;
+  // Match Household Expenses: a cycle runs from the 28th through the 27th;
+  // dates before the 28th belong to the cycle that began in the previous month.
+  return day < 28 ? shiftYearMonth(calendarMonth, -1) : calendarMonth;
+}
+
+export function normalizeStartMonth(
+  item: Pick<EgyptTransferItem, 'startMonth' | 'month' | 'date' | 'budgetMonth' | 'recurrence'>,
+): string {
+  if (item.budgetMonth && /^\d{4}-\d{2}$/.test(item.budgetMonth)) return item.budgetMonth;
+  if (getItemRecurrence(item) === 'once') {
+    const cycleMonth = egyptCycleMonthForDate(item.date || '');
+    if (cycleMonth) return cycleMonth;
+  }
   if (item.startMonth && /^\d{4}-\d{2}$/.test(item.startMonth)) return item.startMonth;
   if (item.month && /^\d{4}-\d{2}$/.test(item.month)) return item.month;
   if (item.date && /^\d{4}-\d{2}/.test(item.date)) return item.date.slice(0, 7);
