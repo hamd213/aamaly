@@ -2672,10 +2672,20 @@ export function HouseholdExpensesTracker({
                   value={paymentTarget.paymentMethod}
                   onChange={(e) => setPaymentTarget({ ...paymentTarget, paymentMethod: e.target.value })}
                 >
-                  <option value="bank">{t('تحويل بنكي', 'Bank transfer')}</option>
-                  <option value="cash">{t('نقدي', 'Cash')}</option>
-                  <option value="card">{t('بطاقة', 'Card')}</option>
-                  {itemCur !== 'EGP' && <option value="visa">Visa</option>}
+                  {itemCur === 'EGP' ? (
+                    <option value="qnb_bank">{t('بنك QNB', 'QNB Bank')}</option>
+                  ) : (
+                    <>
+                      <option value="cash">{t('كاش', 'Cash')}</option>
+                      <option value="warba_bank">{t('بنك وربة', 'Warba Bank')}</option>
+                      <option value="burgan_bank">{t('بنك برقان', 'Burgan Bank')}</option>
+                      <option value="warba_visa">{t('فيزا وربة', 'Warba Visa')}</option>
+                      <option value="kfh_visa">{t('فيزا بيت التمويل', 'KFH Visa')}</option>
+                    </>
+                  )}
+                  {paymentTarget.paymentMethod && !['cash', 'warba_bank', 'burgan_bank', 'warba_visa', 'kfh_visa', 'qnb_bank'].includes(paymentTarget.paymentMethod) && (
+                    <option value={paymentTarget.paymentMethod}>{paymentTarget.paymentMethod === 'bank' ? t('تحويل بنكي (قديم)', 'Legacy bank transfer') : paymentTarget.paymentMethod === 'card' ? t('بطاقة (قديمة)', 'Legacy card') : paymentTarget.paymentMethod === 'visa' ? 'Visa (legacy)' : paymentTarget.paymentMethod}</option>
+                  )}
                 </select>
               </label>
 
