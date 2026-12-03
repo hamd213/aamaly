@@ -167,6 +167,14 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
               itemDate: itemDate || '—',
               itemMonth: itemMonth || '—',
               amount: Number(String(payment?.amount ?? 0).replace(/,/g, '')) || 0,
+              amountCurrency: item.currency || 'KWD',
+              amountKwd: (String(payment?.accountCurrency || '').toUpperCase() === 'KWD' && Number(payment?.accountDebitAmount) > 0)
+                ? Number(payment?.accountDebitAmount)
+                : (String(item.currency || 'KWD').toUpperCase() === 'KWD'
+                  ? (Number(String(payment?.amount ?? 0).replace(/,/g, '')) || 0)
+                  : (String(item.currency || '').toUpperCase() === 'EGP' && egpToKwd
+                    ? (Number(String(payment?.amount ?? 0).replace(/,/g, '')) || 0) * egpToKwd
+                    : 0)),
               paymentDate: paymentDate || 'غير مسجل',
               paymentCycle: paymentDate ? cycleMonth(paymentDate) : (itemMonth || 'غير محدد'),
               dateSource: paymentDate ? 'تاريخ الدفعة' : 'دورة بند الميزانية (تاريخ الدفعة غير مسجل)',
@@ -186,6 +194,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
               itemDate: itemDate || '—',
               itemMonth: itemMonth || '—',
               amount: Number(String(item.amount ?? 0).replace(/,/g, '')) || 0,
+              amountCurrency: item.currency || 'KWD',
+              amountKwd: String(item.currency || 'KWD').toUpperCase() === 'KWD'
+                ? (Number(String(item.amount ?? 0).replace(/,/g, '')) || 0)
+                : (String(item.currency || '').toUpperCase() === 'EGP' && egpToKwd
+                  ? (Number(String(item.amount ?? 0).replace(/,/g, '')) || 0) * egpToKwd
+                  : 0),
               paymentDate: 'غير متاح',
               paymentCycle: itemMonth || 'غير محدد',
               dateSource: 'الدورة المحفوظة للبند (لا يوجد تاريخ دفع)',
@@ -206,7 +220,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     month,
     total: householdPaymentDiagnostics
       .filter(row => row.paymentCycle === month)
-      .reduce((sum, row) => sum + row.amount, 0),
+      .reduce((sum, row) => sum + row.amountKwd, 0),
     count: householdPaymentDiagnostics.filter(row => row.paymentCycle === month).length,
   }));
   const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
@@ -2493,7 +2507,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                 <tr key={row.key}>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.title}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.category}</td>
-                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)', whiteSpace: 'nowrap' }}>{row.amount.toFixed(3)} {row.accountCurrency}</td>
+                  <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)', whiteSpace: 'nowrap' }}>{row.amount.toFixed(3)} {row.amountCurrency}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.itemDate}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.itemMonth}</td>
                   <td style={{ padding: '7px', borderBottom: '1px solid var(--aw-border, #d7d0d4)' }}>{row.paymentDate}</td>
