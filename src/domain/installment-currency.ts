@@ -768,16 +768,10 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Legacy payment records without a date fall back to the item's date/cycle.
-        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
-          ? p.date
-          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-            ? item.date
-            : '';
-        const paymentCycle = paymentDate
-          ? householdCycleMonthForDate(paymentDate)
-          : itemMonth;
-        if (paymentCycle !== month) continue;
+        // Household Expenses groups paid amounts by the expense item's budget cycle.
+        // Keep Salary Planner on that same source-of-truth cycle, even when a payment
+        // happened before the item's cycle starts (e.g. an advance payment).
+        if (itemMonth !== month) continue;
 
         paidInItemCurForCycle += pAmt;
         const pCur = String(p?.accountCurrency || '').trim().toUpperCase();
