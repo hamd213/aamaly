@@ -115,6 +115,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
   } = ctrl;
 
   const currentMonthForRange = today().slice(0, 7);
+  const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
+  const [tableEndMonth, setTableEndMonth] = useState(currentMonthForRange);
   const householdDiagnosticMonths = (() => {
     const firstMonth = tableStartMonth <= tableEndMonth ? tableStartMonth : tableEndMonth;
     const lastMonth = tableStartMonth <= tableEndMonth ? tableEndMonth : tableStartMonth;
@@ -130,7 +132,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const snapshot = readHouseholdStoreSnapshot();
     const normalizeDiagnosticDate = (value: unknown) => {
       if (typeof value !== 'string') return '';
-      const match = value.trim().match(/^(\\d{4})-(\\d{2})-(\\d{2})(?=$|[T\\s])/);
+      const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T\s])/);
       if (!match) return '';
       const year = Number(match[1]);
       const month = Number(match[2]);
@@ -143,7 +145,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         : '';
     };
     const cycleMonth = (value: string) => {
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
       const [year, month, day] = value.split('-').map(Number);
       const start = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
       return start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0');
@@ -160,7 +162,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         }>;
       };
       const itemDate = normalizeDiagnosticDate(item.date);
-      const itemMonth = typeof item.month === 'string' && /^\\d{4}-\\d{2}$/.test(item.month)
+      const itemMonth = typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month : cycleMonth(itemDate);
       const itemTitle = item.title || item.name || item.merchant || item.storeName ||
         item.receipt?.merchant || item.description || item.details || item.category || 'مصروف بدون وصف';
@@ -233,8 +235,6 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       .reduce((sum, row) => sum + row.amountKwd, 0),
     count: householdPaymentDiagnostics.filter(row => row.paymentCycle === month).length,
   }));
-  const [tableStartMonth, setTableStartMonth] = useState(() => shiftYearMonth(currentMonthForRange, -1));
-  const [tableEndMonth, setTableEndMonth] = useState(currentMonthForRange);
   const [partialPromptTarget, setPartialPromptTarget] = useState<{
     month: string;
     candidates: RecordItem[];
