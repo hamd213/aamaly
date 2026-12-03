@@ -2216,13 +2216,14 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
     if (!rows.length) return;
     let remPaid = Math.max(0, groupPaid);
     let remUnpaid = Math.max(0, groupUnpaid);
-    rows.forEach((row, idx) => {
+    rows.forEach(row => {
       const planned = Math.max(0, parseFlexibleNumber(row.amount || 0));
-      const isLast = idx === rows.length - 1;
-      const allocPaid = isLast ? roundAmount(remPaid) : roundAmount(Math.min(remPaid, planned));
+      // A household summary can include spending beyond this Salary Planner row.
+      // Never allocate more paid/unpaid than the row's own planned amount.
+      const allocPaid = roundAmount(Math.min(remPaid, planned));
       remPaid = Math.max(0, roundAmount(remPaid - allocPaid));
       const capLeft = Math.max(0, roundAmount(planned - allocPaid));
-      const allocUnpaid = isLast ? roundAmount(remUnpaid) : roundAmount(Math.min(remUnpaid, capLeft));
+      const allocUnpaid = roundAmount(Math.min(remUnpaid, capLeft));
       remUnpaid = Math.max(0, roundAmount(remUnpaid - allocUnpaid));
       allocationById.set(row.id, {
         syncedPaid: allocPaid,
