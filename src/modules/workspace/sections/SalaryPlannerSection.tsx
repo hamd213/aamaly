@@ -141,7 +141,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     return (snapshot?.items ?? []).flatMap((rawItem, itemIndex) => {
       const item = rawItem as {
         id?: string; month?: string; date?: string; amount?: number | string;
-        currency?: string; category?: string; status?: string;
+        currency?: string; category?: string; status?: string; accountId?: string; ledgerEntryId?: string;
         title?: string; name?: string; merchant?: string; storeName?: string;
         description?: string; details?: string; receipt?: { merchant?: string };
         payments?: Array<{
