@@ -694,6 +694,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
   const accounts = rows.filter(row => row.kind === 'bank' || row.kind === 'cash');
   const result: Record<string, number> = {};
 
+  const normalizeCurrency = (value: unknown) => String(value || 'KWD').toUpperCase();
   for (const account of accounts) {
     const accountName = (account.title ?? '').trim().toLocaleLowerCase();
     const opening = toMilliUnits(getAccountOpeningBalanceValue(account));
@@ -702,7 +703,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
     for (const row of rows) {
       if (row.balanceEffect === 'statement_only') continue;
       if (row.kind === 'income' || row.kind === 'expense' || row.kind === 'person_ledger' || row.kind === 'company_funds' || row.kind === 'custody' || row.kind === 'unclassified') {
-        if (row.status === 'pending' || row.currency !== account.currency) continue;
+        if (row.status === 'pending' || normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
         const matches = row.accountId
           ? row.accountId === account.id
           : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
@@ -723,8 +724,8 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
           ? row.toAccountId === account.id
           : (row.toAccount ?? '').trim().toLocaleLowerCase() === accountName;
         if (isSource === isDest) continue;
-        if (isSource && row.currency !== account.currency) continue;
-        if (isDest && (row.toCurrency || row.currency) !== account.currency) continue;
+        if (isSource && normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
+        if (isDest && normalizeCurrency(row.toCurrency || row.currency) !== normalizeCurrency(account.currency)) continue;
         const amount = toMilliUnits(isSource ? row.amount || 0 : row.convertedAmount || row.amount || 0);
         delta += isSource ? -amount : amount;
       }
@@ -768,8 +769,9 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
   const balanceMovementKinds = new Set(['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified']);
   const posted = (row: FinanceRecord) => row.status !== 'pending' && row.balanceEffect !== 'statement_only';
   const normalize = (value: unknown) => String(value ?? '').trim().toLocaleLowerCase();
+  const normalizeCurrency = (value: unknown) => String(value || 'KWD').toUpperCase();
   const matchesNamedAccount = (account: FinanceRecord, id: string | undefined, name: string | undefined, currency: string | undefined) => {
-    if (account.currency !== currency) return false;
+    if (normalizeCurrency(account.currency) !== normalizeCurrency(currency)) return false;
     return id ? account.id === id : Boolean(normalize(name) && normalize(name) === normalize(account.title));
   };
   const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = {};
@@ -801,9 +803,9 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
   }
 
   for (const row of transfers) {
-    const sourceCurrency = row.currency || 'KWD';
-    const destinationCurrency = row.toCurrency || row.currency || 'KWD';
-    const isCrossCurrency = Boolean(row.toCurrency && row.toCurrency !== row.currency);
+    const sourceCurrency = normalizeCurrency(row.currency);
+    const destinationCurrency = normalizeCurrency(row.toCurrency || row.currency);
+    const isCrossCurrency = Boolean(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency));
     if (isCrossCurrency && !row.convertedAmount) {
       incompleteTransferCount += 1;
       continue;
@@ -820,14 +822,14 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     }
   }
 
-  const currencies = [...new Set(accounts.map(account => account.currency || 'KWD'))];
+  const currencies = [...new Set(accounts.map(account => normalizeCurrency(account.currency)))];
   const accountReconciliation = currencies.map(currency => {
-    const currencyAccounts = accounts.filter(account => (account.currency || 'KWD') === currency);
+    const currencyAccounts = accounts.filter(account => normalizeCurrency(account.currency) === currency);
     const openingValues = currencyAccounts.map(account => getAccountOpeningBalanceValue(account));
     const opening = sumMoneyValues(openingValues);
     const ending = sumMoneyValues(currencyAccounts.map(account => balances[account.id] ?? 0));
     const linked = movements.filter(row =>
-      row.currency === currency &&
+      normalizeCurrency(row.currency) === currency &&
       currencyAccounts.some(account => matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency))
     );
     const incomeRows = linked.filter(row =>
@@ -838,13 +840,13 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
       (row.kind !== 'income' && row.kind !== 'expense' && row.movementDirection !== 'in')
     );
     const outgoingTransferRows = transfers.filter(row =>
-      row.currency === currency &&
-      !(row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount) &&
+      normalizeCurrency(row.currency) === currency &&
+      !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
       currencyAccounts.some(account => matchesNamedAccount(account, row.fromAccountId, row.fromAccount, row.currency))
     );
     const incomingTransferRows = transfers.filter(row =>
-      (row.toCurrency || row.currency) === currency &&
-      !(row.toCurrency && row.toCurrency !== row.currency && !row.convertedAmount) &&
+      normalizeCurrency(row.toCurrency || row.currency) === currency &&
+      !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
       currencyAccounts.some(account => matchesNamedAccount(account, row.toAccountId, row.toAccount, row.toCurrency || row.currency))
     );
     const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
