@@ -183,6 +183,7 @@ export type RecordItem = {
   balanceEffect?: 'live' | 'statement_only';
   updatedAt?: string;
   isSyntheticHouseholdRow?: boolean;
+  isHouseholdManaged?: boolean;
   householdSyncedPaidKwd?: number;
   householdSyncedUnpaidKwd?: number;
   householdDirectPaidKwd?: number;

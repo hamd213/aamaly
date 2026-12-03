@@ -2126,17 +2126,12 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
   targetMonth: string;
   currencyFilter?: string;
 }): T[] {
-  if (!summary || (currencyFilter && currencyFilter !== 'KWD')) {
-    return [...monthItems];
-  }
-  const hasAnyHouseholdActivity =
-    summary.totalPaidKwd > EPSILON || summary.totalUnpaidKwd > EPSILON;
-  if (!hasAnyHouseholdActivity) {
+  if (currencyFilter && currencyFilter !== 'KWD') {
     return [...monthItems];
   }
 
   const customLinkSet =
-    Array.isArray(summary.linkedSalaryIds) && summary.linkedSalaryIds.length > 0
+    Array.isArray(summary?.linkedSalaryIds) && summary.linkedSalaryIds.length > 0
       ? new Set(summary.linkedSalaryIds)
       : null;
 
@@ -2150,15 +2145,25 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
           (customLinkSet.has(row.id) || Boolean(row.sourceSalaryId && customLinkSet.has(row.sourceSalaryId))),
       )
     : [];
+  const fallbackMatched = monthItems.filter(
+    row =>
+      isCommitmentCandidate(row) &&
+      isHouseholdBudgetCandidate(row.title, row.plannerCategory || row.category),
+  );
+  const matchedRows = customMatched.length > 0 ? customMatched : fallbackMatched;
+  const managedIds = new Set(matchedRows.map(row => row.id));
+  const managedMonthItems = monthItems.map(row =>
+    managedIds.has(row.id) ? ({ ...row, isHouseholdManaged: true } as T) : row,
+  );
 
-  const matchedRows =
-    customMatched.length > 0
-      ? customMatched
-      : monthItems.filter(
-          row =>
-            isCommitmentCandidate(row) &&
-            isHouseholdBudgetCandidate(row.title, row.plannerCategory || row.category),
-        );
+  if (!summary) {
+    return managedMonthItems;
+  }
+  const hasAnyHouseholdActivity =
+    summary.totalPaidKwd > EPSILON || summary.totalUnpaidKwd > EPSILON;
+  if (!hasAnyHouseholdActivity) {
+    return managedMonthItems;
+  }
 
   if (matchedRows.length === 0) {
     const plannedTotal = roundAmount(summary.totalPaidKwd + summary.totalUnpaidKwd);
@@ -2187,7 +2192,7 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
       householdDirectPaidKwd: 0,
       householdDirectSettled: unpaidTotal <= EPSILON && paidTotal > EPSILON,
     } as unknown as T;
-    return [...monthItems, syntheticRow];
+    return [...managedMonthItems, syntheticRow];
   }
 
   const carRows = matchedRows.filter(
@@ -2241,7 +2246,7 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
     allocateGroup(matchedRows, summary.totalPaidKwd, summary.totalUnpaidKwd, summary.hasBankPosted, summary.primaryAccountId);
   }
 
-  return monthItems.map((row) => {
+  return managedMonthItems.map((row) => {
     const alloc = allocationById.get(row.id);
     if (!alloc || (alloc.syncedPaid <= EPSILON && alloc.syncedUnpaid <= EPSILON)) {
       return row;

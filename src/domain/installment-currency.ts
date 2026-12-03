@@ -743,63 +743,90 @@ export function summarizeHouseholdMonthForSalary({
   const items = Array.isArray(store?.items) ? store!.items : [];
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
-    const resolvedMonth =
+
+    // The planned/unpaid balance belongs to the household budget cycle.
+    // Actual payments are assigned independently by their own payment dates.
+    const itemMonth =
       typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month
         : typeof item.date === 'string'
           ? householdCycleMonthForDate(item.date.slice(0, 10))
           : '';
-    if (resolvedMonth !== month) continue;
-
     const itemCur = String(item.currency || 'KWD').trim().toUpperCase();
     const plannedRaw = Math.max(0, parseNumericAmount(item.amount));
     const payments = Array.isArray(item.payments) ? item.payments : [];
 
-    let paidInItemCur = 0;
-    let paidInKwd = 0;
-    let itemHasBank = false;
-    let itemAccId: string | undefined;
+    let paidInItemCurForCycle = 0;
+    let paidInKwdForCycle = 0;
+    let paidInItemCurAllCycles = 0;
+    let itemHasBankInCycle = false;
+    let itemAccIdForCycle: string | undefined;
 
     if (payments.length > 0) {
       for (const p of payments) {
         const pAmt = Math.max(0, parseNumericAmount(p?.amount));
-        paidInItemCur += pAmt;
+        if (pAmt <= 0) continue;
+        paidInItemCurAllCycles += pAmt;
+
+        // Legacy payment records without a date fall back to the item's date/cycle.
+        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
+          ? p.date
+          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+            ? item.date
+            : '';
+        const paymentCycle = paymentDate
+          ? householdCycleMonthForDate(paymentDate)
+          : itemMonth;
+        if (paymentCycle !== month) continue;
+
+        paidInItemCurForCycle += pAmt;
         const pCur = String(p?.accountCurrency || '').trim().toUpperCase();
         const pDebit = Math.max(0, parseNumericAmount(p?.accountDebitAmount));
         if (pCur === 'KWD' && pDebit > 0) {
-          paidInKwd += pDebit;
+          paidInKwdForCycle += pDebit;
         } else {
-          paidInKwd += toKwd(pAmt, itemCur);
+          paidInKwdForCycle += toKwd(pAmt, itemCur);
         }
         if (p?.accountId || p?.ledgerEntryId) {
-          itemHasBank = true;
-          if (!itemAccId && p.accountId) itemAccId = p.accountId;
+          itemHasBankInCycle = true;
+          if (!itemAccIdForCycle && p.accountId) itemAccIdForCycle = p.accountId;
         }
       }
     } else if (item.status === 'paid') {
-      paidInItemCur = plannedRaw;
-      paidInKwd = toKwd(plannedRaw, itemCur);
-      if (item.accountId || item.ledgerEntryId) {
-        itemHasBank = true;
-        if (item.accountId) itemAccId = item.accountId;
+      paidInItemCurAllCycles = plannedRaw;
+      const paymentDate = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+        ? item.date
+        : '';
+      const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
+      if (paymentCycle === month) {
+        paidInItemCurForCycle = plannedRaw;
+        paidInKwdForCycle = toKwd(plannedRaw, itemCur);
+        if (item.accountId || item.ledgerEntryId) {
+          itemHasBankInCycle = true;
+          if (item.accountId) itemAccIdForCycle = item.accountId;
+        }
       }
     }
 
+    // Keep cash and bank payments together in paid totals, but only mark a bank
+    // posting when a bank-linked payment exists in this salary cycle.
     const isSettled = item.status === 'paid' || Boolean(item.settledInFull);
-    const unpaidRaw = isSettled ? 0 : Math.max(0, plannedRaw - paidInItemCur);
+    const unpaidRaw = itemMonth === month && !isSettled
+      ? Math.max(0, plannedRaw - paidInItemCurAllCycles)
+      : 0;
     const unpaidInKwd = toKwd(unpaidRaw, itemCur);
 
     const isCar = String(item.category || '').trim().toLowerCase() === 'car';
     if (isCar) {
-      carPaidKwd += paidInKwd;
+      carPaidKwd += paidInKwdForCycle;
       carUnpaidKwd += unpaidInKwd;
-      if (itemHasBank) carHasBankPosted = true;
-      if (!carPrimaryAccountId && itemAccId) carPrimaryAccountId = itemAccId;
+      if (itemHasBankInCycle) carHasBankPosted = true;
+      if (!carPrimaryAccountId && itemAccIdForCycle) carPrimaryAccountId = itemAccIdForCycle;
     } else {
-      homePaidKwd += paidInKwd;
+      homePaidKwd += paidInKwdForCycle;
       homeUnpaidKwd += unpaidInKwd;
-      if (itemHasBank) homeHasBankPosted = true;
-      if (!homePrimaryAccountId && itemAccId) homePrimaryAccountId = itemAccId;
+      if (itemHasBankInCycle) homeHasBankPosted = true;
+      if (!homePrimaryAccountId && itemAccIdForCycle) homePrimaryAccountId = itemAccIdForCycle;
     }
   }
 
@@ -824,5 +851,3 @@ export function summarizeHouseholdMonthForSalary({
     linkedSalaryIds: linkedSalaryIds?.length ? linkedSalaryIds : undefined,
   };
 }
-
-
