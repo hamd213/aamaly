@@ -674,6 +674,7 @@ export interface HouseholdStoreItemSnapshot {
   accountId?: string;
   ledgerEntryId?: string;
   payments?: Array<{
+    id?: string;
     amount?: number | string;
     accountDebitAmount?: number | string;
     accountCurrency?: string;
