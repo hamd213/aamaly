@@ -313,13 +313,9 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                   ))}
                 </span>
                 <strong>
-                  {text(c('المتوقع: ', 'Expected: '))}
-                  {currencyFormat(String(item.expected), item.currency, language)} · {text(c('الحالي: ', 'Current: '))}
+                  {text(c('إجمالي الرصيد الدفتري الحالي: ', 'Total current book balance: '))}
                   {currencyFormat(String(item.ending), item.currency, language)}
-                  <small className="aw-footnote">
-                    {text(c('فرق المطابقة: ', 'Reconciliation difference: '))}
-                    {currencyFormat(String(item.difference), item.currency, language)} · {text(c('عدد الحسابات: ', 'Accounts: '))}{item.accountCount}
-                  </small>
+                  <small className="aw-footnote">{text(c('عدد الحسابات: ', 'Accounts: '))}{item.accountCount}</small>
                 </strong>
               </div>
             ))}
