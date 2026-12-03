@@ -41,8 +41,8 @@ jobs:
             fi
 
       - run:
-          name: Upload bundle to OtaKit (no release)
-          command: npx -y @otakit/cli@latest upload
+          name: Upload and automatically release bundle to OtaKit
+          command: npx -y @otakit/cli@latest upload --release
 
 workflows:
   aamaly-build:
