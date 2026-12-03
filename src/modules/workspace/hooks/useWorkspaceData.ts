@@ -348,10 +348,20 @@ export function useWorkspaceData({
         details: entry.details || '',
         related: entry.related || entry.title,
       };
-      setAll(prev => ({
-        ...prev,
-        money: [...(prev.money ?? []).filter(row => row.id !== entry.id), asRecord],
-      }));
+      setAll(prev => {
+        const householdBaseId = entry.sourceHouseholdItemId
+          ? `household-expense-${entry.sourceHouseholdItemId}`
+          : '';
+        return {
+          ...prev,
+          money: [
+            ...(prev.money ?? []).filter(row =>
+              row.id !== entry.id && (!householdBaseId || row.id !== householdBaseId),
+            ),
+            asRecord,
+          ],
+        };
+      });
     },
     [setAll]
   );
