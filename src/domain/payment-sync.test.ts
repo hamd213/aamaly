@@ -1948,4 +1948,139 @@ describe('payment-sync Single Source of Truth', () => {
     expect(synced[0].status).toBe('expected');
   });
 
+
+
+  it('reversing a recurring commitment removes its payment occurrence and linked bank debit while preserving the obligation and other months', () => {
+    const ws = makeBaseWorkspace();
+    const novemberLedgerId = 'salary-expense-home-commitment-2026-11-home-payment-92';
+    const decemberLedgerId = 'salary-expense-home-commitment-2026-12-home-payment-dec';
+    const commitment: FinanceRecord = {
+      id: 'home-commitment',
+      title: 'مصاريف المنزل الكويت',
+      amount: '150.000',
+      currency: 'KWD',
+      date: '2026-11-28',
+      status: 'active',
+      plannerType: 'commitment',
+      recurrence: 'monthly',
+      occurrences: {
+        '2026-11': {
+          status: 'partial',
+          actualAmount: '92.910',
+          paidDate: '2026-11-29',
+          accountId: 'acc-kw',
+          ledgerEntryId: novemberLedgerId,
+          payments: [{
+            id: 'home-payment-92',
+            amount: '92.910',
+            date: '2026-11-29',
+            accountId: 'acc-kw',
+            ledgerEntryId: novemberLedgerId,
+          }],
+        },
+        '2026-12': {
+          status: 'paid',
+          actualAmount: '150.000',
+          paidDate: '2026-12-29',
+          accountId: 'acc-kw',
+          ledgerEntryId: decemberLedgerId,
+          payments: [{
+            id: 'home-payment-dec',
+            amount: '150.000',
+            date: '2026-12-29',
+            accountId: 'acc-kw',
+            ledgerEntryId: decemberLedgerId,
+          }],
+        },
+      },
+    };
+    ws.commitments = [commitment];
+    ws.money.push(
+      {
+        id: novemberLedgerId,
+        sourceSalaryId: commitment.id,
+        sourceSalaryMonth: '2026-11',
+        title: commitment.title,
+        amount: '92.910',
+        currency: 'KWD',
+        date: '2026-11-29',
+        status: 'completed',
+        kind: 'expense',
+        accountId: 'acc-kw',
+      },
+      {
+        id: decemberLedgerId,
+        sourceSalaryId: commitment.id,
+        sourceSalaryMonth: '2026-12',
+        title: commitment.title,
+        amount: '150.000',
+        currency: 'KWD',
+        date: '2026-12-29',
+        status: 'completed',
+        kind: 'expense',
+        accountId: 'acc-kw',
+      },
+    );
+
+    const reversed = reverseSalaryPlannerPayment(ws, {
+      sourceRecord: commitment,
+      month: '2026-11',
+    });
+    const savedCommitment = reversed.nextWorkspace.commitments[0];
+
+    expect(savedCommitment.amount).toBe('150.000');
+    expect(savedCommitment.occurrences?.['2026-11']).toBeUndefined();
+    expect(savedCommitment.occurrences?.['2026-12']?.actualAmount).toBe('150.000');
+    expect(reversed.nextWorkspace.money.some((row) => row.id === novemberLedgerId)).toBe(false);
+    expect(reversed.nextWorkspace.money.some((row) => row.id === decemberLedgerId)).toBe(true);
+    expect(reversed.removedMoneyIds).toContain(novemberLedgerId);
+  });
+
+  it('reverses a legacy commitment payment by its deterministic ledger ID when source metadata is missing', () => {
+    const ws = makeBaseWorkspace();
+    const paymentId = 'legacy-home-payment';
+    const ledgerId = `salary-expense-legacy-home-commitment-2026-11-${paymentId}`;
+    const commitment: FinanceRecord = {
+      id: 'legacy-home-commitment',
+      title: 'مصاريف المنزل الكويت',
+      amount: '150.000',
+      currency: 'KWD',
+      date: '2026-11-28',
+      status: 'active',
+      plannerType: 'commitment',
+      recurrence: 'monthly',
+      occurrences: {
+        '2026-11': {
+          status: 'partial',
+          actualAmount: '92.910',
+          payments: [{
+            id: paymentId,
+            amount: '92.910',
+            date: '2026-11-29',
+          }],
+        },
+      },
+    };
+    ws.commitments = [commitment];
+    ws.money.push({
+      id: ledgerId,
+      title: commitment.title,
+      amount: '92.910',
+      currency: 'KWD',
+      date: '2026-11-29',
+      status: 'completed',
+      kind: 'expense',
+      accountId: 'acc-kw',
+    });
+
+    const reversed = reverseSalaryPlannerPayment(ws, {
+      sourceRecord: commitment,
+      month: '2026-11',
+    });
+
+    expect(reversed.nextWorkspace.commitments[0].amount).toBe('150.000');
+    expect(reversed.nextWorkspace.commitments[0].occurrences?.['2026-11']).toBeUndefined();
+    expect(reversed.nextWorkspace.money.some((row) => row.id === ledgerId)).toBe(false);
+    expect(reversed.removedMoneyIds).toContain(ledgerId);
+  });
 });
