@@ -12,9 +12,6 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
     rtl,
     text,
     language,
-    count,
-    paid,
-    records,
     all,
     accountingLedgers,
     accountReconciliation,
@@ -224,6 +221,8 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                     {item.currency} · {text(c('وارد: ', 'Inflows: '))}
                     {currencyFormat(String(item.inflows), item.currency, language)} · {text(c('صادر: ', 'Outflows: '))}
                     {currencyFormat(String(item.outflows), item.currency, language)}
+                    {item.receivableBalance > 0 ? <> · {text(c('مستحقات لنا: ', 'Receivable: '))}{currencyFormat(String(item.receivableBalance), item.currency, language)}</> : null}
+                    {item.advanceBalance > 0 ? <> · {text(c('سلفة قائمة: ', 'Outstanding advance: '))}{currencyFormat(String(item.advanceBalance), item.currency, language)}</> : null}
                   </small>
                 </span>
                 <strong>
@@ -257,6 +256,8 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                     {item.currency} · {text(c('وارد: ', 'Received: '))}
                     {currencyFormat(String(item.received), item.currency, language)} · {text(c('صادر: ', 'Paid: '))}
                     {currencyFormat(String(item.paid), item.currency, language)}
+                    {item.receivableBalance > 0 ? <> · {text(c('مستحق لنا: ', 'Receivable: '))}{currencyFormat(String(item.receivableBalance), item.currency, language)}</> : null}
+                    {item.payableBalance > 0 ? <> · {text(c('مستحق عليه: ', 'Payable: '))}{currencyFormat(String(item.payableBalance), item.currency, language)}</> : null}
                   </small>
                 </span>
                 <strong>
@@ -326,7 +327,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                   {currencyFormat(String(item.ending), item.currency, language)}
                   <small className="aw-footnote">
                     {text(c('فرق المطابقة: ', 'Reconciliation difference: '))}
-                    {currencyFormat(String(item.difference), item.currency, language)}
+                    {currencyFormat(String(item.difference), item.currency, language)} · {text(c('عدد الحسابات: ', 'Accounts: '))}{item.accountCount}
                   </small>
                 </strong>
               </div>
@@ -336,7 +337,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.', 'Add a bank or cash account to view reconciliation.'))}</p>
         )}
         <p className="aw-footnote">
-          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. عدد الحسابات بهذه العملة: ', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. Accounts in this currency: '))}{{item.accountCount}}
+          {text(c('المطابقة تشمل الرصيد الافتتاحي والدخل والمصروف وحركة التحويلات الواردة والصادرة. فرق المطابقة = الرصيد الحالي − الرصيد المتوقع. التحويل بين حسابين ظاهر كخروج من حساب ودخول للآخر، ولا يُعد دخلاً أو مصروفاً شخصياً.', 'Reconciliation includes opening balances, income, expenses, and incoming/outgoing transfers. Difference = current balance − expected balance. A transfer between two accounts appears as an outflow from one and inflow to the other, never as personal income or expense.'))}
         </p>
       </div>
       <div className="aw-panel aw-report-card">
