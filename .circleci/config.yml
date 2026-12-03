@@ -42,7 +42,11 @@ jobs:
 
       - run:
           name: Upload and automatically release bundle to OtaKit
-          command: npx -y @otakit/cli@latest upload --release
+          command: |
+            BASE_VERSION="$(node -p "require('./package.json').version")"
+            OTAKIT_VERSION="${BASE_VERSION}.$(printf '%06d' "${CIRCLE_BUILD_NUM}")"
+            echo "Releasing Aamaly OTA version: ${OTAKIT_VERSION}"
+            OTAKIT_VERSION="${OTAKIT_VERSION}" npx -y @otakit/cli@latest upload --release
 
 workflows:
   aamaly-build:
