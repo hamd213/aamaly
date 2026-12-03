@@ -866,8 +866,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       <strong dir="ltr">{fmt(selAvailable)}</strong>
                     </div>
                     <div>
-                      <span>{text('الرصيد الحالي', 'Current balance')}</span>
-                      <strong dir="ltr">{fmt(selBalance)}</strong>
+                      <span>{text('المتاح', 'Available credit')}</span>
+                      <strong dir="ltr">{fmt(selAvailable)}</strong>
                     </div>
                   </div>
                   <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
