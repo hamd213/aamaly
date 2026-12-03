@@ -666,19 +666,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
           <div className="fc-carousel" role="list" aria-label={text('البطاقات الائتمانية', 'Credit cards')}>
             {cards.map((card, index) => {
               const outstanding = Math.max(0, balanceFor(card.id));
+              const available = Math.max(0, card.limit - outstanding);
               const isActive = card.active !== false;
-              const activePlanRows = readActiveCardPlanRows(card.id);
-              const scheduledPrincipal = Math.min(
-                outstanding,
-                sumMoneyValues(activePlanRows.map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0)))
-              );
-              const currentMonth = today().slice(0, 7);
-              const scheduledDueThisMonth = sumMoneyValues(
-                activePlanRows
-                  .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
-                  .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
-              );
-              const due = Math.max(0, outstanding - scheduledPrincipal) + scheduledDueThisMonth;
               const isSelected = selected === card.id;
               const isMenuOpen = openMenuId === card.id;
               const sparklinePaths = [
@@ -776,8 +765,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   </div>
 
                   <div className="fc-bank-balance">
-                    <strong dir="ltr">{fmt(due)}</strong>
-                    <span>{isActive ? text('السداد المطلوب', 'Repayment due') : text('بطاقة مغلقة', 'Card closed')}</span>
+                    <strong dir="ltr">{fmt(available)}</strong>
+                    <span>{isActive ? text('المتاح', 'Available credit') : text('بطاقة مغلقة', 'Card closed')}</span>
                   </div>
                 </article>
               );
@@ -866,8 +855,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                       <strong dir="ltr">{fmt(selAvailable)}</strong>
                     </div>
                     <div>
-                      <span>{text('المتاح', 'Available credit')}</span>
-                      <strong dir="ltr">{fmt(selAvailable)}</strong>
+                      <span>{text('الرصيد الحالي', 'Current balance')}</span>
+                      <strong dir="ltr">{fmt(selBalance)}</strong>
                     </div>
                   </div>
                   <div className="fc-widget-usage" aria-label={text('نسبة استخدام الحد الائتماني', 'Credit utilization')}>
