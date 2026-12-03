@@ -747,7 +747,7 @@ export function summarizeHouseholdMonthForSalary({
     // The planned/unpaid balance belongs to the household budget cycle.
     // Actual payments are assigned independently by their own payment dates.
     const itemMonth =
-      typeof item.month === 'string' && /^\\d{4}-\\d{2}$/.test(item.month)
+      typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month
         : typeof item.date === 'string'
           ? householdCycleMonthForDate(item.date.slice(0, 10))
@@ -769,9 +769,9 @@ export function summarizeHouseholdMonthForSalary({
         paidInItemCurAllCycles += pAmt;
 
         // Legacy payment records without a date fall back to the item's date/cycle.
-        const paymentDate = typeof p?.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(p.date)
+        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
           ? p.date
-          : typeof item.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.date)
+          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
             ? item.date
             : '';
         const paymentCycle = paymentDate
@@ -794,7 +794,7 @@ export function summarizeHouseholdMonthForSalary({
       }
     } else if (item.status === 'paid') {
       paidInItemCurAllCycles = plannedRaw;
-      const paymentDate = typeof item.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.date)
+      const paymentDate = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
         ? item.date
         : '';
       const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
