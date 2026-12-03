@@ -744,8 +744,8 @@ export function summarizeHouseholdMonthForSalary({
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
 
-    // The planned/unpaid balance belongs to the household budget cycle.
-    // Actual payments are assigned independently by their own payment dates.
+    // Both planned balances and actual payments belong to the household budget cycle
+    // assigned to the expense item, matching the Household Expenses monthly totals.
     const itemMonth =
       typeof item.month === 'string' && /^\d{4}-\d{2}$/.test(item.month)
         ? item.month
