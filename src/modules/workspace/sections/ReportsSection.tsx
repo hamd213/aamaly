@@ -35,6 +35,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       !row.isDemo &&
       row.status !== 'pending' &&
       isPersonalIncomeOrExpense(row) &&
+      (!row.date || row.date <= todayIso) &&
       (!periodStart || Boolean(row.date && row.date >= periodStart && row.date <= todayIso))
     ),
     [all.money, periodStart, todayIso]
@@ -146,7 +147,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
             ))}
           </div>
         ) : <p>{text(c('لا توجد حركات شخصية فعلية في الفترة المحددة.', 'No posted personal movements in the selected period.'))}</p>}
-        <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. التقارير الزمنية تستبعد الحركات غير المؤرخة، وتستبعد الحركات المعلقة والبيانات التجريبية.', 'Currencies are never combined. Monthly breakdowns exclude undated movements. The selected period affects only personal cash-flow, monthly, and category reports; custody, entity ledgers, and account reconciliation remain cumulative.'))}</p>
+        <p className="aw-footnote">{text(c('لا يتم جمع العملات المختلفة معاً. لا تدخل الحركات المستقبلية أو المعلقة أو التجريبية في الملخص؛ والتفاصيل الشهرية تستبعد الحركات غير المؤرخة.', 'Currencies are never combined. Future, pending, and demo movements are excluded; monthly breakdowns also exclude undated movements. The selected period affects only personal cash-flow, monthly, and category reports; custody, entity ledgers, and account reconciliation remain cumulative.'))}</p>
       </div>
       <div className="aw-panel aw-report-card">
         <h2>
