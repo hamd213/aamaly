@@ -23,7 +23,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
   const Icon = cfg.icon;
 
   return (
-    <section className={'aw-workspace aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
+    <section className={'aw-workspace aw-reports-page aw-' + cfg.accent} dir={rtl ? 'rtl' : 'ltr'}>
       <header className="aw-hero">
         <div className="aw-icon">
           <Icon size={25} />
@@ -34,7 +34,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(cfg.description)}</p>
         </div>
       </header>
-      <div className="aw-metrics">
+      <div className="aw-metrics aw-report-metrics">
         <article>
           <span>{text(c('عدد السجلات', 'Records'))}</span>
           <strong>{count}</strong>
@@ -48,10 +48,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <strong>{records.filter(r => r.date >= today() && !['paid', 'done', 'completed'].includes(r.status)).length}</strong>
         </article>
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('ملخص الحركة المالية الشخصية حسب العملة', 'Personal financial activity by currency'))}</h2>
         {Object.keys(moneyReportTotals).length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {Object.entries(moneyReportTotals).map(([currency, values]) => (
               <div key={currency}>
                 <span>
@@ -80,7 +80,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           )}
         </p>
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>
           {text(
             c(
@@ -90,7 +90,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           )}
         </h2>
         {accountingLedgers.custodyLedgers.length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {accountingLedgers.custodyLedgers.map(item => (
               <div key={`rep-cust-${item.counterpartyId}-${item.currency}`}>
                 <span>
@@ -120,10 +120,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           )}
         </p>
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('حسابات الشركات والجهات المستقلة', 'Independent company & entity accounts'))}</h2>
         {accountingLedgers.companyLedgers.length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {accountingLedgers.companyLedgers.map(item => (
               <div key={`rep-comp-${item.counterpartyId}-${item.currency}`}>
                 <span>
@@ -154,9 +154,9 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
         </p>
       </div>
       {accountingLedgers.personLedgers.length > 0 && (
-        <div className="aw-panel">
+        <div className="aw-panel aw-report-card">
           <h2>{text(c('حسابات الأشخاص المرتبطة بكشوف الحساب', 'Person ledgers linked to statements'))}</h2>
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {accountingLedgers.personLedgers.map(item => (
               <div key={`rep-pers-${item.counterpartyId}-${item.currency}`}>
                 <span>
@@ -176,10 +176,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           </div>
         </div>
       )}
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('التدفق النقدي الشهري', 'Monthly cash flow'))}</h2>
         {moneyMonthlyTotals.length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {moneyMonthlyTotals.map(item => (
               <div key={item.month + '-' + item.currency}>
                 <span>
@@ -211,10 +211,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           )}
         </p>
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('مطابقة أرصدة الحسابات', 'Account balance reconciliation'))}</h2>
         {accountReconciliation.length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {accountReconciliation.map(item => (
               <div key={item.currency}>
                 <span>
@@ -249,10 +249,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           )}
         </p>
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('حركات غير مرتبطة بحساب', 'Transactions not linked to an account'))}</h2>
         {Object.keys(unlinkedMoneyTotals).length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {Object.entries(unlinkedMoneyTotals).map(([currency, values]) => (
               <div key={currency}>
                 <span>
@@ -278,10 +278,10 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           </p>
         )}
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('الحركة حسب التصنيف والعملة', 'Activity by category and currency'))}</h2>
         {Object.keys(moneyCategoryTotals).length ? (
-          <div className="aw-report-list">
+          <div className="aw-report-list aw-report-rows">
             {Object.entries(moneyCategoryTotals).map(([key, values]) => {
               const [currency, category] = key.split('|||');
               return (
@@ -303,9 +303,9 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('ستظهر التصنيفات بعد تسجيل حركات مالية.', 'Categories will appear after recording financial transactions.'))}</p>
         )}
       </div>
-      <div className="aw-panel">
+      <div className="aw-panel aw-report-card">
         <h2>{text(c('ملخص السجلات حسب الموديول', 'Records by module'))}</h2>
-        <div className="aw-report-list">
+        <div className="aw-report-list aw-report-rows">
           {(Object.keys(config) as ModuleSection[])
             .filter(k => !['reports', 'settings'].includes(k))
             .map(k => (
