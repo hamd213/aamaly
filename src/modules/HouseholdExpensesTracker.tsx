@@ -319,7 +319,7 @@ export function HouseholdExpensesTracker({
         .filter(card => card.active !== false)
         .map(card => ({
           id: `credit-card:${card.id}`,
-          title: /وربة|warba/i.test(card.bank) ? 'فيزا وربة' : /بيت التمويل|kfh/i.test(card.bank) ? 'فيزا بيت التمويل' : `فيزا ${card.bank}`,
+          title: /وربة|warba/i.test(card.bank) ? 'فيزا وربة' : /بيت التمويل|kfh|kuwait finance/i.test(card.bank) ? 'فيزا بيت التمويل' : `فيزا ${card.bank}`,
           currency: 'KWD',
           kind: 'card',
           country: 'KW' as const,
