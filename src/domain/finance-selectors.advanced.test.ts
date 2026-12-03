@@ -1130,6 +1130,23 @@ describe('selected financial regression coverage', () => {
     expect(large.shortfallMonthly).toBeCloseTo(50, 3);
   });
 
+
+  it('reconciles legacy KWD accounts when the currency field is missing', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'legacy-bank', title: 'حساب قديم', kind: 'bank', openingBalance: '100.000', amount: '100.000', date: '2026-01-01', status: 'active' },
+      { id: 'legacy-income', title: 'راتب', kind: 'income', amount: '50.000', currency: 'KWD', date: '2026-11-01', status: 'completed', accountId: 'legacy-bank', accountingType: 'personal_income' },
+      { id: 'legacy-expense', title: 'مشتريات', kind: 'expense', amount: '10.000', currency: 'KWD', date: '2026-11-02', status: 'completed', accountId: 'legacy-bank', accountingType: 'personal_expense' },
+    ];
+    expect(computeAccountBalances(rows)['legacy-bank']).toBe(140);
+    const reconciliation = computeAccountReconciliation(rows);
+    expect(reconciliation.accountReconciliation).toHaveLength(1);
+    expect(reconciliation.accountReconciliation[0].currency).toBe('KWD');
+    expect(reconciliation.accountReconciliation[0].expected).toBe(140);
+    expect(reconciliation.accountReconciliation[0].ending).toBe(140);
+    expect(reconciliation.accountReconciliation[0].difference).toBe(0);
+    expect(reconciliation.unlinkedMoneyTotals).toEqual({});
+  });
+
 });
 
 
