@@ -314,8 +314,8 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
                   <strong>{item.currency}</strong>
                   <small>
                     {text(c('رصيد افتتاحي: ', 'Opening: '))}
-                    {currencyFormat(String(item.opening), item.currency, language)} · {text(c('دخل مرتبط: ', 'Linked income: '))}
-                    {currencyFormat(String(item.linkedIncome), item.currency, language)} · {text(c('مصروف مرتبط: ', 'Linked expenses: '))}
+                    {currencyFormat(String(item.opening), item.currency, language)} · {text(c('حركات واردة مرتبطة: ', 'Linked inflows: '))}
+                    {currencyFormat(String(item.linkedIncome), item.currency, language)} · {text(c('حركات صادرة مرتبطة: ', 'Linked outflows: '))}
                     {currencyFormat(String(item.linkedExpense), item.currency, language)} · {text(c('تحويلات واردة: ', 'Transfers in: '))}
                     {currencyFormat(String(item.incomingTransfers), item.currency, language)} · {text(c('تحويلات صادرة: ', 'Transfers out: '))}
                     {currencyFormat(String(item.outgoingTransfers), item.currency, language)}
