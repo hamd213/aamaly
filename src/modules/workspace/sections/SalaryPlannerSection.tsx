@@ -1,3 +1,4 @@
+// Preview-only: temporary household payment diagnostic table has been removed after reference verification.
 import { useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
