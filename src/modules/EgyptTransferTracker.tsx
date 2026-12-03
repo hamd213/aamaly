@@ -103,7 +103,22 @@ const readStore = (): EgyptTransferStore => {
     const parsed = JSON.parse(raw) as Partial<EgyptTransferStore>;
     return {
       months: parsed.months && typeof parsed.months === 'object' ? parsed.months : {},
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      items: Array.isArray(parsed.items)
+        ? parsed.items.map((item) => {
+            // Legacy one-time Egypt expenses were stored by calendar month. Reassign their
+            // display cycle from the expense date while retaining the old occurrence key
+            // as a compatibility copy so linked QNB ledger movements can still be reversed.
+            if (item.budgetMonth || getItemRecurrence(item) !== 'once') return item;
+            const cycleMonth = egyptCycleMonthForDate(typeof item.date === 'string' ? item.date : '');
+            if (!cycleMonth) return item;
+            const legacyMonth = item.startMonth || item.month;
+            const occurrences = { ...(item.occurrences ?? {}) };
+            if (legacyMonth && occurrences[legacyMonth] && !occurrences[cycleMonth]) {
+              occurrences[cycleMonth] = occurrences[legacyMonth];
+            }
+            return { ...item, budgetMonth: cycleMonth, occurrences };
+          })
+        : [],
       linkedSalaryIds: Array.isArray(parsed.linkedSalaryIds)
         ? parsed.linkedSalaryIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : undefined,
