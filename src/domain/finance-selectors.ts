@@ -748,6 +748,10 @@ export interface AccountReconciliationAccount {
   expected: number;
   ending: number;
   difference: number;
+  statementDate?: string;
+  statementBalance?: number;
+  statementExpected?: number;
+  statementDifference?: number;
 }
 
 export interface AccountReconciliationItem {
@@ -909,6 +913,50 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
         -accountOutgoingTransfers,
       ]);
       const accountEnding = balances[account.id] ?? 0;
+      const accountName = normalize(account.title);
+      const statementRows = rows.filter(row =>
+        Number.isFinite(Number(row.bankStatementBalance)) &&
+        row.bankStatementBalance !== undefined &&
+        normalizeCurrency(row.currency) === currency &&
+        (row.accountId ? row.accountId === account.id : normalize(row.accountName ?? row.related) === accountName) &&
+        Boolean(row.date)
+      ).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const latestStatement = statementRows[0];
+      let statementExpected: number | undefined;
+      let statementDifference: number | undefined;
+      if (latestStatement?.date) {
+        let statementDelta = 0n;
+        for (const row of rows) {
+          if (!row.date || row.date > latestStatement.date || row.status === 'pending' || row.balanceEffect === 'statement_only') continue;
+          if (balanceMovementKinds.has(String(row.kind || '')) &&
+              normalizeCurrency(row.currency) === currency &&
+              matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency)) {
+            const amount = toMilliUnits(row.amount || 0);
+            const isInflow = row.kind === 'income'
+              ? true
+              : row.kind === 'expense'
+                ? false
+                : row.movementDirection === 'in';
+            statementDelta += isInflow ? amount : -amount;
+          } else if (row.kind === 'transfer') {
+            if (row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) continue;
+            const isSource = row.fromAccountId
+              ? row.fromAccountId === account.id
+              : normalize(row.fromAccount) === accountName;
+            const isDestination = row.toAccountId
+              ? row.toAccountId === account.id
+              : normalize(row.toAccount) === accountName;
+            if (isSource && normalizeCurrency(row.currency) === currency) statementDelta -= toMilliUnits(row.amount || 0);
+            if (isDestination && normalizeCurrency(row.toCurrency || row.currency) === currency) {
+              statementDelta += toMilliUnits(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency)
+                ? row.convertedAmount || 0
+                : row.amount || 0);
+            }
+          }
+        }
+        statementExpected = Number(toMilliUnits(accountOpening) + statementDelta) / 1000;
+        statementDifference = sumMoneyValues([statementExpected, -Number(latestStatement.bankStatementBalance)]);
+      }
       return {
         id: account.id,
         title: account.title || account.id,
@@ -920,6 +968,10 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
         expected: accountExpected,
         ending: accountEnding,
         difference: sumMoneyValues([accountEnding, -accountExpected]),
+        statementDate: latestStatement?.date,
+        statementBalance: latestStatement ? Number(latestStatement.bankStatementBalance) : undefined,
+        statementExpected,
+        statementDifference,
       };
     });
     return {
