@@ -187,6 +187,44 @@ function App() {
     } catch { /* optional local history */ }
   }, [chatMessages, syncNow]);
   useEffect(() => {
+    if (!assistantOpen) return;
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    const updateAssistantViewport = () => {
+      const vv = window.visualViewport;
+      if (!vv) {
+        root.style.setProperty('--assistant-keyboard-top', 'calc(44px + var(--safe-top))');
+        root.style.setProperty('--assistant-keyboard-bottom', 'calc(54px + var(--safe-bottom))');
+        return;
+      }
+      const keyboardInset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      const keyboardOpen = keyboardInset > 100 && document.activeElement instanceof HTMLElement
+        && document.activeElement.closest('.assistant-floating') !== null;
+      if (keyboardOpen) {
+        root.style.setProperty('--assistant-keyboard-top', `${Math.max(0, vv.offsetTop)}px`);
+        root.style.setProperty('--assistant-keyboard-bottom', `${keyboardInset}px`);
+      } else {
+        root.style.setProperty('--assistant-keyboard-top', 'calc(44px + var(--safe-top))');
+        root.style.setProperty('--assistant-keyboard-bottom', 'calc(54px + var(--safe-bottom))');
+      }
+    };
+    updateAssistantViewport();
+    viewport?.addEventListener('resize', updateAssistantViewport);
+    viewport?.addEventListener('scroll', updateAssistantViewport);
+    document.addEventListener('focusin', updateAssistantViewport);
+    document.addEventListener('focusout', updateAssistantViewport);
+    window.addEventListener('orientationchange', updateAssistantViewport);
+    return () => {
+      viewport?.removeEventListener('resize', updateAssistantViewport);
+      viewport?.removeEventListener('scroll', updateAssistantViewport);
+      document.removeEventListener('focusin', updateAssistantViewport);
+      document.removeEventListener('focusout', updateAssistantViewport);
+      window.removeEventListener('orientationchange', updateAssistantViewport);
+      root.style.removeProperty('--assistant-keyboard-top');
+      root.style.removeProperty('--assistant-keyboard-bottom');
+    };
+  }, [assistantOpen]);
+  useEffect(() => {
     const locked = menuOpen || quickAddOpen || assistantOpen;
     document.body.classList.toggle('aamaly-scroll-locked', locked);
     return () => document.body.classList.remove('aamaly-scroll-locked');
