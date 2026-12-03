@@ -706,9 +706,25 @@ export interface HouseholdMonthSummary {
   linkedSalaryIds?: string[];
 }
 
-export function householdCycleMonthForDate(date: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+function normalizeHouseholdDate(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
+  if (!match) return '';
+  const date = match[1];
   const [year, month, day] = date.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() + 1 !== month ||
+    parsed.getUTCDate() !== day
+  ) return '';
+  return date;
+}
+
+export function householdCycleMonthForDate(date: string): string {
+  const normalizedDate = normalizeHouseholdDate(date);
+  if (!normalizedDate) return '';
+  const [year, month, day] = normalizedDate.split('-').map(Number);
   const cycleStart = new Date(year, month - 1 - (day < 28 ? 1 : 0), 1);
   return `${cycleStart.getFullYear()}-${String(cycleStart.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -768,15 +784,11 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Legacy payment records without a date fall back to the item's date/cycle.
-        const paymentDate = typeof p?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
-          ? p.date
-          : typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-            ? item.date
-            : '';
-        const paymentCycle = paymentDate
-          ? householdCycleMonthForDate(paymentDate)
-          : itemMonth;
+        // A payment's own date is authoritative (date-only or ISO timestamp).
+        // If legacy data has no payment date, keep it in the item's saved budget cycle;
+        // item.date is the editable purchase date, not reliable payment evidence.
+        const paymentDate = normalizeHouseholdDate(p?.date);
+        const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
         if (paymentCycle !== month) continue;
 
         paidInItemCurForCycle += pAmt;
@@ -794,10 +806,9 @@ export function summarizeHouseholdMonthForSalary({
       }
     } else if (item.status === 'paid') {
       paidInItemCurAllCycles = plannedRaw;
-      const paymentDate = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-        ? item.date
-        : '';
-      const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
+      // Legacy paid rows have no individual payment timestamp. Their saved
+      // household budget cycle is the only stable cycle reference.
+      const paymentCycle = itemMonth;
       if (paymentCycle === month) {
         paidInItemCurForCycle = plannedRaw;
         paidInKwdForCycle = toKwd(plannedRaw, itemCur);
