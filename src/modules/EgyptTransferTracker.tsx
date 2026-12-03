@@ -2528,10 +2528,11 @@ export function EgyptTransferTracker({
           ? bankAccounts.find((acc) => acc.id === paymentTarget.accountId)
           : undefined;
         const needsCrossCurrency = Boolean(selectedAcc && selectedAcc.currency.toUpperCase() !== 'EGP');
-        const sortedAccounts = [...bankAccounts].sort((a, b) => {
-          const aQnb = /\bqnb\b/i.test(`${a.title || ''} ${a.bankName || ''}`) ? 0 : 1;
-          const bQnb = /\bqnb\b/i.test(`${b.title || ''} ${b.bankName || ''}`) ? 0 : 1;
-          if (aQnb !== bQnb) return aQnb - bQnb;
+        const qnbAccount = bankAccounts.find((account) =>
+          /\bqnb\b/i.test(`${account.title || ''} ${account.bankName || ''}`),
+        );
+        // Egypt Expenses are paid from QNB whenever that account is configured.
+        const sortedAccounts = qnbAccount ? [qnbAccount] : [...bankAccounts].sort((a, b) => {
           const aEg = isEgyptBankAccount(a) ? 0 : 1;
           const bEg = isEgyptBankAccount(b) ? 0 : 1;
           return aEg - bEg;
@@ -2580,9 +2581,9 @@ export function EgyptTransferTracker({
                       {isEgyptBankAccount(acc) ? (rtl ? ' (مصر)' : ' (Egypt)') : ''}
                     </option>
                   ))}
-                  <option value="">
+                  {!qnbAccount && <option value="">
                     {t('بدون ربط بحساب (تحديث الجدول فقط)', 'No account link (update table only)')}
-                  </option>
+                  </option>}
                 </select>
               </label>
 
