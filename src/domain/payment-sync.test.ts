@@ -1848,6 +1848,75 @@ describe('payment-sync Single Source of Truth', () => {
     expect(novemberCycle.primaryAccountId).toBe('bank-kw');
   });
 
+  it('normalizes ISO payment timestamps and assigns Dec 1 payments to the November salary cycle', () => {
+    const store = {
+      items: [{
+        id: 'hh-iso-payment-date',
+        month: '2026-12',
+        category: 'groceries',
+        status: 'paid',
+        amount: 1.24,
+        currency: 'KWD',
+        date: '2026-12-29',
+        payments: [{
+          id: 'payment-iso-date',
+          amount: 1.24,
+          date: '2026-12-01T00:00:00.000Z',
+          accountCurrency: 'KWD',
+          accountDebitAmount: 1.24,
+          accountId: 'bank-kw',
+          ledgerEntryId: 'ledger-iso',
+        }],
+      }],
+    };
+
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-11' }).totalPaidKwd).toBe(1.24);
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-12' }).totalPaidKwd).toBe(0);
+  });
+
+  it('keeps undated legacy payment history in the saved budget cycle, not the edited expense date cycle', () => {
+    const store = {
+      items: [{
+        id: 'hh-undated-payment',
+        month: '2026-11',
+        category: 'groceries',
+        status: 'paid',
+        amount: 1.24,
+        currency: 'KWD',
+        date: '2026-12-29',
+        payments: [{
+          id: 'payment-without-date',
+          amount: 1.24,
+          accountCurrency: 'KWD',
+          accountDebitAmount: 1.24,
+          accountId: 'bank-kw',
+          ledgerEntryId: 'ledger-undated',
+        }],
+      }],
+    };
+
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-11' }).totalPaidKwd).toBe(1.24);
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-12' }).totalPaidKwd).toBe(0);
+  });
+
+  it('keeps legacy paid rows without payment history in their saved budget cycle', () => {
+    const store = {
+      items: [{
+        id: 'hh-legacy-paid-row',
+        month: '2026-11',
+        category: 'groceries',
+        status: 'paid',
+        amount: 1.24,
+        currency: 'KWD',
+        // Editable expense date was changed after settlement.
+        date: '2026-12-29',
+      }],
+    };
+
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-11' }).totalPaidKwd).toBe(1.24);
+    expect(summarizeHouseholdMonthForSalary({ store, month: '2026-12' }).totalPaidKwd).toBe(0);
+  });
+
   it('keeps cash-only household payments in the salary mirror without reporting a bank debit', () => {
     const summary = summarizeHouseholdMonthForSalary({
       store: {
