@@ -123,6 +123,7 @@ export interface FinanceRecord {
   bankStatementId?: string;
   balanceEffect?: 'live' | 'statement_only';
   isSyntheticHouseholdRow?: boolean;
+  isHouseholdManaged?: boolean;
   householdSyncedPaidKwd?: number;
   householdSyncedUnpaidKwd?: number;
   householdDirectPaidKwd?: number;
