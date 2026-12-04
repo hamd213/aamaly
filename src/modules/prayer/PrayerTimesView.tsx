@@ -112,7 +112,7 @@ export default function PrayerTimesView({
   const handleTestNotification = async () => {
     setNotifBusy(true);
     try {
-      const ok = await sendTestPrayerNotification(settings.cityNameAr);
+      const ok = await sendTestPrayerNotification(settings.cityNameAr, settings.notifications.sound);
       setNotifStatus(ok ? 'تم إرسال تنبيه تجريبي بنجاح.' : 'تعذر إرسال التنبيه التجريبي — تحقق من إذن الإشعارات.');
     } finally {
       setNotifBusy(false);
@@ -387,8 +387,8 @@ export default function PrayerTimesView({
                 }}
               >
                 <option value="default">نغمة النظام الافتراضية</option>
-                <option value="adhan_makkah">أذان مكة المكرمة (ملف iOS قصير ≤ 30 ثانية)</option>
-                <option value="adhan_madinah">أذان المدينة المنورة (ملف iOS قصير ≤ 30 ثانية)</option>
+                <option value="adhan_makkah" disabled>أذان مكة المكرمة — غير متاح حتى إضافة الملف الصوتي</option>
+                <option value="adhan_madinah" disabled>أذان المدينة المنورة — غير متاح حتى إضافة الملف الصوتي</option>
                 <option value="silent_visual">إشعار مرئي صامت</option>
               </select>
             </label>
