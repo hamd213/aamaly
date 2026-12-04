@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { c, config } from '../constants';
 import { currencyFormat, today } from '../utils';
-import { isPersonalIncomeOrExpense, sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
+import { computeCreditCardSummary, isPersonalIncomeOrExpense, readCreditCardStore, sumMoneyValues, type FinanceRecord } from '../../../domain/finance-selectors';
 import { parseFlexibleNumber } from '../../../domain/money';
 import type { ModuleSection } from '../types';
 import type { WorkspaceController } from '../hooks/useWorkspaceController';
@@ -22,6 +22,27 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
   const [period, setPeriod] = useState<'month' | 'quarter' | 'year' | 'all'>('all');
   const todayIso = today();
   const currentMonth = todayIso.slice(0, 7);
+  const cardStore = readCreditCardStore();
+  const cardSummary = computeCreditCardSummary(cardStore);
+  const cardPurchaseRows = useMemo<FinanceRecord[]>(() => {
+    const alreadyLinked = new Set(((all.money ?? []) as unknown as FinanceRecord[]).map(row => row.sourceCardMoveId).filter(Boolean));
+    return cardStore.moves
+      .filter(move => move.kind === 'purchase' && !alreadyLinked.has(move.id))
+      .map(move => ({
+        id: 'card-purchase-' + move.id,
+        sourceCardMoveId: move.id,
+        sourceCardId: move.cardId,
+        title: 'شراء بالبطاقة ' + (cardStore.cards.find(card => card.id === move.cardId)?.bank || ''),
+        amount: Number(move.amount || 0).toFixed(3),
+        currency: 'KWD',
+        date: move.date,
+        status: 'completed',
+        kind: 'expense',
+        accountingType: 'personal_expense',
+        category: 'مشتريات بطاقة ائتمانية',
+        details: move.note || 'مشتريات مسجلة من سجل البطاقة',
+      }));
+  }, [all.money, cardStore]);
   const periodStart = useMemo(() => {
     if (period === 'all') return '';
     const monthsBack = period === 'quarter' ? 2 : 0;
@@ -31,14 +52,14 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
     return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
   }, [period, currentMonth, todayIso]);
   const personalRows = useMemo(
-    () => ((all.money ?? []) as unknown as FinanceRecord[]).filter(row =>
+    () => [...((all.money ?? []) as unknown as FinanceRecord[]), ...cardPurchaseRows].filter(row =>
       !row.isDemo &&
       row.status !== 'pending' &&
       isPersonalIncomeOrExpense(row) &&
       (!row.date || row.date <= todayIso) &&
       (!periodStart || Boolean(row.date && row.date >= periodStart && row.date <= todayIso))
     ),
-    [all.money, periodStart, todayIso]
+    [all.money, cardPurchaseRows, periodStart, todayIso]
   );
   const periodTotals = useMemo(() => {
     const totals: Record<string, { income: number; expense: number; net: number }> = {};
@@ -93,7 +114,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
       if (incompleteFx) return false;
       return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
     }
-    return !has(row.accountId, row.accountName || row.related, row.currency);
+    return !has(row.accountId, row.accountName || row.related || row.bankName, row.currency);
   });
   const incompleteTransferRows = allMoneyRows.filter(row =>
     !row.isDemo &&
@@ -249,6 +270,27 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           </div>
         </div>
       )}
+      <div className="aw-panel aw-report-card">
+        <h2>{text(c('حسابات البطاقات الائتمانية', 'Credit card accounts'))}</h2>
+        {cardSummary.cards.length ? (
+          <>
+            <div className="aw-report-list aw-report-rows">
+              {cardSummary.cards.map(card => (
+                <div key={card.id}>
+                  <span>
+                    <strong>{card.bank}</strong>
+                    <small>{text(c('الحد الائتماني: ', 'Credit limit: '))}{currencyFormat(String(card.limit), 'KWD', language)} · {text(c('المتاح: ', 'Available: '))}{currencyFormat(String(card.available), 'KWD', language)} · {text(c('الحالة: ', 'Status: '))}{card.active ? text(c('نشطة', 'Active')) : text(c('مغلقة', 'Closed'))}</small>
+                  </span>
+                  <strong>{text(c('المديونية القائمة: ', 'Outstanding: '))}{currencyFormat(String(card.outstanding), 'KWD', language)}</strong>
+                </div>
+              ))}
+            </div>
+            <p className="aw-footnote">{text(c('مشتريات البطاقات تدخل في المصروف الشخصي مرة واحدة. سداد البطاقة يخفض المديونية ورصيد الحساب البنكي ولا يُعاد احتسابه كمصروف شخصي.', 'Card purchases count once as personal expenses. Repayments reduce card debt and bank cash without being counted again as personal expenses.'))}</p>
+          </>
+        ) : (
+          <p>{text(c('لا توجد بطاقات ائتمانية مسجلة.', 'No credit cards are registered.'))}</p>
+        )}
+      </div>
       <div className="aw-panel aw-report-card">
         <h2>{text(c('التدفق النقدي الشهري', 'Monthly cash flow'))}</h2>
         {monthlyTotals.length ? (
