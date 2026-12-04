@@ -1722,13 +1722,21 @@ export function HouseholdExpensesTracker({
     });
   };
 
-  const renderHouseholdExpenseRow = (item: HouseholdExpenseItem) => {
+  const renderHouseholdExpenseRow = (item: HouseholdExpenseItem, receiptGroupItems?: HouseholdExpenseItem[]) => {
     const paidAmount = householdPaidTotal(item);
     const isPaid = Boolean(item.settledInFull || item.status === 'paid' || paidAmount + 0.0005 >= Number(item.amount));
     const isPartial = paidAmount > 0.0005 && !isPaid;
     const remainingAmt = isPaid ? 0 : Math.max(0, Number(item.amount) - paidAmount);
     const curUnit = item.currency === 'KWD' ? t('د.ك', 'KWD') : item.currency === 'EGP' ? t('ج.م', 'EGP') : item.currency;
     const displayAmt = (isPaid || isPartial) && paidAmount > 0.0005 ? paidAmount : Number(item.amount);
+    const discountMatch = item.notes?.match(/(?:خصم الفاتورة|Receipt discount)\s*[:：]\s*([\d.,]+)/i);
+    const receiptDiscount = discountMatch ? Math.max(0, parseFlexibleNumber(discountMatch[1])) : 0;
+    const receiptNetTotal = (receiptGroupItems ?? []).reduce((sum, receiptItem) => sum + Number(receiptItem.amount || 0), 0);
+    const derivedOriginalAmount = item.originalAmount ?? (
+      receiptDiscount > 0 && receiptNetTotal > 0
+        ? Math.round((Number(item.amount) + receiptDiscount * Number(item.amount) / receiptNetTotal) * 1000) / 1000
+        : undefined
+    );
     const paymentSources = [...new Set([
       ...(item.payments ?? []).map(payment => payment.accountName || ''),
       item.accountName || '',
@@ -1756,8 +1764,8 @@ export function HouseholdExpensesTracker({
             aria-pressed={isPaid}
           >
             <span className="sp-cell-val" dir="ltr">{formatAmt(displayAmt, item.currency)} {item.currency}</span>
-            {item.originalAmount !== undefined && item.originalAmount > Number(item.amount) + 0.0005 && (
-              <span className="sp-cell-rem">{t('السعر الأصلي:', 'Original price:')} {formatAmt(item.originalAmount, item.currency)} {item.currency}</span>
+            {derivedOriginalAmount !== undefined && derivedOriginalAmount > Number(item.amount) + 0.0005 && (
+              <span className="sp-cell-rem">{t('السعر الأصلي:', 'Original price:')} {formatAmt(derivedOriginalAmount, item.currency)} {item.currency}</span>
             )}
             <span className="sp-cell-state">
               {isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
@@ -2311,7 +2319,7 @@ export function HouseholdExpensesTracker({
                             </div>
                           </td>
                         </tr>
-                        {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                        {expanded && row.items.map((item) => renderHouseholdExpenseRow(item, row.items))}
                         <tr className="tr-receipt-group-separator" aria-hidden="true">
                           <td colSpan={7} />
                         </tr>
