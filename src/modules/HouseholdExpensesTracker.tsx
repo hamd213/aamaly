@@ -521,14 +521,17 @@ export function HouseholdExpensesTracker({
   // Expand receipt groups by default so every line item and its original
   // pre-discount amount are visible directly in the household expenses table.
   useEffect(() => {
-    const receiptRows = buildHouseholdDisplayRows(visibleItems, {
+    const displayRows = buildHouseholdDisplayRows(visibleItems, {
       rtl,
       groupHeaders: store.groupHeaders,
-    }).filter((row) => row.type !== 'item' && row.kind === 'receipt');
-    if (!receiptRows.length) return;
+    });
     setExpandedReceiptGroups((previous) => {
       const next = new Set(previous);
-      receiptRows.forEach((row) => next.add(row.key));
+      displayRows.forEach((row) => {
+        if (row.type === 'group' && row.kind === 'receipt') {
+          next.add(row.key);
+        }
+      });
       return next.size === previous.size ? previous : next;
     });
   }, [visibleItems, rtl, store.groupHeaders]);
@@ -988,7 +991,6 @@ export function HouseholdExpensesTracker({
           amount: Math.round(remaining * 1000) / 1000,
           date: groupPaymentTarget.paidDate,
           note: `${item.name}${item.merchant ? ` · ${item.merchant}` : ''}`,
-          updatedAt: new Date().toISOString(),
         });
       } else if (selectedAccount && onPostBankExpense) {
         const category = allCategories.find((entry) => entry.id === item.category);
