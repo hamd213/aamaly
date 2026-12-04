@@ -104,6 +104,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
   const accounts = allMoneyRows.filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'));
   const unlinkedRows = allMoneyRows.filter(row => {
     if (row.isDemo || row.status === 'pending' || row.balanceEffect === 'statement_only') return false;
+    if (row.sourceCardId && cardStore.cards.some(card => card.id === row.sourceCardId)) return false;
     if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified', 'transfer'].includes(String(row.kind))) return false;
     const has = (id?: string, name?: string, currency?: string) => accounts.some(account =>
       (account.currency || 'KWD') === (currency || 'KWD') &&
