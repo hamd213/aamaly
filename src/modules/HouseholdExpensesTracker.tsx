@@ -67,6 +67,8 @@ export interface HouseholdExpenseItem {
   quantity: number;
   unitPrice: number;
   amount: number;
+  /** Original line total before a receipt-level discount was allocated. */
+  originalAmount?: number;
   currency: string;
   date: string;
   merchant?: string;
@@ -352,6 +354,15 @@ export function HouseholdExpensesTracker({
     paidDate: string;
     paymentSessionId?: string;
     overpayConfirmed?: boolean;
+  } | null>(null);
+
+  const [groupPaymentTarget, setGroupPaymentTarget] = useState<{
+    items: HouseholdExpenseItem[];
+    totalAmount: number;
+    accountId: string;
+    convertedDebitAmount: string;
+    paidDate: string;
+    paymentSessionId: string;
   } | null>(null);
 
   const [partialPromptTarget, setPartialPromptTarget] = useState<{
@@ -810,6 +821,7 @@ export function HouseholdExpensesTracker({
       : Boolean(existing?.payments?.length && (existing?.settledInFull || paidSoFar + 0.0005 >= roundedAmount));
     const record: HouseholdExpenseItem = {
       id: recordId,
+      ...(existing?.originalAmount !== undefined && Math.abs(existing.amount - roundedAmount) < 0.0005 ? { originalAmount: existing.originalAmount } : {}),
       month: budgetMonth,
       name,
       category: draftCategory,
@@ -865,6 +877,156 @@ export function HouseholdExpensesTracker({
       return;
     }
     setNotice(editingId ? t('تم تحديث البند بنجاح.', 'Item updated.') : t('تمت إضافة البند إلى مصاريف البيت.', 'Item added to household expenses.'));
+  };
+
+  const openHouseholdGroupPaymentModal = (items: HouseholdExpenseItem[]) => {
+    const eligibleItems = items.filter((item) => {
+      const remaining = Math.max(0, Number(item.amount) - householdPaidTotal(item));
+      return remaining > ((item.currency || 'KWD').toUpperCase() === 'EGP' ? 0.5 : 0.0005);
+    });
+    if (!eligibleItems.length) return;
+    const currencies = new Set(eligibleItems.map((item) => (item.currency || 'KWD').toUpperCase()));
+    if (currencies.size !== 1) {
+      setNotice(t('لا يمكن سداد مجموعة تحتوي على أكثر من عملة في عملية واحدة.', 'A receipt group with multiple currencies cannot be paid in one operation.'));
+      return;
+    }
+    const currency = [...currencies][0];
+    const totalAmount = eligibleItems.reduce((sum, item) => sum + Math.max(0, Number(item.amount) - householdPaidTotal(item)), 0);
+    const defaultAccount = pickDefaultBankAccount(bankAccounts, {
+      preferredCurrency: currency,
+      preferredCountry: currency === 'EGP' ? 'EG' : 'KW',
+    });
+    const accountCurrency = (defaultAccount?.currency || currency).toUpperCase();
+    const convertedDebitAmount = defaultAccount && accountCurrency !== currency && egpToKwd && egpToKwd > 0
+      ? currency === 'EGP' && accountCurrency === 'KWD'
+        ? (totalAmount * egpToKwd).toFixed(3)
+        : currency === 'KWD' && accountCurrency === 'EGP'
+          ? String(Math.round(totalAmount / egpToKwd))
+          : ''
+      : '';
+    setGroupPaymentTarget({
+      items: eligibleItems,
+      totalAmount: Math.round(totalAmount * 1000) / 1000,
+      accountId: defaultAccount?.id ?? '',
+      convertedDebitAmount,
+      paidDate: todayIso(),
+      paymentSessionId: `hh-receipt-pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    });
+    setNotice('');
+  };
+
+  const confirmHouseholdGroupPayment = (event: FormEvent) => {
+    event.preventDefault();
+    if (!groupPaymentTarget) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(groupPaymentTarget.paidDate)) {
+      setNotice(t('أدخل تاريخ السداد الفعلي.', 'Enter the actual payment date.'));
+      return;
+    }
+    const items = groupPaymentTarget.items;
+    const currency = (items[0]?.currency || 'KWD').toUpperCase();
+    const selectedAccount = groupPaymentTarget.accountId
+      ? paymentSourceOptions.find((account) => account.id === groupPaymentTarget.accountId)
+      : undefined;
+    const selectedCard = selectedAccount?.kind === 'card'
+      ? creditCards.find((card) => `credit-card:${card.id}` === selectedAccount.id)
+      : undefined;
+    let totalDebitInAccountCurrency = groupPaymentTarget.totalAmount;
+    if (selectedAccount && selectedAccount.currency.toUpperCase() !== currency) {
+      const converted = parseFlexibleNumber(groupPaymentTarget.convertedDebitAmount);
+      if (!Number.isFinite(converted) || converted <= 0) {
+        setNotice(t(`أدخل قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency}).`, `Enter the actual debit amount in the account currency (${selectedAccount.currency}).`));
+        return;
+      }
+      totalDebitInAccountCurrency = converted;
+    }
+    if (selectedCard) {
+      const cardStore = readCreditCardStore();
+      const outstanding = cardStore.moves
+        .filter((move) => move.cardId === selectedCard.id)
+        .reduce((sum, move) => sum + (move.kind === 'payment' ? -move.amount : move.amount), 0);
+      if (groupPaymentTarget.totalAmount > selectedCard.limit - outstanding + 0.0001) {
+        setNotice(t('المبلغ يتجاوز المتاح من الحد الائتماني للبطاقة.', 'Amount exceeds the available credit limit on this card.'));
+        return;
+      }
+    }
+
+    const cardMoves: ReturnType<typeof readCreditCardStore>['moves'] = [];
+    const nextItems = items.map((item, index) => {
+      const remaining = Math.max(0, Number(item.amount) - householdPaidTotal(item));
+      const proportionalDebit = totalDebitInAccountCurrency * remaining / groupPaymentTarget.totalAmount;
+      const itemDebit = index === items.length - 1
+        ? Math.max(0, totalDebitInAccountCurrency - items.slice(0, index).reduce((sum, prior) => {
+            const priorRemaining = Math.max(0, Number(prior.amount) - householdPaidTotal(prior));
+            return sum + totalDebitInAccountCurrency * priorRemaining / groupPaymentTarget.totalAmount;
+          }, 0))
+        : proportionalDebit;
+      const paymentId = `${groupPaymentTarget.paymentSessionId}-${item.id}`;
+      let postedEntry: TableLedgerEntry | null = null;
+      if (selectedCard) {
+        cardMoves.push({
+          id: `hh-card-purchase-${paymentId}`,
+          cardId: selectedCard.id,
+          kind: 'purchase',
+          amount: Math.round(remaining * 1000) / 1000,
+          date: groupPaymentTarget.paidDate,
+          note: `${item.name}${item.merchant ? ` · ${item.merchant}` : ''}`,
+          updatedAt: new Date().toISOString(),
+        });
+      } else if (selectedAccount && onPostBankExpense) {
+        const category = allCategories.find((entry) => entry.id === item.category);
+        postedEntry = buildHouseholdExpenseLedgerEntry({
+          itemId: item.id,
+          paymentId,
+          month: item.month || month,
+          title: item.name,
+          categoryLabel: category ? (rtl ? category.ar : category.en) : t('مصاريف البيت', 'Household expenses'),
+          merchant: item.merchant,
+          amountInAccountCurrency: itemDebit,
+          date: groupPaymentTarget.paidDate,
+          account: selectedAccount,
+          rtl,
+        });
+        onPostBankExpense(postedEntry);
+      }
+      const payment = {
+        id: paymentId,
+        amount: Math.round(remaining * 1000) / 1000,
+        accountDebitAmount: Math.round(itemDebit * 1000) / 1000,
+        accountCurrency: selectedAccount?.currency || currency,
+        ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
+        date: groupPaymentTarget.paidDate,
+        ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
+      };
+      return {
+        ...item,
+        payments: [...(item.payments ?? []), payment],
+        date: groupPaymentTarget.paidDate,
+        status: 'paid' as const,
+        settledInFull: true,
+        ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title, ledgerEntryId: postedEntry?.id } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    if (selectedCard && cardMoves.length) {
+      const cardStore = readCreditCardStore();
+      localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({
+        ...cardStore,
+        moves: [...cardStore.moves, ...cardMoves],
+      }));
+      window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    }
+    const updatedById = new Map(nextItems.map((item) => [item.id, item]));
+    persistStore((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => updatedById.get(item.id) ?? item),
+    }));
+    setGroupPaymentTarget(null);
+    setNotice(
+      selectedAccount
+        ? t(`تم سداد الفاتورة بالكامل من «${selectedAccount.title}» وتحديث ${nextItems.length} صنف.`, `Receipt fully paid from "${selectedAccount.title}"; ${nextItems.length} items updated.`)
+        : t(`تم اعتماد سداد الفاتورة وتحديث ${nextItems.length} صنف دون تسجيل حركة بنكية.`, `Receipt marked paid; ${nextItems.length} items updated without a bank entry.`),
+    );
   };
 
   const revertHouseholdItem = (targetId: string) => {
@@ -1357,6 +1519,9 @@ export function HouseholdExpensesTracker({
 
     const newRecords: HouseholdExpenseItem[] = finalAllocatedItems.map((item, idx) => ({
       id: `hh-rcpt-${Date.now()}-${idx}`,
+      ...(Number(selected[idx]?.totalPrice) > Number(item.totalPrice) + (cur === 'KWD' ? 0.001 : 0.01)
+        ? { originalAmount: Math.round(Number(selected[idx].totalPrice) * 1000) / 1000 }
+        : {}),
       month: targetMonth,
       name: item.name.trim(),
       category: item.category,
@@ -1507,6 +1672,9 @@ export function HouseholdExpensesTracker({
             aria-pressed={isPaid}
           >
             <span className="sp-cell-val" dir="ltr">{formatAmt(displayAmt, item.currency)} {item.currency}</span>
+            {item.originalAmount !== undefined && item.originalAmount > Number(item.amount) + 0.0005 && (
+              <span className="sp-cell-rem">{t('السعر الأصلي:', 'Original price:')} {formatAmt(item.originalAmount, item.currency)} {item.currency}</span>
+            )}
             <span className="sp-cell-state">
               {isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
             </span>
@@ -2035,6 +2203,11 @@ export function HouseholdExpensesTracker({
                           </td>
                           <td>
                             <div className="tr-row-actions">
+                              {isReceiptGroup && row.items.some((item) => Number(item.amount) - householdPaidTotal(item) > ((item.currency || 'KWD').toUpperCase() === 'EGP' ? 0.5 : 0.0005)) && (
+                                <button type="button" className="aw-secondary" style={{ padding: '5px 8px', fontSize: 11, whiteSpace: 'nowrap' }} onClick={() => openHouseholdGroupPaymentModal(row.items)}>
+                                  <Check size={13} /> {t('سداد الفاتورة', 'Pay receipt')}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="tr-icon-btn"
@@ -2969,6 +3142,71 @@ export function HouseholdExpensesTracker({
                   </>
                 );
               })()}
+            </form>
+          </div>
+        );
+      })()}
+
+      {groupPaymentTarget && (() => {
+        const currency = (groupPaymentTarget.items[0]?.currency || 'KWD').toUpperCase();
+        const selectedAccount = paymentSourceOptions.find((account) => account.id === groupPaymentTarget.accountId);
+        const needsConversion = Boolean(selectedAccount && selectedAccount.currency.toUpperCase() !== currency);
+        return (
+          <div className="aw-backdrop" role="presentation" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setGroupPaymentTarget(null);
+          }}>
+            <form className="aw-modal" onSubmit={confirmHouseholdGroupPayment} noValidate dir={rtl ? 'rtl' : 'ltr'}>
+              <header>
+                <div>
+                  <span className="aw-eyebrow">{t('سداد فاتورة مجمعة', 'RECEIPT PAYMENT')}</span>
+                  <h2>{t('سداد الفاتورة بالكامل', 'Pay the full receipt')}</h2>
+                </div>
+                <button type="button" onClick={() => setGroupPaymentTarget(null)} aria-label={t('إغلاق', 'Close')}><X size={20} /></button>
+              </header>
+              <div className="tr-partial-summary">
+                <div><span>{t('عدد الأصناف', 'Items')}</span><strong>{groupPaymentTarget.items.length}</strong></div>
+                <div><span>{t('إجمالي المتبقي', 'Remaining total')}</span><strong>{formatAmt(groupPaymentTarget.totalAmount, currency)} {currency}</strong></div>
+              </div>
+              <label>
+                {t('مدفوع منين؟', 'Payment source')}
+                <select value={groupPaymentTarget.accountId} onChange={(event) => {
+                  const accountId = event.target.value;
+                  const account = paymentSourceOptions.find((entry) => entry.id === accountId);
+                  const accountCurrency = (account?.currency || currency).toUpperCase();
+                  const converted = account && accountCurrency !== currency && egpToKwd && egpToKwd > 0
+                    ? currency === 'EGP' && accountCurrency === 'KWD'
+                      ? (groupPaymentTarget.totalAmount * egpToKwd).toFixed(3)
+                      : currency === 'KWD' && accountCurrency === 'EGP'
+                        ? String(Math.round(groupPaymentTarget.totalAmount / egpToKwd))
+                        : ''
+                    : '';
+                  setGroupPaymentTarget({ ...groupPaymentTarget, accountId, convertedDebitAmount: converted });
+                }}>
+                  <option value="">{t('بدون تسجيل حساب بنكي', 'Do not post to an account')}</option>
+                  {paymentSourceOptions.map((account) => <option key={account.id} value={account.id}>{account.title} · {account.currency}</option>)}
+                </select>
+              </label>
+              {needsConversion && selectedAccount && (
+                <label>
+                  {t(`قيمة الخصم الفعلية بعملة الحساب (${selectedAccount.currency})`, `Actual debit in account currency (${selectedAccount.currency})`)}
+                  <input type="text" inputMode="decimal" value={groupPaymentTarget.convertedDebitAmount}
+                    onChange={(event) => setGroupPaymentTarget({ ...groupPaymentTarget, convertedDebitAmount: event.target.value })} />
+                </label>
+              )}
+              <label>
+                {t('تاريخ السداد', 'Payment date')}
+                <input type="date" required value={groupPaymentTarget.paidDate}
+                  onChange={(event) => setGroupPaymentTarget({ ...groupPaymentTarget, paidDate: event.target.value })} />
+              </label>
+              <p className="aw-footnote">{t(
+                'سيتم تسجيل السداد مرة واحدة من اختيارك، وتحديث حالة كل الأصناف المتبقية في الفاتورة. سيُسجل قيد لكل صنف داخل الحساب للحفاظ على تفاصيل المصروفات.',
+                'One confirmation will pay all remaining receipt items. Individual ledger lines are retained for accurate item-level expense tracking.',
+              )}</p>
+              {notice && <p className="aw-notice" role="alert">{notice}</p>}
+              <footer>
+                <button type="button" className="aw-secondary" onClick={() => setGroupPaymentTarget(null)}>{t('إلغاء', 'Cancel')}</button>
+                <button type="submit" className="aw-primary"><Check size={16} /><span>{t('تأكيد سداد الفاتورة', 'Confirm receipt payment')}</span></button>
+              </footer>
             </form>
           </div>
         );
