@@ -4367,6 +4367,18 @@
   width: max-content;
   min-width: 760px;
 }
+.tr-receipt-group-separator td {
+  height: 13px;
+  padding: 0 !important;
+  background: rgba(140, 104, 57, 0.055);
+  border-top: 2px solid rgba(140, 104, 57, 0.28);
+  border-bottom: 5px solid var(--aw-card, #fff);
+}
+.theme-dark .tr-receipt-group-separator td {
+  background: rgba(214, 178, 132, .07);
+  border-top-color: rgba(214, 178, 132, .32);
+  border-bottom-color: var(--aw-card, #211820);
+}
 .tr-receipt-group-row th,
 .tr-receipt-group-row td {
   padding: 7px 9px !important;
