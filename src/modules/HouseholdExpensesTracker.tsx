@@ -518,6 +518,21 @@ export function HouseholdExpensesTracker({
     [store.items, tableStartMonth, tableEndMonth, categoryFilter],
   );
 
+  // Expand receipt groups by default so every line item and its original
+  // pre-discount amount are visible directly in the household expenses table.
+  useEffect(() => {
+    const receiptRows = buildHouseholdDisplayRows(visibleItems, {
+      rtl,
+      groupHeaders: store.groupHeaders,
+    }).filter((row) => row.type !== 'item' && row.kind === 'receipt');
+    if (!receiptRows.length) return;
+    setExpandedReceiptGroups((previous) => {
+      const next = new Set(previous);
+      receiptRows.forEach((row) => next.add(row.key));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [visibleItems, rtl, store.groupHeaders]);
+
   const kpis = useMemo(() => {
     const totalLogged = monthItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
     const totalPaid = monthItems.reduce((sum, item) => sum + toActiveCurrency(householdPaidTotal(item), item.currency), 0);
