@@ -79,7 +79,7 @@ export interface HouseholdExpenseItem {
   accountId?: string;
   accountName?: string;
   ledgerEntryId?: string;
-  payments?: Array<{ id: string; amount: number; accountDebitAmount: number; accountCurrency: string; accountId?: string; accountName?: string; paymentMethod?: string; date: string; ledgerEntryId?: string }>;
+  payments?: Array<{ id: string; amount: number; accountDebitAmount: number; accountCurrency: string; accountId?: string; accountName?: string; paymentMethod?: string; date: string; ledgerEntryId?: string; groupPaymentId?: string; groupLedgerItemId?: string }>;
   updatedAt?: string;
 }
 
@@ -967,13 +967,50 @@ export function HouseholdExpensesTracker({
       const outstanding = cardStore.moves
         .filter((move) => move.cardId === selectedCard.id)
         .reduce((sum, move) => sum + (move.kind === 'payment' ? -move.amount : move.amount), 0);
-      if (groupPaymentTarget.totalAmount > selectedCard.limit - outstanding + 0.0001) {
+      if (totalDebitInAccountCurrency > selectedCard.limit - outstanding + 0.0001) {
         setNotice(t('المبلغ يتجاوز المتاح من الحد الائتماني للبطاقة.', 'Amount exceeds the available credit limit on this card.'));
         return;
       }
     }
 
     const cardMoves: ReturnType<typeof readCreditCardStore>['moves'] = [];
+    const groupPaymentId = groupPaymentTarget.paymentSessionId;
+    const ledgerAnchorItem = items[0];
+    const receiptTitle = t(
+      `فاتورة ${ledgerAnchorItem.merchant || 'مشتريات البيت'}`,
+      `Receipt ${ledgerAnchorItem.merchant || 'household purchase'}`,
+    );
+    let postedEntry: TableLedgerEntry | null = null;
+
+    if (selectedCard) {
+      cardMoves.push({
+        id: `hh-card-purchase-${groupPaymentId}`,
+        cardId: selectedCard.id,
+        kind: 'purchase',
+        amount: Math.round(totalDebitInAccountCurrency * accountFactor) / accountFactor,
+        date: groupPaymentTarget.paidDate,
+        note: receiptTitle,
+      });
+    } else if (selectedAccount && onPostBankExpense) {
+      const categories = [...new Set(items.map((item) => {
+        const category = allCategories.find((entry) => entry.id === item.category);
+        return category ? (rtl ? category.ar : category.en) : t('مصاريف البيت', 'Household expenses');
+      }))];
+      postedEntry = buildHouseholdExpenseLedgerEntry({
+        itemId: ledgerAnchorItem.id,
+        paymentId: groupPaymentId,
+        month: ledgerAnchorItem.month || month,
+        title: receiptTitle,
+        categoryLabel: categories.length === 1 ? categories[0] : t('مشتريات متنوعة', 'Mixed household purchases'),
+        merchant: ledgerAnchorItem.merchant,
+        amountInAccountCurrency: totalDebitInAccountCurrency,
+        date: groupPaymentTarget.paidDate,
+        account: selectedAccount,
+        rtl,
+      });
+      onPostBankExpense(postedEntry);
+    }
+
     let allocatedDebitSoFar = 0;
     const nextItems = items.map((item, index) => {
       const remaining = Math.max(0, Number(item.amount) - householdPaidTotal(item));
@@ -981,33 +1018,7 @@ export function HouseholdExpensesTracker({
         ? Math.max(0, Math.round((totalDebitInAccountCurrency - allocatedDebitSoFar) * accountFactor) / accountFactor)
         : Math.round((totalDebitInAccountCurrency * remaining / groupPaymentTarget.totalAmount) * accountFactor) / accountFactor;
       allocatedDebitSoFar += itemDebit;
-      const paymentId = `${groupPaymentTarget.paymentSessionId}-${item.id}`;
-      let postedEntry: TableLedgerEntry | null = null;
-      if (selectedCard) {
-        cardMoves.push({
-          id: `hh-card-purchase-${paymentId}`,
-          cardId: selectedCard.id,
-          kind: 'purchase',
-          amount: Math.round(remaining * 1000) / 1000,
-          date: groupPaymentTarget.paidDate,
-          note: `${item.name}${item.merchant ? ` · ${item.merchant}` : ''}`,
-        });
-      } else if (selectedAccount && onPostBankExpense) {
-        const category = allCategories.find((entry) => entry.id === item.category);
-        postedEntry = buildHouseholdExpenseLedgerEntry({
-          itemId: item.id,
-          paymentId,
-          month: item.month || month,
-          title: item.name,
-          categoryLabel: category ? (rtl ? category.ar : category.en) : t('مصاريف البيت', 'Household expenses'),
-          merchant: item.merchant,
-          amountInAccountCurrency: itemDebit,
-          date: groupPaymentTarget.paidDate,
-          account: selectedAccount,
-          rtl,
-        });
-        onPostBankExpense(postedEntry);
-      }
+      const paymentId = `${groupPaymentId}-${item.id}`;
       const payment = {
         id: paymentId,
         amount: Math.round(remaining * 1000) / 1000,
@@ -1015,7 +1026,9 @@ export function HouseholdExpensesTracker({
         accountCurrency: selectedAccount?.currency || currency,
         ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
         date: groupPaymentTarget.paidDate,
-        ...(postedEntry ? { ledgerEntryId: postedEntry.id } : {}),
+        ...(postedEntry && item.id === ledgerAnchorItem.id ? { ledgerEntryId: postedEntry.id } : {}),
+        groupPaymentId,
+        groupLedgerItemId: ledgerAnchorItem.id,
       };
       return {
         ...item,
@@ -1023,7 +1036,8 @@ export function HouseholdExpensesTracker({
         date: groupPaymentTarget.paidDate,
         status: 'paid' as const,
         settledInFull: true,
-        ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title, ledgerEntryId: postedEntry?.id } : {}),
+        ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
+        ...(postedEntry && item.id === ledgerAnchorItem.id ? { ledgerEntryId: postedEntry.id } : {}),
         updatedAt: new Date().toISOString(),
       };
     });
@@ -1050,15 +1064,29 @@ export function HouseholdExpensesTracker({
   };
 
   const revertHouseholdItem = (targetId: string) => {
-    persistStore(prev => ({
+    const target = store.items.find((item) => item.id === targetId);
+    const groupPaymentIds = new Set((target?.payments ?? []).map((payment) => payment.groupPaymentId).filter((id): id is string => Boolean(id)));
+    const groupedItems = store.items.filter((item) =>
+      (item.payments ?? []).some((payment) => payment.groupPaymentId && groupPaymentIds.has(payment.groupPaymentId)),
+    );
+    const affectedIds = new Set([targetId, ...groupedItems.map((item) => item.id)]);
+    const ledgerSourceIds = new Set<string>([targetId]);
+    groupedItems.forEach((item) => {
+      (item.payments ?? []).forEach((payment) => {
+        if (payment.groupPaymentId && groupPaymentIds.has(payment.groupPaymentId) && payment.groupLedgerItemId) {
+          ledgerSourceIds.add(payment.groupLedgerItemId);
+        }
+      });
+    });
+    persistStore((prev) => ({
       ...prev,
-      items: prev.items.map(item =>
-        item.id === targetId
+      items: prev.items.map((item) =>
+        affectedIds.has(item.id)
           ? { ...item, status: 'planned', settledInFull: undefined, payments: undefined, accountId: undefined, accountName: undefined, ledgerEntryId: undefined, updatedAt: new Date().toISOString() }
           : item
       ),
     }));
-    onRemoveBankExpense?.({ sourceHouseholdItemId: targetId });
+    ledgerSourceIds.forEach((sourceHouseholdItemId) => onRemoveBankExpense?.({ sourceHouseholdItemId }));
   };
 
   const settleHouseholdRemainingInFull = (targetId: string) => {
@@ -3219,8 +3247,8 @@ export function HouseholdExpensesTracker({
                   onChange={(event) => setGroupPaymentTarget({ ...groupPaymentTarget, paidDate: event.target.value })} />
               </label>
               <p className="aw-footnote">{t(
-                'سيتم تسجيل السداد مرة واحدة من اختيارك، وتحديث حالة كل الأصناف المتبقية في الفاتورة. سيُسجل قيد لكل صنف داخل الحساب للحفاظ على تفاصيل المصروفات.',
-                'One confirmation will pay all remaining receipt items. Individual ledger lines are retained for accurate item-level expense tracking.',
+                'سيتم تسجيل حركة خصم واحدة بإجمالي الفاتورة من الحساب أو البطاقة المختارة، مع تحديث حالة كل الأصناف.',
+                'One total receipt debit will be posted to the selected account or card, and every receipt item will be updated.',
               )}</p>
               {notice && <p className="aw-notice" role="alert">{notice}</p>}
               <footer>
