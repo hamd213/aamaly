@@ -318,7 +318,9 @@ struct AamalyFinanceWidgetView: View {
             }
         }
         .padding(12)
+        .foregroundStyle(Color(red: 0.12, green: 0.15, blue: 0.14))
         .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.colorScheme, .light)
     }
     var body: some View {
         if #available(iOSApplicationExtension 17.0, *) {
