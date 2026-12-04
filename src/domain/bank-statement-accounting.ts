@@ -937,7 +937,8 @@ export function computeAccountingLedgers(
       }
       if (row.accountingType === 'company_receivable') bucket.receivableBalance = sumMoneyValues([bucket.receivableBalance, direction === 'out' ? amount : -amount]);
       if (row.accountingType === 'company_advance') bucket.advanceBalance = sumMoneyValues([bucket.advanceBalance, direction === 'in' ? amount : -amount]);
-      if (row.accountingType !== 'company_receivable') bucket.balance = sumMoneyValues([bucket.balance, direction === 'in' ? amount : -amount]);
+      // Independent company balance is the net movement of funds; receivables and advances remain separate analytical balances.
+      bucket.balance = sumMoneyValues([bucket.balance, direction === 'in' ? amount : -amount]);
       bucket.transactions.push(row);
       companyMap.set(key, bucket);
       continue;
