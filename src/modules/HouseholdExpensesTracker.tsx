@@ -1087,6 +1087,28 @@ export function HouseholdExpensesTracker({
       ),
     }));
     ledgerSourceIds.forEach((sourceHouseholdItemId) => onRemoveBankExpense?.({ sourceHouseholdItemId }));
+
+    const groupCardMoveIds = new Set<string>();
+    groupedItems.forEach((item) => {
+      (item.payments ?? []).forEach((payment) => {
+        if (
+          payment.groupPaymentId &&
+          groupPaymentIds.has(payment.groupPaymentId) &&
+          payment.accountId?.startsWith('credit-card:')
+        ) {
+          groupCardMoveIds.add(`hh-card-purchase-${payment.groupPaymentId}`);
+        }
+      });
+    });
+    if (groupCardMoveIds.size) {
+      const cardStore = readCreditCardStore();
+      localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({
+        ...cardStore,
+        moves: cardStore.moves.filter((move) => !groupCardMoveIds.has(move.id)),
+      }));
+      window.dispatchEvent(new Event('aamaly-cloud-data-updated'));
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    }
   };
 
   const settleHouseholdRemainingInFull = (targetId: string) => {
