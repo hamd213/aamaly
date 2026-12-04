@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
+  computeAccountBalanceList,
   computeCreditCardSummary,
   computeInstallmentOwnerAmounts,
   computeMonthlyCashFlow,
@@ -54,25 +55,7 @@ export async function syncFinanceSnapshotToIosWidget(): Promise<boolean> {
   })();
 
   const accountTotals = new Map<string, { total: number; count: number }>();
-  for (const row of money) {
-    if (row.isDemo || (row.kind !== 'bank' && row.kind !== 'cash')) continue;
-    const currency = row.currency || 'KWD';
-    const current = accountTotals.get(currency) || { total: 0, count: 0 };
-    const balance = (() => {
-      // Account openingBalance is the balance before the recorded movements.
-      const opening = Number(String(row.openingBalance ?? row.amount ?? 0).replace(/,/g, '')) || 0;
-      return opening;
-    })();
-    current.total += balance;
-    current.count += 1;
-    accountTotals.set(currency, current);
-  }
-
-  // Use the same account-balance selector as the Finance module for current balances.
-  const { computeAccountBalanceList } = await import('./finance-selectors');
-  const accountBalances = computeAccountBalanceList(money);
-  accountTotals.clear();
-  for (const account of accountBalances) {
+  for (const account of computeAccountBalanceList(money)) {
     const current = accountTotals.get(account.currency) || { total: 0, count: 0 };
     current.total += account.balance;
     current.count += 1;
@@ -102,9 +85,8 @@ export async function syncFinanceSnapshotToIosWidget(): Promise<boolean> {
   for (const row of openInstallments) {
     outstandingByCurrency.set(row.currency, (outstandingByCurrency.get(row.currency) || 0) + row.amount);
   }
-  const today = new Date().toISOString().slice(0, 10);
   const nextInstallment = [...openInstallments]
-    .filter(row => row.date >= today)
+    .filter(row => Boolean(row.date))
     .sort((a, b) => a.date.localeCompare(b.date))[0] || null;
 
   const cardStore = readCreditCardStore();
