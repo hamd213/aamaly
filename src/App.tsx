@@ -7,6 +7,7 @@ import { applyUndoEntry, readUndoHistory, removeUndoEntry, UNDO_HISTORY_KEY } fr
 import { buildFinancialContextForAI, computeAccountBalances, computeCumulativeActualCashFlow, computeInstallmentOwnerAmounts, computePropertyFinancials, isPersonalIncomeOrExpense, isRecordOpen, resolveInstallmentOwnerShare, sumMoneyValues, readCreditCardStore, type FinanceRecord } from './domain/finance-selectors';
 import { resolveNextUnpaidCommitmentDue } from './domain/payment-sync';
 import { parseFlexibleNumber } from './domain/money';
+import { syncFinanceSnapshotToIosWidget } from './domain/finance-widget-service';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
 import PrayerModule from './modules/PrayerModule';
@@ -176,6 +177,19 @@ function App() {
     syncNow();
   }, [language, dark, syncNow]);
   useEffect(() => { writePreference('aamaly-show-balances', showBalance); syncNow(); }, [showBalance, syncNow]);
+
+  useEffect(() => {
+    const syncFinanceWidget = () => { void syncFinanceSnapshotToIosWidget(); };
+    syncFinanceWidget();
+    window.addEventListener('aamaly-workspace-updated', syncFinanceWidget);
+    window.addEventListener('aamaly-cloud-data-updated', syncFinanceWidget);
+    window.addEventListener('focus', syncFinanceWidget);
+    return () => {
+      window.removeEventListener('aamaly-workspace-updated', syncFinanceWidget);
+      window.removeEventListener('aamaly-cloud-data-updated', syncFinanceWidget);
+      window.removeEventListener('focus', syncFinanceWidget);
+    };
+  }, [showBalance]);
   useEffect(() => { writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules); syncNow(); }, [hiddenDashboardModules, syncNow]);
   useEffect(() => {
     try {
