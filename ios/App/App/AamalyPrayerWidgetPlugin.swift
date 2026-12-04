@@ -31,4 +31,16 @@ public class AamalyPrayerWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
 
         call.resolve(["synced": true])
     }
+
+    @objc func syncFinanceSnapshot(_ call: CAPPluginCall) {
+        guard let payload = call.getString("payload"), !payload.isEmpty else {
+            call.resolve(["synced": false])
+            return
+        }
+        let defaults = UserDefaults(suiteName: appGroupSuite) ?? UserDefaults.standard
+        defaults.set(payload, forKey: financeStorageKey)
+        defaults.synchronize()
+        if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+        call.resolve(["synced": true])
+    }
 }
