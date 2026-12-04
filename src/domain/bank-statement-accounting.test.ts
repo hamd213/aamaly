@@ -465,4 +465,20 @@ describe('Bank Statement Accounting Engine — Mandatory Scenario & Rules', () =
     expect(parsed.transactions[0].amount).toBe(500);
     expect(parsed.transactions[0].direction).toBe('debit');
   });
+
+
+  it('calculates independent company balance as net inflows less outflows', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'company-in', title: 'سلفة من بلو دولفن', amount: '400.000', currency: 'KWD', date: '2026-11-26', status: 'completed', kind: 'company_funds', accountingType: 'company_advance', movementDirection: 'in', counterpartyId: 'blue-dolphin', counterpartyName: 'بلو دولفن' },
+      { id: 'company-out', title: 'تحويل إلى بلو دولفن', amount: '390.904', currency: 'KWD', date: '2026-12-01', status: 'completed', kind: 'company_funds', accountingType: 'company_receivable', movementDirection: 'out', counterpartyId: 'blue-dolphin', counterpartyName: 'بلو دولفن' },
+    ];
+    const ledgers = computeAccountingLedgers(rows);
+    expect(ledgers.companyLedgers).toHaveLength(1);
+    expect(ledgers.companyLedgers[0].inflows).toBe(400);
+    expect(ledgers.companyLedgers[0].outflows).toBe(390.904);
+    expect(ledgers.companyLedgers[0].balance).toBeCloseTo(9.096, 3);
+    expect(ledgers.companyLedgers[0].receivableBalance).toBe(390.904);
+    expect(ledgers.companyLedgers[0].advanceBalance).toBe(400);
+  });
+
 });
