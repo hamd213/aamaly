@@ -706,6 +706,8 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
 
     for (const row of rows) {
       if (row.balanceEffect === 'statement_only') continue;
+      // A card-only movement changes the credit-card liability, not a bank account. Bank-funded repayments carry accountId.
+      if (row.sourceCardId && !row.accountId && !row.accountName && !row.bankName) continue;
       if (row.kind === 'income' || row.kind === 'expense' || row.kind === 'person_ledger' || row.kind === 'company_funds' || row.kind === 'custody' || row.kind === 'unclassified') {
         if (row.status === 'pending' || normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
         const matches = (row.accountId === account.id) ||
@@ -852,6 +854,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     const opening = sumMoneyValues(openingValues);
     const ending = sumMoneyValues(currencyAccounts.map(account => balances[account.id] ?? 0));
     const linked = movements.filter(row =>
+      !(row.sourceCardId && !row.accountId && !row.accountName && !row.bankName) &&
       normalizeCurrency(row.currency) === currency &&
       currencyAccounts.some(account => matchesNamedAccount(account, row.accountId, [row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' '), row.currency))
     );
@@ -888,6 +891,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     const accountDetails: AccountReconciliationAccount[] = currencyAccounts.map(account => {
       const accountOpening = getAccountOpeningBalanceValue(account);
       const accountMovements = movements.filter(row =>
+        !(row.sourceCardId && !row.accountId && !row.accountName && !row.bankName) &&
         normalizeCurrency(row.currency) === currency &&
         matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency)
       );
