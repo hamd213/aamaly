@@ -108,14 +108,14 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
     if (!['income', 'expense', 'person_ledger', 'company_funds', 'custody', 'unclassified', 'transfer'].includes(String(row.kind))) return false;
     const has = (id?: string, name?: string, currency?: string) => accounts.some(account =>
       (account.currency || 'KWD') === (currency || 'KWD') &&
-      (account.id === id || Boolean(name && name.trim().toLocaleLowerCase() === (account.title || '').trim().toLocaleLowerCase()))
+      (account.id === id || Boolean(name && name.trim().toLocaleLowerCase().includes((account.title || '').trim().toLocaleLowerCase())))
     );
     if (row.kind === 'transfer') {
       const incompleteFx = Boolean(row.toCurrency && row.toCurrency.toUpperCase() !== (row.currency || 'KWD').toUpperCase() && !row.convertedAmount);
       if (incompleteFx) return false;
       return !has(row.fromAccountId, row.fromAccount, row.currency) || !has(row.toAccountId, row.toAccount, row.toCurrency || row.currency);
     }
-    return !has(row.accountId, row.accountName || row.related || row.bankName || row.title, row.currency);
+    return !has(row.accountId, [row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' '), row.currency);
   });
   const incompleteTransferRows = allMoneyRows.filter(row =>
     !row.isDemo &&
