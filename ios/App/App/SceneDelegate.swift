@@ -1,6 +1,13 @@
 import UIKit
 import Capacitor
 
+/// Registers Aamaly's app-target native plugins with the Capacitor bridge.
+class AamalyBridgeViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(AamalyPrayerWidgetPlugin())
+    }
+}
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
@@ -10,7 +17,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AppDelegate.resetStaleOtaCacheIfNativeAssetsChanged()
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        window?.rootViewController = AamalyBridgeViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
