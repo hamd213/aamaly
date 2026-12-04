@@ -14,6 +14,7 @@ import {
   computeSmartGoalPlans,
   isBankImportedMoneyMovement,
   isDirectBankImportedRow,
+  isPersonalIncomeOrExpense,
   isOrphanedGoalPlanRow,
   removeDuplicateCardPlannerRows,
   removeOrphanedGoalPlanRows,
@@ -1163,6 +1164,33 @@ describe('selected financial regression coverage', () => {
     expect(account.statementDifference).toBe(25);
     expect(account.ending).toBe(150);
   });
+
+
+
+describe('credit card reporting classification', () => {
+  it('does not count a linked card repayment as a second personal expense', () => {
+    expect(isPersonalIncomeOrExpense({
+      kind: 'expense',
+      status: 'completed',
+      sourceCardId: 'visa-1',
+      category: 'سداد بطاقة ائتمانية',
+    })).toBe(false);
+    expect(isPersonalIncomeOrExpense({
+      kind: 'expense',
+      status: 'completed',
+      sourceCardId: 'visa-1',
+      category: 'مشتريات بطاقة ائتمانية',
+    })).toBe(true);
+  });
+
+  it('does not classify card-ledger entries as unlinked bank/cash movements', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank', title: 'بيت التمويل', kind: 'bank', amount: '500', openingBalance: '500', currency: 'KWD', date: '2026-01-01' },
+      { id: 'card-payment', title: 'سداد بيت التمويل بواسطة أمل', kind: 'person_ledger', amount: '49.590', currency: 'KWD', date: '2026-11-29', sourceCardId: 'visa-1', movementDirection: 'in', status: 'completed' },
+    ];
+    expect(computeAccountReconciliation(rows).unlinkedMoneyTotals).toEqual({});
+  });
+});
 
 });
 
