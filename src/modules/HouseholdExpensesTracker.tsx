@@ -939,6 +939,11 @@ export function HouseholdExpensesTracker({
       }
       totalDebitInAccountCurrency = converted;
     }
+    const accountCurrency = (selectedAccount?.currency || currency).toUpperCase();
+    const accountDecimals = accountCurrency === 'KWD' ? 3 : accountCurrency === 'EGP' ? 0 : 2;
+    const accountFactor = 10 ** accountDecimals;
+    totalDebitInAccountCurrency = Math.round(totalDebitInAccountCurrency * accountFactor) / accountFactor;
+
     if (selectedCard) {
       const cardStore = readCreditCardStore();
       const outstanding = cardStore.moves
@@ -951,15 +956,13 @@ export function HouseholdExpensesTracker({
     }
 
     const cardMoves: ReturnType<typeof readCreditCardStore>['moves'] = [];
+    let allocatedDebitSoFar = 0;
     const nextItems = items.map((item, index) => {
       const remaining = Math.max(0, Number(item.amount) - householdPaidTotal(item));
-      const proportionalDebit = totalDebitInAccountCurrency * remaining / groupPaymentTarget.totalAmount;
       const itemDebit = index === items.length - 1
-        ? Math.max(0, totalDebitInAccountCurrency - items.slice(0, index).reduce((sum, prior) => {
-            const priorRemaining = Math.max(0, Number(prior.amount) - householdPaidTotal(prior));
-            return sum + totalDebitInAccountCurrency * priorRemaining / groupPaymentTarget.totalAmount;
-          }, 0))
-        : proportionalDebit;
+        ? Math.max(0, Math.round((totalDebitInAccountCurrency - allocatedDebitSoFar) * accountFactor) / accountFactor)
+        : Math.round((totalDebitInAccountCurrency * remaining / groupPaymentTarget.totalAmount) * accountFactor) / accountFactor;
+      allocatedDebitSoFar += itemDebit;
       const paymentId = `${groupPaymentTarget.paymentSessionId}-${item.id}`;
       let postedEntry: TableLedgerEntry | null = null;
       if (selectedCard) {
@@ -991,7 +994,7 @@ export function HouseholdExpensesTracker({
       const payment = {
         id: paymentId,
         amount: Math.round(remaining * 1000) / 1000,
-        accountDebitAmount: Math.round(itemDebit * 1000) / 1000,
+        accountDebitAmount: itemDebit,
         accountCurrency: selectedAccount?.currency || currency,
         ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
         date: groupPaymentTarget.paidDate,
