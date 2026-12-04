@@ -52,7 +52,7 @@
 		};
 /* End PBXFrameworksBuildPhase section */
 
-		A1000000000000000000000A /* AamalyPrayerWidget */ = {isa = PBXGroup; children = (A10000000000000000000005 /* AamalyPrayerWidget.swift */, A10000000000000000000006 /* AamalyPrayerWidget.entitlements */, ); path = AamalyPrayerWidget; sourceTree = "<group>"; };
+		A1000000000000000000000A /* AamalyPrayerWidget */ = {isa = PBXGroup; children = (A10000000000000000000005 /* AamalyPrayerWidget.swift */, A10000000000000000000006 /* AamalyPrayerWidget.entitlements */, ); path = ../AamalyPrayerWidget; sourceTree = "<group>"; };
 		A10000000000000000000008 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A10000000000000000000003 /* AamalyPrayerWidget.appex in Embed App Extensions */, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000009 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F /* Project object */; proxyType = 1; remoteGlobalIDString = A1000000000000000000000B; remoteInfo = AamalyPrayerWidget; };
 /* Begin PBXGroup section */
