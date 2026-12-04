@@ -24,7 +24,7 @@ type FinanceWidgetSnapshot = {
   monthly: Array<{ currency: string; income: number; expense: number; net: number }>;
   installments: CurrencyAmount[];
   nextInstallment: { title: string; date: string; amount: number; currency: string } | null;
-  cards: Array<{ bank: string; limit: number; available: number; outstanding: number }>;
+  cards: Array<{ id: string; bank: string; limit: number; available: number; outstanding: number }>;
 };
 
 function readObject(key: string): Record<string, unknown> {
@@ -92,6 +92,7 @@ export async function syncFinanceSnapshotToIosWidget(): Promise<boolean> {
   const cardStore = readCreditCardStore();
   const cardSummary = computeCreditCardSummary(cardStore, (Array.isArray(workspace.commitments) ? workspace.commitments : []) as FinanceRecord[]);
   const cards = cardSummary.cards.filter(card => card.active).map(card => ({
+    id: card.id,
     bank: card.bank,
     limit: card.limit,
     available: card.available,
