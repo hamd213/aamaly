@@ -179,11 +179,11 @@ struct FinanceWidgetAmount: Codable, Identifiable {
     var id: String { currency }
 }
 struct FinanceWidgetCard: Codable, Identifiable {
+    let id: String
     let bank: String
     let limit: Double
     let available: Double
     let outstanding: Double
-    var id: String { bank }
 }
 struct FinanceWidgetNextInstallment: Codable {
     let title: String
