@@ -1201,6 +1201,15 @@ describe('credit card reporting classification', () => {
     expect(computeAccountReconciliation(rows).unlinkedMoneyTotals).toEqual({});
   });
 
+  it('does not apply card-only person settlements to the similarly named bank account', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-kfh', title: 'بيت التمويل', kind: 'bank', amount: '500.000', openingBalance: '500.000', currency: 'KWD', date: '2026-01-01' },
+      { id: 'card-person-payment', title: 'سداد بيت التمويل بواسطة أمل حمدي', kind: 'person_ledger', amount: '51.000', currency: 'KWD', date: '2026-11-29', status: 'completed', sourceCardId: 'kfh-visa', movementDirection: 'in' },
+    ];
+    expect(computeAccountBalances(rows)['bank-kfh']).toBe(500);
+    expect(computeAccountReconciliation(rows).unlinkedMoneyTotals).toEqual({});
+  });
+
 });
 
 
