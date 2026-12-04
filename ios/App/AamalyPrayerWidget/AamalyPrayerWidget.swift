@@ -226,7 +226,7 @@ struct AamalyFinanceWidgetView: View {
 
     private func money(_ value: Double, _ currency: String) -> String {
         let digits = currency == "KWD" ? 3 : 2
-        return value.formatted(.number.precision(.fractionLength(digits))) + " " + currency
+        return String(format: "%.*f", digits, value) + " " + currency
     }
     private func heading(_ value: String) -> some View {
         Text(value).font(.caption.bold()).foregroundStyle(aamalyMint)
