@@ -72,7 +72,7 @@ struct AamalyPrayerWidgetView: View {
         return payload.prayers.first(where: { $0.isFardh })
     }
 
-    var body: some View {
+    private var widgetContent: some View {
         Group {
             if let payload = entry.payload, let next = nextFardh(payload) {
                 switch family {
@@ -125,9 +125,19 @@ struct AamalyPrayerWidgetView: View {
                 }
             }
         }
-        .padding(10)
-        .containerBackground(for: .widget) {
-            Color(uiColor: .systemBackground)
+    }
+
+    var body: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            widgetContent
+                .padding(10)
+                .containerBackground(for: .widget) {
+                    Color(uiColor: .systemBackground)
+                }
+        } else {
+            widgetContent
+                .padding(10)
+                .background(Color(uiColor: .systemBackground))
         }
     }
 }
