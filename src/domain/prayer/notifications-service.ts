@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { DayPrayerSchedule, PrayerKey, PrayerSettings } from './types';
+import type { AdhanSoundId, DayPrayerSchedule, PrayerKey, PrayerSettings } from './types';
 import { atTime, calculateDayScheduleOffline, PRAYER_LABELS_AR } from './prayer-times-service';
 
 const PRAYER_NOTIF_ID_BASE = 71000;
@@ -13,6 +13,11 @@ interface AamalyPrayerWidgetPlugin {
 const PrayerWidgetBridge = registerPlugin<AamalyPrayerWidgetPlugin>('AamalyPrayerWidget');
 
 const PRAYER_ORDER: PrayerKey[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+
+/** Use the iOS/system notification tone until optional custom CAF assets are bundled. */
+function resolveNotificationSound(sound: AdhanSoundId): string | undefined {
+  return sound === 'silent_visual' ? undefined : 'default';
+}
 
 export type NotificationScheduleResult = {
   scheduledCount: number;
@@ -111,14 +116,9 @@ export async function syncPrayerNotifications(
     extra: { prayerKey: PrayerKey; kind: 'adhan' | 'pre' };
   }> = [];
 
-  const soundFile =
-    settings.notifications.sound === 'adhan_makkah'
-      ? 'adhan_makkah.caf'
-      : settings.notifications.sound === 'adhan_madinah'
-        ? 'adhan_madinah.caf'
-        : settings.notifications.sound === 'silent_visual'
-          ? undefined
-          : undefined;
+  // Custom Adhan CAF files are not bundled yet, so all non-silent choices
+  // safely fall back to the operating system's default notification sound.
+  const soundFile = resolveNotificationSound(settings.notifications.sound);
 
   let nextId = PRAYER_NOTIF_ID_BASE;
   for (let offset = 0; offset < daysAhead; offset++) {
@@ -151,6 +151,7 @@ export async function syncPrayerNotifications(
             title: `تبقّى ${preMin} دقيقة على صلاة ${PRAYER_LABELS_AR[key]}`,
             body: `موعد الأذان ${entry.time} — استعد للصلاة`,
             schedule: { at: preAt, allowWhileIdle: true },
+            ...(soundFile ? { sound: soundFile } : {}),
             extra: { prayerKey: key, kind: 'pre' },
           });
         }
@@ -170,7 +171,7 @@ export async function syncPrayerNotifications(
   };
 }
 
-export async function sendTestPrayerNotification(cityNameAr: string): Promise<boolean> {
+export async function sendTestPrayerNotification(cityNameAr: string, sound: AdhanSoundId = 'default'): Promise<boolean> {
   const perm = await requestPrayerNotificationPermission();
   if (perm !== 'granted') return false;
 
@@ -182,6 +183,7 @@ export async function sendTestPrayerNotification(cityNameAr: string): Promise<bo
           title: 'تجربة تنبيه الصلاة — أعمالي',
           body: `تنبيهات مواقيت الصلاة مفعّلة بنجاح لمدينة ${cityNameAr}.`,
           schedule: { at: new Date(Date.now() + 2500), allowWhileIdle: true },
+          ...(resolveNotificationSound(sound) ? { sound: resolveNotificationSound(sound) } : {}),
         },
       ],
     });
