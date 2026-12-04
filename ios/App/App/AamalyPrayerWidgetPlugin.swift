@@ -7,11 +7,13 @@ public class AamalyPrayerWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "AamalyPrayerWidgetPlugin"
     public let jsName = "AamalyPrayerWidget"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "syncSchedule", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "syncSchedule", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncFinanceSnapshot", returnType: CAPPluginReturnPromise)
     ]
 
     private let appGroupSuite = "group.com.aamaly.app"
     private let storageKey = "aamaly_prayer_widget_payload_v1"
+    private let financeStorageKey = "aamaly_finance_widget_payload_v1"
 
     @objc func syncSchedule(_ call: CAPPluginCall) {
         guard let payload = call.getString("payload"), !payload.isEmpty else {
