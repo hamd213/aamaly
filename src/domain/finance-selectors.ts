@@ -853,7 +853,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     const ending = sumMoneyValues(currencyAccounts.map(account => balances[account.id] ?? 0));
     const linked = movements.filter(row =>
       normalizeCurrency(row.currency) === currency &&
-      currencyAccounts.some(account => matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency))
+      currencyAccounts.some(account => matchesNamedAccount(account, row.accountId, [row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' '), row.currency))
     );
     const incomeRows = linked.filter(row =>
       row.kind === 'income' || (row.kind !== 'expense' && row.movementDirection === 'in')
