@@ -118,6 +118,8 @@ interface ReviewReceiptItem extends Omit<ParsedReceiptItem, 'category'> {
   id: string;
   category: string;
   selected: boolean;
+  /** Gross line total before allocating the receipt-level coupon. */
+  originalAmount?: number;
 }
 
 const HOUSEHOLD_CATEGORIES: HouseholdCategoryDef[] = [
@@ -1507,11 +1509,16 @@ export function HouseholdExpensesTracker({
       const decs = resolvedCur === 'KWD' ? 3 : 2;
       setScanDiscount(normalized.discount > 0 ? normalized.discount.toFixed(decs) : '0');
       setScanFinalTotal(normalized.total > 0 ? normalized.total.toFixed(decs) : '');
+      const parsedItemsSum = normalized.items.reduce((sum, item) => sum + item.totalPrice, 0);
+      const grossScale = normalized.subtotal > parsedItemsSum && parsedItemsSum > 0
+        ? normalized.subtotal / parsedItemsSum
+        : 1;
       setScanItems(
         normalized.items.map((item, idx) => ({
           ...item,
           id: `scan-${Date.now()}-${idx}`,
           selected: true,
+          originalAmount: Math.round(item.totalPrice * grossScale * 1000) / 1000,
         })),
       );
     } catch (err) {
@@ -1527,7 +1534,14 @@ export function HouseholdExpensesTracker({
 
   const updateScanItem = (id: string, patch: Partial<ReviewReceiptItem>) => {
     setScanItems((prev) => {
-      const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+      const next = prev.map((item) => {
+        if (item.id !== id) return item;
+        const updated = { ...item, ...patch };
+        const amountChanged = ['totalPrice', 'unitPrice', 'quantity'].some((key) => key in patch);
+        return amountChanged
+          ? { ...updated, originalAmount: Math.round(Number(updated.totalPrice || 0) * 1000) / 1000 }
+          : updated;
+      });
       const nextSum = next.filter((i) => i.selected).reduce((s, i) => s + (Number(i.totalPrice) || 0), 0);
       const disc = Math.max(0, parseFlexibleNumber(scanDiscount || 0));
       const decs = (scanCurrency || activeCurrency) === 'KWD' ? 3 : 2;
@@ -1589,8 +1603,8 @@ export function HouseholdExpensesTracker({
 
     const newRecords: HouseholdExpenseItem[] = finalAllocatedItems.map((item, idx) => ({
       id: `hh-rcpt-${Date.now()}-${idx}`,
-      ...(Number(selected[idx]?.totalPrice) > Number(item.totalPrice) + (cur === 'KWD' ? 0.001 : 0.01)
-        ? { originalAmount: Math.round(Number(selected[idx].totalPrice) * 1000) / 1000 }
+      ...((Number(selected[idx]?.originalAmount ?? selected[idx]?.totalPrice) > Number(item.totalPrice) + (cur === 'KWD' ? 0.001 : 0.01))
+        ? { originalAmount: Math.round(Number(selected[idx]?.originalAmount ?? selected[idx]?.totalPrice) * 1000) / 1000 }
         : {}),
       month: targetMonth,
       name: item.name.trim(),
@@ -2298,6 +2312,9 @@ export function HouseholdExpensesTracker({
                           </td>
                         </tr>
                         {expanded && row.items.map((item) => renderHouseholdExpenseRow(item))}
+                        <tr className="tr-receipt-group-separator" aria-hidden="true">
+                          <td colSpan={7} />
+                        </tr>
                       </Fragment>
                     );
                   })}
