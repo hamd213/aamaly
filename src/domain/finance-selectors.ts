@@ -709,7 +709,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
       if (row.kind === 'income' || row.kind === 'expense' || row.kind === 'person_ledger' || row.kind === 'company_funds' || row.kind === 'custody' || row.kind === 'unclassified') {
         if (row.status === 'pending' || normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
         const matches = (row.accountId === account.id) ||
-          (row.accountName || row.related || row.bankName || row.title || '').trim().toLocaleLowerCase() === accountName;
+          [row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' ').trim().toLocaleLowerCase().includes(accountName);
         if (!matches) continue;
         const amount = toMilliUnits(row.amount || 0);
         const isInflow = row.kind === 'income'
@@ -793,7 +793,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
   const normalizeCurrency = (value: unknown) => String(value || 'KWD').toUpperCase();
   const matchesNamedAccount = (account: FinanceRecord, id: string | undefined, name: string | undefined, currency: string | undefined) => {
     if (normalizeCurrency(account.currency) !== normalizeCurrency(currency)) return false;
-    return account.id === id || Boolean(normalize(name) && normalize(name) === normalize(account.title));
+    return account.id === id || Boolean(normalize(name) && normalize(name).includes(normalize(account.title)));
   };
   const unlinkedMoneyTotals: Record<string, { income: number; expense: number }> = {};
   const addUnlinked = (currency: string, direction: 'income' | 'expense', amount: string | number) => {
@@ -811,7 +811,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     // Card-originated movements are linked to the credit-card ledger, not an ordinary bank/cash account.
     if (row.sourceCardId) continue;
     const hasAccount = accounts.some(account =>
-      matchesNamedAccount(account, row.accountId, row.accountName || row.related || row.bankName || row.title, row.currency)
+      matchesNamedAccount(account, row.accountId, [row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' '), row.currency)
     );
     if (!hasAccount) {
       const direction = row.kind === 'income'
@@ -923,7 +923,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
         Number.isFinite(Number(row.bankStatementBalance)) &&
         row.bankStatementBalance !== undefined &&
         normalizeCurrency(row.currency) === currency &&
-        (row.accountId ? row.accountId === account.id : normalize(row.accountName || row.related || row.bankName || row.title) === accountName) &&
+        (row.accountId ? row.accountId === account.id : normalize([row.accountName, row.related, row.bankName, row.title].filter(Boolean).join(' ')).includes(accountName)) &&
         Boolean(row.date)
       ).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const latestStatement = statementRows[0];
