@@ -809,6 +809,8 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
   let incompleteTransferCount = 0;
 
   for (const row of movements) {
+    // Card-originated movements are linked to the credit-card ledger, not an ordinary bank/cash account.
+    if (row.sourceCardId) continue;
     const hasAccount = accounts.some(account =>
       matchesNamedAccount(account, row.accountId, row.accountName || row.related || row.bankName, row.currency)
     );
