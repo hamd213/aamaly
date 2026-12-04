@@ -6,6 +6,9 @@
 	objectVersion = 60;
 	objects = {
 
+		A10000000000000000000001 /* AamalyPrayerWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* AamalyPrayerWidgetPlugin.swift */; };
+		A10000000000000000000002 /* AamalyPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* AamalyPrayerWidget.swift */; };
+		A10000000000000000000003 /* AamalyPrayerWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* AamalyPrayerWidget.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -18,6 +21,11 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
+		A10000000000000000000004 /* AamalyPrayerWidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AamalyPrayerWidgetPlugin.swift; sourceTree = "<group>"; };
+		A10000000000000000000005 /* AamalyPrayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AamalyPrayerWidget.swift; sourceTree = "<group>"; };
+		A10000000000000000000006 /* AamalyPrayerWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AamalyPrayerWidget.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000007 /* AamalyPrayerWidget.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = AamalyPrayerWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000016 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -32,6 +40,7 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
+		A1000000000000000000000D /* Widget Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* Begin PBXFrameworksBuildPhase section */
 		504EC3011FED79650016851F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -43,6 +52,9 @@
 		};
 /* End PBXFrameworksBuildPhase section */
 
+		A1000000000000000000000A /* AamalyPrayerWidget */ = {isa = PBXGroup; children = (A10000000000000000000005 /* AamalyPrayerWidget.swift */, A10000000000000000000006 /* AamalyPrayerWidget.entitlements */, ); path = AamalyPrayerWidget; sourceTree = "<group>"; };
+		A10000000000000000000008 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A10000000000000000000003 /* AamalyPrayerWidget.appex in Embed App Extensions */, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000009 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F /* Project object */; proxyType = 1; remoteGlobalIDString = A1000000000000000000000B; remoteInfo = AamalyPrayerWidget; };
 /* Begin PBXGroup section */
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
@@ -57,6 +69,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				A10000000000000000000007 /* AamalyPrayerWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -67,18 +80,32 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A10000000000000000000004 /* AamalyPrayerWidgetPlugin.swift */,
+				A10000000000000000000016 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				A1000000000000000000000A /* AamalyPrayerWidget */,
 			);
 			path = App;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
+		A1000000000000000000000B /* AamalyPrayerWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000014 /* Build configuration list for PBXNativeTarget "AamalyPrayerWidget" */;
+			buildPhases = (A1000000000000000000000F /* Sources */, A1000000000000000000000D /* Frameworks */, A1000000000000000000000E /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			name = AamalyPrayerWidget;
+			productName = AamalyPrayerWidget;
+			productReference = A10000000000000000000007 /* AamalyPrayerWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* Begin PBXNativeTarget section */
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
@@ -87,10 +114,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				A10000000000000000000008 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1000000000000000000000C /* Widget Target Dependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -114,6 +143,7 @@
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
 					};
+					A1000000000000000000000B = {CreatedOnToolsVersion = 27.2; ProvisioningStyle = Automatic; };
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -133,10 +163,12 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				A1000000000000000000000B /* AamalyPrayerWidget */,
 			);
 		};
 /* End PBXProject section */
 
+		A1000000000000000000000E /* Widget Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* Begin PBXResourcesBuildPhase section */
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
@@ -153,6 +185,7 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+		A1000000000000000000000F /* Widget Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AamalyPrayerWidget.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -160,6 +193,7 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				A10000000000000000000001 /* AamalyPrayerWidgetPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -184,6 +218,12 @@
 		};
 /* End PBXVariantGroup section */
 
+		A1000000000000000000000C /* Widget Target Dependency */ = {isa = PBXTargetDependency; target = A1000000000000000000000B /* AamalyPrayerWidget */; targetProxy = A10000000000000000000009 /* PBXContainerItemProxy */; };
+		A10000000000000000000010 /* App Debug Entitlements */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = App/App.entitlements; }; name = Debug; };
+		A10000000000000000000011 /* App Release Entitlements */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = App/App.entitlements; }; name = Release; };
+		A10000000000000000000012 /* Widget Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = AamalyPrayerWidget/AamalyPrayerWidget.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 6; DEVELOPMENT_TEAM = 9KWRT4GL54; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Aamaly Widgets"; IPHONEOS_DEPLOYMENT_TARGET = 16.1; MARKETING_VERSION = 1.6.3; PRODUCT_BUNDLE_IDENTIFIER = com.aamaly.app.widget; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		A10000000000000000000013 /* Widget Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = AamalyPrayerWidget/AamalyPrayerWidget.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 6; DEVELOPMENT_TEAM = 9KWRT4GL54; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Aamaly Widgets"; IPHONEOS_DEPLOYMENT_TARGET = 16.1; MARKETING_VERSION = 1.6.3; PRODUCT_BUNDLE_IDENTIFIER = com.aamaly.app.widget; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		A10000000000000000000014 /* Widget Configuration List */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000012 /* Widget Debug */, A10000000000000000000013 /* Widget Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* Begin XCBuildConfiguration section */
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -310,6 +350,7 @@
 				);
 				MARKETING_VERSION = 1.6.3;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aamaly.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
