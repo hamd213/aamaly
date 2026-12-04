@@ -470,8 +470,12 @@ export function isPersonalIncomeOrExpense(row: {
   status?: string;
   kind?: string;
   accountingType?: FinanceRecord['accountingType'];
+  sourceCardId?: string;
+  category?: string;
 }): boolean {
   if (row.isDemo || row.status === 'pending') return false;
+  // A card repayment is a liability settlement and bank cash outflow, not a second personal expense.
+  if (row.sourceCardId && (row.category === 'سداد بطاقة ائتمانية' || row.category === 'Credit card repayment')) return false;
   if (row.accountingType) {
     return row.accountingType === 'personal_income' || row.accountingType === 'personal_expense';
   }
@@ -706,7 +710,7 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
         if (row.status === 'pending' || normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
         const matches = row.accountId
           ? row.accountId === account.id
-          : (row.accountName ?? row.related ?? '').trim().toLocaleLowerCase() === accountName;
+          : (row.accountName || row.related || row.bankName || '').trim().toLocaleLowerCase() === accountName;
         if (!matches) continue;
         const amount = toMilliUnits(row.amount || 0);
         const isInflow = row.kind === 'income'
@@ -806,7 +810,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
 
   for (const row of movements) {
     const hasAccount = accounts.some(account =>
-      matchesNamedAccount(account, row.accountId, row.accountName ?? row.related, row.currency)
+      matchesNamedAccount(account, row.accountId, row.accountName || row.related || row.bankName, row.currency)
     );
     if (!hasAccount) {
       const direction = row.kind === 'income'
@@ -918,7 +922,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
         Number.isFinite(Number(row.bankStatementBalance)) &&
         row.bankStatementBalance !== undefined &&
         normalizeCurrency(row.currency) === currency &&
-        (row.accountId ? row.accountId === account.id : normalize(row.accountName ?? row.related) === accountName) &&
+        (row.accountId ? row.accountId === account.id : normalize(row.accountName || row.related || row.bankName) === accountName) &&
         Boolean(row.date)
       ).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const latestStatement = statementRows[0];
