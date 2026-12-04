@@ -1192,6 +1192,15 @@ describe('credit card reporting classification', () => {
   });
 });
 
+  it('links legacy company transfers to the bank account named in the movement title', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'bank-main', title: 'بيت التمويل', kind: 'bank', amount: '500.000', openingBalance: '500.000', currency: 'KWD', date: '2026-01-01' },
+      { id: 'company-transfer', title: 'تحويل من بيت التمويل إلى بلو دولفن', kind: 'company_funds', accountingType: 'company_receivable', amount: '161.304', currency: 'KWD', date: '2026-12-01', status: 'completed', movementDirection: 'out', related: 'بلو دولفن' },
+    ];
+    expect(computeAccountBalances(rows)['bank-main']).toBeCloseTo(338.696, 3);
+    expect(computeAccountReconciliation(rows).unlinkedMoneyTotals).toEqual({});
+  });
+
 });
 
 
