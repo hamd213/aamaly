@@ -367,7 +367,7 @@ export function ReportsSection({ ctx }: { ctx: WorkspaceController }) {
           <p>{text(c('أضف حسابًا بنكيًا أو نقديًا لعرض المطابقة.', 'Add a bank or cash account to view reconciliation.'))}</p>
         )}
         <p className="aw-footnote">
-          {text(c('تتم مقارنة رصيد الدفتر في تاريخ آخر كشف مستورد برصيد الكشف الفعلي لكل حساب. فرق الكشف = رصيد الدفتر في تاريخ الكشف − رصيد الكشف. إذا لم يوجد كشف مستورد فلن يظهر فرق مصطنع. إجمالي العملة لا يغني عن مراجعة كل حساب.', 'Each account compares its book balance on the latest imported statement date with the statement's actual balance. Difference = book balance on statement date − statement balance. No difference is fabricated when no statement is available. Currency totals do not replace account-level review.'))}
+          {text(c('تتم مقارنة رصيد الدفتر في تاريخ آخر كشف مستورد برصيد الكشف الفعلي لكل حساب. فرق الكشف = رصيد الدفتر في تاريخ الكشف − رصيد الكشف. إذا لم يوجد كشف مستورد فلن يظهر فرق مصطنع. إجمالي العملة لا يغني عن مراجعة كل حساب.', 'Each account compares its book balance on the latest imported statement date with the statement’s actual balance. Difference = book balance on statement date − statement balance. No difference is fabricated when no statement is available. Currency totals do not replace account-level review.'))}
         </p>
       </div>
       <div className="aw-panel aw-report-card">
