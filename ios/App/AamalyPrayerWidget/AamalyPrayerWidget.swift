@@ -126,6 +126,9 @@ struct AamalyPrayerWidgetView: View {
             }
         }
         .padding(10)
+        .containerBackground(for: .widget) {
+            Color(uiColor: .systemBackground)
+        }
     }
 }
 
