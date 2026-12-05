@@ -13,13 +13,13 @@ import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, typ
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
-  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock,
+  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock, ArrowDownLeft,
   ChevronLeft, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
-  Users, Eye, EyeOff, LogOut, Trash2
+  Users, Eye, EyeOff, LogOut, Trash2, Receipt, FolderOpen
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -763,17 +763,17 @@ function App() {
     const quickActions = [
       { key:'goal', ar:'هدف', en:'Goal', icon:Target, onClick:()=>switchTo('goals'), tone:'goal' },
       { key:'transfer', ar:'تحويل', en:'Transfer', icon:ArrowLeftRight, onClick:()=>{setQuickAddType('transfer');setActive('finance');setQuickAddSignal(v=>v+1);}, tone:'transfer' },
-      { key:'expense', ar:'مصروف', en:'Expense', icon:ShoppingBag, onClick:()=>{setQuickAddType('expense');setActive('finance');setQuickAddSignal(v=>v+1);}, tone:'expense' },
+      { key:'expense', ar:'مصروف', en:'Expense', icon:Receipt, onClick:()=>{setQuickAddType('expense');setActive('finance');setQuickAddSignal(v=>v+1);}, tone:'expense' },
     ];
     const moduleLinks = [
       {key:'finance',ar:'الإدارة المالية',en:'Money & cards',icon:Wallet,go:()=>switchTo('finance')},
       {key:'people',ar:'الأشخاص والجهات',en:'People & entities',icon:Users,go:()=>switchTo('people')},
       {key:'wealth',ar:'الثروة والأصول',en:'Wealth & assets',icon:Building2,go:()=>switchTo('wealth')},
-      {key:'family',ar:'العائلة والحياة',en:'Family & life',icon:House,go:()=>switchTo('family')},
-      {key:'documents',ar:'المستندات والفواتير',en:'Documents & AI',icon:Files,go:()=>switchTo('documents')},
-      {key:'islamic',ar:'الصلاة والقرآن',en:'Prayer & Quran',icon:MoonStar,go:()=>switchTo('islamic')},
+      {key:'family',ar:'العائلة والحياة',en:'Family & life',icon:Home,go:()=>switchTo('family')},
+      {key:'documents',ar:'المستندات والفواتير',en:'Documents & AI',icon:FolderOpen,go:()=>switchTo('documents')},
+      {key:'islamic',ar:'الصلاة والقرآن',en:'Prayer & Quran',icon:Moon,go:()=>switchTo('islamic')},
       {key:'reports',ar:'التقارير',en:'Reports',icon:ChartNoAxesCombined,go:()=>switchTo('reports')},
-      {key:'settings',ar:'الإعدادات',en:'Settings',icon:Settings,go:()=>switchTo('settings')},
+      {key:'settings',ar:'الإعدادات',en:'Settings',icon:Settings2,go:()=>switchTo('settings')},
     ];
     return <div className="am-home am-home-redesign fg-home fg-home-v2 screen-enter" dir={rtl ? 'rtl' : 'ltr'}>
       <header className="fg-home-header">
@@ -786,7 +786,7 @@ function App() {
           <h1>{t('صباح الخير','Good morning')}</h1>
           <p>{t('مساحة لأحلام أكبر','A space for bigger dreams')}</p>
         </div>
-        <div className="fg-avatar-placeholder" aria-hidden="true"><UserRound size={21}/></div>
+        <div className="fg-avatar-placeholder" aria-hidden="true"><User size={21}/></div>
       </header>
 
       <section className="fg-balance-card" aria-label={t('أموالك اليوم','Your money today')}>
@@ -807,7 +807,7 @@ function App() {
         </div>
         <div className="fg-balance-caption">{t('تفتح حياتك وأهدافك','Your life and goals, in view')}</div>
         <div className="fg-balance-flow">
-          <div><span>{t('الدخل','Income')} <TrendingDown size={13}/></span><strong>{showBalance ? formatNum(kwdActual.income,'KWD') : '••••'} <small>{t('د.ك','KWD')}</small></strong></div>
+          <div><span>{t('الدخل','Income')} <ArrowDownLeft size={13}/></span><strong>{showBalance ? formatNum(kwdActual.income,'KWD') : '••••'} <small>{t('د.ك','KWD')}</small></strong></div>
           <div><span>{t('المصروفات','Expenses')} <TrendingUp size={13}/></span><strong>{showBalance ? formatNum(kwdActual.expense,'KWD') : '••••'} <small>{t('د.ك','KWD')}</small></strong></div>
         </div>
       </section>
