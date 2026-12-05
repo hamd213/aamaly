@@ -1828,3 +1828,132 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   .aw-workspace.tr-tracker-screen .sp-budget-tools > * { flex: 1 1 auto !important; }
   .aw-workspace.tr-tracker-screen .tr-scan-upload-grid { grid-template-columns: 1fr !important; }
 }
+
+
+/* Exact component hooks for commitment cards and edit dialog */
+.aw-workspace.cm-workspace .cm-card-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+.aw-workspace.cm-workspace .cm-card-main {
+  min-width: 0 !important;
+}
+.aw-workspace.cm-workspace .cm-card-icon {
+  display: grid !important;
+  width: 42px !important;
+  height: 42px !important;
+  flex: 0 0 42px !important;
+  place-items: center !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 13px !important;
+  background: #f7f0e5 !important;
+  color: #713843 !important;
+}
+.aw-workspace.cm-workspace .cm-card-sub,
+.aw-workspace.cm-workspace .aw-commitment-sub {
+  color: #756246 !important;
+  font-size: 10px !important;
+  line-height: 1.7 !important;
+}
+.aw-workspace.cm-workspace .cm-cat-tag,
+.aw-workspace.cm-workspace .aw-status {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 4px 9px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 99px !important;
+  background: #f8f1e7 !important;
+  color: #756246 !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.cm-workspace .aw-commitment-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 7px !important;
+}
+.aw-workspace.cm-workspace .aw-commitment-btn {
+  min-height: 34px !important;
+  padding: 7px 10px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 10px !important;
+  background: #fff9ed !important;
+  color: #713843 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.cm-workspace .aw-commitment-btn.is-danger {
+  border-color: #e7c7c5 !important;
+  background: #fff3f1 !important;
+  color: #9d3039 !important;
+}
+.aw-workspace.cm-workspace .cm-modal-backdrop {
+  padding: 12px !important;
+  background: rgba(42,31,27,.48) !important;
+  backdrop-filter: blur(5px) !important;
+}
+.aw-workspace.cm-workspace .cm-modal {
+  width: min(100%, 580px) !important;
+  max-height: min(90dvh, 840px) !important;
+  overflow-y: auto !important;
+  padding: 20px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 22px !important;
+  background: #fffdf8 !important;
+  box-shadow: 0 20px 60px rgba(42,31,27,.2) !important;
+}
+.aw-workspace.cm-workspace .cm-modal-head {
+  padding-bottom: 13px !important;
+  border-bottom: 1px solid #eee5d8 !important;
+}
+.aw-workspace.cm-workspace .cm-modal-title-group h2 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-size: 18px !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.cm-workspace .cm-field input,
+.aw-workspace.cm-workspace .cm-field select,
+.aw-workspace.cm-workspace .cm-field textarea,
+.aw-workspace.cm-workspace .cm-control input,
+.aw-workspace.cm-workspace .cm-control select,
+.aw-workspace.cm-workspace .cm-control textarea {
+  min-height: 42px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 11px !important;
+  background: #fffdf8 !important;
+  color: #493629 !important;
+  font: inherit !important;
+  font-size: 12px !important;
+}
+.aw-workspace.cm-workspace .cm-btn-save {
+  min-height: 40px !important;
+  padding: 9px 15px !important;
+  border: 1px solid #713843 !important;
+  border-radius: 11px !important;
+  background: #713843 !important;
+  color: #fff9ed !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.cm-workspace .cm-btn-cancel,
+.aw-workspace.cm-workspace .cm-modal-close {
+  min-height: 38px !important;
+  padding: 8px 12px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 11px !important;
+  background: #fff9ed !important;
+  color: #756246 !important;
+}
+.aw-workspace.tr-tracker-screen .sp-cell-tap-btn {
+  min-height: 30px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 9px !important;
+  background: #fff9ed !important;
+  color: #713843 !important;
+}
+@media (max-width: 720px) {
+  .aw-workspace.cm-workspace .cm-modal { padding: 15px !important; border-radius: 19px !important; }
+  .aw-workspace.cm-workspace .cm-modal-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; }
+}
