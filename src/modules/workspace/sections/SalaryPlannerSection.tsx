@@ -2602,11 +2602,15 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             const syncedUnpaidSum = sumMoneyValues(
                               interactive.map(candidate => candidate.householdSyncedUnpaidKwd ?? 0)
                             );
+                            const syncedExcessSum = sumMoneyValues(
+                              interactive.map(candidate => candidate.householdSyncedExcessKwd ?? 0)
+                            );
+                            const displayedPaidSum = sumMoneyValues([paidSum, syncedExcessSum]);
                             const remainingSum = isDone
                               ? 0
                               : Math.max(Math.max(0, sumMoneyValues([plannedSum, -paidSum])), syncedUnpaidSum);
                             const isIncome = line.kind === 'income-item';
-                            const cellNumeric = (isDone || isPartial) && paidSum > 0.0005 ? paidSum : value;
+                            const cellNumeric = (isDone || isPartial) && displayedPaidSum > 0.0005 ? displayedPaidSum : value;
                             const cellDisplayVal = cellNumeric === null ? '—' : plannerAmount(isExpenseLine ? -Math.abs(cellNumeric) : cellNumeric, line.currency);
                             return (
                               <td
@@ -2677,6 +2681,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                       <span className="sp-cell-rem">
                                         {text(c('متبقي ', 'Remaining '))}
                                         {money(remainingSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
+                                      </span>
+                                    )}
+                                    {syncedExcessSum > 0.0005 && (
+                                      <span className="sp-cell-rem">
+                                        {text(c('زيادة ', 'Over by '))}
+                                        {money(syncedExcessSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
                                       </span>
                                     )}
                                   </button>
@@ -2929,6 +2939,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 const syncedUnpaidRow = sumMoneyValues(
                                   matchingMonthItems.map(candidate => candidate.householdSyncedUnpaidKwd ?? 0)
                                 );
+                                const syncedExcessRow = sumMoneyValues(
+                                  matchingMonthItems.map(candidate => candidate.householdSyncedExcessKwd ?? 0)
+                                );
+                                const displayedActualRow = sumMoneyValues([row.actualAmount, syncedExcessRow]);
                                 const remainingRowAmt = isFullyDone
                                   ? 0
                                   : Math.max(Math.max(0, sumMoneyValues([row.plannedAmount, -row.actualAmount])), syncedUnpaidRow);
@@ -2943,8 +2957,8 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                   }}
                                 >
                                   <span className="sp-cell-val">
-                                    {row.actualAmount > 0
-                                      ? plannerAmount(isExpenseRow ? -Math.abs(row.actualAmount) : row.actualAmount, row.currency)
+                                    {displayedActualRow > 0
+                                      ? plannerAmount(isExpenseRow ? -Math.abs(displayedActualRow) : displayedActualRow, row.currency)
                                       : '0'}
                                   </span>
                                   <span className="sp-cell-state">
@@ -2958,6 +2972,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                     <span className="sp-cell-rem">
                                       {text(c('متبقي ', 'Remaining '))}
                                       {money(remainingRowAmt, row.currency)} {row.currency === 'KWD' ? text(c('د.ك', 'KWD')) : row.currency}
+                                    </span>
+                                  )}
+                                  {syncedExcessRow > 0.0005 && (
+                                    <span className="sp-cell-rem">
+                                      {text(c('زيادة ', 'Over by '))}
+                                      {money(syncedExcessRow, row.currency)} {row.currency === 'KWD' ? text(c('د.ك', 'KWD')) : row.currency}
                                     </span>
                                   )}
                                 </button>

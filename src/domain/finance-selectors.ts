@@ -76,6 +76,7 @@ export interface FinanceRecord {
   sourceEgyptItemId?: string;
   sourceEgyptMonth?: string;
   sourceHouseholdItemId?: string;
+  householdSyncedExcessKwd?: number;
   occurrences?: Record<
     string,
     {

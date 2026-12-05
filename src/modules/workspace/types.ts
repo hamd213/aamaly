@@ -186,6 +186,7 @@ export type RecordItem = {
   isHouseholdManaged?: boolean;
   householdSyncedPaidKwd?: number;
   householdSyncedUnpaidKwd?: number;
+  householdSyncedExcessKwd?: number;
   householdDirectPaidKwd?: number;
   householdDirectSettled?: boolean;
 };
