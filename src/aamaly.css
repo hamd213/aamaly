@@ -419,3 +419,16 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .auth-links { display:grid; grid-template-columns:1fr; gap:12px; margin-top:0; }
   .auth-privacy { margin:8px 0 0; color:#756246; font-size:12px; line-height:1.65; }
 }
+
+
+/* Shared Figma mobile shell: compact right rail on every app screen */
+@media (max-width:760px) {
+  .fg-mobile-rail { display:flex!important; }
+  .main-area > .topbar { display:none!important; }
+  .main-area > .page-content { width:calc(100% - 52px); max-width:388px; margin:0 auto 0 0; padding:114px 20px calc(65px + var(--safe-bottom)); }
+  .home-main-area > .page-content { padding-top:8px; }
+  .main-area .page-content > * { width:100%; max-width:348px; }
+  .fg-mobile-appbar { position:absolute; z-index:5; top:calc(var(--safe-top) + 0px); left:20px; height:96px; display:flex; align-items:flex-end; padding-bottom:13px; pointer-events:none; }
+  .fg-mobile-appbar strong { color:#713843; font-family:'Cairo',sans-serif; font-size:22px; line-height:1.4; }
+}
+@media (min-width:761px) { .fg-mobile-appbar { display:none!important; } }
