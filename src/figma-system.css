@@ -3159,3 +3159,68 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .fg-home-v2 .fg-goal-cards {direction:ltr}
 .fg-home-v2[dir="rtl"] .fg-goal-card {direction:rtl;text-align:right}
 .fg-home-v2[dir="ltr"] .fg-goal-card {direction:ltr;text-align:left}
+
+
+/* Figma screen: obligations heading and warm upcoming-payments summary */
+.aw-workspace.cm-workspace .cm-page-heading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  min-width: 0 !important;
+  padding: 2px 0 4px !important;
+}
+.aw-workspace.cm-workspace .cm-page-heading > div { min-width: 0 !important; }
+.aw-workspace.cm-workspace .cm-page-eyebrow {
+  display: block !important;
+  margin-bottom: 8px !important;
+  color: #756246 !important;
+  font-family: 'Cairo', 'DM Sans', sans-serif !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+}
+.aw-workspace.cm-workspace .cm-page-heading h1 {
+  margin: 0 !important;
+  color: #493629 !important;
+  font-family: 'Cairo', 'DM Sans', sans-serif !important;
+  font-size: clamp(23px, 3vw, 30px) !important;
+  font-weight: 800 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -.025em !important;
+}
+.aw-workspace.cm-workspace .cm-page-heading p {
+  margin: 7px 0 0 !important;
+  color: #756246 !important;
+  font-family: 'Cairo', 'DM Sans', sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.7 !important;
+}
+.aw-workspace.cm-workspace .cm-heading-mark {
+  display: grid !important;
+  place-items: center !important;
+  width: 48px !important;
+  height: 48px !important;
+  flex: 0 0 48px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 16px !important;
+  background: #dde7cd !important;
+  color: #244f41 !important;
+}
+.aw-workspace.cm-workspace .cm-summary-banner {
+  background: linear-gradient(145deg, #f9d8ac 0%, #f7d5b4 54%, #f5c2ad 100%) !important;
+  border-color: rgba(113,56,67,.12) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 8px 22px rgba(113,56,67,.07) !important;
+}
+.aw-workspace.cm-workspace .cm-summary-label { color: #756246 !important; }
+.aw-workspace.cm-workspace .cm-summary-value { color: #493629 !important; }
+.aw-workspace.cm-workspace .cm-summary-divider { background: rgba(113,56,67,.18) !important; }
+@media (max-width: 720px) {
+  .aw-workspace.cm-workspace .cm-page-heading { gap: 10px !important; }
+  .aw-workspace.cm-workspace .cm-page-heading h1 { font-size: 23px !important; }
+  .aw-workspace.cm-workspace .cm-page-heading p { font-size: 10px !important; }
+  .aw-workspace.cm-workspace .cm-heading-mark { width: 42px !important; height: 42px !important; flex-basis: 42px !important; border-radius: 14px !important; }
+  .aw-workspace.cm-workspace .cm-summary-banner { grid-template-columns: 1fr !important; gap: 12px !important; padding: 17px !important; }
+  .aw-workspace.cm-workspace .cm-summary-divider { width: 100% !important; height: 1px !important; }
+  .aw-workspace.cm-workspace .cm-summary-value { font-size: 23px !important; }
+}
