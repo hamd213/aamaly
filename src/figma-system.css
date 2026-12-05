@@ -3375,3 +3375,60 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     padding-bottom: 4px !important;
   }
 }
+
+/* Navigation model: no persistent sidebar; open it only from the hamburger button. */
+.app-shell > .sidebar {
+  position: fixed !important;
+  inset-block: 0 !important;
+  inset-inline-start: 0 !important;
+  inset-inline-end: auto !important;
+  width: min(320px, 88vw) !important;
+  max-width: 320px !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  max-height: 100dvh !important;
+  flex: 0 0 auto !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  z-index: 1200 !important;
+  box-shadow: 0 18px 55px rgba(20, 35, 28, .22) !important;
+  transform: translateX(110%) !important;
+  transition: transform .26s cubic-bezier(.2,.8,.2,1) !important;
+}
+.app-shell[dir="ltr"] > .sidebar {
+  transform: translateX(-110%) !important;
+}
+.app-shell > .sidebar.sidebar-open {
+  transform: translateX(0) !important;
+}
+.app-shell .scrim {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  z-index: 1190 !important;
+  background: rgba(5, 18, 14, .52) !important;
+  border: 0 !important;
+  backdrop-filter: blur(2px) !important;
+}
+.app-shell .mobile-menu {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: relative !important;
+  z-index: 95 !important;
+  flex: 0 0 36px !important;
+}
+.app-shell .mobile-close {
+  display: inline-flex !important;
+}
+@media (min-width: 721px) {
+  .app-shell > .sidebar { padding-top: 24px !important; }
+  .app-shell > .main-area { width: 100% !important; min-width: 0 !important; }
+}
+
