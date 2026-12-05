@@ -181,7 +181,7 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .app-shell:has(.home-main-area) .sidebar:not(.sidebar-open) .mobile-close { display:none; }
   .app-shell:has(.home-main-area) .sidebar.sidebar-open .brand { padding-bottom:20px; }
   .app-shell:has(.home-main-area) .sidebar.sidebar-open .mobile-close { display:grid; }
-  .app-shell:has(.home-main-area) .main-area { width:calc(100% - 52px); min-height:100dvh; margin-inline-end:52px; }
+  .app-shell:has(.home-main-area) .main-area { width:calc(100% - 52px); min-height:100dvh; margin-inline-start:52px; }
   .app-shell:has(.home-main-area) .page-content { width:100%; max-width:388px; padding:18px 20px 30px; margin:0 auto; }
   .app-shell:has(.home-main-area) .app-footer { display:none; }
   .app-shell:has(.home-main-area) .fg-home { width:100%; max-width:348px; margin:0 auto; gap:20px; }
