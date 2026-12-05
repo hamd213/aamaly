@@ -914,10 +914,10 @@ function App() {
     </aside>
     {<nav className="fg-mobile-rail" aria-label={t('التنقل السريع','Quick navigation')}>
       <div className="fg-mobile-rail-brand"><img src="/aamaly-mark.svg" alt="أعمالي"/></div>
-      <button type="button" className={active === 'home' ? 'is-active' : ''} onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current={active === 'home' ? 'page' : undefined}><Home size={20}/></button>
-      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readStringPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><Wallet size={20}/></button>
+      <button type="button" className={active === 'home' ? 'is-active' : ''} onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current={active === 'home' ? 'page' : undefined}><img src="/assets/figma/nav-home.svg" alt=""/></button>
+      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readStringPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><img src="/assets/figma/nav-obligations.svg" alt=""/></button>
       <button type="button" className={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'is-active' : ''} onClick={() => switchTo('goals')} aria-label={t('الأهداف','Goals')} aria-current={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'page' : undefined}><Target size={20}/></button>
-      <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('كل الأقسام','All modules')} aria-expanded={menuOpen}><Menu size={20}/></button>
+      <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('كل الأقسام','All modules')} aria-expanded={menuOpen}><img src="/assets/figma/nav-all-modules.svg" alt=""/></button>
     </nav>}
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className={'main-area '+(active==='home'?'home-main-area':'')}>
