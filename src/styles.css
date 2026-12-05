@@ -569,3 +569,7 @@ body.aamaly-scroll-locked{overflow:hidden!important;touch-action:none}
  .aw-reports-page .aw-report-card:nth-of-type(6),
  .aw-reports-page .aw-report-card:nth-of-type(7){grid-column:span 1}
 }
+
+
+/* Highlight the signed-in user's name in the top greeting. */
+.topbar-greeting .topbar-name { color:#C62828; }
