@@ -543,3 +543,118 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .fg-mobile-rail button img { width:22px; height:22px; object-fit:contain; filter:grayscale(1) brightness(.42); }
   .fg-mobile-rail button.is-active img { filter:brightness(0) invert(1); }
 }
+
+
+/* Aamaly home experiment — dual palette v1 (home screen only). */
+.app-shell:has(.home-main-area) {
+  --am-bg:#EFEBCE;
+  --am-paper:#F8F6E8;
+  --am-panel:#E5E0B9;
+  --am-panel-2:#D6CE93;
+  --am-ink:#263329;
+  --am-muted:#68705D;
+  --am-line:#D2CEB4;
+  --am-wine:#A3A380;
+  --am-wine-dark:#77785D;
+  --am-sage:#D6CE93;
+  --am-sage-deep:#77785D;
+  --am-apricot:#D8A48F;
+  --am-forest:#394B3B;
+  --am-danger:#A65F65;
+  --am-shadow:0 12px 30px rgba(53,58,39,.08);
+  background:var(--am-bg);
+}
+.app-shell.theme-dark:has(.home-main-area) {
+  --am-bg:#0C1821;
+  --am-paper:#1B2A41;
+  --am-panel:#24384D;
+  --am-panel-2:#324A5F;
+  --am-ink:#F1EFF7;
+  --am-muted:#B8B8C9;
+  --am-line:#324A5F;
+  --am-wine:#CCC9DC;
+  --am-wine-dark:#A9A5BE;
+  --am-sage:#324A5F;
+  --am-sage-deep:#CCC9DC;
+  --am-apricot:#52677D;
+  --am-forest:#D5D2E2;
+  --am-danger:#E3A0A5;
+  --am-shadow:0 14px 34px rgba(0,0,0,.24);
+}
+.app-shell:has(.home-main-area) .main-area,
+.app-shell:has(.home-main-area) .page-content { background:var(--am-bg); color:var(--am-ink); }
+.app-shell:has(.home-main-area) .sidebar { background:var(--am-paper); border-color:var(--am-line); }
+.app-shell:has(.home-main-area) .nav-item { color:var(--am-muted); }
+.app-shell:has(.home-main-area) .nav-item.active { background:var(--am-panel-2); color:var(--am-ink); }
+.app-shell:has(.home-main-area) .fg-home { color:var(--am-ink); }
+.app-shell:has(.home-main-area) .fg-greeting-copy h1,
+.app-shell:has(.home-main-area) .fg-section-heading h2,
+.app-shell:has(.home-main-area) .fg-activity-copy strong,
+.app-shell:has(.home-main-area) .fg-obligation-card strong,
+.app-shell:has(.home-main-area) .fg-module-links strong { color:var(--am-ink); }
+.app-shell:has(.home-main-area) .fg-greeting-copy p,
+.app-shell:has(.home-main-area) .fg-goal-subtitle,
+.app-shell:has(.home-main-area) .fg-activity-copy small,
+.app-shell:has(.home-main-area) .fg-obligation-card small { color:var(--am-muted); }
+.app-shell:has(.home-main-area) .fg-balance-card {
+  color:#263329;
+  background:linear-gradient(145deg,#A3A380 0%,#D6CE93 58%,#D8A48F 100%);
+  box-shadow:0 16px 34px rgba(89,91,62,.16);
+}
+.app-shell.theme-dark:has(.home-main-area) .fg-balance-card {
+  color:#F5F3FA;
+  background:linear-gradient(145deg,#1B2A41 0%,#324A5F 65%,#526176 100%);
+  box-shadow:0 18px 38px rgba(0,0,0,.28);
+}
+.app-shell:has(.home-main-area) .fg-balance-topline,
+.app-shell:has(.home-main-area) .fg-balance-secondary,
+.app-shell:has(.home-main-area) .fg-balance-caption,
+.app-shell:has(.home-main-area) .fg-balance-flow { color:inherit; }
+.app-shell:has(.home-main-area) .fg-balance-topline button { color:inherit; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.22); }
+.app-shell:has(.home-main-area) .fg-quick-action,
+.app-shell:has(.home-main-area) .fg-goal-card,
+.app-shell:has(.home-main-area) .fg-goals-empty,
+.app-shell:has(.home-main-area) .fg-activity-list,
+.app-shell:has(.home-main-area) .fg-obligation-card,
+.app-shell:has(.home-main-area) .fg-module-links button {
+  background:var(--am-paper); border:1px solid var(--am-line); color:var(--am-ink);
+  box-shadow:var(--am-shadow);
+}
+.app-shell:has(.home-main-area) .fg-quick-action > span,
+.app-shell:has(.home-main-area) .fg-goal-art,
+.app-shell:has(.home-main-area) .fg-activity-row > span:first-child,
+.app-shell:has(.home-main-area) .fg-obligation-icon,
+.app-shell:has(.home-main-area) .fg-module-links button > span {
+  background:var(--am-panel); color:var(--am-ink);
+}
+.app-shell:has(.home-main-area) .fg-quick-action.is-goal > span { background:#D6CE93; color:#39412F; }
+.app-shell:has(.home-main-area) .fg-quick-action.is-transfer > span { background:#A3A380; color:#fff; }
+.app-shell:has(.home-main-area) .fg-quick-action.is-expense > span { background:#D8A48F; color:#402D2B; }
+.app-shell:has(.home-main-area) .fg-goal-progress { background:var(--am-panel-2); }
+.app-shell:has(.home-main-area) .fg-goal-progress i { background:var(--am-wine-dark); }
+.app-shell:has(.home-main-area) .fg-savings-insight {
+  background:var(--am-panel); border:1px solid var(--am-line); color:var(--am-ink);
+}
+.app-shell.theme-dark:has(.home-main-area) .fg-savings-insight { background:#1B2A41; color:#F1EFF7; }
+.app-shell:has(.home-main-area) .fg-section-heading button { color:var(--am-wine-dark); }
+.app-shell:has(.home-main-area) .fg-activity-empty { color:var(--am-muted); }
+.app-shell:has(.home-main-area) .fg-activity-row { border-color:var(--am-line); }
+.app-shell:has(.home-main-area) .fg-activity-row .is-income { color:#39765B; }
+.app-shell:has(.home-main-area) .fg-activity-row .is-expense { color:#A65F65; }
+.app-shell.theme-dark:has(.home-main-area) .fg-activity-row .is-income { color:#9BD2B0; }
+.app-shell.theme-dark:has(.home-main-area) .fg-activity-row .is-expense { color:#E3A0A5; }
+.app-shell:has(.home-main-area) .fg-notification-btn { background:var(--am-paper); color:var(--am-ink); border:1px solid var(--am-line); }
+.app-shell:has(.home-main-area) .fg-notification-btn i { background:#D8A48F; }
+.app-shell:has(.home-main-area) .fg-mobile-rail { background:var(--am-paper); border-color:var(--am-line); }
+.app-shell:has(.home-main-area) .fg-mobile-rail button.is-active { background:var(--am-wine); }
+.app-shell.theme-dark:has(.home-main-area) .fg-mobile-rail button.is-active { color:#0C1821; }
+.app-shell.theme-dark:has(.home-main-area) .fg-mobile-rail button img { filter:brightness(0) invert(1); }
+.app-shell:has(.home-main-area) .fg-avatar-placeholder { background:var(--am-panel-2); color:var(--am-ink); }
+.app-shell:has(.home-main-area) .fg-goal-card.is-goal-1,
+.app-shell:has(.home-main-area) .fg-goal-card.is-goal-2 { color:var(--am-ink); }
+@media (max-width:760px) {
+  .app-shell:has(.home-main-area) .sidebar { background:var(--am-paper); border-inline-start:1px solid var(--am-line); }
+  .app-shell:has(.home-main-area) .sidebar:not(.sidebar-open) .nav-item.active { background:var(--am-wine); color:#fff; }
+  .app-shell.theme-dark:has(.home-main-area) .sidebar:not(.sidebar-open) .nav-item.active { color:#0C1821; }
+  .app-shell:has(.home-main-area) .page-content { background:var(--am-bg); }
+}
