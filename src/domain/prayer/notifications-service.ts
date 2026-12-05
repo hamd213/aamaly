@@ -16,7 +16,12 @@ const PRAYER_ORDER: PrayerKey[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 /** Use the iOS/system notification tone until optional custom CAF assets are bundled. */
 function resolveNotificationSound(sound: AdhanSoundId): string | undefined {
-  return sound === 'silent_visual' ? undefined : 'default';
+  switch (sound) {
+    case 'adhan_makkah': return 'makkah.caf';
+    case 'adhan_madinah': return 'madinah.caf';
+    case 'silent_visual': return undefined;
+    default: return 'default';
+  }
 }
 
 export type NotificationScheduleResult = {

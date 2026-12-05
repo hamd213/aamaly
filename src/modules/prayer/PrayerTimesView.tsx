@@ -387,8 +387,8 @@ export default function PrayerTimesView({
                 }}
               >
                 <option value="default">نغمة النظام الافتراضية</option>
-                <option value="adhan_makkah" disabled>أذان مكة المكرمة — غير متاح حتى إضافة الملف الصوتي</option>
-                <option value="adhan_madinah" disabled>أذان المدينة المنورة — غير متاح حتى إضافة الملف الصوتي</option>
+                <option value="adhan_makkah">أذان مكة المكرمة</option>
+                <option value="adhan_madinah">أذان المدينة المنورة</option>
                 <option value="silent_visual">إشعار مرئي صامت</option>
               </select>
             </label>
