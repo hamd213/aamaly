@@ -1,0 +1,77 @@
+/* Aamaly palette system — user-selected Coolors palettes.
+   Light mode uses Earth & Sage; dark mode uses Midnight Blue.
+   Layout, spacing, and component structure are intentionally unchanged. */
+:root{
+  --bg:#EAF9D9;
+  --surface:#CCC7B9;
+  --surface-soft:#E2D4BA;
+  --ink:#653239;
+  --muted:#AF7A6D;
+  --line:#CCC7B9;
+  --green:#653239;
+  --green-deep:#653239;
+  --teal:#AF7A6D;
+  --gold:#AF7A6D;
+  --palette-dark:#000000;
+  --palette-night:#0C1821;
+  --palette-blue:#1B2A41;
+  --palette-slate:#324A5F;
+  --palette-lavender:#CCC9DC;
+  --palette-sand:#CCC7B9;
+  --palette-sage:#EAF9D9;
+  --palette-beige:#E2D4BA;
+  --palette-clay:#AF7A6D;
+  --palette-wine:#653239;
+  color-scheme:light;
+}
+.theme-dark{
+  --bg:#0C1821;
+  --surface:#1B2A41;
+  --surface-soft:#324A5F;
+  --ink:#CCC9DC;
+  --muted:#CCC9DC;
+  --line:#324A5F;
+  --green:#CCC9DC;
+  --green-deep:#1B2A41;
+  --teal:#AF7A6D;
+  --gold:#CCC7B9;
+  --shadow:0 10px 32px rgba(0,0,0,.32);
+  color-scheme:dark;
+}
+/* Shared semantic accents */
+.app-shell,.main-area,.topbar{background:var(--bg);color:var(--ink)}
+.sidebar,.surface-card,.stat-card,.module-card,.module-hero,.search-box,.icon-button,
+.customize-panel,.profile-chip,.entry-modal,.chat-window,.chat-composer{
+  background:var(--surface);border-color:var(--line);color:var(--ink)
+}
+.nav-item.active,.filter-chip.selected,.feature-pills span{color:var(--green);border-color:var(--green)}
+.nav-item.active{background:color-mix(in srgb,var(--green) 13%,var(--surface))}
+.nav-indicator{background:var(--gold)}
+.brand-mark{background:linear-gradient(145deg,#653239,#AF7A6D);color:#EAF9D9}
+.hero-card{background:linear-gradient(115deg,#653239 0%,#AF7A6D 100%);box-shadow:0 16px 35px rgba(101,50,57,.18)}
+.primary-button,.chat-composer button{background:linear-gradient(125deg,#653239,#AF7A6D);color:#EAF9D9}
+.assistant-orb{background:#653239;color:#EAF9D9}
+.stat-icon.green,.module-icon.mint{background:#E2D4BA;color:#653239}
+.stat-icon.mint{background:#CCC7B9;color:#653239}
+.stat-icon.gold,.module-icon.gold{background:#E2D4BA;color:#653239}
+.stat-icon.blue,.module-icon.blue{background:#CCC9DC;color:#1B2A41}
+.module-icon.rose{background:#E2D4BA;color:#653239}
+.avatar{background:#E2D4BA;color:#653239}
+.icon-plain.danger:hover,.chat-clear-button:not(:disabled){color:#653239}
+.hero-top p,.hero-bottom span,.hero-balance-label,.eyebrow.light{color:#EAF9D9}
+.hero-bottom{border-color:rgba(234,249,217,.38)}
+.hero-card:after{border-color:rgba(234,249,217,.15)}
+.theme-dark .hero-card{background:linear-gradient(115deg,#0C1821 0%,#1B2A41 60%,#324A5F 100%)}
+.theme-dark .brand-mark{background:linear-gradient(145deg,#1B2A41,#324A5F);color:#CCC9DC}
+.theme-dark .primary-button,.theme-dark .chat-composer button{background:linear-gradient(125deg,#1B2A41,#324A5F);color:#CCC9DC}
+.theme-dark .assistant-orb{background:#324A5F;color:#CCC9DC}
+.theme-dark .stat-icon.green,.theme-dark .module-icon.mint,
+.theme-dark .stat-icon.mint,.theme-dark .stat-icon.gold,.theme-dark .module-icon.gold,
+.theme-dark .stat-icon.blue,.theme-dark .module-icon.blue,.theme-dark .module-icon.rose{
+  background:#324A5F;color:#CCC9DC
+}
+.theme-dark .avatar{background:#324A5F;color:#CCC9DC}
+.theme-dark .hero-top p,.theme-dark .hero-bottom span,.theme-dark .hero-balance-label,
+.theme-dark .eyebrow.light{color:#CCC9DC}
+.theme-dark .hero-bottom{border-color:rgba(204,201,220,.25)}
+.theme-dark .hero-card:after{border-color:rgba(204,201,220,.14)}
