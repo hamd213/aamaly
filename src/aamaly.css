@@ -261,3 +261,69 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .app-shell:has(.home-main-area) { padding-block:var(--safe-top) var(--safe-bottom); }
   .app-shell:has(.home-main-area) .page-content { padding-top:0; }
 }
+
+
+/* Shared mobile workspace shell: fixed icon rail and Figma-sized 348px content column. */
+@media(max-width:760px) {
+  .app-shell:not(:has(.home-main-area)) { display:flex; min-height:100dvh; padding:0; }
+  .app-shell:not(:has(.home-main-area)) .sidebar {
+    position:fixed; inset:54px 0 0 auto; z-index:30; width:52px; min-height:0; height:calc(100dvh - 54px);
+    padding:16px 5px; overflow:hidden; transform:none; border:0; border-inline-start:1px solid var(--am-line);
+    background:rgba(255,249,237,.97); box-shadow:none;
+  }
+  .app-shell:not(:has(.home-main-area)) .sidebar.sidebar-open { width:min(320px,88vw); padding:18px 14px; overflow-y:auto; box-shadow:0 18px 50px rgba(30,20,15,.2); }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .brand,
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .drawer-focus,
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .side-nav-group-title,
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .drawer-label,
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .nav-indicator,
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .sidebar-bottom { display:none; }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .side-nav { display:grid; gap:16px; }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .side-nav-group { display:grid; gap:16px; margin:0; }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .side-nav-group:nth-child(n+3) { display:none; }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .nav-item { width:40px; height:40px; min-height:40px; justify-content:center; padding:0; border-radius:13px; }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .nav-item.active { background:var(--am-sage); color:var(--am-forest); }
+  .app-shell:not(:has(.home-main-area)) .sidebar:not(.sidebar-open) .drawer-icon { width:20px; height:20px; flex:0 0 20px; }
+  .app-shell:not(:has(.home-main-area)) .sidebar.sidebar-open .brand { padding-bottom:20px; }
+  .app-shell:not(:has(.home-main-area)) .sidebar.sidebar-open .mobile-close { display:grid; }
+  .app-shell:not(:has(.home-main-area)) .main-area { width:calc(100% - 52px); min-height:100dvh; margin-inline-start:52px; }
+  .app-shell:not(:has(.home-main-area)) .topbar { position:relative; min-height:96px; height:96px; padding:0 20px; border:0; background:transparent; }
+  .app-shell:not(:has(.home-main-area)) .topbar-right-group { position:static; }
+  .app-shell:not(:has(.home-main-area)) .topbar-right-group .mobile-menu { position:absolute; left:20px; top:46px; width:40px; height:40px; border:0; border-radius:50%; background:var(--am-sage); color:var(--am-forest); }
+  .app-shell:not(:has(.home-main-area)) .topbar-page-title { position:absolute; left:106px; top:48px; }
+  .app-shell:not(:has(.home-main-area)) .topbar-page-title span,
+  .app-shell:not(:has(.home-main-area)) .topbar-page-title strong { display:none; }
+  .app-shell:not(:has(.home-main-area)) .topbar-page-title::after { content:'أعمالي'; color:var(--am-wine); font-family:'Cairo',sans-serif; font-size:21px; font-weight:900; }
+  .app-shell:not(:has(.home-main-area)) .top-actions { display:none; }
+  .app-shell:not(:has(.home-main-area)) .page-content { width:100%; max-width:388px; padding:18px 20px 30px; margin:0 auto; }
+  .app-shell:not(:has(.home-main-area)) .app-footer { display:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-workspace { width:100%; max-width:348px; margin:0 auto; gap:16px; }
+  .app-shell:not(:has(.home-main-area)) .aw-hero { display:block; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-heading { display:grid; gap:0; }
+  .app-shell:not(:has(.home-main-area)) .aw-icon { display:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-heading h1 { margin:0; font-size:23px; line-height:1.5; font-weight:900; }
+  .app-shell:not(:has(.home-main-area)) .aw-heading p { margin:0; font-size:10px; }
+  .app-shell:not(:has(.home-main-area)) .aw-hero > button { margin-top:12px; }
+  .app-shell:not(:has(.home-main-area)) .aw-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .app-shell:not(:has(.home-main-area)) .aw-metrics article { padding:13px; border:0; border-radius:18px; background:var(--am-sage); box-shadow:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-metrics article:nth-child(2n) { background:linear-gradient(145deg,var(--am-apricot),#f3b2a6); }
+  .app-shell:not(:has(.home-main-area)) .aw-metrics strong { font-size:20px; }
+  .app-shell:not(:has(.home-main-area)) .aw-toolbar { gap:9px; }
+  .app-shell:not(:has(.home-main-area)) .aw-search { width:100%; min-height:48px; border-radius:15px; background:transparent; }
+  .app-shell:not(:has(.home-main-area)) .aw-records { gap:0; border-top:1px solid var(--am-line); }
+  .app-shell:not(:has(.home-main-area)) .aw-record { min-height:84px; padding:12px 0; border:0; border-bottom:1px solid var(--am-line); border-radius:0; background:transparent; box-shadow:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-icon { display:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-main { text-align:right; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-title { justify-content:flex-end; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-title h3 { font-size:13px; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-main p,.app-shell:not(:has(.home-main-area)) .aw-record-meta { font-size:11px; }
+  .app-shell:not(:has(.home-main-area)) .aw-record-actions { display:none; }
+  .app-shell:not(:has(.home-main-area)) .aw-status { font-size:9px; }
+  .app-shell:not(:has(.home-main-area)) .aw-primary,.app-shell:not(:has(.home-main-area)) .aw-secondary { width:100%; min-height:48px; border-radius:14px; font-size:12px; }
+  .app-shell:not(:has(.home-main-area)) .aw-empty { padding:22px 14px; }
+  .app-shell:not(:has(.home-main-area)) .aw-modal { max-height:calc(100dvh - 36px); }
+  .app-shell:not(:has(.home-main-area)) .aw-finance-tabs,.app-shell:not(:has(.home-main-area)) .aw-finance-subtabs { gap:8px; padding-bottom:0; }
+  .app-shell:not(:has(.home-main-area)) .aw-finance-tabs button,.app-shell:not(:has(.home-main-area)) .aw-finance-subtabs button { min-height:48px; padding:8px 14px; border:0; border-radius:15px; background:var(--am-sage); color:var(--am-ink); }
+  .app-shell:not(:has(.home-main-area)) .aw-finance-tabs button.is-active,.app-shell:not(:has(.home-main-area)) .aw-finance-subtabs button.is-active { background:var(--am-wine); color:#fff; }
+  .app-shell:not(:has(.home-main-area)) .cm-workspace .aw-metrics article:first-child { background:linear-gradient(145deg,var(--am-apricot),#f3b2a6); }
+}
