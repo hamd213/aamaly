@@ -979,7 +979,7 @@ function App() {
           </div>
         </div>
       )}
-      {active !== 'home' && <div className="fg-mobile-appbar" aria-hidden="true"><strong>أعمالي</strong></div>}
+      {active !== 'home' && <div className="fg-mobile-appbar"><button type="button" onClick={() => switchTo('home')} aria-label={t('العودة للرئيسية','Back to home')}><ChevronRight size={19}/></button><strong>أعمالي</strong></div>}
             <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
