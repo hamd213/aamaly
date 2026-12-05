@@ -36,7 +36,7 @@ export function InstallmentsHeader({ ctrl }: { ctrl: WorkspaceController }) {
       <section className="ins-plan-card" aria-label={text(c('خطة الالتزامات', 'Obligations plan'))}>
         <div className="ins-plan-top">
           <div className="ins-plan-title-group">
-            <h1>{text(c('خطة الالتزامات', 'Obligations Plan'))}</h1>
+            <h1>{text(c('الأقساط والجداول', 'Installments & schedules'))}</h1>
             <span className="ins-plan-brand">AAMALY - YOUR LIFE IN BALANCE</span>
           </div>
           <div className="ins-progress-ring" aria-label={`${completionPct}%`}>
