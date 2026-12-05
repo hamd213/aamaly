@@ -1086,7 +1086,7 @@ function App() {
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><div className="topbar-right-group">
 <button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><strong>{t('أهلاً، محمد! 👋','Welcome, Mohamed! 👋')}</strong><span>{t('يومك مبارك وسعيد','Have a blessed and joyful day')}</span></div></div></div>
+<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><strong className="topbar-name">{t('أهلاً، محمد! 👋','Welcome, Mohamed! 👋')}</strong><span>{t('يومك مبارك وسعيد','Have a blessed and joyful day')}</span></div></div></div>
 <div className="top-actions">
 
 <button
