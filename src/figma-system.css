@@ -1,0 +1,226 @@
+/* Aamaly — Figma Design System foundation
+ * Presentation-only tokens and shared controls. Business logic and stored data are untouched.
+ */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg: #fff9ed !important;
+  --surface: #fffdf8 !important;
+  --surface-soft: #f6eedf !important;
+  --ink: #493629 !important;
+  --muted: #756246 !important;
+  --line: #e8dcc7 !important;
+  --green: #244f41 !important;
+  --green-deep: #244f41 !important;
+  --teal: #713843 !important;
+  --gold: #c58b43 !important;
+  --fg-wine: #713843;
+  --fg-sage: #dde7cd;
+  --fg-apricot: #f9d8ac;
+  --fg-forest: #244f41;
+  --fg-danger: #9d3039;
+  font-family: 'Cairo', 'DM Sans', system-ui, sans-serif;
+  color: #493629;
+  background: #fff9ed;
+}
+
+:root:lang(en),
+[dir="ltr"] {
+  font-family: 'DM Sans', 'Cairo', system-ui, sans-serif;
+}
+
+.theme-dark {
+  --bg: #20191a !important;
+  --surface: #2d2425 !important;
+  --surface-soft: #3a2e2e !important;
+  --ink: #fff5e8 !important;
+  --muted: #c7b49b !important;
+  --line: #51403b !important;
+  --green: #a8c49b !important;
+  --green-deep: #244f41 !important;
+  --teal: #e5b6a0 !important;
+  --gold: #f0c47e !important;
+  color-scheme: dark;
+}
+
+html, body, #root, .app-shell, .main-area, .topbar {
+  background-color: var(--bg);
+  color: var(--ink);
+}
+
+.sidebar {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+
+.brand {
+  background: var(--fg-wine) !important;
+  color: #fff9ed !important;
+}
+
+.brand-mark {
+  background: var(--fg-forest) !important;
+  border: 1px solid rgba(255, 249, 237, .28) !important;
+  color: #fff9ed !important;
+  box-shadow: none !important;
+}
+
+.nav-item {
+  color: var(--muted) !important;
+}
+
+.nav-item:hover,
+.nav-item.active {
+  background: color-mix(in srgb, var(--fg-sage) 62%, var(--surface)) !important;
+  color: var(--fg-forest) !important;
+  border-color: var(--line) !important;
+}
+
+.theme-dark .nav-item:hover,
+.theme-dark .nav-item.active {
+  background: #3a493b !important;
+  color: #e8f0df !important;
+}
+
+.nav-item .nav-indicator {
+  background: var(--fg-wine) !important;
+}
+
+.hero-card,
+.fg-hero-card {
+  background: linear-gradient(118deg, #713843 0%, #824a4d 58%, #9a665b 100%) !important;
+  box-shadow: 0 14px 34px rgba(80, 42, 45, .14) !important;
+}
+
+.primary-button,
+.chat-composer button,
+.aw-primary {
+  background: var(--fg-wine) !important;
+  color: #fff9ed !important;
+  border: 1px solid transparent !important;
+  box-shadow: 0 5px 14px rgba(113, 56, 67, .16) !important;
+}
+
+.secondary-button,
+.subtle-button,
+.icon-button,
+.filter-chip,
+.settings-choice,
+.settings-toggle {
+  border-color: var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+
+.primary-button:hover,
+.secondary-button:hover,
+.subtle-button:hover,
+.icon-button:hover {
+  filter: brightness(.97);
+  border-color: var(--fg-wine) !important;
+}
+
+.stat-card,
+.surface-card,
+.module-card,
+.module-hero,
+.submodule-card,
+.entry-modal,
+.aw-panel,
+.aw-record,
+.aw-hero,
+.aw-metrics article {
+  border-color: var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 5px 18px rgba(73, 54, 41, .055) !important;
+}
+
+.stat-icon.green,
+.stat-icon.mint,
+.module-icon.mint,
+.module-icon.gold,
+.module-icon.blue,
+.module-icon.rose,
+.entry-mark,
+.chat-welcome-icon,
+.assistant-orb,
+.aw-icon,
+.aw-record-icon {
+  background: var(--fg-sage) !important;
+  color: var(--fg-forest) !important;
+}
+
+.stat-icon.gold {
+  background: var(--fg-apricot) !important;
+  color: var(--fg-wine) !important;
+}
+
+.eyebrow,
+.breadcrumb-brand,
+.feature-pills span,
+.submodule-card > svg:first-child,
+.module-note svg {
+  color: var(--fg-wine) !important;
+}
+
+input, select, textarea,
+.entry-modal input, .entry-modal select,
+.aw-modal input, .aw-modal select, .aw-modal textarea {
+  border-color: var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+
+input:focus, select:focus, textarea:focus,
+.entry-modal input:focus, .entry-modal select:focus,
+.aw-modal input:focus, .aw-modal select:focus, .aw-modal textarea:focus {
+  border-color: var(--fg-wine) !important;
+  box-shadow: 0 0 0 3px rgba(113, 56, 67, .12) !important;
+}
+
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #c58b43 !important;
+  outline-offset: 3px;
+}
+
+.danger, .danger-button, .destructive {
+  color: var(--fg-danger) !important;
+}
+
+.mobile-tabbar {
+  background: color-mix(in srgb, var(--surface) 94%, transparent) !important;
+  border-color: var(--line) !important;
+}
+
+.mobile-tabbar button.selected {
+  color: var(--fg-wine) !important;
+  background: color-mix(in srgb, var(--fg-sage) 55%, var(--surface)) !important;
+}
+
+.mobile-tabbar .tab-add {
+  background: var(--fg-wine) !important;
+  color: #fff9ed !important;
+}
+
+.theme-dark .hero-card,
+.theme-dark .fg-hero-card {
+  background: linear-gradient(118deg, #493039 0%, #633c43 60%, #76514b 100%) !important;
+}
+
+.theme-dark .stat-icon,
+.theme-dark .module-icon,
+.theme-dark .entry-mark,
+.theme-dark .chat-welcome-icon,
+.theme-dark .assistant-orb {
+  filter: none !important;
+  background: #3a493b !important;
+  color: #dce8d2 !important;
+}
+
+@media (max-width: 720px) {
+  .page-content { background: var(--bg); }
+  .sidebar { background: var(--surface) !important; }
+  .sidebar .brand { background: var(--fg-wine) !important; }
+  .mobile-tabbar { backdrop-filter: blur(18px); }
+}
