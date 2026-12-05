@@ -19,7 +19,7 @@ import {
   Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
-  Users, Eye, EyeOff, LogOut, Trash2
+  Users, Eye, EyeOff, LogOut, Trash2, ShoppingBag
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
@@ -754,7 +754,6 @@ function App() {
       .sort((a,b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0,3)) as unknown as FinanceRecord[];
     const due = dashboardStats.nearestDue;
     const kwdActual = dashboardStats.cumulativeCashFlow.KWD ?? { income: 0, expense: 0, net: 0 };
-    const egpActual = dashboardStats.cumulativeCashFlow.EGP ?? { income: 0, expense: 0, net: 0 };
     const formatNum = (val: number, cur: string) => val.toLocaleString('en-US', {
       minimumFractionDigits: cur === 'KWD' ? 3 : 2,
       maximumFractionDigits: cur === 'KWD' ? 3 : 2,
