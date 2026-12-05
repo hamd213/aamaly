@@ -7,6 +7,7 @@ import OtaReady from './components/OtaReady';
 import './styles.css';
 import './figma-approved.css';
 import './figma-trial.css';
+import './aamaly-palette.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
