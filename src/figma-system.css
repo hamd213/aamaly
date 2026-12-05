@@ -3224,3 +3224,17 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   .aw-workspace.cm-workspace .cm-summary-divider { width: 100% !important; height: 1px !important; }
   .aw-workspace.cm-workspace .cm-summary-value { font-size: 23px !important; }
 }
+
+
+/* Figma screen: account records become compact balance rows on mobile and desktop */
+.aw-workspace.aw-money .fc-carousel{grid-template-columns:minmax(0,1fr)!important;gap:0!important;padding:0!important;border-top:1px solid #e8dcc7!important}
+.aw-workspace.aw-money .fc-account-widget{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:12px 16px!important;min-height:84px!important;padding:12px 4px!important;border:0!important;border-bottom:1px solid #e8dcc7!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+.aw-workspace.aw-money .fc-account-widget.is-selected{border-color:#e8dcc7!important;background:rgba(221,231,205,.18)!important;box-shadow:none!important}
+.aw-workspace.aw-money .fc-bank-wave-wrap{display:none!important}
+.aw-workspace.aw-money .fc-bank-head{grid-column:1;grid-row:1;min-width:0}
+.aw-workspace.aw-money .fc-bank-balance{grid-column:2;grid-row:1;display:grid!important;justify-items:end!important;gap:3px!important;min-width:0!important}
+.aw-workspace.aw-money .fc-bank-balance strong{font-size:17px!important;white-space:nowrap!important}
+.aw-workspace.aw-money .fc-bank-balance span{font-size:10px!important}
+.aw-workspace.aw-money .fc-bank-identity h2{font-size:13px!important}
+.aw-workspace.aw-money .fc-dots{display:none!important}
+@media(max-width:720px){.aw-workspace.aw-money .fc-account-widget{min-height:84px!important;padding:10px 2px!important;gap:8px!important}.aw-workspace.aw-money .fc-bank-icon{width:34px!important;height:34px!important}.aw-workspace.aw-money .fc-bank-balance strong{font-size:15px!important}.aw-workspace.aw-money .fc-bank-balance span{font-size:9px!important}.aw-workspace.aw-money .fc-bank-identity h2{font-size:12px!important}}
