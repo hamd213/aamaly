@@ -764,16 +764,19 @@ function App() {
     ];
     return <div className="am-home am-home-redesign fg-home fg-home-v2 screen-enter" dir={rtl ? 'rtl' : 'ltr'}>
       <header className="fg-home-header">
-        <button type="button" className="fg-notification-btn" onClick={()=>setNotificationsOpen(true)} aria-label={t('التنبيهات','Notifications')}>
-          <Bell size={19}/>
-          {smartAlerts.length > 0 && <i aria-hidden="true"/>}
+        <button type="button" className="icon-button fg-home-menu mobile-menu" onClick={()=>setMenuOpen(true)} aria-label={t('فتح القائمة الرئيسية','Open main menu')} aria-expanded={menuOpen} aria-controls="aamaly-navigation-drawer">
+          <Menu size={19}/>
         </button>
+        <div className="fg-avatar-placeholder" aria-hidden="true"><User size={21}/></div>
         <div className="fg-greeting-copy">
           <span className="fg-wordmark">أعمالي</span>
           <h1>{t('صباح الخير','Good morning')}</h1>
           <p>{t('مساحة لأحلام أكبر','A space for bigger dreams')}</p>
         </div>
-        <div className="fg-avatar-placeholder" aria-hidden="true"><User size={21}/></div>
+        <button type="button" className="fg-notification-btn" onClick={()=>setNotificationsOpen(true)} aria-label={t('التنبيهات','Notifications')}>
+          <Bell size={19}/>
+          {smartAlerts.length > 0 && <i aria-hidden="true"/>}
+        </button>
       </header>
 
       <section className="fg-balance-card" aria-label={t('أموالك اليوم','Your money today')}>
@@ -891,7 +894,7 @@ function App() {
     </section>;
   };
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
-    <aside className={'sidebar '+(menuOpen ? 'sidebar-open' : '')}>
+    <aside id="aamaly-navigation-drawer" className={'sidebar '+(menuOpen ? 'sidebar-open' : '')} aria-label={t('القائمة الرئيسية','Main navigation')}>
       <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
       <section className="drawer-focus" aria-label={t('مساحتك الشخصية','Your personal space')}>
         <div className="drawer-focus-copy"><strong>{t('مساحتك الشخصية','Your personal space')}</strong><small>{t('إدارة أموالك وحياتك من مكان واحد','Manage your money and life in one place')}</small></div>
@@ -906,9 +909,10 @@ function App() {
       <div className="sidebar-bottom"><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div><strong>{t('الإعدادات والحساب','Settings & account')}</strong><small>{t('الخصوصية · الأمان · التفضيلات','Privacy · Security · Preferences')}</small></div><span className="drawer-settings-icon" aria-hidden="true">⚙</span></button></div>
     </aside>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
-    <main className="main-area"><header className="topbar"><div className="topbar-right-group">
-<button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={19}/></button>
-<div className="topbar-greeting"><span className="topbar-avatar">م</span><div><strong>{t('أهلاً، محمد! 👋','Welcome, Mohamed! 👋')}</strong><span>{t('يومك مبارك وسعيد','Have a blessed and joyful day')}</span></div></div></div>
+    <main className={'main-area '+(active==='home'?'home-main-area':'')}>
+      {active !== 'home' && <header className="topbar"><div className="topbar-right-group">
+<button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label={t('فتح القائمة الرئيسية','Open main menu')} aria-expanded={menuOpen} aria-controls="aamaly-navigation-drawer"><Menu size={19}/></button>
+<div className="topbar-page-title"><span>AAMALY</span><strong>{active==='account'?t('مساحتك الشخصية','Your personal space'):navTitle(active)}</strong></div></div>
 <div className="top-actions">
 
 <button
@@ -921,7 +925,7 @@ function App() {
           </button>
 <button className="icon-button" onClick={()=>setLanguage(rtl?'en':'ar')} aria-label="Switch language"><span className="tiny-label">{rtl?'EN':'ع'}</span></button>
 <button className="icon-button" onClick={()=>setDark(v=>!v)} aria-label="Toggle theme">{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
-<button className="icon-button topbar-signout" onClick={()=>{if(window.confirm(t('هل تريد تسجيل الخروج؟','Sign out of your account?')))window.dispatchEvent(new Event('aamaly:signout'));}} aria-label={t('تسجيل الخروج','Sign out')} title={t('تسجيل الخروج','Sign out')}><LogOut size={17}/></button></div></header>
+<button className="icon-button topbar-signout" onClick={()=>{if(window.confirm(t('هل تريد تسجيل الخروج؟','Sign out of your account?')))window.dispatchEvent(new Event('aamaly:signout'));}} aria-label={t('تسجيل الخروج','Sign out')} title={t('تسجيل الخروج','Sign out')}><LogOut size={17}/></button></div></header>}
 {notificationsOpen && (
         <div className="notif-popover-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setNotificationsOpen(false); }}>
           <div className="notif-popover" role="dialog" aria-label={t('التنبيهات', 'Notifications')}>
