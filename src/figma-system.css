@@ -3250,3 +3250,128 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .aw-workspace.aw-installments .ins-metrics-strip{background:linear-gradient(145deg,#dde7cd,#eef0df)!important;border:1px solid rgba(36,79,65,.10)!important;border-radius:20px!important;box-shadow:none!important}
 .aw-workspace.aw-installments .ins-metrics-kicker,.aw-workspace.aw-installments .ins-metric-stat span,.aw-workspace.aw-installments .ins-cur-code{color:#756246!important}
 .aw-workspace.aw-installments .ins-metric-stat strong,.aw-workspace.aw-installments .ins-cur-row strong{color:#244f41!important}
+
+
+/* Final navigation and cascade correction — single active design system */
+@media (max-width: 720px) {
+  .app-shell > .sidebar {
+    position: fixed !important;
+    inset-block: 0 !important;
+    inset-inline-start: 0 !important;
+    width: min(88vw, 360px) !important;
+    max-width: 360px !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 1200 !important;
+    transform: translateX(110%) !important;
+  }
+  [dir="ltr"] .app-shell > .sidebar {
+    transform: translateX(-110%) !important;
+  }
+  .app-shell > .sidebar.sidebar-open {
+    transform: translateX(0) !important;
+  }
+  .app-shell > .sidebar .side-nav {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 12px !important;
+    overflow: visible !important;
+  }
+  .app-shell > .sidebar .side-nav-group {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-content: start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 5px !important;
+  }
+  .app-shell > .sidebar .side-nav-group-title {
+    display: block !important;
+    margin: 9px 8px 5px !important;
+    color: var(--muted) !important;
+    font-size: 10px !important;
+    line-height: 1.5 !important;
+  }
+  .app-shell > .sidebar .nav-item {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 46px !important;
+    height: auto !important;
+    padding: 7px 10px !important;
+    gap: 11px !important;
+    border-radius: 12px !important;
+    background: transparent !important;
+    color: var(--ink) !important;
+    text-align: start !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .app-shell > .sidebar .nav-item .drawer-icon {
+    display: grid !important;
+    place-items: center !important;
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    color: var(--fg-forest) !important;
+    background: var(--fg-sage) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 9px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .app-shell > .sidebar .nav-item .drawer-icon svg {
+    display: block !important;
+    width: 18px !important;
+    height: 18px !important;
+  }
+  .app-shell > .sidebar .nav-item .drawer-label {
+    display: block !important;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    clip-path: none !important;
+    white-space: normal !important;
+    color: inherit !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .app-shell > .sidebar .nav-item.active {
+    background: color-mix(in srgb, var(--fg-sage) 72%, var(--surface)) !important;
+    color: var(--fg-forest) !important;
+    border: 1px solid var(--line) !important;
+  }
+  .app-shell > .sidebar .nav-item.active .drawer-icon {
+    background: var(--fg-wine) !important;
+    color: #fff9ed !important;
+    border-color: var(--fg-wine) !important;
+  }
+  .app-shell > .sidebar .nav-item .nav-indicator {
+    display: block !important;
+  }
+  .app-shell > .sidebar .sidebar-bottom {
+    display: block !important;
+    flex: 0 0 auto !important;
+    margin-top: 14px !important;
+    padding-bottom: 4px !important;
+  }
+}
