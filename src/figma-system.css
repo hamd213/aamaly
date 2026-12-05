@@ -3150,3 +3150,12 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   .fg-home-v2 .fg-goal-card.is-goal-1 {min-height:244px}
   .fg-home-v2 .fg-module-links {grid-template-columns:1fr}
 }
+
+
+/* Desktop dashboard canvas sizing and goal-card direction */
+@media(min-width:721px) {
+  .fg-home-v2 {width:min(100%,1096px) !important;max-width:1096px !important}
+}
+.fg-home-v2 .fg-goal-cards {direction:ltr}
+.fg-home-v2[dir="rtl"] .fg-goal-card {direction:rtl;text-align:right}
+.fg-home-v2[dir="ltr"] .fg-goal-card {direction:ltr;text-align:left}
