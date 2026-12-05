@@ -11,7 +11,6 @@ import {
   Radio,
   Sparkles,
 } from 'lucide-react';
-import './prayer.css';
 import {
   normalizePrayerProgress,
   PRAYER_PROGRESS_KEY,
