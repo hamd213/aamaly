@@ -712,6 +712,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                         <CreditCard size={14} strokeWidth={2} />
                       </span>
                       <h2 title={card.bank}>{card.bank}</h2>
+                      <small className="fc-card-limit">{text('حد ائتماني', 'Credit limit')} {fmt(card.limit)} {text('د.ك', 'KWD')}</small>
                     </div>
                     <div className="fc-bank-menu-wrap" onClick={e => e.stopPropagation()}>
                       <button
