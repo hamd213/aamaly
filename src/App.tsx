@@ -898,27 +898,29 @@ function App() {
     </section>;
   };
   return <div className={'app-shell '+(dark ? 'theme-dark' : 'theme-light')} dir={rtl ? 'rtl' : 'ltr'} lang={language}>
-    <aside id="aamaly-navigation-drawer" className={'sidebar '+(menuOpen ? 'sidebar-open' : '')} aria-label={t('القائمة الرئيسية','Main navigation')}>
-      <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
-      <section className="drawer-focus" aria-label={t('مساحتك الشخصية','Your personal space')}>
-        <div className="drawer-focus-copy"><strong>{t('مساحتك الشخصية','Your personal space')}</strong><small>{t('إدارة أموالك وحياتك من مكان واحد','Manage your money and life in one place')}</small></div>
-        <div className="drawer-focus-mark" aria-hidden="true">م</div>
-      </section>
-      <nav className="side-nav" aria-label={t('القائمة الرئيسية','Main navigation')}>
-        {navGroups.map(group => <section className="side-nav-group" key={group.id}>
-          <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
-          {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>switchTo(item.id)} aria-label={navTitle(item.id)} title={navTitle(item.id)} data-tooltip={navTitle(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span>{active===item.id&&<span className="nav-indicator"/>}</button>; })}
-        </section>)}
-      </nav>
-      <div className="sidebar-bottom"><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div><strong>{t('الإعدادات والحساب','Settings & account')}</strong><small>{t('الخصوصية · الأمان · التفضيلات','Privacy · Security · Preferences')}</small></div><span className="drawer-settings-icon" aria-hidden="true">⚙</span></button></div>
-    </aside>
-    {<nav className="fg-mobile-rail" aria-label={t('التنقل السريع','Quick navigation')}>
-      <div className="fg-mobile-rail-brand"><img src="/aamaly-mark.svg" alt="أعمالي"/></div>
-      <button type="button" className={active === 'home' ? 'is-active' : ''} onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current={active === 'home' ? 'page' : undefined}><img src="/assets/figma/nav-home.svg" alt=""/></button>
-      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readStringPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><img src="/assets/figma/nav-obligations.svg" alt=""/></button>
-      <button type="button" className={active === 'goals' || (active === 'finance' && readStringPreference('aamaly-finance-last-tab','money') === 'goals') ? 'is-active' : ''} onClick={() => switchTo('goals')} aria-label={t('الأهداف','Goals')} aria-current={active === 'goals' || (active === 'finance' && readStringPreference('aamaly-finance-last-tab','money') === 'goals') ? 'page' : undefined}><Target size={20}/></button>
-      <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('كل الأقسام','All modules')} aria-expanded={menuOpen}><img src="/assets/figma/nav-all-modules.svg" alt=""/></button>
-    </nav>}
+    {menuOpen && <>
+      <button className="nav-sheet-backdrop" type="button" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close navigation')}/>
+      <aside id="aamaly-navigation-drawer" className="sidebar sidebar-open" aria-label={t('كل الأقسام','All sections')}>
+        <div className="brand"><div className="brand-mark"><img src="/aamaly-mark.svg" alt="شعار أعمالي"/></div><div><strong>أعمالي</strong><small>AAMALY · YOUR LIFE IN BALANCE</small></div><button type="button" className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label={t('إغلاق القائمة','Close menu')}><X size={18}/></button></div>
+        <nav className="side-nav" aria-label={t('كل الأقسام','All sections')}>
+          {navGroups.map(group => <section className="side-nav-group" key={group.id}>
+            <h2 className="side-nav-group-title">{t(group.ar, group.en)}</h2>
+            {group.items.map(item => { const Icon=item.icon; return <button type="button" key={item.id} className={'nav-item '+(active===item.id?'active':'')} onClick={()=>{switchTo(item.id);setMenuOpen(false);}} aria-label={navTitle(item.id)} aria-current={active===item.id?'page':undefined}><span className="drawer-icon"><Icon size={18}/></span><span className="drawer-label">{navTitle(item.id)}</span></button>; })}
+          </section>)}
+          <section className="side-nav-group">
+            <h2 className="side-nav-group-title">{t('حسابك','YOUR ACCOUNT')}</h2>
+            <button type="button" className={'nav-item '+(active==='account'?'active':'')} onClick={()=>{switchTo('account');setMenuOpen(false);}}><span className="drawer-icon"><User size={18}/></span><span className="drawer-label">{t('حسابي','My account')}</span></button>
+          </section>
+        </nav>
+      </aside>
+    </>}
+    <nav className="bottom-navigation" aria-label={t('التنقل الرئيسي','Primary navigation')} dir="rtl">
+      <button type="button" className={active==='home'?'is-active':''} onClick={()=>switchTo('home')} aria-current={active==='home'?'page':undefined}><Home size={21}/><span>{t('الرئيسية','Home')}</span></button>
+      <button type="button" className={['finance','money','commitments','installments','salary'].includes(active)?'is-active':''} onClick={()=>switchTo('finance')} aria-current={['finance','money','commitments','installments','salary'].includes(active)?'page':undefined}><Wallet size={21}/><span>{t('المالية','Finance')}</span></button>
+      <button type="button" className={active==='goals' || (active==='finance' && readStringPreference('aamaly-finance-last-tab','money')==='goals')?'is-active':''} onClick={()=>switchTo('goals')} aria-current={active==='goals'?'page':undefined}><Target size={21}/><span>{t('الأهداف','Goals')}</span></button>
+      <button type="button" className={active==='assistant'?'is-active':''} onClick={()=>switchTo('assistant')} aria-current={active==='assistant'?'page':undefined}><Sparkles size={21}/><span>{t('المساعد','Assistant')}</span></button>
+      <button type="button" className={menuOpen?'is-active':''} onClick={()=>setMenuOpen(true)} aria-label={t('كل الأقسام','All sections')} aria-expanded={menuOpen}><Menu size={21}/><span>{t('المزيد','More')}</span></button>
+    </nav>
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
     <main className={'main-area '+(active==='home'?'home-main-area':'')}>
       {active !== 'home' && <header className="topbar"><div className="topbar-right-group">
