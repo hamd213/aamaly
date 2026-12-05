@@ -736,18 +736,6 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const navTitle = (id: Section) => id === 'wealth' ? (rtl ? 'الثروة والأصول' : 'Wealth & assets') : labels[id][rtl ? 0 : 1];
-  const navigateFinanceView = (targetTab: string, targetSubview: string) => {
-    try {
-      localStorage.setItem('aamaly-finance-last-tab', targetTab);
-      localStorage.setItem('aamaly-finance-last-subview', targetSubview);
-      syncNow();
-    } catch {
-      /* optional navigation preference */
-    }
-    setActive('finance');
-    window.dispatchEvent(new Event('aamaly-finance-tab-request'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
   const renderHome = () => {
     const realGoals = ((workspaceData.goals ?? []).filter(row => !row.isDemo)) as unknown as FinanceRecord[];
     const recentActivity = ((workspaceData.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row))
