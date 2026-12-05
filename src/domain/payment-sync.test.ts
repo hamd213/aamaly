@@ -1731,6 +1731,42 @@ describe('payment-sync Single Source of Truth', () => {
     expect(fullyPaidHouseholdRow.actualAmount).toBe('150.000');
     expect(fullyPaidHouseholdRow.householdSyncedPaidKwd).toBe(150);
     expect(fullyPaidHouseholdRow.householdSyncedUnpaidKwd).toBe(0);
+
+    const overBudgetHouseholdSummary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [{
+          id: 'hh-over-budget',
+          month: '2026-11',
+          category: 'groceries',
+          status: 'paid',
+          amount: 180,
+          currency: 'KWD',
+          date: '2026-12-01',
+          accountId: 'acc-kw',
+          ledgerEntryId: 'hh-over-budget-ledger',
+          payments: [{
+            amount: 180,
+            accountDebitAmount: 180,
+            accountCurrency: 'KWD',
+            accountId: 'acc-kw',
+            ledgerEntryId: 'hh-over-budget-ledger',
+          }],
+        }],
+      },
+      month: '2026-11',
+      egpToKwd: 0.0063,
+    });
+    const overBudgetSynced = applyHouseholdExpensesToSalaryMonthItems({
+      monthItems: baseSalaryRows,
+      summary: overBudgetHouseholdSummary,
+      targetMonth: '2026-11',
+      currencyFilter: 'KWD',
+    });
+    const overBudgetRow = overBudgetSynced.find((r) => r.id === 'hh-plan-row')!;
+    expect(overBudgetRow.status).toBe('paid');
+    expect(overBudgetRow.actualAmount).toBe('150.000');
+    expect(overBudgetRow.householdSyncedPaidKwd).toBe(150);
+    expect(overBudgetRow.householdSyncedExcessKwd).toBe(30);
   });
 
   it('mirrors Household Expenses item-cycle totals for early payments and Dec 1 expenses', () => {

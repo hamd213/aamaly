@@ -2219,6 +2219,7 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
   type RowAllocation = {
     syncedPaid: number;
     syncedUnpaid: number;
+    syncedExcess: number;
     hasBankPosted: boolean;
     primaryAccountId?: string;
   };
@@ -2246,10 +2247,24 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
       allocationById.set(row.id, {
         syncedPaid: allocPaid,
         syncedUnpaid: allocUnpaid,
+        syncedExcess: 0,
         hasBankPosted: groupBankPosted && allocPaid > EPSILON,
         primaryAccountId: groupAccountId,
       });
     });
+    // Keep any amount paid above all linked Salary Planner budgets visible.
+    // Attach the excess to the final matched row so it is shown exactly once.
+    if (remPaid > EPSILON) {
+      const lastRow = rows[rows.length - 1];
+      const lastAllocation = allocationById.get(lastRow.id);
+      allocationById.set(lastRow.id, {
+        syncedPaid: lastAllocation?.syncedPaid ?? 0,
+        syncedUnpaid: lastAllocation?.syncedUnpaid ?? 0,
+        syncedExcess: roundAmount(remPaid),
+        hasBankPosted: lastAllocation?.hasBankPosted ?? false,
+        primaryAccountId: lastAllocation?.primaryAccountId ?? groupAccountId,
+      });
+    }
   };
 
   if (useSplitBuckets) {
@@ -2261,7 +2276,7 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
 
   return managedMonthItems.map((row) => {
     const alloc = allocationById.get(row.id);
-    if (!alloc || (alloc.syncedPaid <= EPSILON && alloc.syncedUnpaid <= EPSILON)) {
+    if (!alloc || (alloc.syncedPaid <= EPSILON && alloc.syncedUnpaid <= EPSILON && alloc.syncedExcess <= EPSILON)) {
       return row;
     }
 
@@ -2295,6 +2310,7 @@ export function applyHouseholdExpensesToSalaryMonthItems<T extends FinanceRecord
         (alloc.hasBankPosted ? alloc.primaryAccountId || 'household-expenses-module' : undefined),
       householdSyncedPaidKwd: alloc.syncedPaid,
       householdSyncedUnpaidKwd: alloc.syncedUnpaid,
+      householdSyncedExcessKwd: alloc.syncedExcess,
       householdDirectPaidKwd: directPaid,
       householdDirectSettled: directSettled,
     } as T;
