@@ -490,3 +490,21 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .cm-list { gap:0; }
   .cm-list::before { content:'السجلات والحركة'; display:block; margin:4px 0 8px; color:#493629; font-family:'Cairo',sans-serif; font-size:19px; font-weight:800; }
 }
+
+
+/* Final mobile row hierarchy from Figma */
+@media (max-width:760px) {
+  .cm-summary-col:last-child { display:none!important; }
+  .cm-controls-actions .cm-add-btn:not(.cm-add-btn-bottom) { display:none!important; }
+  .cm-search-toggle { display:flex; align-items:center; justify-content:center; gap:9px; }
+  .cm-search-toggle::after { content:'البحث والتصفية'; font-family:'Cairo',sans-serif; font-size:14px; font-weight:700; }
+  .cm-card { position:relative; border:0; border-bottom:1px solid #e8dcc7; border-radius:0; background:transparent; }
+  .cm-card-edge,.cm-card-chevron,.cm-cat-tag,.cm-card-icon { display:none!important; }
+  .cm-card-head { min-height:104px; display:flex; align-items:center; gap:10px; padding:14px 0; }
+  .cm-card-main { flex:1; min-width:0; display:grid; gap:4px; }
+  .cm-card-main h3 { margin:0; color:#493629; font-family:'Cairo',sans-serif; font-size:14px; font-weight:800; }
+  .cm-card-sub { margin:0; color:#756246; font-size:12px; }
+  .cm-card-amount { flex:0 0 auto; color:#055c47; font-family:'DM Sans','Cairo',sans-serif; font-size:14px; font-weight:800; }
+  .cm-card-body { padding:14px; border:0; border-radius:12px; background:#f7f0e3; }
+  .cm-add-btn-bottom { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:20px; min-height:52px; border-radius:18px; background:#713843; color:#fff; font-family:'Cairo',sans-serif; font-size:14px; font-weight:800; }
+}
