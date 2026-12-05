@@ -63,6 +63,14 @@ export function CommitmentsHeader({ ctrl }: { ctrl: WorkspaceController }) {
 
   return (
     <>
+      <header className="cm-page-heading">
+        <div>
+          <span className="cm-page-eyebrow">{text(c('أعمالي / مساحتك المالية', 'AAMALY / YOUR LIFE IN BALANCE'))}</span>
+          <h1>{text(c('المصروفات والالتزامات', 'Expenses & obligations'))}</h1>
+          <p>{text(c('تابع الاستحقاقات القادمة ومواعيد السداد والتكرارات من مكان واحد.', 'Keep upcoming payments, due dates and recurring commitments in one place.'))}</p>
+        </div>
+        <span className="cm-heading-mark" aria-hidden="true"><CalendarClock size={22} /></span>
+      </header>
       <div className="cm-summary-banner" role="region" aria-label={text(c('ملخص الالتزامات', 'Obligations summary'))}>
         <div className="cm-summary-col">
           <span className="cm-summary-label">{text(c('إجمالي التزامات قادمة:', 'Upcoming obligations:'))}</span>
