@@ -324,6 +324,7 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
                 <h3>{group.title}</h3>
                 <p className="cm-card-sub">{subMeta}</p>
               </div>
+              <strong className="cm-card-amount" dir="ltr">{currencyFormat(String(singleAmount), group.currency, language)}</strong>
               <span className="cm-cat-tag">{group.category}</span>
               <span className={'cm-card-icon ' + iconToneClass} aria-hidden="true">
                 {carMatch ? (
@@ -476,6 +477,10 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
           </article>
         );
       })}
+      <button type="button" className="cm-add-btn cm-add-btn-bottom" onClick={openCreate}>
+        <Plus size={17}/>
+        <span>{text(c('إضافة مصروف أو التزام','Add expense or obligation'))}</span>
+      </button>
     </div>
   );
 }
