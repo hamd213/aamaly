@@ -1,6 +1,4 @@
-import './workspace-modules.css';
 // Ensure the Figma overrides are loaded after lazy workspace module styles.
-import '../figma-system.css';
 import type { WorkspaceModuleProps } from './workspace/types';
 import { FinanceHub } from './workspace/FinanceHub';
 import { WorkspaceSection } from './workspace/WorkspaceSection';
