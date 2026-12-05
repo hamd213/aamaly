@@ -13,13 +13,13 @@ import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, typ
 import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
-  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock, ArrowDownLeft,
+  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock,
   ChevronLeft, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
   Landmark, Receipt, RefreshCw, SlidersHorizontal,
-  Users, Eye, EyeOff, LogOut, Trash2, Receipt, FolderOpen
+  Users, Eye, EyeOff, LogOut, Trash2
 } from 'lucide-react';
 
 type Language = 'ar' | 'en';
