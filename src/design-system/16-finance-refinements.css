@@ -1,0 +1,26 @@
+/* Figma screen: account records become compact balance rows on mobile and desktop */
+.aw-workspace.aw-money .fc-carousel{grid-template-columns:minmax(0,1fr)!important;gap:0!important;padding:0!important;border-top:1px solid #e8dcc7!important}
+.aw-workspace.aw-money .fc-account-widget{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:12px 16px!important;min-height:84px!important;padding:12px 4px!important;border:0!important;border-bottom:1px solid #e8dcc7!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+.aw-workspace.aw-money .fc-account-widget.is-selected{border-color:#e8dcc7!important;background:rgba(221,231,205,.18)!important;box-shadow:none!important}
+.aw-workspace.aw-money .fc-bank-wave-wrap{display:none!important}
+.aw-workspace.aw-money .fc-bank-head{grid-column:1;grid-row:1;min-width:0}
+.aw-workspace.aw-money .fc-bank-balance{grid-column:2;grid-row:1;display:grid!important;justify-items:end!important;gap:3px!important;min-width:0!important}
+.aw-workspace.aw-money .fc-bank-balance strong{font-size:17px!important;white-space:nowrap!important}
+.aw-workspace.aw-money .fc-bank-balance span{font-size:10px!important}
+.aw-workspace.aw-money .fc-bank-identity h2{font-size:13px!important}
+.aw-workspace.aw-money .fc-dots{display:none!important}
+@media(max-width:720px){.aw-workspace.aw-money .fc-account-widget{min-height:84px!important;padding:10px 2px!important;gap:8px!important}.aw-workspace.aw-money .fc-bank-icon{width:34px!important;height:34px!important}.aw-workspace.aw-money .fc-bank-balance strong{font-size:15px!important}.aw-workspace.aw-money .fc-bank-balance span{font-size:9px!important}.aw-workspace.aw-money .fc-bank-identity h2{font-size:12px!important}}
+
+
+/* Figma screen: installment schedules use the shared warm finance hierarchy */
+.aw-workspace.aw-installments .ins-plan-card{background:#fffdf8!important;border:1px solid #e8dcc7!important;border-radius:22px!important;box-shadow:0 6px 18px rgba(73,54,41,.045)!important}
+.aw-workspace.aw-installments .ins-plan-title-group h1{color:#493629!important;font-family:'Cairo','DM Sans',sans-serif!important;font-size:clamp(23px,3vw,29px)!important;font-weight:800!important}
+.aw-workspace.aw-installments .ins-plan-brand{color:#756246!important;font-family:'Cairo','DM Sans',sans-serif!important;letter-spacing:0!important}
+.aw-workspace.aw-installments .ins-hero-banner{background:linear-gradient(145deg,#f9d8ac 0%,#f7d5b4 54%,#f5c2ad 100%)!important;border:1px solid rgba(113,56,67,.12)!important;border-radius:24px!important;box-shadow:0 8px 22px rgba(113,56,67,.07)!important}
+.aw-workspace.aw-installments .ins-hero-banner h2,.aw-workspace.aw-installments .ins-hero-banner p{color:#493629!important}
+.aw-workspace.aw-installments .ins-create-btn{background:#713843!important;border-color:#713843!important;color:#fff9ed!important;border-radius:15px!important}
+.aw-workspace.aw-installments .ins-metrics-strip{background:linear-gradient(145deg,#dde7cd,#eef0df)!important;border:1px solid rgba(36,79,65,.10)!important;border-radius:20px!important;box-shadow:none!important}
+.aw-workspace.aw-installments .ins-metrics-kicker,.aw-workspace.aw-installments .ins-metric-stat span,.aw-workspace.aw-installments .ins-cur-code{color:#756246!important}
+.aw-workspace.aw-installments .ins-metric-stat strong,.aw-workspace.aw-installments .ins-cur-row strong{color:#244f41!important}
+
+
