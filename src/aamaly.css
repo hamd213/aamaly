@@ -432,3 +432,61 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .fg-mobile-appbar strong { color:#713843; font-family:'Cairo',sans-serif; font-size:22px; line-height:1.4; }
 }
 @media (min-width:761px) { .fg-mobile-appbar { display:none!important; } }
+
+
+/* Figma finance screens: accounts, cards and commitments */
+@media (max-width:760px) {
+  .fg-mobile-appbar { align-items:flex-end; gap:48px; padding-bottom:13px; direction:ltr; }
+  .fg-mobile-appbar button { width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:50%; background:#dde7cd; color:#493629; }
+  .fg-mobile-appbar strong { margin-bottom:3px; color:#713843; font-size:22px; line-height:1.4; }
+  .aw-finance-main-tabs { display:none!important; }
+  .aw-finance-sticky-dock { position:static; padding:0; background:transparent; backdrop-filter:none; }
+  .aw-finance-subtabs { display:flex; gap:8px; overflow:visible; padding:0; }
+  .aw-finance-subtabs button { flex:1 1 0; min-height:52px; border:0; border-radius:18px; background:#dde7cd; color:#493629; font-family:'Cairo',sans-serif; font-size:14px; }
+  .aw-finance-subtabs button.is-active { background:#dde7cd; color:#493629; }
+  .aw-finance-subtabs[aria-label="أنواع الالتزامات"] button:nth-child(2),
+  .aw-finance-subtabs[aria-label="أنواع الالتزامات"] button:nth-child(3) { display:none!important; }
+  .aw-finance-body { gap:18px; }
+  .fc-header { display:grid; gap:8px; }
+  .fc-header-copy .fc-eyebrow { font-size:12px; line-height:1.55; color:#756246; letter-spacing:0; }
+  .fc-header-copy h1 { margin:0; font-size:26px; line-height:1.55; color:#493629; }
+  .fc-header-copy p { display:none; }
+  .fc-header-actions { width:100%; justify-content:flex-start; }
+  .fc-header-actions .fc-add-btn { min-height:40px; padding:8px 12px; border-radius:12px; }
+  .fc-summary-strip { display:grid; grid-template-columns:1fr; gap:10px; padding:20px; border:0; border-radius:24px; background:linear-gradient(180deg,#dde7cd,#e7eddc); }
+  .fc-summary-strip::before { content:'السيولة حسب العملة'; color:#493629; font-family:'Cairo',sans-serif; font-size:14px; }
+  .fc-summary-count { display:none; }
+  .fc-summary-currencies { display:grid; gap:8px; }
+  .fc-summary-cur-item { display:flex; align-items:baseline; gap:8px; }
+  .fc-cur-flag { display:none; }
+  .fc-summary-cur-item strong { color:#493629; font-family:'DM Sans','Cairo',sans-serif; font-size:32px; font-weight:800; }
+  .fc-search-bar { min-height:52px; padding:0 14px; border:1px solid #e8dcc7; border-radius:18px; background:transparent; }
+  .fc-carousel { display:grid; grid-template-columns:1fr; gap:0; border-top:1px solid #e8dcc7; }
+  .fc-account-widget { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; min-height:104px; padding:14px 0; border:0; border-bottom:1px solid #e8dcc7; border-radius:0; background:transparent; box-shadow:none; cursor:pointer; }
+  .fc-account-widget.is-selected { outline:0; background:transparent; }
+  .fc-bank-wave-wrap,.fc-bank-icon,.fc-bank-menu-wrap { display:none!important; }
+  .fc-bank-head { grid-column:1; grid-row:1; justify-content:flex-start; }
+  .fc-bank-identity { display:block; }
+  .fc-bank-identity h2 { margin:0; color:#493629; font-family:'Cairo',sans-serif; font-size:14px; font-weight:800; }
+  .fc-bank-balance { grid-column:2; grid-row:1; display:grid; justify-items:start; align-content:center; gap:0; color:#055c47; font-family:'DM Sans','Cairo',sans-serif; font-size:14px; font-weight:800; text-align:left; }
+  .fc-bank-balance span { display:none; }
+  .fc-dots { display:none!important; }
+  .fc-history-panel { margin-top:10px; }
+  .fc-history-panel .fc-panel-head h2 { font-size:14px; }
+  .cm-page-heading { display:block; margin:0; }
+  .cm-page-heading h1 { margin:0; color:#493629; font-size:26px; line-height:1.55; }
+  .cm-page-heading p { display:none; }
+  .cm-page-eyebrow { font-size:12px; color:#756246; letter-spacing:0; }
+  .cm-heading-mark { display:none; }
+  .cm-summary-banner { display:block; padding:20px; border:0; border-radius:24px; background:linear-gradient(155deg,#f9d8ac 0%,#f5ae9f 100%); }
+  .cm-summary-divider,.cm-summary-col:nth-of-type(2) { display:none!important; }
+  .cm-summary-label { color:#493629; font-size:14px; }
+  .cm-summary-value { color:#493629; font-family:'DM Sans','Cairo',sans-serif; font-size:32px; }
+  .cm-filter-pills { display:none!important; }
+  .cm-controls-row { display:block; }
+  .cm-controls-actions { display:grid; grid-template-columns:1fr; width:100%; }
+  .cm-search-toggle { min-height:52px; width:100%; border:1px solid #e8dcc7; border-radius:18px; background:transparent; color:#493629; }
+  .cm-add-btn { min-height:52px; border-radius:18px; background:#713843; font-family:'Cairo',sans-serif; font-size:14px; }
+  .cm-list { gap:0; }
+  .cm-list::before { content:'السجلات والحركة'; display:block; margin:4px 0 8px; color:#493629; font-family:'Cairo',sans-serif; font-size:19px; font-weight:800; }
+}
