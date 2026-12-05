@@ -4,7 +4,6 @@ import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometri
 import type { Session } from '@supabase/supabase-js';
 import { clearUserLocalStorage, CloudSyncProvider } from '../lib/cloud-sync';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
 
