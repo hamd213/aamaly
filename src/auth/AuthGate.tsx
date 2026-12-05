@@ -9,6 +9,7 @@ import { Fingerprint, ShieldCheck } from 'lucide-react';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
+const isDemoMode = import.meta.env.VITE_AAMALY_DEMO_MODE === 'true';
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -42,7 +43,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     : window.location.origin;
 
   useEffect(() => {
-    if (!isSupabaseConfigured && import.meta.env.PROD) {
+    if (!isSupabaseConfigured && import.meta.env.PROD) && !isDemoMode {
       setSession(null);
       setChecking(false);
       return;
@@ -271,7 +272,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   if (checking || !biometricChecked) return <div className="auth-loading" dir="rtl"><span className="auth-spinner"/><p>جارٍ التحقق من جلسة الدخول…</p></div>;
 
-  if (!isSupabaseConfigured && import.meta.env.PROD) return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
+  if (!isSupabaseConfigured && import.meta.env.PROD) && !isDemoMode return <main className="auth-page" dir={rtl ? 'rtl' : 'ltr'}>
     <section className="auth-layout">
       <div className="auth-card">
         <div className="auth-brand"><img className="auth-brand-mark" src={aamalyMark} alt="شعار أعمالي"/><div><strong>أعمالي</strong><small>AAMALY · PRIVATE FINANCE</small></div></div>
