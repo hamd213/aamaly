@@ -1,0 +1,80 @@
+/* Wealth & assets — valuation summary, asset records and detail view */
+.aw-workspace.aw-wealth {
+  gap: 17px !important;
+  color: #493629 !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head {
+  display: grid !important;
+  gap: 14px !important;
+  padding: 20px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 21px !important;
+  background: linear-gradient(120deg, #f1f5e9 0%, #fff9ed 65%, #f9ead8 100%) !important;
+  box-shadow: 0 9px 25px rgba(73,54,41,.045) !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head h1,
+.aw-workspace.aw-wealth .aw-asset-detail-head h2 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head strong,
+.aw-workspace.aw-wealth .aw-asset-detail-head b {
+  color: #244f41 !important;
+  font-family: 'DM Sans', 'Cairo', sans-serif !important;
+  font-weight: 900 !important;
+  overflow-wrap: anywhere !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-list {
+  display: grid !important;
+  gap: 9px !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-list > div {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  padding: 13px 14px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 13px !important;
+  background: #fffdf8 !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-list > div span {
+  color: #756246 !important;
+  font-size: 11px !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-list > div strong {
+  color: #493629 !important;
+  font-family: 'DM Sans', 'Cairo', sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  text-align: end !important;
+  overflow-wrap: anywhere !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-list > div:nth-child(2n) {
+  background: #f7f5ed !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head button,
+.aw-workspace.aw-wealth .aw-asset-detail-list button {
+  min-height: 36px !important;
+  padding: 7px 11px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 10px !important;
+  background: #fff9ed !important;
+  color: #713843 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head button.is-primary,
+.aw-workspace.aw-wealth .aw-asset-detail-list button.is-primary {
+  border-color: #713843 !important;
+  background: #713843 !important;
+  color: #fff9ed !important;
+}
+.aw-workspace.aw-wealth .aw-asset-detail-head button.is-danger,
+.aw-workspace.aw-wealth .aw-asset-detail-list button.is-danger {
+  border-color: #e7c7c5 !important;
+  background: #fff3f1 !important;
+  color: #9d3039 !important;
+}
+
