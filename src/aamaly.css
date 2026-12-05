@@ -391,3 +391,31 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .fg-mobile-rail button:focus-visible { outline:2px solid #713843; outline-offset:1px; }
 }
 @media (min-width:761px) { .fg-mobile-rail { display:none!important; } }
+
+
+/* Figma mobile authentication flow — 440 × 956 reference frame */
+@media (max-width:760px) {
+  .auth-page { display:block; min-height:100dvh; padding:0; background:#fff9ed; }
+  .auth-layout { display:block; width:100%; min-height:100dvh; overflow:visible; border:0; border-radius:0; background:transparent; box-shadow:none; }
+  .auth-story { display:none!important; }
+  .auth-card { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:none; min-height:100dvh; margin:0; padding:114px 26px calc(40px + var(--safe-bottom)); background:transparent; }
+  .auth-language { position:absolute; top:52px; right:20px; z-index:2; border:0; background:transparent; color:#713843; font-size:10px; }
+  .auth-brand { position:absolute; top:44px; left:20px; display:block; margin:0; }
+  .auth-brand img,.auth-brand small { display:none!important; }
+  .auth-brand strong { color:#713843; font-size:22px; font-weight:800; }
+  .auth-eyebrow { display:block; margin:0; color:#756246; font-size:12px; line-height:19px; text-align:right; }
+  .auth-card h1 { margin:0; color:#493629; font-size:26px; line-height:1.55; }
+  .auth-subtitle { display:block; width:100%; height:152px; min-height:152px; margin:0; overflow:hidden; border-radius:24px; background:linear-gradient(135deg,#e5d7bd 0%,#f4e8d3 42%,#c8b08d 100%); color:transparent; font-size:0; }
+  .auth-card form { display:grid; gap:18px; margin-top:0; }
+  .auth-card form::before { content:'التفاصيل والتفضيلات'; display:block; margin:0 0 2px; color:#493629; font-size:18px; font-weight:800; line-height:1.55; }
+  .auth-card label:not(.auth-biometric-optin) { display:grid; gap:8px; color:#756246; font-size:14px; font-weight:800; }
+  .auth-card input:not([type=checkbox]) { width:100%; min-height:52px; padding:10px 14px; border:1px solid #e8dcc7; border-radius:12px; background:#fffcf4; color:#493629; font-size:16px; text-align:right; }
+  .auth-card .auth-biometric-optin { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:12px; margin:0; color:#756246; font-size:14px; line-height:1.55; }
+  .auth-card .auth-biometric-optin input[type=checkbox] { appearance:none; width:44px; height:44px; min-width:44px; margin:0; border:1px solid #e8dcc7; border-radius:10px; background:#713843; }
+  .auth-card .auth-biometric-optin input[type=checkbox]:checked { background:#713843; }
+  .auth-card .auth-biometric-optin input[type=checkbox]:checked::after { content:'✓'; display:grid; place-items:center; height:100%; color:#fff; font-size:20px; }
+  .auth-submit { min-height:52px; border-radius:18px; background:#713843; font-size:15px; }
+  .auth-biometric-button,.auth-links button { min-height:52px; width:100%; display:flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:18px; background:#dde7cd; color:#493629; font-size:15px; font-weight:800; }
+  .auth-links { display:grid; grid-template-columns:1fr; gap:12px; margin-top:0; }
+  .auth-privacy { margin:8px 0 0; color:#756246; font-size:12px; line-height:1.65; }
+}
