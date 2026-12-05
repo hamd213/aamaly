@@ -51,8 +51,8 @@ export function MoneyHeader({ ctrl }: { ctrl: WorkspaceController }) {
     <>
       <header className="fc-header">
         <div className="fc-header-copy">
-          <span className="fc-eyebrow">{text(c('إدارة الحسابات والسيولة', 'ACCOUNTS & LIQUIDITY'))}</span>
-          <h1>{text(c('الحسابات', 'Accounts'))}</h1>
+          <span className="fc-eyebrow">{text(c('أعمالي / مساحتك المالية', 'AAMALY / YOUR FINANCIAL SPACE'))}</span>
+          <h1>{text(c('الحسابات والأرصدة', 'Accounts & balances'))}</h1>
           <p>
             {text(
               c(
