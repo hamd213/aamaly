@@ -14,7 +14,7 @@ import PrayerModule from './modules/PrayerModule';
 const WorkspaceModule = lazy(() => import('./modules/WorkspaceModule'));
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Bell, Building2, CalendarDays, CalendarClock,
-  ChevronLeft, FileText, Globe2, Heart,
+  ChevronLeft, ChevronRight, FileText, Globe2, Heart,
   Home, Menu, Moon, Plus, Settings2, ShieldCheck,
   Sparkles, Sun, Target, TrendingUp, Wallet, Gem, X, Send, Bot, LoaderCircle, User,
   Banknote, ChartNoAxesCombined, Coins, Download, FolderOpen,
@@ -56,6 +56,10 @@ function readPreference<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function readStringPreference(key: string, fallback: string): string {
+  try { return window.localStorage.getItem(key) || fallback; } catch { return fallback; }
 }
 
 const localDate = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
@@ -911,7 +915,7 @@ function App() {
     {<nav className="fg-mobile-rail" aria-label={t('التنقل السريع','Quick navigation')}>
       <div className="fg-mobile-rail-brand"><img src="/aamaly-mark.svg" alt="أعمالي"/></div>
       <button type="button" className={active === 'home' ? 'is-active' : ''} onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current={active === 'home' ? 'page' : undefined}><Home size={20}/></button>
-      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><Wallet size={20}/></button>
+      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readStringPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><Wallet size={20}/></button>
       <button type="button" className={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'is-active' : ''} onClick={() => switchTo('goals')} aria-label={t('الأهداف','Goals')} aria-current={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'page' : undefined}><Target size={20}/></button>
       <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('كل الأقسام','All modules')} aria-expanded={menuOpen}><Menu size={20}/></button>
     </nav>}
