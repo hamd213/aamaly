@@ -908,11 +908,11 @@ function App() {
       </nav>
       <div className="sidebar-bottom"><button type="button" className="profile-chip" onClick={() => switchTo('account')}><div><strong>{t('الإعدادات والحساب','Settings & account')}</strong><small>{t('الخصوصية · الأمان · التفضيلات','Privacy · Security · Preferences')}</small></div><span className="drawer-settings-icon" aria-hidden="true">⚙</span></button></div>
     </aside>
-    {active === 'home' && <nav className="fg-mobile-rail" aria-label={t('التنقل السريع','Quick navigation')}>
+    {<nav className="fg-mobile-rail" aria-label={t('التنقل السريع','Quick navigation')}>
       <div className="fg-mobile-rail-brand"><img src="/aamaly-mark.svg" alt="أعمالي"/></div>
-      <button type="button" className="is-active" onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current="page"><Home size={20}/></button>
-      <button type="button" onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')}><Wallet size={20}/></button>
-      <button type="button" onClick={() => switchTo('goals')} aria-label={t('الأهداف','Goals')}><Target size={20}/></button>
+      <button type="button" className={active === 'home' ? 'is-active' : ''} onClick={() => switchTo('home')} aria-label={t('الرئيسية','Home')} aria-current={active === 'home' ? 'page' : undefined}><Home size={20}/></button>
+      <button type="button" className={['finance','money','commitments','installments','salary','wealth'].includes(active) && readPreference('aamaly-finance-last-tab','money') !== 'goals' ? 'is-active' : ''} onClick={() => switchTo('finance')} aria-label={t('الإدارة المالية','Finance')} aria-current={['finance','money','commitments','installments','salary','wealth'].includes(active) ? 'page' : undefined}><Wallet size={20}/></button>
+      <button type="button" className={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'is-active' : ''} onClick={() => switchTo('goals')} aria-label={t('الأهداف','Goals')} aria-current={active === 'goals' || (active === 'finance' && readPreference('aamaly-finance-last-tab','money') === 'goals') ? 'page' : undefined}><Target size={20}/></button>
       <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('كل الأقسام','All modules')} aria-expanded={menuOpen}><Menu size={20}/></button>
     </nav>}
     {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}
@@ -979,7 +979,8 @@ function App() {
           </div>
         </div>
       )}
-      <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
+      {active !== 'home' && <div className="fg-mobile-appbar" aria-hidden="true"><strong>أعمالي</strong></div>}
+            <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
     {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
