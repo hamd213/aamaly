@@ -111,8 +111,8 @@
   .fg-home-v2 .fg-module-links {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:720px) {
-  .fg-home-v2 {width:calc(100% - 92px) !important;max-width:348px !important;margin-left:20px !important;margin-right:72px !important;padding:0 0 28px !important;gap:20px !important}
-  .fg-home-v2 .fg-greeting-copy h1 {font-size:19px}
+  .fg-home-v2 {width:100% !important;max-width:none !important;margin:0 auto !important;padding:0 0 28px !important;gap:20px !important}
+  .fg-home-v2 .fg-greeting-copy h1 {font-size:clamp(16px,4.5vw,19px)}
   .fg-home-v2 .fg-balance-card {min-height:246px;padding:17px}
   .fg-home-v2 .fg-balance-total strong {font-size:40px}
   .fg-home-v2 .fg-goal-cards {grid-template-columns:1.5fr 1fr;gap:10px}
