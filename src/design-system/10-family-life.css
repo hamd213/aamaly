@@ -1,0 +1,93 @@
+/* Family & life records — warm, calm and responsive */
+.aw-workspace.aw-rose {
+  --aw-accent: #713843 !important;
+  --aw-tint: #f7eee8 !important;
+  gap: 15px !important;
+}
+.aw-workspace.aw-rose > .aw-hero {
+  padding: 20px !important;
+  border: 1px solid #ead8c6 !important;
+  border-radius: 21px !important;
+  background: linear-gradient(120deg, #f9eadf 0%, #fff9ed 66%, #f1f5e9 120%) !important;
+  box-shadow: 0 8px 24px rgba(73,54,41,.04) !important;
+}
+.aw-workspace.aw-rose .aw-icon,
+.aw-workspace.aw-rose .aw-record-icon {
+  border: 1px solid #eadbce !important;
+  border-radius: 13px !important;
+  background: #f7eee8 !important;
+  color: #713843 !important;
+}
+.aw-workspace.aw-rose .aw-heading h1 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-rose .aw-heading p,
+.aw-workspace.aw-rose .aw-eyebrow {
+  color: #756246 !important;
+}
+.aw-workspace.aw-rose .aw-primary,
+.aw-workspace.aw-rose .aw-head-action {
+  min-height: 40px !important;
+  border-radius: 11px !important;
+  background: #713843 !important;
+  color: #fff9ed !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-rose .aw-metrics article,
+.aw-workspace.aw-rose .aw-record,
+.aw-workspace.aw-rose .aw-panel {
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 16px !important;
+  background: #fffdf8 !important;
+  box-shadow: 0 6px 18px rgba(73,54,41,.035) !important;
+}
+.aw-workspace.aw-rose .aw-metrics article {
+  padding: 14px !important;
+}
+.aw-workspace.aw-rose .aw-metrics .aw-total {
+  background: #f1f5e9 !important;
+  border-color: #dce5cf !important;
+}
+.aw-workspace.aw-rose .aw-metrics span {
+  color: #756246 !important;
+}
+.aw-workspace.aw-rose .aw-metrics strong {
+  color: #493629 !important;
+  font-family: 'DM Sans', 'Cairo', sans-serif !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-rose .aw-record {
+  padding: 14px !important;
+}
+.aw-workspace.aw-rose .aw-record-title h3 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-rose .aw-record-main p,
+.aw-workspace.aw-rose .aw-footnote {
+  color: #756246 !important;
+  line-height: 1.8 !important;
+}
+.aw-workspace.aw-rose .aw-search {
+  min-height: 42px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 12px !important;
+  background: #fffdf8 !important;
+}
+.aw-workspace.aw-rose .aw-modal {
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 19px !important;
+  background: #fffdf8 !important;
+}
+.aw-workspace.aw-rose .aw-modal input,
+.aw-workspace.aw-rose .aw-modal select,
+.aw-workspace.aw-rose .aw-modal textarea {
+  border-color: #e8dcc7 !important;
+  border-radius: 10px !important;
+  background: #fff9ed !important;
+  color: #493629 !important;
+}
+
