@@ -286,10 +286,14 @@ export function CommitmentsBody({ ctrl }: { ctrl: WorkspaceController }) {
           .filter(item => item.status !== 'paid')
           .reduce((sum, item) => sum + parseFlexibleNumber(item.amount || 0), 0);
         const singleAmount = parseFlexibleNumber(nextOccurrence?.amount || primaryRecord?.amount || 0);
-        const subMeta =
-          group.occurrences.length > 1
-            ? `${group.occurrences.length} ${text(c('تكرار', 'recurrences'))} · ${nextDateText}`
-            : `${nextDateText} · ${currencyFormat(primaryRecord?.amount || '0', group.currency, language)}`;
+        const recurrenceShort = primaryRecord?.recurrence === 'monthly'
+          ? text(c('شهري', 'Monthly'))
+          : primaryRecord?.recurrence === 'yearly'
+            ? text(c('سنوي', 'Yearly'))
+            : group.occurrences.length > 1
+              ? `${group.occurrences.length} ${text(c('تكرار', 'recurrences'))}`
+              : nextDateText;
+        const subMeta = [recurrenceShort, priorityLabel].filter(Boolean).join(' · ');
         const propMatch = isPropertyGroup(group);
         const housingMatch = isHousingExpenseGroup(group);
         const carMatch = isCarGroup(group);
