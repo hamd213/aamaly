@@ -34,7 +34,7 @@ import {
   formatDateKey,
   loadMonthPrayerSchedule,
 } from '../domain/prayer/prayer-times-service';
-import { syncScheduleToIosWidget } from '../domain/prayer/notifications-service';
+import { syncPrayerNotifications, syncScheduleToIosWidget } from '../domain/prayer/notifications-service';
 import PrayerTimesView from './prayer/PrayerTimesView';
 import MushafView from './prayer/MushafView';
 import AudioQuranView from './prayer/AudioQuranView';
@@ -147,6 +147,18 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
       savePrayerProgress(migratedProgress);
       setProgress(migratedProgress);
     }
+  }, []);
+
+  // Refresh already-pending iOS prayer alerts after app updates/relaunches.
+  // iOS keeps scheduled notifications across installs, so older requests may still
+  // contain the previous system-default sound until they are replaced.
+  useEffect(() => {
+    if (!suite.settings.notifications.enabled) return;
+    void syncPrayerNotifications(suite.settings, 5).catch(() => {
+      // Keep the prayer screen usable if notification scheduling is unavailable.
+    });
+    // Intentionally run once on mount: setting changes are synced by PrayerTimesView.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Listen to cloud sync refreshes from Aamaly CloudSyncProvider
