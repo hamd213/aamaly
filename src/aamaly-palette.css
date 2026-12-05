@@ -1,13 +1,14 @@
-/* Aamaly palette system — user-selected Coolors palettes.
-   Light mode uses Earth & Sage; dark mode uses Midnight Blue.
-   Layout, spacing, and component structure are intentionally unchanged. */
+/* Aamaly palette system — exact user-selected Coolors palettes.
+   Light mode: warm stone canvas, sage surfaces, sand secondary surfaces,
+   clay muted accents, and wine primary actions/text.
+   Dark mode: Midnight Blue palette. Layout and component structure unchanged. */
 :root{
-  --bg:#EAF9D9;
-  --surface:#CCC7B9;
+  --bg:#CCC7B9;
+  --surface:#EAF9D9;
   --surface-soft:#E2D4BA;
   --ink:#653239;
   --muted:#AF7A6D;
-  --line:#CCC7B9;
+  --line:#E2D4BA;
   --green:#653239;
   --green-deep:#653239;
   --teal:#AF7A6D;
