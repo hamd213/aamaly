@@ -1,0 +1,101 @@
+/* Reports, settings and worship screens — final shared visual polish */
+.aw-workspace.aw-reports-page .aw-hero {
+  border-color:#e8dcc7 !important;
+  border-radius:21px !important;
+  background:linear-gradient(120deg,#fff9ed 0%,#f1f5e9 110%) !important;
+  box-shadow:0 8px 24px rgba(73,54,41,.045) !important;
+}
+.aw-workspace.aw-reports-page .aw-icon {
+  border:1px solid rgba(113,56,67,.12) !important;
+  border-radius:15px !important;
+  background:#f9e8e4 !important;
+  color:#713843 !important;
+}
+.aw-workspace.aw-reports-page .aw-report-card,
+.aw-workspace.aw-reports-page .aw-report-toolbar,
+.aw-workspace.aw-reports-page .aw-report-period,
+.aw-workspace.aw-reports-page .aw-report-list {
+  border:1px solid #e8dcc7 !important;
+  border-radius:17px !important;
+  background:#fffdf8 !important;
+  color:#493629 !important;
+  box-shadow:0 7px 22px rgba(73,54,41,.04) !important;
+}
+.aw-workspace.aw-reports-page .aw-report-card h2,
+.aw-workspace.aw-reports-page .aw-report-card h3 { color:#493629 !important; font-family:'Cairo',sans-serif !important; }
+.aw-workspace.aw-reports-page .aw-report-account-line { border-color:#eee5d8 !important; }
+.settings-detail,
+.account-page .account-hero,
+.account-page .account-actions,
+.account-page .submodule-card {
+  border-color:#e8dcc7 !important;
+  border-radius:18px !important;
+  background:#fffdf8 !important;
+  color:#493629 !important;
+  box-shadow:0 8px 24px rgba(73,54,41,.045) !important;
+}
+.settings-detail .card-heading h3,
+.account-page h2 { color:#493629 !important; font-family:'Cairo',sans-serif !important; font-weight:900 !important; }
+.settings-choice,
+.settings-choice-row button,
+.settings-toggle {
+  min-height:38px !important;
+  border:1px solid #e8dcc7 !important;
+  border-radius:11px !important;
+  background:#fff9ed !important;
+  color:#713843 !important;
+  font-weight:800 !important;
+}
+.settings-toggle.active { background:#713843 !important; color:#fff9ed !important; border-color:#713843 !important; }
+.settings-backup-item,
+.settings-option-row,
+.settings-rate-card {
+  border:1px solid #e8dcc7 !important;
+  border-radius:13px !important;
+  background:#fffdf8 !important;
+}
+.prayer-module {
+  display:grid !important;
+  gap:16px !important;
+  color:#493629 !important;
+}
+.prayer-subnav {
+  display:flex !important;
+  gap:7px !important;
+  padding:6px !important;
+  overflow-x:auto !important;
+  border:1px solid #e8dcc7 !important;
+  border-radius:15px !important;
+  background:#fffdf8 !important;
+  scrollbar-width:thin;
+}
+.prayer-subnav-btn {
+  min-height:41px !important;
+  flex:0 0 auto !important;
+  padding:8px 13px !important;
+  border:0 !important;
+  border-radius:10px !important;
+  background:transparent !important;
+  color:#756246 !important;
+  font-family:'Cairo',sans-serif !important;
+  font-size:12px !important;
+  font-weight:800 !important;
+}
+.prayer-subnav-btn.is-active {
+  background:#713843 !important;
+  color:#fff9ed !important;
+  box-shadow:0 4px 12px rgba(113,56,67,.16) !important;
+}
+.prayer-module :is(button,input,select,textarea) { font-family:'Cairo',sans-serif; }
+.prayer-module :is(button,input,select,textarea):focus-visible {
+  outline:3px solid rgba(113,56,67,.16) !important;
+  outline-offset:2px !important;
+}
+@media (max-width:720px) {
+  .prayer-module { gap:12px !important; }
+  .prayer-subnav { margin-inline:-2px !important; border-radius:13px !important; }
+  .prayer-subnav-btn { min-height:39px !important; padding-inline:11px !important; }
+  .settings-detail { padding:15px !important; }
+}
+
+
