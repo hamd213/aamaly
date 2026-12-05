@@ -73,7 +73,7 @@ export function CommitmentsHeader({ ctrl }: { ctrl: WorkspaceController }) {
       </header>
       <div className="cm-summary-banner" role="region" aria-label={text(c('ملخص الالتزامات', 'Obligations summary'))}>
         <div className="cm-summary-col">
-          <span className="cm-summary-label">{text(c('إجمالي التزامات قادمة:', 'Upcoming obligations:'))}</span>
+          <span className="cm-summary-label">{text(c('الاستحقاقات القادمة', 'Upcoming obligations'))}</span>
           <strong className="cm-summary-value">{fmtBannerTotal(fallbackUnpaidByCurrency)}</strong>
         </div>
         <div className="cm-summary-divider" aria-hidden="true">
