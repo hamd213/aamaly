@@ -71,3 +71,75 @@
 .theme-dark .eyebrow.light{color:#F6F4F3}
 .theme-dark .hero-bottom{border-color:rgba(246,244,243,.25)}
 .theme-dark .hero-card:after{border-color:rgba(246,244,243,.14)}
+
+
+/* Final palette enforcement for Figma-trial dashboard components.
+   These components use their own --fg-* tokens and hard-coded surfaces,
+   so map them explicitly to the selected Coolors palette. */
+.app-shell{
+  --fg-coral:#F03A47;
+  --fg-coral-grad:linear-gradient(132deg,#F03A47 0%,#AF5B5B 100%);
+  --fg-mint:#276FBF;
+  --fg-navy:#183059;
+  --fg-cream:#F6F4F3;
+}
+.app-shell .fg-hero-card{
+  background:linear-gradient(132deg,#F03A47 0%,#AF5B5B 100%) !important;
+  color:#F6F4F3 !important;
+  box-shadow:0 18px 36px rgba(24,48,89,.16) !important;
+}
+.app-shell .fg-plant-backdrop{
+  background:linear-gradient(180deg,#F6F4F3 0%,#E9E5E3 100%) !important;
+  box-shadow:0 6px 18px rgba(24,48,89,.08) !important;
+}
+.app-shell .fg-home .fg-section-title,
+.app-shell .fg-home h2,
+.app-shell .fg-home h3,
+.app-shell .fg-home .fg-label{
+  color:#183059;
+}
+.app-shell .fg-home .fg-primary,
+.app-shell .fg-home .fg-action-primary,
+.app-shell .fg-home .fg-pill.active{
+  background:#276FBF !important;
+  border-color:#276FBF !important;
+  color:#F6F4F3 !important;
+}
+.app-shell .fg-home .fg-secondary,
+.app-shell .fg-home .fg-stat-card,
+.app-shell .fg-home .fg-panel,
+.app-shell .fg-home .fg-module-card{
+  background:#F6F4F3 !important;
+  border-color:rgba(24,48,89,.12) !important;
+  color:#183059 !important;
+}
+.app-shell .fg-home .fg-accent,
+.app-shell .fg-home .fg-danger,
+.app-shell .fg-home .fg-alert{
+  color:#F03A47 !important;
+}
+.app-shell .fg-home .fg-link,
+.app-shell .fg-home .fg-icon-blue{
+  color:#276FBF !important;
+}
+.theme-dark{
+  --fg-coral:#F03A47;
+  --fg-coral-grad:linear-gradient(132deg,#183059 0%,#276FBF 100%);
+  --fg-mint:#276FBF;
+  --fg-navy:#F6F4F3;
+  --fg-cream:#183059;
+}
+.theme-dark .fg-home .fg-section-title,
+.theme-dark .fg-home h2,
+.theme-dark .fg-home h3,
+.theme-dark .fg-home .fg-label{
+  color:#F6F4F3;
+}
+.theme-dark .fg-home .fg-secondary,
+.theme-dark .fg-home .fg-stat-card,
+.theme-dark .fg-home .fg-panel,
+.theme-dark .fg-home .fg-module-card{
+  background:#183059 !important;
+  border-color:rgba(246,244,243,.16) !important;
+  color:#F6F4F3 !important;
+}
