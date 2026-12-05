@@ -749,291 +749,126 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const renderHome = () => {
-    const quickTiles: { key: string; ar: string; en: string; icon: typeof Home; colorClass: string; onClick: () => void }[] = [
-      {
-        key: 'salary-plan',
-        ar: 'جدول الراتب',
-        en: 'Salary plan',
-        icon: Wallet,
-        colorClass: 'is-teal',
-        onClick: () => navigateFinanceView('salary', 'planning'),
-      },
-      {
-        key: 'household',
-        ar: 'مصاريف البيت',
-        en: 'Household',
-        icon: Home,
-        colorClass: 'is-coral',
-        onClick: () => navigateFinanceView('commitments', 'household'),
-      },
-      {
-        key: 'egypt-expenses',
-        ar: 'مصاريف مصر',
-        en: 'Egypt expenses',
-        icon: Banknote,
-        colorClass: 'is-amber',
-        onClick: () => navigateFinanceView('commitments', 'egypt-transfer'),
-      },
-      {
-        key: 'reports',
-        ar: 'التقارير',
-        en: 'Reports',
-        icon: ChartNoAxesCombined,
-        colorClass: 'is-sky',
-        onClick: () => switchTo('reports'),
-      },
-    ];
+    const realGoals = ((workspaceData.goals ?? []).filter(row => !row.isDemo)) as unknown as FinanceRecord[];
+    const recentActivity = ((workspaceData.money ?? []).filter(row => !row.isDemo && row.status !== 'pending' && isPersonalIncomeOrExpense(row))
+      .sort((a,b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0,3)) as unknown as FinanceRecord[];
     const due = dashboardStats.nearestDue;
     const kwdActual = dashboardStats.cumulativeCashFlow.KWD ?? { income: 0, expense: 0, net: 0 };
     const egpActual = dashboardStats.cumulativeCashFlow.EGP ?? { income: 0, expense: 0, net: 0 };
-    const formatNum = (val: number, cur: string) =>
-      val.toLocaleString('en-US', {
-        minimumFractionDigits: cur === 'KWD' ? 3 : 2,
-        maximumFractionDigits: cur === 'KWD' ? 3 : 2,
-      });
-
-    // Exact 3-segment donut proportions from real user wealth & liquidity
-    const alloc = dashboardStats.wealthAllocation;
-    const r = 36;
-    const circ = 2 * Math.PI * r;
-    const p1 = alloc.hasData ? Math.max(alloc.propertyPct > 0 ? 0.05 : 0, alloc.propertyPct / 100) : 0.55;
-    const p2 = alloc.hasData ? Math.max(alloc.investmentsPct > 0 ? 0.05 : 0, alloc.investmentsPct / 100) : 0.25;
-    const p3 = alloc.hasData ? Math.max(alloc.cashPct > 0 ? 0.05 : 0, alloc.cashPct / 100) : 0.20;
-    const pNorm = p1 + p2 + p3 || 1;
-    const d1 = (p1 / pNorm) * circ;
-    const d2 = (p2 / pNorm) * circ;
-    const d3 = (p3 / pNorm) * circ;
-
-    return <div className="am-home am-home-redesign fg-home screen-enter">
-      {/* 1. Hero Overlapping Liquidity Showcase — Exact Figma Make Composition */}
-      <section className="fg-hero-overlap" aria-label={t('السيولة المتوفرة','Available liquidity')}>
-        <button
-          type="button"
-          className="fg-plant-backdrop"
-          onClick={() => switchTo('wealth')}
-          aria-label={t('الأصول ونمو الثروة','Assets and wealth growth')}
-        >
-          <svg className="fg-plant-svg" viewBox="0 0 120 150" fill="none" aria-hidden="true">
-            <path d="M18 46L20 51L25 53L20 55L18 60L16 55L11 53L16 51Z" fill="#E8C66D"/>
-            <path d="M88 30L89.5 33.5L93 35L89.5 36.5L88 40L86.5 36.5L83 35L86.5 33.5Z" fill="#E8C66D"/>
-            <g transform="rotate(-14 66 24)">
-              <ellipse cx="66" cy="24" rx="12" ry="15" fill="#F0C75E"/>
-              <ellipse cx="66" cy="24" rx="8.5" ry="11" stroke="#C89226" strokeWidth="1.5"/>
-              <text x="66" y="28" textAnchor="middle" fontSize="11" fontWeight="800" fill="#9A690E">$</text>
-            </g>
-            <g transform="rotate(24 23 102)">
-              <ellipse cx="23" cy="102" rx="9" ry="7" fill="#F0C75E"/>
-              <text x="23" y="105" textAnchor="middle" fontSize="8" fontWeight="800" fill="#9A690E">$</text>
-            </g>
-            <path d="M62 112V48" stroke="#3E7C5D" strokeWidth="4.2" strokeLinecap="round"/>
-            <path d="M62 96C40 97 22 86 20 75C34 71 51 78 62 96Z" fill="#5DA87C"/>
-            <path d="M62 88C82 86 96 72 95 59C81 59 68 70 62 88Z" fill="#469268"/>
-            <path d="M62 72C44 68 32 55 34 43C48 44 58 55 62 72Z" fill="#77BE92"/>
-            <path d="M62 64C76 60 85 48 82 37C70 39 63 50 62 64Z" fill="#58A377"/>
-            <path d="M62 52C54 45 52 35 58 29C65 34 66 44 62 52Z" fill="#82C99E"/>
-            <ellipse cx="62" cy="113" rx="22" ry="5" fill="#8B6352"/>
-            <path d="M40 113H84L79 144C78.5 147 76 149 73 149H51C48 149 45.5 147 45 144L40 113Z" fill="#C7A58F"/>
-            <path d="M40 113H84L82.5 121H41.5L40 113Z" fill="#B59079"/>
-          </svg>
+    const formatNum = (val: number, cur: string) => val.toLocaleString('en-US', {
+      minimumFractionDigits: cur === 'KWD' ? 3 : 2,
+      maximumFractionDigits: cur === 'KWD' ? 3 : 2,
+    });
+    const primaryGoal = dashboardStats.primaryGoal;
+    const quickActions = [
+      { key:'goal', ar:'هدف', en:'Goal', icon:Target, onClick:()=>switchTo('goals'), tone:'goal' },
+      { key:'transfer', ar:'تحويل', en:'Transfer', icon:ArrowLeftRight, onClick:()=>{setQuickAddType('transfer');setActive('finance');setQuickAddSignal(v=>v+1);}, tone:'transfer' },
+      { key:'expense', ar:'مصروف', en:'Expense', icon:ShoppingBag, onClick:()=>{setQuickAddType('expense');setActive('finance');setQuickAddSignal(v=>v+1);}, tone:'expense' },
+    ];
+    const moduleLinks = [
+      {key:'finance',ar:'الإدارة المالية',en:'Money & cards',icon:Wallet,go:()=>switchTo('finance')},
+      {key:'people',ar:'الأشخاص والجهات',en:'People & entities',icon:Users,go:()=>switchTo('people')},
+      {key:'wealth',ar:'الثروة والأصول',en:'Wealth & assets',icon:Building2,go:()=>switchTo('wealth')},
+      {key:'family',ar:'العائلة والحياة',en:'Family & life',icon:House,go:()=>switchTo('family')},
+      {key:'documents',ar:'المستندات والفواتير',en:'Documents & AI',icon:Files,go:()=>switchTo('documents')},
+      {key:'islamic',ar:'الصلاة والقرآن',en:'Prayer & Quran',icon:MoonStar,go:()=>switchTo('islamic')},
+      {key:'reports',ar:'التقارير',en:'Reports',icon:ChartNoAxesCombined,go:()=>switchTo('reports')},
+      {key:'settings',ar:'الإعدادات',en:'Settings',icon:Settings,go:()=>switchTo('settings')},
+    ];
+    return <div className="am-home am-home-redesign fg-home fg-home-v2 screen-enter" dir={rtl ? 'rtl' : 'ltr'}>
+      <header className="fg-home-header">
+        <button type="button" className="fg-notification-btn" onClick={()=>setNotificationsOpen(true)} aria-label={t('التنبيهات','Notifications')}>
+          <Bell size={19}/>
+          {smartAlerts.length > 0 && <i aria-hidden="true"/>}
         </button>
+        <div className="fg-greeting-copy">
+          <span className="fg-wordmark">أعمالي</span>
+          <h1>{t('صباح الخير','Good morning')}</h1>
+          <p>{t('مساحة لأحلام أكبر','A space for bigger dreams')}</p>
+        </div>
+        <div className="fg-avatar-placeholder" aria-hidden="true"><UserRound size={21}/></div>
+      </header>
 
-        <div className="fg-hero-card am-wealth-card">
-          <div className="fg-hero-stripes" aria-hidden="true"/>
-          <div className="fg-hero-blob fg-blob-a" aria-hidden="true"/>
-          <div className="fg-hero-blob fg-blob-b" aria-hidden="true"/>
-          <button
-            type="button"
-            className="fg-eye-btn"
-            onClick={() => setShowBalance(v => !v)}
-            aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}
-          >
-            {showBalance ? <Eye size={15}/> : <EyeOff size={15}/>}
+      <section className="fg-balance-card" aria-label={t('أموالك اليوم','Your money today')}>
+        <div className="fg-balance-decoration" aria-hidden="true"><span/><i/><b/></div>
+        <div className="fg-balance-topline">
+          <span>{t('أموالك اليوم','Your money today')}</span>
+          <button type="button" onClick={()=>setShowBalance(v=>!v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>
+            {showBalance ? <Eye size={17}/> : <EyeOff size={17}/>}
           </button>
-          <span className="fg-hero-title">{t('السيولة المتوفرة','Available liquidity')}</span>
-          <button type="button" className="fg-hero-amount-btn" onClick={() => switchTo('finance')}>
-            <strong className="fg-hero-big">
-              {showBalance ? formatNum(dashboardStats.kwdBalance, 'KWD') : '••••••'}
-              <span className="fg-hero-cur"> {t('د.ك','KWD')}</span>
-            </strong>
-          </button>
-          <div className="fg-hero-egp-row">
-            <span className="fg-trend-arrow" aria-hidden="true">↗</span>
-            <strong>{showBalance ? formatNum(dashboardStats.egpBalance, 'EGP') : '••••••'}</strong>
-            <span>{t('ج.م','EGP')}</span>
-            <span className="fg-flag-badge" aria-hidden="true">🇰🇼</span>
-          </div>
+        </div>
+        <button type="button" className="fg-balance-total" onClick={()=>switchTo('finance')}>
+          <strong>{showBalance ? formatNum(dashboardStats.kwdBalance,'KWD') : '••••••'}</strong>
+          <small>{t('د.ك','KWD')}</small>
+        </button>
+        <div className="fg-balance-secondary">
+          <span>{showBalance ? formatNum(dashboardStats.egpBalance,'EGP') : '••••••'} {t('ج.م','EGP')}</span>
+          <span>{t('الرصيد بالجنيه المصري','Egyptian pound balance')}</span>
+        </div>
+        <div className="fg-balance-caption">{t('تفتح حياتك وأهدافك','Your life and goals, in view')}</div>
+        <div className="fg-balance-flow">
+          <div><span>{t('الدخل','Income')} <TrendingDown size={13}/></span><strong>{showBalance ? formatNum(kwdActual.income,'KWD') : '••••'} <small>{t('د.ك','KWD')}</small></strong></div>
+          <div><span>{t('المصروفات','Expenses')} <TrendingUp size={13}/></span><strong>{showBalance ? formatNum(kwdActual.expense,'KWD') : '••••'} <small>{t('د.ك','KWD')}</small></strong></div>
         </div>
       </section>
 
-      {/* 2. الدخل والمصاريف — Exact Mint & Coral Cards with Smooth Dark-Navy Wavy Sparkline */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <h2>{t('الدخل والمصاريف','Income & expenses')}</h2>
-        </div>
-        <div className="fg-cashflow-grid">
-          <button type="button" className="fg-cf-card is-income" onClick={() => switchTo('finance')}>
-            <span className="fg-cf-label">{t('الدخل','Income')}</span>
-            <strong className="fg-cf-amount">
-              {showBalance ? formatNum(kwdActual.income, 'KWD') : '••••'} <small>{t('د.ك','KWD')}</small>
-            </strong>
-            {egpActual.income > 0 && (
-              <span className="fg-cf-sub">
-                {showBalance ? `${formatNum(egpActual.income, 'EGP')} ${t('ج.م','EGP')}` : '••••'}
-              </span>
-            )}
-            <svg className="fg-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22 L 200 38 L 0 38 Z" fill="rgba(22,34,56,0.08)"/>
-              <path d="M0 30 C 18 10, 36 10, 52 24 C 68 36, 84 14, 102 22 C 122 30, 140 16, 162 24 C 178 30, 190 18, 200 22" stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round"/>
-            </svg>
-          </button>
+      <section className="fg-quick-actions" aria-label={t('إجراءات سريعة','Quick actions')}>
+        {quickActions.map(action=>{const Icon=action.icon;return <button key={action.key} type="button" className={`fg-quick-action is-${action.tone}`} onClick={action.onClick}>
+          <span><Icon size={22}/></span><strong>{t(action.ar,action.en)}</strong>
+        </button>;})}
+      </section>
 
-          <button type="button" className="fg-cf-card is-expense" onClick={() => switchTo('finance')}>
-            <span className="fg-cf-label">{t('المصاريف','Expenses')}</span>
-            <strong className="fg-cf-amount">
-              {showBalance ? formatNum(kwdActual.expense, 'KWD') : '••••'} <small>{t('د.ك','KWD')}</small>
-            </strong>
-            {egpActual.expense > 0 && (
-              <span className="fg-cf-sub">
-                {showBalance ? `${formatNum(egpActual.expense, 'EGP')} ${t('ج.م','EGP')}` : '••••'}
-              </span>
-            )}
-            <svg className="fg-sparkline" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28 L 200 38 L 0 38 Z" fill="rgba(22,34,56,0.10)"/>
-              <path d="M0 28 C 20 12, 38 14, 56 26 C 72 34, 88 18, 108 20 C 128 22, 142 36, 162 22 C 178 12, 190 22, 200 28" stroke="#162238" strokeWidth="1.9" fill="none" strokeLinecap="round"/>
-            </svg>
-          </button>
+      <section className="fg-goals-section">
+        <div className="fg-section-heading"><h2>{t('أحلامك تكبر','Your goals grow')}</h2><button type="button" onClick={()=>switchTo('goals')}>{t('كل الأهداف','All goals')}</button></div>
+        <div className="fg-goal-cards">
+          {realGoals.length > 0 ? realGoals.slice(0,2).map((goal,index)=>{
+            const target=parseFlexibleNumber(goal.amount || '0');
+            const saved=parseFlexibleNumber(goal.goalSavedAmount || '0');
+            const percent=target>0?Math.min(100,Math.max(0,Math.round(saved/target*100))):0;
+            return <button key={goal.id} type="button" className={`fg-goal-card is-goal-${index+1}`} onClick={()=>switchTo('goals')}>
+              <span className="fg-goal-art" aria-hidden="true"><i/><b/></span>
+              <span className="fg-goal-title">{goal.title}</span>
+              <span className="fg-goal-subtitle">{goal.details || t('هدفك المالي','Financial goal')}</span>
+              <strong>{showBalance ? `${percent}%` : '••%'}</strong>
+              <span className="fg-goal-progress"><i style={{width:`${percent}%`}}/></span>
+              <small>{showBalance ? `${formatNum(saved,goal.currency || 'KWD')} / ${formatNum(target,goal.currency || 'KWD')} ${goal.currency || 'KWD'}` : '•••• / ••••'}</small>
+            </button>;
+          }) : <button type="button" className="fg-goals-empty" onClick={()=>switchTo('goals')}>
+            <Target size={23}/><strong>{t('ابدأ بأول هدف','Start your first goal')}</strong><span>{t('حدد هدفك وتابع تقدمك خطوة بخطوة','Set a goal and follow your progress')}</span>
+          </button>}
         </div>
       </section>
 
-      {/* 3. الوصول السريع — Exact 5 Overlapping Tilted Tiles (تحويل، حصالة، الفواتير، الاستثمار، التقارير) */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <h2>{t('الوصول السريع','Quick access')}</h2>
-        </div>
-        <div className="fg-quick-wave">
-          {quickTiles.map((tile, idx) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.key}
-                type="button"
-                className={`fg-quick-tile ${tile.colorClass} fg-wave-${idx + 1}`}
-                onClick={tile.onClick}
-              >
-                <Icon size={20} strokeWidth={2}/>
-                <strong>{t(tile.ar, tile.en)}</strong>
-              </button>
-            );
-          })}
+      <button type="button" className="fg-savings-insight" onClick={()=>switchTo('goals')}>
+        <Sparkles size={23}/><span><strong>{t('خطوة صغيرة، فرق كبير','Small steps make a big difference')}</strong><small>{primaryGoal ? t('تابع تقدمك نحو هدفك القادم','Keep moving toward your next goal') : t('ابدأ هدفك المالي الأول اليوم','Start your first financial goal today')}</small></span><ChevronLeft size={17}/>
+      </button>
+
+      <section className="fg-activity-section">
+        <div className="fg-section-heading"><h2>{t('آخر الحركات','Recent activity')}</h2><button type="button" onClick={()=>switchTo('finance')}>{t('عرض الكل','View all')}</button></div>
+        <div className="fg-activity-list">
+          {recentActivity.length ? recentActivity.map((row,index)=>{
+            const income=row.accountingType==='personal_income' || (!row.accountingType && row.kind==='income');
+            return <button type="button" className="fg-activity-row" key={row.id || index} onClick={()=>switchTo('finance')}>
+              <span className={income?'is-income':'is-expense'}>{income?<Wallet size={19}/>:<ShoppingBag size={19}/>}</span>
+              <span className="fg-activity-copy"><strong>{row.title || t('حركة مالية','Money activity')}</strong><small>{row.date || ''}</small></span>
+              <strong className={income?'is-income':'is-expense'}>{income?'+':'−'}{showBalance?formatNum(parseFlexibleNumber(row.amount || '0'),row.currency || 'KWD'):'••••'} <small>{row.currency || 'KWD'}</small></strong>
+            </button>;
+          }) : <div className="fg-activity-empty">{t('ستظهر هنا أحدث حركاتك المالية','Your latest financial activity will appear here')}</div>}
         </div>
       </section>
 
-      {/* 4. الثروة والأصول — Exact Pure-White Card with Hollow 3-Color Donut & Square Icon Rows */}
-      {!hiddenDashboardModules.includes('wealth') && (
-        <section className="fg-wealth-card-shell">
-          <div className="fg-wealth-card-head">
-            <h2>{t('الثروة والأصول','Wealth & assets')}</h2>
-            <button type="button" className="fg-link-btn" onClick={() => switchTo('wealth')}>
-              <span>{t('عرض الكل','View all')}</span>
-              <ChevronLeft size={14}/>
-            </button>
-          </div>
-          <div className="fg-wealth-body">
-            <div className="fg-wealth-list">
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('wealth')}>
-                <span className="fg-wealth-sq is-teal"><Building2 size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('العقارات','Real estate')} {alloc.propertyPct}%</strong>
-                  {showBalance && alloc.propertyKwd > 0 && (
-                    <small>{formatNum(alloc.propertyKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('wealth')}>
-                <span className="fg-wealth-sq is-coral"><TrendingUp size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('الأسهم والأصول','Investments')} {alloc.investmentsPct}%</strong>
-                  {showBalance && alloc.investmentsKwd > 0 && (
-                    <small>{formatNum(alloc.investmentsKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-              <button type="button" className="fg-wealth-row" onClick={() => switchTo('finance')}>
-                <span className="fg-wealth-sq is-emerald"><Banknote size={15}/></span>
-                <div className="fg-wealth-inline">
-                  <strong>{t('الكاش','Cash')} {alloc.cashPct}%</strong>
-                  {showBalance && alloc.cashKwd > 0 && (
-                    <small>{formatNum(alloc.cashKwd, 'KWD')} {t('د.ك','KWD')}</small>
-                  )}
-                </div>
-              </button>
-            </div>
+      <section className="fg-obligation-preview">
+        <div className="fg-section-heading"><h2>{t('الالتزامات القادمة','Upcoming obligations')}</h2><button type="button" onClick={()=>switchTo('commitments')}>{t('عرض الكل','View all')}</button></div>
+        <button type="button" className="fg-obligation-card" onClick={()=>switchTo('commitments')}>
+          <span className="fg-obligation-icon"><CalendarClock size={20}/></span>
+          <span><strong>{due ? due.title : t('لا توجد استحقاقات قريبة','No upcoming obligations')}</strong><small>{due ? due.date : t('كل التزاماتك تحت السيطرة','Your commitments are under control')}</small></span>
+          <b>{due?.amount ? `${due.amount} ${due.currency || ''}` : dashboardStats.totalObligationsCount}</b>
+        </button>
+      </section>
 
-            <div className="fg-donut-wrap" aria-hidden="true">
-              <svg viewBox="0 0 100 100" className="fg-donut-svg">
-                <circle cx="50" cy="50" r={r} fill="none" stroke="var(--surface-soft)" strokeWidth="18"/>
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#18BDC2" strokeWidth="18"
-                  strokeDasharray={`${d1} ${circ}`} strokeDashoffset={0}
-                  transform="rotate(-90 50 50)"
-                />
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#FF745C" strokeWidth="18"
-                  strokeDasharray={`${d2} ${circ}`} strokeDashoffset={-d1}
-                  transform="rotate(-90 50 50)"
-                />
-                <circle
-                  cx="50" cy="50" r={r} fill="none" stroke="#FFD24C" strokeWidth="18"
-                  strokeDasharray={`${d3} ${circ}`} strokeDashoffset={-(d1 + d2)}
-                  transform="rotate(-90 50 50)"
-                />
-              </svg>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 5. الالتزامات والأهداف — Exact Yellow + Turquoise Side-by-Side Cards */}
-      <section className="fg-section">
-        <div className="fg-section-head">
-          <h2>{t('الالتزامات والأهداف','Obligations & goals')}</h2>
-        </div>
-        <div className="fg-duo-grid">
-          <button type="button" className="fg-duo-card is-amber" onClick={() => switchTo('commitments')}>
-            <div className="fg-duo-head">
-              <span className="fg-duo-badge">{dashboardStats.totalObligationsCount}</span>
-              <CalendarClock size={18}/>
-            </div>
-            <strong>{t('الأقساط القادمة','Upcoming obligations')}</strong>
-            <p>
-              {due
-                ? `${due.title}${due.amount ? ` · ${due.amount} ${due.currency ?? ''}` : ''}`
-                : t('لا توجد استحقاقات مسجلة','No upcoming obligations recorded')}
-            </p>
-            <small>{due ? due.date : t('اضغط لإدارة الالتزامات','Tap to manage obligations')}</small>
-          </button>
-
-          <button type="button" className="fg-duo-card is-teal" onClick={() => switchTo('goals')}>
-            <div className="fg-duo-head">
-              <span className="fg-duo-badge">{dashboardStats.goalsCount}</span>
-              <Target size={18}/>
-            </div>
-            <strong>{dashboardStats.primaryGoal ? dashboardStats.primaryGoal.title : t('الأهداف المالية','Financial goals')}</strong>
-            <p>
-              {dashboardStats.primaryGoal
-                ? (showBalance
-                    ? `${formatNum(dashboardStats.primaryGoal.saved, dashboardStats.primaryGoal.currency)} / ${formatNum(dashboardStats.primaryGoal.target, dashboardStats.primaryGoal.currency)} ${dashboardStats.primaryGoal.currency}`
-                    : '•••• / ••••')
-                : t('الادخار ومتابعة الإنجاز','Savings and target progress')}
-            </p>
-            <div className="fg-goal-progress">
-              <div className="fg-goal-track">
-                <span style={{ width: `${dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent}%` }}/>
-              </div>
-              <small>{dashboardStats.primaryGoal ? dashboardStats.primaryGoal.percent : dashboardStats.goalsPercent}%</small>
-            </div>
-          </button>
-        </div>
+      <section className="fg-modules-section">
+        <div className="fg-section-heading"><h2>{t('أقسام أعمالي','Your Aamaly')}</h2></div>
+        <div className="fg-module-links">{moduleLinks.map(item=>{const Icon=item.icon;return <button key={item.key} type="button" onClick={item.go}><span><Icon size={18}/></span><strong>{t(item.ar,item.en)}</strong><ChevronLeft size={15}/></button>;})}</div>
       </section>
     </div>;
   };
