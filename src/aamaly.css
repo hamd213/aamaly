@@ -508,3 +508,33 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .cm-card-body { padding:14px; border:0; border-radius:12px; background:#f7f0e3; }
   .cm-add-btn-bottom { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:20px; min-height:52px; border-radius:18px; background:#713843; color:#fff; font-family:'Cairo',sans-serif; font-size:14px; font-weight:800; }
 }
+
+
+/* Credit-card screen mobile composition */
+@media (max-width:760px) {
+  .fc-section { display:flex; flex-direction:column; gap:18px; }
+  .fc-section > .fc-header { order:0; }
+  .fc-section .fc-visa-summary-panel { order:1; display:grid; gap:0; padding:20px; border:0; border-radius:24px; background:linear-gradient(155deg,#f9d8ac 0%,#f5ae9f 100%); box-shadow:none; }
+  .fc-section .fc-visa-summary-panel .fc-panel-head,.fc-section .fc-visa-summary-panel .fc-widget-usage { display:none!important; }
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats { display:grid; grid-template-columns:1fr; gap:0; }
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats > div:first-child,
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats > div:last-child { display:none!important; }
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats > div:nth-child(2) { display:grid; gap:8px; padding:0; background:transparent; }
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats > div:nth-child(2) span { color:#493629; font-family:'Cairo',sans-serif; font-size:14px; }
+  .fc-section .fc-visa-summary-panel .fc-account-mini-stats > div:nth-child(2) strong { color:#493629; font-family:'DM Sans','Cairo',sans-serif; font-size:32px; }
+  .fc-section .fc-carousel { order:2; display:grid; grid-template-columns:1fr; gap:0; border-top:1px solid #e8dcc7; }
+  .fc-section .fc-carousel::before { content:'السجلات والحركة'; display:block; margin:4px 0 8px; color:#493629; font-family:'Cairo',sans-serif; font-size:19px; font-weight:800; }
+  .fc-section .fc-visa-widget { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; min-height:104px; padding:14px 0; border:0; border-bottom:1px solid #e8dcc7; border-radius:0; background:transparent; box-shadow:none; }
+  .fc-section .fc-visa-widget.is-selected { outline:0; background:transparent; }
+  .fc-section .fc-visa-widget .fc-bank-wave-wrap,.fc-section .fc-visa-widget .fc-bank-icon,.fc-section .fc-visa-widget .fc-bank-menu-wrap { display:none!important; }
+  .fc-section .fc-visa-widget .fc-bank-head { grid-column:1; grid-row:1; justify-content:flex-start; }
+  .fc-section .fc-visa-widget .fc-bank-identity { display:grid; gap:3px; }
+  .fc-section .fc-visa-widget .fc-bank-identity h2 { margin:0; color:#493629; font-family:'Cairo',sans-serif; font-size:14px; font-weight:800; }
+  .fc-card-limit { color:#756246; font-family:'Cairo',sans-serif; font-size:12px; font-weight:400; }
+  .fc-section .fc-visa-widget .fc-bank-balance { grid-column:2; grid-row:1; display:grid; justify-items:start; align-content:center; gap:0; color:#055c47; font-family:'DM Sans','Cairo',sans-serif; font-size:14px; font-weight:800; text-align:left; }
+  .fc-section .fc-visa-widget .fc-bank-balance span { display:none; }
+  .fc-section .fc-dots { display:none!important; }
+  .fc-section > .fc-header .fc-header-copy p { display:none; }
+  .fc-section > .fc-header .fc-header-copy .fc-eyebrow { font-size:12px; letter-spacing:0; }
+  .fc-section > .fc-header .fc-header-copy h1 { font-size:26px; }
+}
