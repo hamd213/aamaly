@@ -256,3 +256,8 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .app-shell:has(.home-main-area) .fg-goal-card { padding-inline:9px; }
   .app-shell:has(.home-main-area) .fg-goal-card > small { font-size:9px; }
 }
+
+@media(max-width:760px) {
+  .app-shell:has(.home-main-area) { padding-block:var(--safe-top) var(--safe-bottom); }
+  .app-shell:has(.home-main-area) .page-content { padding-top:0; }
+}
