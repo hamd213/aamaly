@@ -538,3 +538,8 @@ button:disabled { opacity:.55; cursor:not-allowed; } ::selection { background:va
   .fc-section > .fc-header .fc-header-copy .fc-eyebrow { font-size:12px; letter-spacing:0; }
   .fc-section > .fc-header .fc-header-copy h1 { font-size:26px; }
 }
+
+@media (max-width:760px) {
+  .fg-mobile-rail button img { width:22px; height:22px; object-fit:contain; filter:grayscale(1) brightness(.42); }
+  .fg-mobile-rail button.is-active img { filter:brightness(0) invert(1); }
+}
