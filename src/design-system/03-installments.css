@@ -1,0 +1,256 @@
+/* Installment schedules — unified cards, progress and responsive controls */
+.aw-workspace.aw-installments {
+  gap: 17px !important;
+  color: #493629 !important;
+}
+.aw-workspace.aw-installments .ins-plan-card {
+  padding: 20px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 22px !important;
+  background: linear-gradient(135deg, #fff9ed 0%, #f7f1e5 100%) !important;
+  box-shadow: 0 9px 26px rgba(73,54,41,.055) !important;
+}
+.aw-workspace.aw-installments .ins-plan-title-group h1 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-size: clamp(21px, 3vw, 28px) !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-installments .ins-plan-brand {
+  color: #8b625e !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+  letter-spacing: .1em !important;
+}
+.aw-workspace.aw-installments .ins-progress-ring {
+  color: #713843 !important;
+}
+.aw-workspace.aw-installments .ins-ring-track {
+  stroke: #e8dcc7 !important;
+}
+.aw-workspace.aw-installments .ins-ring-fill {
+  stroke: #713843 !important;
+}
+.aw-workspace.aw-installments .ins-ring-center strong {
+  color: #493629 !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-seg-tabs {
+  gap: 6px !important;
+  padding: 5px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 13px !important;
+  background: #f6f0e5 !important;
+}
+.aw-workspace.aw-installments .ins-seg-btn {
+  min-height: 38px !important;
+  border: 0 !important;
+  border-radius: 9px !important;
+  color: #756246 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-seg-btn.is-active {
+  background: #713843 !important;
+  color: #fff9ed !important;
+  box-shadow: 0 3px 9px rgba(113,56,67,.14) !important;
+}
+.aw-workspace.aw-installments .ins-hero-banner {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 20px !important;
+  border: 1px solid #ead8c6 !important;
+  border-radius: 20px !important;
+  background: linear-gradient(115deg, #f9d8ac 0%, #fff2df 100%) !important;
+  box-shadow: none !important;
+}
+.aw-workspace.aw-installments .ins-hero-copy h2 {
+  margin: 0 0 5px !important;
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-size: 17px !important;
+  font-weight: 900 !important;
+}
+.aw-workspace.aw-installments .ins-hero-copy p {
+  margin: 0 !important;
+  color: #756246 !important;
+  font-size: 11px !important;
+  line-height: 1.8 !important;
+}
+.aw-workspace.aw-installments .ins-create-btn {
+  min-height: 43px !important;
+  padding: 10px 15px !important;
+  border: 1px solid #713843 !important;
+  border-radius: 12px !important;
+  background: #713843 !important;
+  color: #fff9ed !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-metrics-strip {
+  padding: 17px 19px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 18px !important;
+  background: #f1f5e9 !important;
+  box-shadow: none !important;
+}
+.aw-workspace.aw-installments .ins-metrics-kicker {
+  color: #756246 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-metric-stat strong {
+  color: #493629 !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 22px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-metric-stat span,
+.aw-workspace.aw-installments .ins-cur-code {
+  color: #756246 !important;
+  font-size: 10px !important;
+}
+.aw-workspace.aw-installments .ins-cur-row {
+  padding: 8px 11px !important;
+  border: 1px solid #dce5cf !important;
+  border-radius: 11px !important;
+  background: rgba(255,255,255,.58) !important;
+}
+.aw-workspace.aw-installments .ins-cur-row strong {
+  color: #244f41 !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 13px !important;
+}
+.aw-workspace.aw-installments .ins-cards-list {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)) !important;
+  gap: 13px !important;
+}
+.aw-workspace.aw-installments .ins-card {
+  min-width: 0 !important;
+  padding: 17px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 19px !important;
+  background: #fffdf8 !important;
+  box-shadow: 0 7px 22px rgba(73,54,41,.045) !important;
+  transition: transform .16s ease, box-shadow .16s ease !important;
+}
+.aw-workspace.aw-installments .ins-card:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 12px 26px rgba(73,54,41,.075) !important;
+}
+.aw-workspace.aw-installments .ins-card::after {
+  width: 4px !important;
+  border-radius: 0 4px 4px 0 !important;
+  background: #713843 !important;
+}
+.aw-workspace.aw-installments .ins-card.is-olive::after { background: #78906b !important; }
+.aw-workspace.aw-installments .ins-card.is-blue::after { background: #52766d !important; }
+.aw-workspace.aw-installments .ins-card.is-gold::after { background: #c28b4e !important; }
+.aw-workspace.aw-installments .ins-card.is-terracotta::after { background: #b86b58 !important; }
+.aw-workspace.aw-installments .ins-card-ident { min-width: 0 !important; gap: 11px !important; }
+.aw-workspace.aw-installments .ins-card-badge {
+  width: 42px !important;
+  height: 42px !important;
+  flex: 0 0 42px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 13px !important;
+  background: #f8f1e5 !important;
+  color: #713843 !important;
+}
+.aw-workspace.aw-installments .ins-card-badge.is-olive { background: #edf2e5 !important; color: #52705a !important; }
+.aw-workspace.aw-installments .ins-card-badge.is-blue { background: #eaf1ed !important; color: #52766d !important; }
+.aw-workspace.aw-installments .ins-card-badge.is-gold { background: #fbf0df !important; color: #9a6b35 !important; }
+.aw-workspace.aw-installments .ins-card-badge.is-terracotta { background: #f8eae4 !important; color: #a75f4b !important; }
+.aw-workspace.aw-installments .ins-card-head-text h3 {
+  color: #493629 !important;
+  font-family: 'Cairo', sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 900 !important;
+  overflow-wrap: anywhere !important;
+}
+.aw-workspace.aw-installments .ins-card-sub {
+  color: #8b785f !important;
+  font-size: 10px !important;
+}
+.aw-workspace.aw-installments .ins-open-btn {
+  min-height: 33px !important;
+  padding: 6px 12px !important;
+  border: 1px solid #ead8d5 !important;
+  border-radius: 10px !important;
+  background: #fbf1ef !important;
+  color: #713843 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-progress-track {
+  height: 7px !important;
+  border-radius: 99px !important;
+  background: #eee6da !important;
+}
+.aw-workspace.aw-installments .ins-progress-bar {
+  border-radius: 99px !important;
+  background: #713843 !important;
+}
+.aw-workspace.aw-installments .ins-progress-bar.is-olive { background: #78906b !important; }
+.aw-workspace.aw-installments .ins-progress-bar.is-blue { background: #52766d !important; }
+.aw-workspace.aw-installments .ins-progress-bar.is-gold { background: #c28b4e !important; }
+.aw-workspace.aw-installments .ins-progress-bar.is-terracotta { background: #b86b58 !important; }
+.aw-workspace.aw-installments .ins-progress-meta,
+.aw-workspace.aw-installments .ins-card-date {
+  color: #8b785f !important;
+  font-size: 10px !important;
+}
+.aw-workspace.aw-installments .ins-amounts-line {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px 15px !important;
+  margin-top: 12px !important;
+  color: #756246 !important;
+  font-size: 10px !important;
+}
+.aw-workspace.aw-installments .ins-amounts-line strong {
+  color: #493629 !important;
+  font-family: 'DM Sans', sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-tool-btn {
+  min-height: 32px !important;
+  padding: 6px 9px !important;
+  border: 1px solid #e8dcc7 !important;
+  border-radius: 9px !important;
+  background: #fff9ed !important;
+  color: #713843 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.aw-workspace.aw-installments .ins-tool-btn.is-danger {
+  border-color: #e7c7c5 !important;
+  background: #fff3f1 !important;
+  color: #9d3039 !important;
+}
+.aw-workspace.aw-installments .ins-pill-done {
+  border: 1px solid #dce5cf !important;
+  border-radius: 99px !important;
+  background: #edf2e5 !important;
+  color: #315a43 !important;
+}
+@media (max-width: 720px) {
+  .aw-workspace.aw-installments .ins-plan-card { padding: 15px !important; border-radius: 18px !important; }
+  .aw-workspace.aw-installments .ins-plan-top { align-items: flex-start !important; gap: 10px !important; }
+  .aw-workspace.aw-installments .ins-hero-banner { align-items: stretch !important; flex-direction: column !important; padding: 16px !important; }
+  .aw-workspace.aw-installments .ins-create-btn { width: 100% !important; justify-content: center !important; }
+  .aw-workspace.aw-installments .ins-metrics-strip { padding: 14px !important; }
+  .aw-workspace.aw-installments .ins-metrics-body { align-items: stretch !important; gap: 12px !important; }
+  .aw-workspace.aw-installments .ins-metric-currencies { flex-wrap: wrap !important; }
+  .aw-workspace.aw-installments .ins-cards-list { grid-template-columns: minmax(0, 1fr) !important; }
+  .aw-workspace.aw-installments .ins-card { padding: 14px !important; border-radius: 16px !important; }
+  .aw-workspace.aw-installments .ins-card-bottom { gap: 12px !important; }
+  .aw-workspace.aw-installments .ins-card-tools { flex-wrap: wrap !important; }
+}
+
+
