@@ -294,7 +294,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       setNotice(text('اختر وجهة واحدة فقط: حساب أو فيزا أو شخص.', 'Choose one destination only: account, card, or person.'));
       return;
     }
-    const externalPayer = people.find(person => person.id === paymentCounterpartyId);
+    const externalPayer = moveKind === 'payment' ? people.find(person => person.id === paymentCounterpartyId) : undefined;
     if (moveKind === 'payment' && !fundingAccount && !externalPayer) {
       setNotice(text('اختر حساب السداد أو شخصاً مسجلاً.', 'Choose a payment account or a registered person.'));
       return;
@@ -468,7 +468,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       const workspace = raw ? (JSON.parse(raw) as Record<string, RecordItem[]>) : {};
       const reversed = reverseCreditCardMove(moves, workspace, id);
       const targetMove = moves.find(move => move.id === id);
-      const pairedId = targetMove?.transferPairId || id;
+      const pairedMove = moves.find(move => move.transferPairId === id || move.id === targetMove?.transferPairId);
+      const pairedId = pairedMove?.id || targetMove?.transferPairId || id;
       recordDeletedIds([id, pairedId, 'card-payment-' + id, 'card-payment-' + pairedId, 'card-transfer-in-' + id, 'card-transfer-in-' + pairedId]);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(reversed.nextWorkspaceData));
       window.dispatchEvent(new Event('aamaly-workspace-updated'));
@@ -495,7 +496,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date));
     let balance = sumMoneyValues(
-      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'payment' ? -move.amount : move.amount))
+      sorted.filter(move => move.date.slice(0, 7) < monthKey).map(move => (move.kind === 'payment' || move.kind === 'transfer_in' ? -move.amount : move.amount))
     );
     balance = Math.max(0, balance);
     const [year, month] = monthKey.split('-').map(Number);
@@ -503,7 +504,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       const d = new Date(year, month - 1 + index, 1);
       const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
       const activity = sorted.filter(move => move.date.slice(0, 7) === key);
-      const purchases = sumMoneyValues(activity.filter(move => move.kind === 'purchase').map(move => move.amount));
+      const purchases = sumMoneyValues(activity.filter(move => move.kind === 'purchase' || move.kind === 'cash_advance').map(move => move.amount));
       const paid = sumMoneyValues(activity.filter(move => move.kind === 'payment').map(move => move.amount));
       const transfersIn = sumMoneyValues(activity.filter(move => move.kind === 'transfer_in').map(move => move.amount));
       const opening = balance;
