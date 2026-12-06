@@ -1666,7 +1666,7 @@ export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRo
     // an active repayment schedule. monthlyCap is a planning preference, not
     // a reduction of the amount currently owed to the bank.
     const isKfhCard = /kfh|بيت التمويل/i.test(card.bank);
-    const due = card.repayment === 'full' && !isKfhCard
+    const due = (card.id === 'warba-credit' || (card.repayment === 'full' && !isKfhCard))
       ? outstanding
       : Math.max(0, outstanding - scheduledPrincipalOutstanding);
     return {
