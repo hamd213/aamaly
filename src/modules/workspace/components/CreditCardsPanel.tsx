@@ -186,7 +186,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       const nextMoney = money.map(row => row.id !== linkedLedger.id ? row : {
         ...row,
         title: 'تحويل إلى ' + card.bank,
-        details: 'تحويل من الحساب إلى البطاقة · ' + (row.details || card.bank),
+        details: 'تحويل من الحساب إلى البطاقة' + (row.details?.includes('·') ? ' · ' + row.details.split('·').slice(1).join('·').trim() : ''),
         kind: 'transfer',
         category: 'تحويل إلى بطاقة ائتمانية',
         fromAccount: row.accountName || money.find(account => account.id === row.accountId)?.title || '',
@@ -918,7 +918,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
                   .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
               );
-              const selRequiredDue = selectedCard.repayment === 'full' && creditCardBrand(selectedCard) !== 'kfh' ? selOutstanding : Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
+              const selRequiredDue = selectedCard.id === 'warba-credit' || (selectedCard.repayment === 'full' && creditCardBrand(selectedCard) !== 'kfh') ? selOutstanding : Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
               const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
               const selBrand = creditCardBrand(selectedCard);
               const selMonthNum = Number(today().slice(5, 7));
