@@ -136,6 +136,82 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
   const skipCardStoreWriteRef = useRef(false);
   const previousCardStoreRef = useRef({ cards, moves });
   useEffect(() => {
+    // Repair only the uniquely identifiable KFH KWD 4.994 payment entered as a transfer.
+    const rawCards = localStorage.getItem(CREDIT_CARDS_KEY);
+    const rawWorkspace = localStorage.getItem(STORAGE_KEY);
+    if (!rawCards || !rawWorkspace) return;
+    try {
+      const cardStore = JSON.parse(rawCards) as { cards?: CreditCardAccount[]; moves?: CreditCardMove[] };
+      const workspace = JSON.parse(rawWorkspace) as { money?: RecordItem[]; commitments?: RecordItem[] };
+      const storedCards = Array.isArray(cardStore.cards) ? cardStore.cards : [];
+      const storedMoves = Array.isArray(cardStore.moves) ? cardStore.moves : [];
+      const money = Array.isArray(workspace.money) ? workspace.money : [];
+      const commitments = Array.isArray(workspace.commitments) ? workspace.commitments : [];
+      const kfhCards = new Map(storedCards.filter(item => creditCardBrand(item) === 'kfh').map(item => [item.id, item]));
+      const candidates = storedMoves.filter(move =>
+        move.kind === 'payment' &&
+        kfhCards.has(move.cardId) &&
+        Math.abs(Number(move.amount) - 4.994) < 0.0005 &&
+        Array.isArray(move.kfhAllocations) &&
+        move.kfhAllocations.length > 0
+      );
+      if (candidates.length !== 1) return;
+      const target = candidates[0];
+      const linkedLedger = money.find(row =>
+        row.sourceCardMoveId === target.id || row.id === 'card-payment-' + target.id
+      );
+      if (!linkedLedger || linkedLedger.kind !== 'expense' || !linkedLedger.accountId) return;
+      const card = kfhCards.get(target.cardId);
+      if (!card) return;
+
+      const allocationById = new Map((target.kfhAllocations || []).map(item => [item.commitmentId, item] as const));
+      const restoredCommitments = commitments.map(row => {
+        const snapshot = allocationById.get(row.id);
+        if (!snapshot) return row;
+        return {
+          ...row,
+          status: snapshot.previousStatus,
+          amount: snapshot.previousAmount,
+          actualAmount: snapshot.previousActualAmount,
+          paidDate: snapshot.previousPaidDate,
+          accountId: snapshot.previousAccountId,
+          ...(snapshot.previousPrincipalAmount !== undefined ? { principalAmount: snapshot.previousPrincipalAmount } : {}),
+          ...(snapshot.previousFeeAmount !== undefined ? { feeAmount: snapshot.previousFeeAmount } : {}),
+        };
+      });
+      const nextMoves = storedMoves.map(move => {
+        if (move.id !== target.id) return move;
+        const { kfhAllocations: _discardedAllocations, ...rest } = move;
+        return { ...rest, kind: 'transfer_in' as const, note: move.note || 'تحويل من الحساب إلى البطاقة' };
+      });
+      const nextMoney = money.map(row => row.id !== linkedLedger.id ? row : {
+        ...row,
+        title: 'تحويل إلى ' + card.bank,
+        details: 'تحويل من الحساب إلى البطاقة · ' + (row.details || card.bank),
+        kind: 'transfer',
+        category: 'تحويل إلى بطاقة ائتمانية',
+        fromAccount: row.accountName || money.find(account => account.id === row.accountId)?.title || '',
+        fromAccountId: row.accountId,
+        toAccount: 'بطاقة ائتمانية · ' + card.bank,
+      });
+
+      try {
+        localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ ...cardStore, moves: nextMoves }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...workspace, money: nextMoney, commitments: restoredCommitments }));
+      } catch (storageError) {
+        localStorage.setItem(CREDIT_CARDS_KEY, rawCards);
+        localStorage.setItem(STORAGE_KEY, rawWorkspace);
+        throw storageError;
+      }
+      skipCardStoreWriteRef.current = true;
+      previousCardStoreRef.current = { cards: storedCards, moves: nextMoves };
+      setMoves(nextMoves);
+      window.dispatchEvent(new Event('aamaly-workspace-updated'));
+    } catch {
+      // Do not modify data unless the complete repair succeeds.
+    }
+  }, []);
+  useEffect(() => {
     if (!openMenuId) return;
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
@@ -843,7 +919,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
                   .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
               );
-              const selRequiredDue = Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
+              const selRequiredDue = selectedCard.repayment === 'full' ? selOutstanding : Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
               const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
               const selBrand = creditCardBrand(selectedCard);
               const selMonthNum = Number(today().slice(5, 7));
