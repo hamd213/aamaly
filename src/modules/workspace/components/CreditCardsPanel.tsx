@@ -151,9 +151,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       const candidates = storedMoves.filter(move =>
         move.kind === 'payment' &&
         kfhCards.has(move.cardId) &&
-        Math.abs(Number(move.amount) - 4.994) < 0.0005 &&
-        Array.isArray(move.kfhAllocations) &&
-        move.kfhAllocations.length > 0
+        Math.abs(Number(move.amount) - 4.994) < 0.0005
       );
       if (candidates.length !== 1) return;
       const target = candidates[0];
