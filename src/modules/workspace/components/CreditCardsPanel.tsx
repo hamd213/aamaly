@@ -476,8 +476,8 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       setMoves(reversed.nextMoves);
       setNotice(
         text(
-          'تم حذف الحركة وعكس السداد المرتبط بها إن وجد.',
-          'The card movement was removed and its linked payment was reversed when applicable.'
+          'تم حذف الحركة وعكس التحويل أو السداد المرتبط بها إن وجد.',
+          'The card movement was removed and its linked transfer or payment was reversed when applicable.'
         )
       );
     } catch {
