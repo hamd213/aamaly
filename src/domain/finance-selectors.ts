@@ -2451,19 +2451,23 @@ export function buildFinancialContextForAI(
   const upcomingAll = [...openCommitments, ...openInstallments, ...propertyChargeObligations, ...pendingExpenseObligations]
     .filter(r => r.date && effectiveObligationAmount(r) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-  // A past date alone is not proof that an item is overdue. Keep this section
-  // neutral; overdue status must be explicitly recorded in the source data.
-  const explicitlyOverdueCount = upcomingAll.filter(r =>
-    ['overdue', 'متأخر', 'متأخرة'].includes(String(r.status || '').trim().toLowerCase()),
-  ).length;
+  // An unpaid item is overdue when its due date has passed, even if its
+  // stored workflow status still says "upcoming" or "pending". This is a
+  // display-only classification: never mutate source status or posting state.
+  const isOverdue = (row: FinanceRecord): boolean => {
+    const status = String(row.status || '').trim().toLowerCase();
+    const explicitlyOverdue = ['overdue', 'متأخر', 'متأخرة'].includes(status);
+    const dueDate = String(row.date || '');
+    const hasValidDueDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate);
+    return explicitlyOverdue || (hasValidDueDate && dueDate < todayStr && isRecordOpen(row));
+  };
+  const overdueCount = upcomingAll.filter(isOverdue).length;
   lines.push(ar
-    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} التزام، ${openInstallments.length} قسط، متأخر مسجل صراحةً: ${explicitlyOverdueCount}):`
-    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} commitments, ${openInstallments.length} installments, explicitly marked overdue: ${explicitlyOverdueCount}):`);
+    ? `\n[5] الالتزامات والأقساط المفتوحة (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} التزام، ${openInstallments.length} قسط، متأخر: ${overdueCount}):`
+    : `\n[5] Open Obligations & Installments (${openCommitments.length + propertyChargeObligations.length + pendingExpenseObligations.length} commitments, ${openInstallments.length} installments, overdue: ${overdueCount}):`);
   for (const row of upcomingAll.slice(0, 10)) {
     const amt = effectiveObligationAmount(row);
-    const tag = ['overdue', 'متأخر', 'متأخرة'].includes(String(row.status || '').trim().toLowerCase())
-      ? (ar ? ' [متأخر مسجل]' : ' [EXPLICITLY OVERDUE]')
-      : '';
+    const tag = isOverdue(row) ? (ar ? ' [متأخر]' : ' [OVERDUE]') : '';
     lines.push(`- ${row.date}${tag} | ${row.title}: ${fmtNum(amt, row.currency || 'KWD')}`);
   }
 
