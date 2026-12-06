@@ -181,8 +181,9 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
       });
       const nextMoves = storedMoves.map(move => {
         if (move.id !== target.id) return move;
-        const { kfhAllocations: _discardedAllocations, ...rest } = move;
-        return { ...rest, kind: 'transfer_in' as const, note: move.note || 'تحويل من الحساب إلى البطاقة' };
+        const repairedMove = { ...move, kind: 'transfer_in' as const, note: move.note || 'تحويل من الحساب إلى البطاقة' };
+        delete repairedMove.kfhAllocations;
+        return repairedMove;
       });
       const nextMoney = money.map(row => row.id !== linkedLedger.id ? row : {
         ...row,
@@ -919,7 +920,7 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
                   .filter(row => String(row.date || '').slice(0, 7) === currentMonth)
                   .map(row => parseFlexibleNumber(row.principalAmount || row.amount || 0))
               );
-              const selRequiredDue = selectedCard.repayment === 'full' ? selOutstanding : Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
+              const selRequiredDue = selectedCard.repayment === 'full' && creditCardBrand(selectedCard) !== 'kfh' ? selOutstanding : Math.max(0, selOutstanding - scheduledPrincipal) + scheduledDueThisMonth;
               const selUsedPct = selectedCard.limit > 0 ? Math.min(100, (selOutstanding / selectedCard.limit) * 100) : 0;
               const selBrand = creditCardBrand(selectedCard);
               const selMonthNum = Number(today().slice(5, 7));
