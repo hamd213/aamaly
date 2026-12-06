@@ -495,11 +495,12 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         const netBefore = (month: string) =>
           moves
             .filter(move => move.date.slice(0, 7) < month)
-            .reduce((sum, move) => sum + (move.kind === 'purchase' ? move.amount : -move.amount), 0);
+            .reduce((sum, move) => sum + (move.kind === 'payment' || move.kind === 'transfer_in' ? -move.amount : move.amount), 0);
         const monthParts = (month: string) => {
           const monthMoves = moves.filter(move => move.date.slice(0, 7) === month);
           return {
-            purchases: monthMoves.filter(move => move.kind === 'purchase').reduce((sum, move) => sum + move.amount, 0),
+            purchases: monthMoves.filter(move => move.kind === 'purchase' || move.kind === 'cash_advance').reduce((sum, move) => sum + move.amount, 0),
+            transfersIn: monthMoves.filter(move => move.kind === 'transfer_in').reduce((sum, move) => sum + move.amount, 0),
             payments: monthMoves.filter(move => move.kind === 'payment').reduce((sum, move) => sum + move.amount, 0),
           };
         };
@@ -513,7 +514,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
             const month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
             const parts = monthParts(month);
             const opening = Math.max(0, netBefore(month) - forecastPaidAhead);
-            const required = Math.min(Math.max(0, opening + parts.purchases), monthlyCap);
+            const required = Math.min(Math.max(0, opening + parts.purchases - parts.transfersIn), monthlyCap);
             forecastPaidAhead += Math.max(0, required - parts.payments);
           }
         }
