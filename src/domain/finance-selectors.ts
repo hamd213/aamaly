@@ -2458,7 +2458,7 @@ export function buildFinancialContextForAI(
     const status = String(row.status || '').trim().toLowerCase();
     const explicitlyOverdue = ['overdue', 'متأخر', 'متأخرة'].includes(status);
     const dueDate = String(row.date || '');
-    const hasValidDueDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate);
+    const hasValidDueDate = /^\d{4}-\d{2}-\d{2}$/.test(dueDate);
     return explicitlyOverdue || (hasValidDueDate && dueDate < todayStr && isRecordOpen(row));
   };
   const overdueCount = upcomingAll.filter(isOverdue).length;
