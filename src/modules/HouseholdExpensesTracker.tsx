@@ -968,7 +968,7 @@ export function HouseholdExpensesTracker({
       const cardStore = readCreditCardStore();
       const outstanding = cardStore.moves
         .filter((move) => move.cardId === selectedCard.id)
-        .reduce((sum, move) => sum + (move.kind === 'payment' ? -move.amount : move.amount), 0);
+        .reduce((sum, move) => sum + (move.kind === 'payment' || move.kind === 'transfer_in' ? -move.amount : move.amount), 0);
       if (totalDebitInAccountCurrency > selectedCard.limit - outstanding + 0.0001) {
         setNotice(t('المبلغ يتجاوز المتاح من الحد الائتماني للبطاقة.', 'Amount exceeds the available credit limit on this card.'));
         return;
@@ -1243,7 +1243,7 @@ export function HouseholdExpensesTracker({
       const cardStore = readCreditCardStore();
       const outstanding = cardStore.moves
         .filter(move => move.cardId === selectedCard.id)
-        .reduce((sum, move) => sum + (move.kind === 'payment' ? -move.amount : move.amount), 0);
+        .reduce((sum, move) => sum + (move.kind === 'payment' || move.kind === 'transfer_in' ? -move.amount : move.amount), 0);
       if (parsedAmount > selectedCard.limit - outstanding + 0.0001) {
         setNotice(t('المبلغ يتجاوز المتاح من الحد الائتماني للبطاقة.', 'Amount exceeds the available credit limit on this card.'));
         return;
