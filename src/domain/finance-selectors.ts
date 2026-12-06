@@ -162,7 +162,7 @@ export interface KfhCommitmentAllocation {
 export interface CreditCardMoveLite {
   id: string;
   cardId: string;
-  kind: 'purchase' | 'payment' | 'cash_advance';
+  kind: 'purchase' | 'payment' | 'cash_advance' | 'transfer_in';
   amount: number;
   date: string;
   note?: string;
@@ -1653,7 +1653,7 @@ export function computeCreditCardSummary(store: CreditCardStore, repaymentPlanRo
     const netMoves = sumMoneyValues(
       (store.moves ?? [])
         .filter(m => m.cardId === card.id)
-        .map(m => (m.kind === 'payment' ? -m.amount : m.amount))
+        .map(m => (m.kind === 'payment' || m.kind === 'transfer_in' ? -m.amount : m.amount))
     );
     const outstanding = Math.max(0, netMoves);
     const available = Math.max(0, sumMoneyValues([card.limit, -outstanding]));
