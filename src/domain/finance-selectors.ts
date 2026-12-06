@@ -1561,7 +1561,7 @@ export function allocateKfhCardPayment<T extends FinanceRecord>(
 /**
  * Atomically reverses a credit card move:
  * - Removes the move from `moves`
- * - Removes its linked ledger expense (`card-payment-${moveId}` or `sourceCardMoveId === moveId`) from `money`
+ * - Removes its linked ledger movement (`card-payment-${moveId}` or any row with `sourceCardMoveId === moveId`) from `money`
  * - Restores any KFH commitments modified by this payment via its saved `kfhAllocations`
  */
 export function reverseCreditCardMove<M extends CreditCardMoveLite, R extends FinanceRecord>(
