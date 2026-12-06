@@ -520,7 +520,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         }
         const parts = monthParts(targetMonth);
         const opening = Math.max(0, netBefore(targetMonth) - forecastPaidAhead);
-        const required = Math.min(Math.max(0, opening + parts.purchases), monthlyCap);
+        const required = Math.min(Math.max(0, opening + parts.purchases - parts.transfersIn), monthlyCap);
         const dueDate = targetMonth + '-26';
         const common = {
           currency: 'KWD',
