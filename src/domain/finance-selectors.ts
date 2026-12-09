@@ -32,6 +32,7 @@ export interface FinanceRecord {
   toAccountId?: string;
   toCurrency?: string;
   convertedAmount?: string;
+  transferFee?: string;
   scheduleId?: string;
   principalAmount?: string;
   feeAmount?: string;
@@ -166,6 +167,7 @@ export interface CreditCardMoveLite {
   amount: number;
   date: string;
   note?: string;
+  updatedAt?: string;
   accountId?: string;
   counterpartyName?: string;
   counterpartyId?: string;
