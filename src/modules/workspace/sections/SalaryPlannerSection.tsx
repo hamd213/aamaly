@@ -757,7 +757,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
               ? account.id === move.toAccountId
               : account.title.trim().toLocaleLowerCase() === String(move.toAccount || '').trim().toLocaleLowerCase()
           );
-          return Boolean(fromAccount && toAccount && isKuwaitBankAccount(fromAccount) && isEgyptBankAccount(toAccount));
+          return Boolean(fromAccount && toAccount && fromAccount.currency.toUpperCase() === 'KWD' && isKuwaitBankAccount(fromAccount) && isEgyptBankAccount(toAccount));
         })
       : [];
     const egyptTransferActualKwd = sumMoneyValues(egyptAccountTransfers.map(move => parseFlexibleNumber(move.amount || 0)));
