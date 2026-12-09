@@ -1564,7 +1564,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       >
                         <option value="">{text(c('اختر الحساب', 'Select account'))}</option>
                         {(all.money ?? [])
-                          .filter(row => row.kind === 'bank' || row.kind === 'cash')
+                          .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
                           .map(row => (
                             <option key={row.id} value={row.id}>
                               {row.title} · {row.currency}
@@ -1582,7 +1582,6 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                             ...draft,
                             toAccountId: e.target.value,
                             toAccount: account?.title ?? '',
-                            currency: account?.currency ?? draft.currency,
                             toCurrency: account?.currency ?? '',
                             convertedAmount: '',
                           });
@@ -1635,6 +1634,17 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       </select>
                     </label>
                   </div>
+                )}
+                {draft.kind === 'transfer' && transferFromAccount && transferToAccount && (
+                  <label>
+                    {text(c('رسوم التحويل (بعملة حساب المصدر)', 'Transfer fee (source account currency)'))}
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={draft.transferFee ?? ''}
+                      onChange={e => setDraft({ ...draft, transferFee: e.target.value })}
+                    />
+                  </label>
                 )}
                 {transferFromAccount && transferToAccount && transferFromAccount.currency !== transferToAccount.currency && (
                   <label>
