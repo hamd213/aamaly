@@ -1536,7 +1536,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                           <optgroup label={text(c('البطاقات الائتمانية', 'Credit cards'))}>
                             {linkedCreditCards.map(card => (
                               <option key={card.id} value={'card:' + card.id}>
-                                {card.bank} · Visa
+                                {card.bank} · {text(c('بطاقة ائتمانية', 'Credit card'))}
                               </option>
                             ))}
                           </optgroup>
