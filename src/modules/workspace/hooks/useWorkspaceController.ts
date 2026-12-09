@@ -477,7 +477,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId,
     };
     const record: RecordItem = {
-      id: recordId,
+      id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
       title: salaryDraft.title.trim(),
       amount: amount.toFixed(3),
       currency: salaryDraft.currency,
@@ -1028,7 +1028,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       amount: isAccount ? (draft.openingBalance ?? draft.amount) : section === 'wealth' ? effectiveWealthAmount : draft.amount,
       openingBalance: isAccount ? (draft.openingBalance ?? draft.amount) : undefined,
       title: cleanTitle,
-      id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
+      id: recordId,
       updatedAt: new Date().toISOString(),
     };
     if (editing?.sourceCardMoveId || selectedCreditCard) {
