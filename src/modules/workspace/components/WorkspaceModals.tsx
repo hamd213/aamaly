@@ -1138,6 +1138,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       toAccount: kind === 'transfer' ? draft.toAccount : '',
                       toCurrency: kind === 'transfer' ? draft.toCurrency : undefined,
                       convertedAmount: kind === 'transfer' ? draft.convertedAmount : undefined,
+                      transferFee: kind === 'transfer' ? draft.transferFee : undefined,
                     });
                   }}
                 >
