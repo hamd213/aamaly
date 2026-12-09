@@ -238,6 +238,16 @@ export function CreditCardsPanel({ language }: { language: Lang }) {
     return () => window.removeEventListener('aamaly-cloud-data-updated', refreshFromCloud);
   }, []);
   useEffect(() => {
+    const refreshLinkedMoneyMoves = () => {
+      const latest = readCreditCardStore();
+      skipCardStoreWriteRef.current = true;
+      setCards(latest.cards as CreditCardAccount[]);
+      setMoves(latest.moves as CreditCardMove[]);
+    };
+    window.addEventListener('aamaly-linked-money-updated', refreshLinkedMoneyMoves);
+    return () => window.removeEventListener('aamaly-linked-money-updated', refreshLinkedMoneyMoves);
+  }, []);
+  useEffect(() => {
     if (skipCardStoreWriteRef.current) {
       skipCardStoreWriteRef.current = false;
       previousCardStoreRef.current = { cards, moves };
