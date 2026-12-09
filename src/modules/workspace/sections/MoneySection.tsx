@@ -223,7 +223,9 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
         row.kind === 'transfer' && row.toCurrency && row.toCurrency !== row.currency ? row.convertedAmount || row.amount || 0 : row.amount || 0
       )
     );
-    const outflow = sumMoneyValues(outgoingRows.map(row => row.amount || 0));
+    const outflow = sumMoneyValues(outgoingRows.map(row => row.kind === 'transfer'
+      ? sumMoneyValues([row.amount || 0, row.transferFee || 0])
+      : row.amount || 0));
     const current = availableBalances[account.id] ?? sumMoneyValues([opening, inflow, -outflow]);
     return { opening, inflow, outflow, current, movements };
   };
@@ -266,7 +268,9 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
         const amount = parseFlexibleNumber(
           isIncomingTransfer && move.toCurrency && move.toCurrency !== move.currency
             ? move.convertedAmount || move.amount || 0
-            : move.amount || 0
+            : isOutgoingTransfer
+              ? sumMoneyValues([move.amount || 0, move.transferFee || 0])
+              : move.amount || 0
         );
         const isPending = move.status === 'pending';
         const debit = !isPending && isDebit ? amount : 0;
