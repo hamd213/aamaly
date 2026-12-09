@@ -1190,6 +1190,29 @@ describe('credit card reporting classification', () => {
     ];
     expect(computeAccountReconciliation(rows).unlinkedMoneyTotals).toEqual({});
   });
+
+  it('reconciles the bank side of a credit-card repayment without treating the card as unlinked income', () => {
+    const rows: FinanceRecord[] = [
+      { id: 'warba', title: 'بنك وربة', kind: 'bank', amount: '100.000', openingBalance: '100.000', currency: 'KWD', date: '2026-01-01' },
+      {
+        id: 'card-payment-transfer',
+        title: 'تحويل إلى بيت التمويل',
+        kind: 'transfer',
+        amount: '4.994',
+        currency: 'KWD',
+        date: '2026-12-04',
+        status: 'completed',
+        fromAccount: 'بنك وربة',
+        fromAccountId: 'warba',
+        toAccount: 'بطاقة ائتمانية · بيت التمويل',
+        sourceCardId: 'card-1',
+      },
+    ];
+    const reconciliation = computeAccountReconciliation(rows);
+    expect(reconciliation.unlinkedMoneyTotals).toEqual({});
+    expect(reconciliation.accountReconciliation[0].accounts[0].outgoingTransfers).toBeCloseTo(4.994, 3);
+    expect(reconciliation.accountReconciliation[0].ending).toBeCloseTo(95.006, 3);
+  });
 });
 
   it('links legacy company transfers to the bank account named in the movement title', () => {
