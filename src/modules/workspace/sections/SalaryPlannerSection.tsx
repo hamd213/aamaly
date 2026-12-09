@@ -3854,6 +3854,20 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                             />
                           </label>
                         )}
+                        {isIncome && (
+                          <label>
+                            {text(c('الإيراد يخص شهر', 'Income belongs to month'))}
+                            <input
+                              required
+                              type="month"
+                              value={salaryPaymentTarget.month}
+                              onChange={e => {
+                                setNotice('');
+                                setSalaryPaymentTarget({ ...salaryPaymentTarget, month: e.target.value });
+                              }}
+                            />
+                          </label>
+                        )}
                         <label>
                           {text(c('التاريخ الفعلي', 'Actual date'))}
                           <input
