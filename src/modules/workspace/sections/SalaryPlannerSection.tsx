@@ -338,12 +338,16 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         if (!isExactMonth && state.isOwnerPaid && paidOccurrence?.status !== 'paid') return [];
         const isPaid = state.isOwnerPaid || paidOccurrence?.status === 'paid';
         const isPartial = !isPaid && (state.isOwnerPartial || paidOccurrence?.status === 'partial');
+        const resolvedPartialActual = Math.max(
+          state.ownerPaid,
+          parseFlexibleNumber(paidOccurrence?.actualAmount || 0),
+        );
         const resolvedActual = isPaid
           ? paidOccurrence?.actualAmount || state.ownerPaid.toFixed(3)
           : isPartial
-            ? state.ownerPaid > 0.0005
-              ? state.ownerPaid.toFixed(3)
-              : paidOccurrence?.actualAmount
+            ? resolvedPartialActual > 0.0005
+              ? resolvedPartialActual.toFixed(3)
+              : undefined
             : undefined;
         const kwdPaymentsSum = (row.payments ?? [])
           .filter(
@@ -876,12 +880,24 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     return displayAmountKwd.toFixed(3);
   };
   const effectiveRowAmount = (row: RecordItem) => {
-    if (row.status === 'received' || row.status === 'paid') {
-      if (row.actualAmount !== undefined && row.actualAmount !== null && String(row.actualAmount).trim() !== '') {
-        return parseFlexibleNumber(row.actualAmount);
-      }
+    const plannedAmount = Math.max(0, parseFlexibleNumber(row.amount || 0));
+    const hasActualAmount =
+      row.actualAmount !== undefined &&
+      row.actualAmount !== null &&
+      String(row.actualAmount).trim() !== '';
+    const actualAmount = hasActualAmount ? Math.max(0, parseFlexibleNumber(row.actualAmount)) : 0;
+
+    // For commitments, retain the planned amount until it is fully covered.
+    // If actual payments exceed the plan, use the higher actual amount.
+    // Linked ledger payments are represented on the planner row, not deducted again.
+    if (row.plannerType === 'commitment') {
+      return Math.max(plannedAmount, actualAmount);
     }
-    return parseFlexibleNumber(row.amount || 0);
+
+    if ((row.status === 'received' || row.status === 'paid') && hasActualAmount) {
+      return actualAmount;
+    }
+    return plannedAmount;
   };
 
   const revertCandidatesForMonth = (targetMonth: string, itemsToRevert: RecordItem[]) => {
