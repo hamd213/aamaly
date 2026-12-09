@@ -644,7 +644,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       record.sourceInstallmentId ||
       record.sourceDownPaymentId ||
       record.sourcePropertyChargeId ||
-      record.sourceCardMoveId ||
+      (record.sourceCardMoveId && !record.creditCardId) ||
       record.sourceCardFeeType ||
       record.sourceEgyptItemId ||
       record.sourceHouseholdItemId
@@ -2003,7 +2003,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       (record.sourceSalaryId ||
         record.sourceInstallmentId ||
         record.sourceDownPaymentId ||
-        record.sourceCardMoveId ||
+        (record.sourceCardMoveId && !record.creditCardId) ||
         record.sourceEgyptItemId ||
         record.sourceHouseholdItemId)
     ) {
@@ -2105,6 +2105,19 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         money: (prev.money ?? []).filter(row => row.sourceSalaryId !== record.id),
       }));
       return;
+    }
+    if (section === 'money' && record.creditCardId && record.sourceCardMoveId) {
+      try {
+        const cardStore = readCreditCardStore();
+        localStorage.setItem(
+          CREDIT_CARDS_KEY,
+          JSON.stringify({ cards: cardStore.cards, moves: cardStore.moves.filter(move => move.id !== record.sourceCardMoveId) })
+        );
+        window.dispatchEvent(new Event('aamaly-linked-money-updated'));
+      } catch {
+        setNotice(text(c('تعذر حذف الحركة من سجل الفيزا. لم يتم حذف السجل المالي.', 'Could not remove the transaction from the credit card ledger. The financial record was not deleted.')));
+        return;
+      }
     }
     updateRecords((section === 'money' ? records : (all[section] ?? [])).filter(r => r.id !== record.id));
   };
