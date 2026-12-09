@@ -1131,6 +1131,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       openingBalance: kind === 'bank' || kind === 'cash' ? draft.openingBalance || draft.amount || '0' : draft.openingBalance,
                       accountId: kind === 'income' || kind === 'expense' ? draft.accountId : '',
                       accountName: kind === 'income' || kind === 'expense' ? draft.accountName : '',
+                      creditCardId: kind === 'income' || kind === 'expense' ? draft.creditCardId : '',
                       fromAccountId: kind === 'transfer' ? draft.fromAccountId : '',
                       fromAccount: kind === 'transfer' ? draft.fromAccount : '',
                       toAccountId: kind === 'transfer' ? draft.toAccountId : '',
