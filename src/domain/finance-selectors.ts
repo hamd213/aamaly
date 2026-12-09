@@ -732,7 +732,9 @@ export function computeAccountBalances(moneyRows: FinanceRecord[]): Record<strin
         if (isSource === isDest) continue;
         if (isSource && normalizeCurrency(row.currency) !== normalizeCurrency(account.currency)) continue;
         if (isDest && normalizeCurrency(row.toCurrency || row.currency) !== normalizeCurrency(account.currency)) continue;
-        const amount = toMilliUnits(isSource ? row.amount || 0 : row.convertedAmount || row.amount || 0);
+        const amount = toMilliUnits(isSource
+          ? sumMoneyValues([row.amount || 0, row.transferFee || 0])
+          : row.convertedAmount || row.amount || 0);
         delta += isSource ? -amount : amount;
       }
     }
