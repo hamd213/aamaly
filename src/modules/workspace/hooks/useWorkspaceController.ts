@@ -863,8 +863,14 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         setNotice(text(c('تحويل الحسابات يتطلب اختيار حساب مصدر وحساب وجهة مختلفين.', 'An account transfer requires two different accounts.')));
         return;
       }
-      if (transferFromAccount.currency !== draft.currency || !Number.isFinite(sourceAmount) || sourceAmount <= 0) {
-        setNotice(text(c('تأكد من تطابق عملة المصدر وإدخال مبلغ أكبر من صفر.', 'Check the source currency and enter an amount greater than zero.')));
+      const transferFee = parseFlexibleNumber(draft.transferFee || 0);
+      if (transferFromAccount.isDemo || transferToAccount.isDemo ||
+          transferFromAccount.currency !== draft.currency || !Number.isFinite(sourceAmount) || sourceAmount <= 0) {
+        setNotice(text(c('اختر حسابين حقيقيين، وتأكد من عملة المصدر وإدخال مبلغ أكبر من صفر.', 'Choose two real accounts, confirm the source currency, and enter an amount greater than zero.')));
+        return;
+      }
+      if (!Number.isFinite(transferFee) || transferFee < 0) {
+        setNotice(text(c('أدخل رسوم تحويل صحيحة غير سالبة.', 'Enter a valid non-negative transfer fee.')));
         return;
       }
       if (transferFromAccount.currency !== transferToAccount.currency && parseFlexibleNumber(draft.convertedAmount || 0) <= 0) {
@@ -973,6 +979,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
               transferFromAccount.currency === transferToAccount.currency
                 ? undefined
                 : parseFlexibleNumber(draft.convertedAmount || 0).toFixed(3),
+            transferFee: parseFlexibleNumber(draft.transferFee || 0).toFixed(3),
           }
         : {};
     const externalTransferParty = section === 'money' && draft.kind === 'party_transfer' && draft.counterpartyId
