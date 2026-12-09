@@ -847,7 +847,10 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
       matchesNamedAccount(account, row.toAccountId, row.toAccount, row.toCurrency || row.currency)
     );
     if (!sourceMatches) addUnlinked(sourceCurrency, 'expense', row.amount || 0);
-    if (!destinationMatches) {
+    // A bank-funded credit-card repayment is intentionally directed to the card liability ledger,
+    // not to a bank/cash account. Its source account is still reconciled as an outgoing transfer;
+    // do not misreport the card destination as unlinked income.
+    if (!destinationMatches && !row.sourceCardId) {
       addUnlinked(destinationCurrency, 'income', isCrossCurrency ? row.convertedAmount || 0 : row.amount || 0);
     }
   }
