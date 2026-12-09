@@ -25,6 +25,7 @@
   --ps-brass-soft: #f6ecd5;
   --ps-champagne-1: #f7edd6;
   --ps-champagne-2: #ede0be;
+  --ps-ring-track: #ece4d2;
   --ps-danger: #a6342a;
   --ps-danger-soft: #fdf2f0;
   --ps-shadow: 0 4px 18px rgba(18, 49, 38, 0.055);
@@ -76,6 +77,7 @@
   --ps-brass-soft: rgba(217, 180, 101, 0.14);
   --ps-champagne-1: #233329;
   --ps-champagne-2: #1b2a22;
+  --ps-ring-track: rgba(217, 180, 101, 0.18);
   --ps-danger: #f08a7f;
   --ps-danger-soft: rgba(240, 138, 127, 0.12);
   --ps-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
@@ -876,15 +878,16 @@
 
 .ps-times-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   padding: 2px 2px 0;
 }
 
 .ps-times-head h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
   color: var(--ps-ink);
 }
@@ -893,19 +896,19 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--ps-muted);
+  color: var(--ps-brass);
 }
 
-.ps-times-date svg {
-  color: var(--ps-brass);
+.ps-times-date-sep {
+  opacity: 0.55;
 }
 
 .ps-times-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
   padding-top: 8px;
   width: 100%;
   min-width: 0;
@@ -914,16 +917,16 @@
 .ps-time-tile {
   position: relative;
   display: grid;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 16px 10px 13px;
-  border-radius: 18px;
-  border: 1.25px solid var(--ps-border);
+  padding: 13px 12px 11px;
+  border-radius: 16px;
+  border: 1.15px solid var(--ps-border);
   background: var(--ps-card);
   color: var(--ps-ink);
-  text-align: center;
-  justify-items: center;
+  text-align: start;
+  justify-items: stretch;
   cursor: pointer;
   box-shadow: var(--ps-shadow);
   transition: transform 140ms var(--ps-ease), border-color 160ms var(--ps-ease), box-shadow 160ms var(--ps-ease), background-color 160ms var(--ps-ease);
@@ -940,9 +943,14 @@
 }
 
 .ps-time-tile.is-next {
-  background: linear-gradient(160deg, var(--ps-champagne-1) 0%, var(--ps-champagne-2) 100%);
-  border: 1.6px solid #c59f4f;
-  box-shadow: 0 8px 22px rgba(197, 159, 79, 0.18);
+  background: linear-gradient(155deg, #fbf4e4 0%, #f3e7cc 100%);
+  border: 1.45px solid #c8a252;
+  box-shadow: 0 6px 18px rgba(197, 159, 79, 0.16);
+}
+
+.theme-dark .ps-time-tile.is-next {
+  background: linear-gradient(155deg, var(--ps-champagne-1) 0%, var(--ps-champagne-2) 100%);
+  border-color: #d0ab5b;
 }
 
 .ps-time-tile.is-done:not(.is-next) {
@@ -952,49 +960,60 @@
 
 .ps-time-tile-badge {
   position: absolute;
-  top: -12px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 12px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #16513d 0%, #0b3326 100%);
-  border: 1px solid #d4af5f;
-  color: #f8e2a4;
-  font-size: 11px;
+  top: -11px;
+  inset-inline-start: 10px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #c7a257 0%, #ad863c 100%);
+  border: 1px solid #dfbe78;
+  color: #fffdf8;
+  font-size: 10.5px;
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 0 4px 10px rgba(11, 51, 38, 0.24);
+  box-shadow: 0 3px 8px rgba(173, 134, 60, 0.25);
+}
+
+.ps-time-tile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
 }
 
 .ps-time-tile-top {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .ps-time-tile-icon {
   color: var(--ps-brass);
   display: inline-flex;
+  flex-shrink: 0;
 }
 
 .ps-time-tile-name {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 800;
   color: var(--ps-ink);
+  white-space: nowrap;
 }
 
 .ps-time-tile-clock {
-  font-size: 20px;
+  font-size: 15.5px;
   font-weight: 800;
   color: var(--ps-ink);
   direction: ltr;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
+  flex-shrink: 0;
 }
 
 .ps-time-tile-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--ps-muted);
   display: inline-flex;
@@ -1002,13 +1021,48 @@
   gap: 4px;
 }
 
-.ps-time-tile.is-next .ps-time-tile-sub {
-  color: #8c6b26;
-  font-weight: 700;
+.ps-time-tile-modes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 3px;
+  min-width: 0;
 }
 
-.theme-dark .ps-time-tile.is-next .ps-time-tile-sub {
-  color: #edd08c;
+.ps-tile-mode-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ps-tile-mode-dot {
+  color: var(--ps-border-gold);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ps-tile-mode-btn {
+  border: 0;
+  background: transparent;
+  padding: 1px 2px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ps-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 140ms var(--ps-ease), background-color 140ms var(--ps-ease);
+}
+
+.ps-tile-mode-btn:hover {
+  color: var(--ps-ink);
+}
+
+.ps-tile-mode-btn.is-active {
+  color: var(--ps-emerald);
+  background: var(--ps-emerald-soft);
+  padding-inline: 4px;
 }
 
 .ps-time-tile.is-done .ps-time-tile-sub {
@@ -1091,7 +1145,7 @@
 }
 
 /* ============================================================================
-   ORNAMENTAL ARCHITECTURAL NIGHT BANNER (Matches Bottom Bar of Reference)
+   ORNAMENTAL ARCHITECTURAL NIGHT BANNER
    ============================================================================ */
 .ps-night-banner {
   position: relative;
@@ -1099,15 +1153,13 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 10px 16px;
-  padding: 13px 20px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, var(--ps-soft) 0%, var(--ps-card) 50%, var(--ps-soft) 100%);
-  border-top: 1.5px solid var(--ps-border-gold);
-  border-bottom: 1.5px solid var(--ps-border-gold);
-  border-inline: 1px solid var(--ps-border);
+  gap: 6px 12px;
+  padding: 11px 16px;
+  border-radius: 13px;
+  background: var(--ps-soft);
+  border: 1px solid var(--ps-border-gold);
   color: var(--ps-ink);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -1121,11 +1173,6 @@
 .ps-night-sep {
   color: var(--ps-border-gold);
   font-weight: 400;
-}
-
-.ps-night-city {
-  color: var(--ps-brass);
-  font-weight: 800;
 }
 
 /* Active Sacred or Prohibited Window Guidance */
@@ -1164,17 +1211,53 @@
 }
 
 /* ============================================================================
-   BELOW-THE-FOLD INSIGHTS GRID (Progress + Streak + Friday Sunnah + Ayah + Events)
+   EDITORIAL PRAYER WIDGET CARDS (Full-Width Serene Stack Matching Reference)
    ============================================================================ */
-.ps-insights-grid {
+.ps-widgets-stack {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
   width: 100%;
   min-width: 0;
 }
 
+.ps-outline-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--ps-border-gold);
+  background: var(--ps-card);
+  color: var(--ps-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 150ms var(--ps-ease), border-color 150ms var(--ps-ease);
+}
+
+.ps-outline-pill-btn:hover {
+  background: var(--ps-soft);
+  border-color: var(--ps-brass);
+}
+
+.ps-outline-pill-btn.is-sm {
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+
+.ps-outline-pill-btn svg {
+  color: var(--ps-ink-secondary);
+  flex-shrink: 0;
+}
+
+/* 1. Progress & Streak Card */
 .ps-progress-overview {
   display: flex;
   align-items: center;
@@ -1183,8 +1266,8 @@
 
 .ps-ring-wrap {
   position: relative;
-  width: 78px;
-  height: 78px;
+  width: 84px;
+  height: 84px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1197,46 +1280,170 @@
 .ps-ring-label {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--ps-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
-.ps-metric-inline {
+.ps-ring-label strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ps-brass);
+}
+
+.ps-ring-label small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ps-muted);
+}
+
+.ps-streak-copy {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.ps-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: var(--ps-champagne-1);
+  border: 1px solid rgba(200, 162, 82, 0.36);
+  color: #8b621a;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.theme-dark .ps-streak-badge {
+  color: #f3d58a;
+}
+
+.ps-streak-badge svg {
+  color: #d97a29;
+  flex-shrink: 0;
+}
+
+.ps-streak-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ps-muted);
+  line-height: 1.5;
+}
+
+.ps-streak-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   padding-top: 12px;
   border-top: 1px solid var(--ps-border);
 }
 
-.ps-metric-item {
-  display: grid;
-  gap: 2px;
-}
-
-.ps-metric-item span {
-  font-size: 11px;
-  color: var(--ps-muted);
-}
-
-.ps-metric-item strong {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--ps-ink);
+.ps-streak-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ps-ink-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-/* Daily Ayah Card */
-.ps-ayah-quote {
+.ps-streak-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ps-streak-stat svg {
+  color: var(--ps-brass);
+  flex-shrink: 0;
+}
+
+.ps-streak-sep {
+  color: var(--ps-border-gold);
+  opacity: 0.7;
+}
+
+/* 2. Daily Ayah Reflection Card with Subtle Arabesque Filigree */
+.ps-ayah-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fcf9f0 0%, #f7f1e0 100%);
+  border: 1.25px solid var(--ps-border-gold);
+}
+
+.theme-dark .ps-ayah-card {
+  background: linear-gradient(180deg, #14251e 0%, #101e19 100%);
+  border-color: var(--ps-border-gold);
+}
+
+.ps-ayah-filigree {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 68px;
+  height: calc(100% - 16px);
+  color: var(--ps-brass);
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.ps-ayah-filigree.is-start {
+  inset-inline-start: 6px;
+}
+
+.ps-ayah-filigree.is-end {
+  inset-inline-end: 6px;
+}
+
+.ps-ayah-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+}
+
+.ps-ayah-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ps-ayah-head h4 {
   margin: 0;
-  font-family: 'Amiri Quran', 'Amiri', serif;
-  font-size: 22px;
-  line-height: 2;
+  font-size: 16px;
+  font-weight: 800;
   color: var(--ps-ink);
+}
+
+.ps-ayah-dot {
+  color: var(--ps-brass);
+  font-weight: 800;
+}
+
+.ps-ayah-ref {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ps-brass);
+}
+
+.ps-ayah-quote {
+  margin: 2px 0 0;
+  font-family: 'Amiri Quran', 'Amiri', serif;
+  font-size: clamp(19px, 3.6vw, 24px);
+  line-height: 2.05;
+  color: var(--ps-ink);
+  text-align: center;
 }
 
 .ps-ayah-reflection {
@@ -1246,54 +1453,114 @@
   color: var(--ps-muted);
 }
 
-/* Upcoming Islamic Events List */
-.ps-events-list {
-  display: grid;
-  gap: 0;
-}
-
-.ps-event-row {
+.ps-ayah-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* 3. Upcoming Islamic Events — Horizontal Card Strip */
+.ps-events-carousel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ps-event-card {
+  display: flex;
+  flex-direction: column;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--ps-border);
+  padding: 13px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--ps-border);
+  background: var(--ps-soft);
+  min-width: 0;
 }
 
-.ps-event-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+.ps-event-card-copy {
+  display: grid;
+  gap: 4px;
 }
 
-.ps-event-row:first-child {
-  padding-top: 0;
-}
-
-.ps-event-row strong {
-  display: block;
-  font-size: 13px;
+.ps-event-card-copy strong {
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--ps-ink);
+  line-height: 1.35;
 }
 
-.ps-event-row small {
-  display: block;
-  font-size: 12px;
+.ps-event-card-copy small {
+  font-size: 11.5px;
   color: var(--ps-muted);
+  line-height: 1.4;
 }
 
-.ps-event-countdown {
-  font-size: 12px;
+.ps-event-pill {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #c7a257 0%, #ae873d 100%);
+  color: #fffdf8;
+  font-size: 11px;
   font-weight: 800;
-  color: var(--ps-emerald);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-/* Friday Sunnah Checklist */
+/* 4. Friday Sunnah Checklist with Top Progress Bar */
+.ps-sunnah-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ps-sunnah-head h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ps-ink);
+  white-space: nowrap;
+}
+
+.ps-sunnah-progress-track {
+  flex: 1;
+  min-width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ps-ring-track);
+  overflow: hidden;
+}
+
+.ps-sunnah-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #144d39 0%, #c8a252 100%);
+  transition: width 240ms var(--ps-ease);
+}
+
+.ps-sunnah-counter {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ps-brass);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .ps-sunnah-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -1302,8 +1569,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ps-radius-sm);
+  padding: 11px 13px;
+  border-radius: 13px;
   border: 1px solid var(--ps-border);
   background: var(--ps-soft);
   transition: border-color 150ms var(--ps-ease), background-color 150ms var(--ps-ease);
@@ -1316,9 +1583,10 @@
 
 .ps-sunnah-toggle {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   border: 0;
   background: transparent;
   color: var(--ps-ink);
@@ -1328,31 +1596,36 @@
 }
 
 .ps-sunnah-check {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  border: 1.5px solid var(--ps-border-gold);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ps-emerald);
   display: grid;
   place-items: center;
   flex-shrink: 0;
   background: var(--ps-card);
-  color: #f8e2a4;
+  color: var(--ps-emerald);
+  opacity: 0.48;
+  transition: background-color 160ms var(--ps-ease), opacity 160ms var(--ps-ease), color 160ms var(--ps-ease);
 }
 
 .ps-sunnah-item.is-done .ps-sunnah-check {
   background: var(--ps-emerald);
   border-color: var(--ps-emerald);
+  color: #ffffff;
+  opacity: 1;
 }
 
 .ps-sunnah-toggle strong {
   display: block;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ps-ink);
 }
 
 .ps-sunnah-toggle small {
   display: block;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ps-muted);
 }
 
@@ -3149,42 +3422,93 @@
 
   .ps-times-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
   }
 
   .ps-time-tile {
-    padding: 13px 5px 10px;
-    border-radius: 16px;
+    padding: 10px 7px 8px;
+    border-radius: 13px;
     gap: 4px;
+  }
+
+  .ps-time-tile-row {
+    gap: 3px;
   }
 
   .ps-time-tile-top {
-    gap: 4px;
+    gap: 3px;
+  }
+
+  .ps-time-tile-icon svg {
+    width: 13px;
+    height: 13px;
   }
 
   .ps-time-tile-name {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .ps-time-tile-clock {
-    font-size: 16.5px;
+    font-size: 12.5px;
   }
 
   .ps-time-tile-sub {
-    font-size: 10px;
+    font-size: 9.5px;
     line-height: 1.25;
   }
 
+  .ps-tile-mode-btn {
+    font-size: 9px;
+    padding: 0 1px;
+  }
+
   .ps-time-tile-badge {
-    font-size: 9.5px;
-    padding: 2px 8px;
-    top: -10px;
+    font-size: 9px;
+    padding: 1.5px 7px;
+    top: -9px;
+    inset-inline-start: 6px;
   }
 
   .ps-night-banner {
-    padding: 11px 12px;
+    padding: 9px 10px;
+    font-size: 10.5px;
+    gap: 4px 7px;
+  }
+
+  .ps-events-carousel {
+    display: flex;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .ps-events-carousel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ps-event-card {
+    flex: 0 0 162px;
+    padding: 11px 10px;
+  }
+
+  .ps-streak-stats {
     font-size: 11.5px;
     gap: 6px 8px;
+  }
+
+  .ps-sunnah-head {
+    gap: 8px;
+  }
+
+  .ps-sunnah-head h4 {
+    font-size: 14.5px;
+  }
+
+  .ps-ayah-filigree {
+    width: 44px;
+    opacity: 0.16;
   }
 
   .ps-checkin-bar {

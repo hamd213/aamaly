@@ -764,49 +764,52 @@ struct AamalyPrayerWidgetView: View {
                         .stroke(PrayerSanctuaryPalette.goldBorder.opacity(0.55), lineWidth: 1.1)
                 )
 
-                // Middle: 3x2 Today's Prayer Cards Grid
-                LazyVGrid(columns: columns, spacing: 8) {
+                // Middle: 3x2 Today's Prayer Cards Grid (Horizontal-Split Style)
+                LazyVGrid(columns: columns, spacing: 7) {
                     ForEach(sixSlots) { slot in
                         let isNext = slot.isFardh && slot.key == resolved.slot.key
                         let isDone = slot.isFardh && completedSet.contains(slot.key)
 
-                        ZStack(alignment: .top) {
-                            VStack(spacing: 2.5) {
-                                HStack(spacing: 4) {
+                        ZStack(alignment: .topLeading) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 3) {
                                     Image(systemName: iconName(for: slot.key))
-                                        .font(.system(size: 10.5))
+                                        .font(.system(size: 10))
                                         .foregroundStyle(PrayerSanctuaryPalette.goldDeep)
                                     Text(slot.nameAr)
-                                        .font(.system(size: 12, weight: .heavy))
+                                        .font(.system(size: 11.5, weight: .heavy))
+                                        .foregroundStyle(PrayerSanctuaryPalette.ink)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 2)
+                                    Text(slot.time)
+                                        .font(.system(size: 11.5, weight: .heavy))
+                                        .monospacedDigit()
                                         .foregroundStyle(PrayerSanctuaryPalette.ink)
                                 }
-                                Text(slot.time)
-                                    .font(.system(size: 14.5, weight: .heavy))
-                                    .monospacedDigit()
-                                    .foregroundStyle(PrayerSanctuaryPalette.ink)
-                                Text(isNext ? "الصلاة القادمة" : (isDone ? "تمت ✓" : (slot.isFardh ? "مواقيت اليوم" : "وقت الشروق")))
-                                    .font(.system(size: 8.5, weight: .semibold))
+                                Text(isNext ? "جماعة · في الوقت · قضاء" : (isDone ? "أُدّيت ✓" : (slot.isFardh ? "ضمن مواقيت اليوم" : "وقت الشروق")))
+                                    .font(.system(size: 8, weight: .semibold))
                                     .foregroundStyle(isNext ? PrayerSanctuaryPalette.goldDeep : (isDone ? PrayerSanctuaryPalette.emeraldTop : PrayerSanctuaryPalette.muted))
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, isNext ? 12 : 9)
-                            .padding(.bottom, 8)
-                            .padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, isNext ? 11 : 9)
+                            .padding(.bottom, 7)
+                            .padding(.horizontal, 7)
                             .background(
                                 Group {
                                     if isNext {
-                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .fill(PrayerSanctuaryPalette.champagneGradient)
                                             .overlay(
-                                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                                    .stroke(PrayerSanctuaryPalette.goldBorder, lineWidth: 1.3)
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(PrayerSanctuaryPalette.goldBorder, lineWidth: 1.2)
                                             )
                                     } else {
-                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .fill(PrayerSanctuaryPalette.ivoryCard)
                                             .overlay(
-                                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
                                                     .stroke(PrayerSanctuaryPalette.cardBorder, lineWidth: 1)
                                             )
                                     }
@@ -814,50 +817,55 @@ struct AamalyPrayerWidgetView: View {
                             )
 
                             if isNext {
-                                Text("القادمة")
-                                    .font(.system(size: 8, weight: .heavy))
-                                    .foregroundStyle(PrayerSanctuaryPalette.goldBright)
-                                    .padding(.horizontal, 7)
+                                Text("الصلاة القادمة")
+                                    .font(.system(size: 7.5, weight: .heavy))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
                                     .padding(.vertical, 1.5)
                                     .background(
-                                        Capsule()
-                                            .fill(PrayerSanctuaryPalette.emeraldTop)
-                                            .overlay(
-                                                Capsule().stroke(PrayerSanctuaryPalette.goldBorder, lineWidth: 0.7)
-                                            )
+                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .fill(PrayerSanctuaryPalette.goldDeep)
                                     )
+                                    .padding(.leading, 6)
                                     .offset(y: -6)
                             }
                         }
                     }
                 }
 
-                // Bottom Ornamental Night Strip
-                HStack(spacing: 6) {
+                // Bottom Ornamental Night & Duha Strip
+                HStack(spacing: 5) {
                     Image(systemName: "moon.fill")
-                        .font(.system(size: 10))
+                        .font(.system(size: 9.5))
                         .foregroundStyle(PrayerSanctuaryPalette.goldDeep)
                     if let midnight = payload.midnight {
-                        Text("منتصف الليل: \(midnight)")
-                            .font(.system(size: 9.5, weight: .bold))
+                        Text("منتصف الليل · \(midnight)")
+                            .font(.system(size: 9, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(PrayerSanctuaryPalette.ink)
                     }
                     if let lastThird = payload.lastThirdStart {
                         Text("|")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 9))
                             .foregroundStyle(PrayerSanctuaryPalette.goldBorder)
-                        Text("الثلث الأخير: \(lastThird)")
-                            .font(.system(size: 9.5, weight: .bold))
+                        Text("الثلث الأخير · \(lastThird)")
+                            .font(.system(size: 9, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(PrayerSanctuaryPalette.ink)
+                    }
+                    if let duha = payload.duhaStart {
+                        Text("|")
+                            .font(.system(size: 9))
+                            .foregroundStyle(PrayerSanctuaryPalette.goldBorder)
+                        Text("الضحى: \(duha)")
+                            .font(.system(size: 9, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(PrayerSanctuaryPalette.ink)
                     }
                     Spacer(minLength: 0)
-                    Text(payload.cityNameAr)
-                        .font(.system(size: 9.5, weight: .heavy))
-                        .foregroundStyle(PrayerSanctuaryPalette.goldDeep)
-                        .lineLimit(1)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(

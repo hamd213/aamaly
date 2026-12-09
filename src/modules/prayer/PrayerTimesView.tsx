@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Bell,
   BellOff,
   BookOpen,
@@ -11,10 +12,14 @@ import {
   MapPin,
   MoonStar,
   RefreshCw,
+  Search,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Sunrise,
   Sunset,
+  Timer,
+  Users,
   Volume2,
 } from 'lucide-react';
 import type {
@@ -218,7 +223,7 @@ export default function PrayerTimesView({
     k => completedPrayers.includes(k) && prayerModesToday[k] === 'jamaah',
   ).length;
 
-  const ringRadius = 31;
+  const ringRadius = 34;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - completedPrayers.length / 5);
 
@@ -812,14 +817,15 @@ export default function PrayerTimesView({
       )}
 
       {/* =====================================================================
-          "مواعيد اليوم" — EXACT 3x2 PRAYER CARDS GRID + FLOATING BADGE
+          "مواعيد اليوم" — HORIZONTAL-SPLIT 3x2 PRAYER CARDS + FLOATING GOLD BADGE
           ===================================================================== */}
       <section className="ps-times-section" aria-label="مواعيد الصلاة اليوم">
         <div className="ps-times-head">
           <h3>مواعيد اليوم</h3>
           <span className="ps-times-date">
-            <CalendarDays size={15} />
             <span>{gregorianShortLabel}</span>
+            <span className="ps-times-date-sep" aria-hidden="true">|</span>
+            <span>{shortCity}</span>
           </span>
         </div>
 
@@ -831,50 +837,86 @@ export default function PrayerTimesView({
             const activeMode: PrayerCompletionMode | null = isDone
               ? prayerModesToday[entry.key as PrayerKey] || 'ontime'
               : null;
-            const isSelected = entry.isFardh && focusedPrayerKey === entry.key;
+            const isSelected = entry.isFardh && selectedPrayerKey === entry.key;
             const isPassed = entry.time !== '--:--' && atTime(now, entry.time).getTime() < now.getTime();
+            const showQuickModes = entry.isFardh && (isNext || isSelected);
 
-            const subLabel = isNext
-              ? 'الصلاة القادمة'
-              : !entry.isFardh
-                ? 'وقت الشروق'
-                : activeMode === 'jamaah'
-                  ? 'أُدّيت جماعة ✓'
-                  : activeMode === 'ontime'
-                    ? 'في الوقت ✓'
-                    : activeMode === 'qadaa'
-                      ? 'أُدّيت قضاءً ✓'
-                      : isPassed
-                        ? 'مضى الأذان'
-                        : 'ضمن مواقيت اليوم';
+            const subLabel = !entry.isFardh
+              ? 'وقت الشروق'
+              : activeMode === 'jamaah'
+                ? 'أُدّيت جماعة ✓'
+                : activeMode === 'ontime'
+                  ? 'في الوقت ✓'
+                  : activeMode === 'qadaa'
+                    ? 'أُدّيت قضاءً ✓'
+                    : isPassed
+                      ? 'مضى الأذان'
+                      : 'ضمن مواقيت اليوم';
 
             return (
-              <button
+              <div
                 key={entry.key}
-                type="button"
+                role={entry.isFardh ? 'button' : undefined}
+                tabIndex={entry.isFardh ? 0 : undefined}
                 className={`ps-time-tile ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''} ${isSelected && !isNext ? 'is-selected' : ''}`}
                 onClick={() => {
                   if (entry.isFardh) {
-                    setSelectedPrayerKey(entry.key as PrayerKey);
+                    setSelectedPrayerKey(prev => (prev === entry.key ? null : (entry.key as PrayerKey)));
+                  }
+                }}
+                onKeyDown={e => {
+                  if (entry.isFardh && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    setSelectedPrayerKey(prev => (prev === entry.key ? null : (entry.key as PrayerKey)));
                   }
                 }}
               >
                 {isNext && <span className="ps-time-tile-badge">الصلاة القادمة</span>}
-                <div className="ps-time-tile-top">
-                  <span className="ps-time-tile-icon" aria-hidden="true">
-                    <Icon size={17} />
-                  </span>
-                  <span className="ps-time-tile-name">{entry.ar}</span>
+                <div className="ps-time-tile-row">
+                  <div className="ps-time-tile-top">
+                    <span className="ps-time-tile-icon" aria-hidden="true">
+                      <Icon size={16} />
+                    </span>
+                    <span className="ps-time-tile-name">{entry.ar}</span>
+                  </div>
+                  <strong className="ps-time-tile-clock">{entry.time}</strong>
                 </div>
-                <strong className="ps-time-tile-clock">{entry.time}</strong>
-                <span className="ps-time-tile-sub">{subLabel}</span>
-              </button>
+
+                {showQuickModes ? (
+                  <div className="ps-time-tile-modes" onClick={e => e.stopPropagation()}>
+                    {(
+                      [
+                        ['jamaah', 'جماعة'],
+                        ['ontime', 'في الوقت'],
+                        ['qadaa', 'قضاء'],
+                      ] as const
+                    ).map(([modeId, modeLabel], idx) => {
+                      const chosen = activeMode === modeId;
+                      return (
+                        <span key={modeId} className="ps-tile-mode-wrap">
+                          {idx > 0 && <span className="ps-tile-mode-dot" aria-hidden="true">·</span>}
+                          <button
+                            type="button"
+                            className={`ps-tile-mode-btn ${chosen ? 'is-active' : ''}`}
+                            aria-pressed={chosen}
+                            onClick={() => onSetPrayerMode(entry.key as PrayerKey, chosen ? null : modeId)}
+                          >
+                            {modeLabel}
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <span className="ps-time-tile-sub">{subLabel}</span>
+                )}
+              </div>
             );
           })}
         </div>
 
-        {/* Sleek Interactive 3-Mode Check-in Bar for the Selected Prayer */}
-        {focusedPrayerEntry && (
+        {/* Sleek Interactive Check-in Bar (opens when user taps any Fardh prayer tile) */}
+        {selectedPrayerKey && focusedPrayerEntry && (
           <div className="ps-checkin-bar">
             <div className="ps-checkin-info">
               <strong>تسجيل صلاة {focusedPrayerEntry.ar}</strong>
@@ -912,18 +954,16 @@ export default function PrayerTimesView({
       </section>
 
       {/* =====================================================================
-          ORNAMENTAL ARCHITECTURAL NIGHT BANNER (Matches Reference Bottom Strip)
+          ORNAMENTAL NIGHT & DUHA STRIP
           ===================================================================== */}
       {sacredWindows && (
         <div className="ps-night-banner" role="region" aria-label="أوقات الليل والضحى">
-          <MoonStar size={16} />
-          <span>منتصف الليل الشرعي: {sacredWindows.midnight}</span>
+          <MoonStar size={15} />
+          <span>منتصف الليل الشرعي · {sacredWindows.midnight}</span>
           <span className="ps-night-sep" aria-hidden="true">|</span>
-          <span>بداية الثلث الأخير من الليل: {sacredWindows.lastThird}</span>
+          <span>بداية الثلث الأخير · {sacredWindows.lastThird}</span>
           <span className="ps-night-sep" aria-hidden="true">|</span>
-          <span>الضحى: {sacredWindows.duhaStart} – {sacredWindows.duhaEnd}</span>
-          <span className="ps-night-sep" aria-hidden="true">·</span>
-          <span className="ps-night-city">{shortCity}</span>
+          <span>الضحى: {sacredWindows.duhaStart} - {sacredWindows.duhaEnd}</span>
         </div>
       )}
 
@@ -941,155 +981,190 @@ export default function PrayerTimesView({
       )}
 
       {/* =====================================================================
-          BELOW-THE-FOLD INSIGHTS (Progress + Streak + Friday Sunnah + Ayah + Events)
+          EDITORIAL PRAYER WIDGET CARDS (Matches Reference Full-Width Rhythm)
           ===================================================================== */}
-      <div className="ps-insights-grid">
-        {/* Progress Ring + Streak + Qadaa Summary */}
-        <section className="ps-card">
+      <div className="ps-widgets-stack">
+        {/* 1. Progress Ring + Streak + Qadaa Summary */}
+        <section className="ps-card ps-streak-card">
           <div className="ps-head">
             <div>
               <h4>المتابعة وسلسلة الالتزام</h4>
               <p className="ps-meta">إحصاءات هادئة تعينك على الثبات اليومي</p>
             </div>
-            <button
-              type="button"
-              className="prayer-mini-btn"
-              onClick={() => onJumpTab('tracker')}
-            >
-              القضاء والعبادات
-            </button>
           </div>
 
           <div className="ps-progress-overview">
             <div className="ps-ring-wrap" aria-label={`أتممت ${completedPrayers.length} من 5 صلوات اليوم`}>
-              <svg width="78" height="78" viewBox="0 0 78 78">
+              <svg width="84" height="84" viewBox="0 0 84 84">
                 <circle
-                  cx="39"
-                  cy="39"
+                  cx="42"
+                  cy="42"
                   r={ringRadius}
                   fill="none"
-                  stroke="var(--ps-soft)"
-                  strokeWidth="6"
+                  stroke="var(--ps-ring-track)"
+                  strokeWidth="6.5"
                 />
                 <circle
-                  cx="39"
-                  cy="39"
+                  cx="42"
+                  cy="42"
                   r={ringRadius}
                   fill="none"
-                  stroke="var(--ps-emerald)"
-                  strokeWidth="6"
+                  stroke="var(--ps-brass)"
+                  strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringOffset}
                 />
               </svg>
-              <span className="ps-ring-label">{completedPrayers.length}/5</span>
+              <div className="ps-ring-label">
+                <strong>{completedPrayers.length}/5</strong>
+                <small>صلوات اليوم</small>
+              </div>
             </div>
 
-            <div style={{ display: 'grid', gap: 4 }}>
-              <strong style={{ fontSize: 15 }}>
+            <div className="ps-streak-copy">
+              <span className="ps-streak-badge">
+                <Flame size={14} />
+                <span>
+                  سلسلة الالتزام: {streak.currentStreak} {streak.currentStreak === 1 ? 'يوم' : 'أيام'}
+                </span>
+              </span>
+              <p className="ps-streak-hint">
                 {completedPrayers.length === 5
                   ? 'أتممت صلواتك الخمس اليوم — تقبّل الله منك'
                   : completedPrayers.length === 0
-                    ? 'اضغط على أي صلاة بالأعلى لتسجيل أدائها'
+                    ? 'اضغط على أي صلاة لتسجيل أدائها'
                     : `تبقّى ${5 - completedPrayers.length} صلوات لإتمام فروض اليوم`}
-              </strong>
-              <span className="ps-meta">
-                <Flame size={13} />
-                سلسلة المحافظة: {streak.currentStreak} يوم · أطول سلسلة: {streak.bestStreak} يوم
+              </p>
+            </div>
+          </div>
+
+          <div className="ps-streak-footer">
+            <div className="ps-streak-stats">
+              <span className="ps-streak-stat">
+                <Users size={14} />
+                <span>جماعة اليوم: {jamaahTodayCount}</span>
+              </span>
+              <span className="ps-streak-sep" aria-hidden="true">|</span>
+              <span className="ps-streak-stat">
+                <Timer size={14} />
+                <span>متبقي للقضاء: {qadaaSummary.totalRemaining}</span>
+              </span>
+              <span className="ps-streak-sep" aria-hidden="true">|</span>
+              <span className="ps-streak-stat">
+                <Clock size={14} />
+                <span>أتم قضاؤها: {qadaa.completedTotal}</span>
               </span>
             </div>
-          </div>
 
-          <div className="ps-metric-inline">
-            <div className="ps-metric-item">
-              <span>جماعة اليوم</span>
-              <strong>{jamaahTodayCount}</strong>
-            </div>
-            <div className="ps-metric-item">
-              <span>متبقي للقضاء</span>
-              <strong>{qadaaSummary.totalRemaining}</strong>
-            </div>
-            <div className="ps-metric-item">
-              <span>أُتمّ قضاؤها</span>
-              <strong>{qadaa.completedTotal}</strong>
-            </div>
-          </div>
-        </section>
-
-        {/* Daily Ayah Reflection */}
-        <section className="ps-card">
-          <div className="ps-head">
-            <div>
-              <span className="ps-kicker">وقفة تدبر لليوم</span>
-              <h4>
-                {dailyAyah.surahName} · آية {dailyAyah.ayahNumber}
-              </h4>
-            </div>
-          </div>
-
-          <p className="ps-ayah-quote">﴿ {dailyAyah.text} ﴾</p>
-          <p className="ps-ayah-reflection">{dailyAyah.reflectionAr}</p>
-
-          <div className="prayer-inline-actions">
             <button
               type="button"
-              className="prayer-mini-btn"
-              onClick={() => onOpenSurahAyah(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
+              className="ps-outline-pill-btn"
+              onClick={() => onJumpTab('tracker')}
             >
-              <BookOpen size={14} />
-              <span>قراءة في المصحف</span>
-            </button>
-            <button
-              type="button"
-              className="prayer-mini-btn"
-              onClick={() => onOpenTafsir(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
-            >
-              <span>التفسير</span>
+              <span>القضاء والعبادات</span>
+              <ArrowLeft size={14} />
             </button>
           </div>
         </section>
 
-        {/* Upcoming Islamic Occasions & White Days */}
-        <section className="ps-card">
+        {/* 2. Daily Ayah Reflection Card with Subtle Islamic Filigree Corners */}
+        <section className="ps-card ps-ayah-card">
+          <svg className="ps-ayah-filigree is-start" viewBox="0 0 84 160" fill="none" aria-hidden="true">
+            <path d="M6 6 H72 M6 6 V154 M6 154 H72" stroke="currentColor" strokeWidth="1.1" />
+            <path d="M16 16 C36 16 44 32 44 48 C44 64 26 70 16 80 C26 90 44 96 44 112 C44 128 36 144 16 144" stroke="currentColor" strokeWidth="1" />
+            <circle cx="28" cy="48" r="7" stroke="currentColor" strokeWidth="0.9" />
+            <circle cx="28" cy="112" r="7" stroke="currentColor" strokeWidth="0.9" />
+            <circle cx="16" cy="80" r="4" stroke="currentColor" strokeWidth="0.9" />
+          </svg>
+          <svg className="ps-ayah-filigree is-end" viewBox="0 0 84 160" fill="none" aria-hidden="true">
+            <path d="M78 6 H12 M78 6 V154 M78 154 H12" stroke="currentColor" strokeWidth="1.1" />
+            <path d="M68 16 C48 16 40 32 40 48 C40 64 58 70 68 80 C58 90 40 96 40 112 C40 128 48 144 68 144" stroke="currentColor" strokeWidth="1" />
+            <circle cx="56" cy="48" r="7" stroke="currentColor" strokeWidth="0.9" />
+            <circle cx="56" cy="112" r="7" stroke="currentColor" strokeWidth="0.9" />
+            <circle cx="68" cy="80" r="4" stroke="currentColor" strokeWidth="0.9" />
+          </svg>
+
+          <div className="ps-ayah-inner">
+            <div className="ps-ayah-head">
+              <h4>وقفة تدبر لليوم</h4>
+              <span className="ps-ayah-dot" aria-hidden="true">·</span>
+              <span className="ps-ayah-ref">
+                {dailyAyah.surahName}: آية {dailyAyah.ayahNumber}
+              </span>
+            </div>
+
+            <p className="ps-ayah-quote">﴿ {dailyAyah.text} ﴾</p>
+            <p className="ps-ayah-reflection">{dailyAyah.reflectionAr}</p>
+
+            <div className="ps-ayah-actions">
+              <button
+                type="button"
+                className="ps-outline-pill-btn"
+                onClick={() => onOpenSurahAyah(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
+              >
+                <BookOpen size={14} />
+                <span>قراءة في المصحف</span>
+              </button>
+              <button
+                type="button"
+                className="ps-outline-pill-btn"
+                onClick={() => onOpenTafsir(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
+              >
+                <Search size={14} />
+                <span>التفسير</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Upcoming Islamic Occasions & White Days — Horizontal Card Carousel */}
+        <section className="ps-card ps-events-card">
           <div className="ps-head">
             <div>
               <h4>المناسبات والأيام الفاضلة القادمة</h4>
-              <p className="ps-meta">حساب تقويم أم القرى الهجري تلقائيًا</p>
+              <p className="ps-meta">
+                <CalendarDays size={13} />
+                <span>تقويم أم القرى الهجري</span>
+              </p>
             </div>
           </div>
 
-          <div className="ps-events-list">
+          <div className="ps-events-carousel">
             {upcomingEvents.map(ev => (
-              <div key={ev.id} className="ps-event-row">
-                <div>
+              <article key={ev.id} className="ps-event-card">
+                <div className="ps-event-card-copy">
                   <strong>{ev.titleAr}</strong>
                   <small>
                     {ev.subtitleAr} · {ev.gregorianShort}
                   </small>
                 </div>
-                <span className="ps-event-countdown">
+                <span className="ps-event-pill">
                   {ev.daysUntil === 0
                     ? 'اليوم'
                     : ev.daysUntil === 1
                       ? 'غدًا'
-                      : `بعد ${ev.daysUntil} يومًا`}
+                      : `بعد ${ev.daysUntil} يوماً`}
                 </span>
-              </div>
+              </article>
             ))}
           </div>
         </section>
 
-        {/* Friday Sunnah Interactive Card */}
-        <section className="ps-card">
-          <div className="ps-head">
-            <div>
-              <h4>سنن يوم الجمعة المبارك</h4>
-              <p className="ps-meta">
-                {fastingGuidance.isFriday ? 'جمعة مباركة · ' : ''}
-                المنجز: {fridaySunnahDone.length}/{FRIDAY_SUNNAH_ITEMS.length}
-              </p>
+        {/* 4. Friday Sunnah Interactive Card with Top Progress Bar */}
+        <section className="ps-card ps-sunnah-card">
+          <div className="ps-sunnah-head">
+            <h4>سنن يوم الجمعة المبارك</h4>
+            <div className="ps-sunnah-progress-track" aria-hidden="true">
+              <span
+                style={{
+                  width: `${Math.round((fridaySunnahDone.length / FRIDAY_SUNNAH_ITEMS.length) * 100)}%`,
+                }}
+              />
             </div>
+            <span className="ps-sunnah-counter">
+              المنجز: {fridaySunnahDone.length}/{FRIDAY_SUNNAH_ITEMS.length}
+            </span>
           </div>
 
           <div className="ps-sunnah-list">
@@ -1104,7 +1179,7 @@ export default function PrayerTimesView({
                     onClick={() => onToggleFridaySunnah(item.id)}
                   >
                     <span className="ps-sunnah-check" aria-hidden="true">
-                      {done && <Check size={14} />}
+                      <Check size={13} strokeWidth={2.8} />
                     </span>
                     <div>
                       <strong>{item.labelAr}</strong>
@@ -1115,19 +1190,21 @@ export default function PrayerTimesView({
                   {item.actionType === 'kahf' && (
                     <button
                       type="button"
-                      className="prayer-mini-btn"
+                      className="ps-outline-pill-btn is-sm"
                       onClick={() => onOpenSurahAyah(18, 1)}
                     >
-                      الكهف
+                      <BookOpen size={13} />
+                      <span>الكهف</span>
                     </button>
                   )}
                   {item.actionType === 'tasbih' && (
                     <button
                       type="button"
-                      className="prayer-mini-btn"
+                      className="ps-outline-pill-btn is-sm"
                       onClick={() => onJumpTab('adhkar')}
                     >
-                      السبحة
+                      <Sparkles size={13} />
+                      <span>السبحة</span>
                     </button>
                   )}
                 </div>
