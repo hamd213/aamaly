@@ -31,6 +31,7 @@ import {
 } from '../../../domain/finance-selectors';
 import {
   isEgyptBankAccount,
+  isKuwaitBankAccount,
   isSalaryEgyptTransferRow,
   pickDefaultBankAccount,
   type BankAccountOption,
@@ -730,6 +731,59 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
         }
         return adjustedRow;
       });
+    // Mirror only completed Kuwait-to-Egypt account transfers into the dedicated Egypt row.
+    // Internal transfers and transfers in the opposite direction never affect the Salary Plan.
+    let linkedEgyptSalaryIds: string[] = [];
+    try {
+      const rawEgypt = localStorage.getItem('aamaly-egypt-transfer-v1');
+      const parsedEgypt = rawEgypt ? (JSON.parse(rawEgypt) as { linkedSalaryIds?: string[] }) : null;
+      if (Array.isArray(parsedEgypt?.linkedSalaryIds)) linkedEgyptSalaryIds = parsedEgypt.linkedSalaryIds;
+    } catch {
+      linkedEgyptSalaryIds = [];
+    }
+    const egyptSalaryRow = manual.find(item => isSalaryEgyptTransferRow([item], linkedEgyptSalaryIds));
+    const egyptAccountTransfers = egyptSalaryRow
+      ? (all.money ?? []).filter(move => {
+          if (move.isDemo || move.kind !== 'transfer' || move.status === 'pending') return false;
+          const transferMonth = move.sourceSalaryMonth || salaryMonthForDueDate(move.date || '');
+          if (transferMonth !== targetMonth) return false;
+          const fromAccount = bankAccountOptions.find(account =>
+            move.fromAccountId
+              ? account.id === move.fromAccountId
+              : account.title.trim().toLocaleLowerCase() === String(move.fromAccount || '').trim().toLocaleLowerCase()
+          );
+          const toAccount = bankAccountOptions.find(account =>
+            move.toAccountId
+              ? account.id === move.toAccountId
+              : account.title.trim().toLocaleLowerCase() === String(move.toAccount || '').trim().toLocaleLowerCase()
+          );
+          return Boolean(fromAccount && toAccount && isKuwaitBankAccount(fromAccount) && isEgyptBankAccount(toAccount));
+        })
+      : [];
+    const egyptTransferActualKwd = sumMoneyValues(egyptAccountTransfers.map(move => parseFlexibleNumber(move.amount || 0)));
+    const egyptTransferActualEgp = sumMoneyValues(egyptAccountTransfers.map(move => parseFlexibleNumber(move.convertedAmount || 0)));
+    const latestEgyptTransfer = egyptAccountTransfers.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    const manualWithEgyptActual = manual.map(item => {
+      if (!egyptSalaryRow || item.id !== egyptSalaryRow.id) return item;
+      const actualAmount = item.currency === 'KWD'
+        ? egyptTransferActualKwd
+        : item.currency === 'EGP'
+          ? egyptTransferActualEgp
+          : 0;
+      if (actualAmount <= 0) return item;
+      const plannedAmount = parseFlexibleNumber(item.amount || 0);
+      return {
+        ...item,
+        status: actualAmount + 0.0005 >= plannedAmount ? 'paid' : 'partial',
+        actualAmount: actualAmount.toFixed(item.currency === 'EGP' ? 0 : 3),
+        ...(item.originalCurrency === 'EGP' && egyptTransferActualEgp > 0
+          ? { originalActualAmount: String(Math.round(egyptTransferActualEgp)) }
+          : {}),
+        ...(item.currency === 'KWD' ? { actualAmountKwd: actualAmount.toFixed(3) } : {}),
+        paidDate: latestEgyptTransfer?.date || item.paidDate,
+        details: [item.details, 'تم احتساب الفعلي تلقائيًا من تحويلات الكويت إلى مصر'].filter(Boolean).join(' · '),
+      };
+    });
     const advanceItems: RecordItem[] = [];
     if (!currencyFilter || currencyFilter === 'KWD') {
       for (const leave of annualLeaveRanges) {
@@ -789,7 +843,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const householdStoreSnapshot = readHouseholdStoreSnapshot();
     const householdSummary = readHouseholdMonthSummary(targetMonth, egpToKwd, householdStoreSnapshot);
     return applyHouseholdExpensesToSalaryMonthItems({
-      monthItems: [...manual, ...advanceItems, ...scheduled] as unknown as FinanceRecord[],
+      monthItems: [...manualWithEgyptActual, ...advanceItems, ...scheduled] as unknown as FinanceRecord[],
       summary: householdSummary,
       targetMonth,
       currencyFilter,
@@ -963,6 +1017,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     targetType: 'income' | 'commitment',
     overrideAsClean = false
   ) => {
+    if (eligible.some(item => item.details?.includes('تم احتساب الفعلي تلقائيًا من تحويلات الكويت إلى مصر'))) {
+      setNotice(text(c('هذا البند يعكس التحويلات المسجلة من صفحة الحسابات، ولا يحتاج إلى تسجيل دفعة جديدة من جدول الراتب.', 'This row reflects transfers already recorded in Accounts; no additional payment should be posted from Salary Planner.')));
+      return;
+    }
     if (eligible.some(item => item.isSyntheticHouseholdRow || item.isHouseholdManaged)) {
       setNotice(
         text(
@@ -1083,6 +1141,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       targetType === 'income' ? item.plannerType === 'income' : item.plannerType === 'commitment' && item.kind !== 'expense'
     );
     if (!eligible.length) return;
+    if (eligible.some(item => item.details?.includes('تم احتساب الفعلي تلقائيًا من تحويلات الكويت إلى مصر'))) {
+      setNotice(text(c('هذا البند يعكس التحويلات المسجلة من صفحة الحسابات، ولا يحتاج إلى تسجيل دفعة جديدة من جدول الراتب.', 'This row reflects transfers already recorded in Accounts; no additional payment should be posted from Salary Planner.')));
+      return;
+    }
     if (eligible.some(item => item.isSyntheticHouseholdRow || item.isHouseholdManaged)) {
       setNotice(
         text(
