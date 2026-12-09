@@ -1589,7 +1589,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                       >
                         <option value="">{text(c('اختر الحساب', 'Select account'))}</option>
                         {(all.money ?? [])
-                          .filter(row => row.kind === 'bank' || row.kind === 'cash')
+                          .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash'))
                           .map(row => (
                             <option key={row.id} value={row.id}>
                               {row.title} · {row.currency}
