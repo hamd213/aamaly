@@ -880,7 +880,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
     );
     const linkedIncome = sumMoneyValues(incomeRows.map(row => row.amount || 0));
     const linkedExpense = sumMoneyValues(expenseRows.map(row => row.amount || 0));
-    const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => row.amount || 0));
+    const outgoingTransfers = sumMoneyValues(outgoingTransferRows.map(row => sumMoneyValues([row.amount || 0, row.transferFee || 0])));
     const incomingTransfers = sumMoneyValues(incomingTransferRows.map(row =>
       row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) ? row.convertedAmount || 0 : row.amount || 0
     ));
@@ -909,7 +909,7 @@ export function computeAccountReconciliation(moneyRows: FinanceRecord[]): Accoun
         normalizeCurrency(row.currency) === currency &&
         !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
         matchesNamedAccount(account, row.fromAccountId, row.fromAccount, row.currency)
-      ).map(row => row.amount || 0));
+      ).map(row => sumMoneyValues([row.amount || 0, row.transferFee || 0])));
       const accountIncomingTransfers = sumMoneyValues(transfers.filter(row =>
         normalizeCurrency(row.toCurrency || row.currency) === currency &&
         !(row.toCurrency && normalizeCurrency(row.toCurrency) !== normalizeCurrency(row.currency) && !row.convertedAmount) &&
