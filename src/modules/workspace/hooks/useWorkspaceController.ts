@@ -888,7 +888,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
     }
     const isIncomeOrExpense = section === 'money' && (draft.kind === 'income' || draft.kind === 'expense');
     const selectedAccount = isIncomeOrExpense
-      ? (all.money ?? []).find(row => row.id === (draft.accountId || '') && (row.kind === 'bank' || row.kind === 'cash'))
+      ? (all.money ?? []).find(row => !row.isDemo && row.id === (draft.accountId || '') && (row.kind === 'bank' || row.kind === 'cash'))
       : undefined;
     const cardStoreForValidation = readCreditCardStore();
     const selectedCreditCard = isIncomeOrExpense
