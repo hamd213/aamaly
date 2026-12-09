@@ -1525,7 +1525,7 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                         <option value="">{text(c('اختر البنك أو الكاش أو الفيزا', 'Select bank, cash, or credit card'))}</option>
                         <optgroup label={text(c('البنك والمحافظ النقدية', 'Bank and cash accounts'))}>
                           {(all.money ?? [])
-                            .filter(row => (row.kind === 'bank' || row.kind === 'cash') && row.currency === draft.currency)
+                            .filter(row => !row.isDemo && (row.kind === 'bank' || row.kind === 'cash') && row.currency === draft.currency)
                             .map(row => (
                               <option key={row.id} value={row.id}>
                                 {row.title} · {row.currency}
