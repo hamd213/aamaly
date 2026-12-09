@@ -456,9 +456,23 @@ export default function AdhkarTasbihView({
         </div>
       </section>
 
-      {/* Secondary Column: Tactile Ring Tasbih & Post-Prayer Sequence */}
-      <section className="ps-card">
-        <div className="ps-card-head">
+      {/* Secondary Column: Royal Emerald & Gold Tactile Ring Tasbih */}
+      <section className="ps-emerald-card">
+        <svg className="ps-hero-mandala" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+          <circle cx="120" cy="120" r="106" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+          <circle cx="120" cy="120" r="82" stroke="currentColor" strokeWidth="1.2" />
+          {Array.from({ length: 12 }, (_, idx) => (
+            <path
+              key={idx}
+              transform={`rotate(${idx * 30} 120 120)`}
+              d="M120 16 C131 38 134 56 120 72 C106 56 109 38 120 16 Z"
+              stroke="currentColor"
+              strokeWidth="1.1"
+            />
+          ))}
+        </svg>
+
+        <div className="ps-head" style={{ position: 'relative', zIndex: 1 }}>
           <div>
             <h3>المسبحة الإلكترونية</h3>
             <p className="prayer-meta-inline">
@@ -468,7 +482,7 @@ export default function AdhkarTasbihView({
           </div>
           <button
             type="button"
-            className={`prayer-icon-btn ${soundOn ? 'is-active' : ''}`}
+            className={`audio-dark-icon-btn ${soundOn ? 'is-active' : ''}`}
             aria-label={soundOn ? 'كتم صوت النقر' : 'تفعيل صوت النقر الهادئ'}
             title={soundOn ? 'كتم صوت النقر' : 'صوت نقر هادئ'}
             onClick={() => setSoundOn(v => !v)}
@@ -477,22 +491,32 @@ export default function AdhkarTasbihView({
           </button>
         </div>
 
-        <div className="ps-card-body">
+        <div className="prayer-stack-sm" style={{ position: 'relative', zIndex: 1 }}>
           <div className="prayer-cat-strip" role="tablist" aria-label="نمط التسبيح">
             <button
               type="button"
               role="tab"
               aria-selected={tasbihMode === 'post_prayer'}
-              className={`prayer-seg-btn ${tasbihMode === 'post_prayer' ? 'is-active' : ''}`}
+              className={`ps-hero-glass-btn ${tasbihMode === 'post_prayer' ? 'is-active' : ''}`}
+              style={
+                tasbihMode === 'post_prayer'
+                  ? { background: 'rgba(226, 190, 114, 0.24)', borderColor: '#ebd088', color: '#fff6df' }
+                  : undefined
+              }
               onClick={() => setTasbihMode('post_prayer')}
             >
-              تسبيح بعد الصلاة (33/33/33/1)
+              بعد الصلاة (33/33/33/1)
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={tasbihMode === 'free'}
-              className={`prayer-seg-btn ${tasbihMode === 'free' ? 'is-active' : ''}`}
+              className={`ps-hero-glass-btn ${tasbihMode === 'free' ? 'is-active' : ''}`}
+              style={
+                tasbihMode === 'free'
+                  ? { background: 'rgba(226, 190, 114, 0.24)', borderColor: '#ebd088', color: '#fff6df' }
+                  : undefined
+              }
               onClick={() => setTasbihMode('free')}
             >
               تسبيح حر
@@ -561,22 +585,29 @@ export default function AdhkarTasbihView({
               onClick={handleTapTasbih}
               aria-label={`زيادة عداد التسبيح: ${displayedPhrase}`}
             >
-              <svg className="ps-tasbih-ring-svg" width="176" height="176" viewBox="0 0 176 176" aria-hidden="true">
+              <svg className="ps-tasbih-ring-svg" width="192" height="192" viewBox="0 0 192 192" aria-hidden="true">
+                <defs>
+                  <linearGradient id="tasbihGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#b58d3e" />
+                    <stop offset="55%" stopColor="#e7c77a" />
+                    <stop offset="100%" stopColor="#fff1c2" />
+                  </linearGradient>
+                </defs>
                 <circle
-                  cx="88"
-                  cy="88"
+                  cx="96"
+                  cy="96"
                   r={ringRadius}
                   fill="none"
-                  stroke="var(--ps-border-strong)"
-                  strokeWidth="7"
+                  stroke="rgba(255, 255, 255, 0.16)"
+                  strokeWidth="8"
                 />
                 <circle
-                  cx="88"
-                  cy="88"
+                  cx="96"
+                  cy="96"
                   r={ringRadius}
                   fill="none"
-                  stroke="var(--ps-brass)"
-                  strokeWidth="7"
+                  stroke="url(#tasbihGoldGrad)"
+                  strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringDashOffset}
@@ -595,7 +626,7 @@ export default function AdhkarTasbihView({
 
             <div className="ps-tasbih-controls">
               {tasbihMode === 'free' && (
-                <label className="prayer-inline-num">
+                <label className="prayer-inline-num" style={{ color: '#f3dcab' }}>
                   <span>الهدف</span>
                   <select
                     value={tasbihTarget}
@@ -612,7 +643,7 @@ export default function AdhkarTasbihView({
                 </label>
               )}
 
-              <button type="button" className="prayer-soft-btn" onClick={handleResetTasbih}>
+              <button type="button" className="ps-hero-glass-btn" onClick={handleResetTasbih}>
                 <RotateCcw size={14} />
                 <span>تصفير الدورة</span>
               </button>
@@ -620,7 +651,7 @@ export default function AdhkarTasbihView({
               {tasbihCount > 0 && (
                 <button
                   type="button"
-                  className="prayer-mini-btn danger"
+                  className="ps-hero-glass-btn"
                   onClick={() => {
                     onUpdateTasbihCount(0);
                     setSeqCount(0);

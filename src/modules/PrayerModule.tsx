@@ -96,14 +96,14 @@ function savePrayerProgress(progress: PrayerProgressData): void {
 }
 
 const SECTION_TABS: Array<{ id: PrayerSectionTab; labelAr: string; icon: typeof Clock3 }> = [
-  { id: 'times', labelAr: 'اليوم والمواقيت', icon: Clock3 },
-  { id: 'mushaf', labelAr: 'المصحف والختمة', icon: BookOpen },
-  { id: 'adhkar', labelAr: 'الأذكار والسبحة', icon: Sparkles },
-  { id: 'audio', labelAr: 'التلاوات', icon: Headphones },
+  { id: 'times', labelAr: 'المواقيت', icon: Clock3 },
+  { id: 'mushaf', labelAr: 'المصحف', icon: BookOpen },
+  { id: 'audio', labelAr: 'الصوتيات', icon: Headphones },
   { id: 'tafsir', labelAr: 'التفسير', icon: BookText },
+  { id: 'adhkar', labelAr: 'الأذكار', icon: Sparkles },
   { id: 'qibla', labelAr: 'القبلة', icon: Compass },
-  { id: 'tracker', labelAr: 'القضاء والعبادات', icon: HeartHandshake },
-  { id: 'radios', labelAr: 'الإذاعات والبطاقات', icon: Radio },
+  { id: 'tracker', labelAr: 'العبادات', icon: HeartHandshake },
+  { id: 'radios', labelAr: 'الإذاعات', icon: Radio },
 ];
 
 export default function PrayerModule({ language: _language = 'ar' }: { language?: 'ar' | 'en' }) {

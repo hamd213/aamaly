@@ -133,116 +133,130 @@ export default function QiblaView({
 
   return (
     <div className="prayer-stack">
-      <section className="ps-card">
-        <div className="ps-card-head">
+      <section className="ps-emerald-card">
+        <svg className="ps-hero-mandala" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+          <circle cx="120" cy="120" r="108" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+          <circle cx="120" cy="120" r="86" stroke="currentColor" strokeWidth="1.2" />
+          {Array.from({ length: 12 }, (_, idx) => (
+            <path
+              key={idx}
+              transform={`rotate(${idx * 30} 120 120)`}
+              d="M120 16 C131 38 134 56 120 72 C106 56 109 38 120 16 Z"
+              stroke="currentColor"
+              strokeWidth="1.1"
+            />
+          ))}
+        </svg>
+
+        <div className="ps-head" style={{ position: 'relative', zIndex: 1 }}>
           <div>
             <h3>بوصلة اتجاه القبلة</h3>
             <p className="prayer-meta-inline">
               <MapPin size={13} /> {cityNameAr} · {cardinalAr} ({qiblaBearing}°)
             </p>
           </div>
-          <button type="button" className="prayer-soft-btn" onClick={onLocateGps} disabled={locating}>
+          <button type="button" className="ps-hero-glass-btn" onClick={onLocateGps} disabled={locating}>
             <Navigation size={14} />
             <span>{locating ? 'جارٍ التحديد...' : 'تحديث موقعي'}</span>
           </button>
         </div>
 
-        <div className="ps-card-body">
-          <div className="ps-qibla-grid">
-            {/* Precision Architectural Compass Dial */}
-            <div className="ps-compass-stage">
-              <div className={`ps-compass-dial ${isAligned ? 'is-aligned' : ''}`}>
-                <div
-                  className="ps-compass-ring"
-                  style={{ transform: `rotate(${heading !== null ? -heading : 0}deg)` }}
-                  aria-label={`اتجاه القبلة ${qiblaBearing} درجة نحو ${cardinalAr}`}
-                >
-                  <svg width="100%" height="100%" viewBox="0 0 240 240" aria-hidden="true">
-                    {COMPASS_TICKS.map(deg => {
-                      const isMajor = deg % 90 === 0;
-                      const isMedium = deg % 30 === 0;
-                      const len = isMajor ? 12 : isMedium ? 8 : 5;
-                      return (
-                        <line
-                          key={deg}
-                          x1="120"
-                          y1="24"
-                          x2="120"
-                          y2={24 + len}
-                          stroke={isMajor ? 'var(--ps-emerald)' : 'var(--ps-border-strong)'}
-                          strokeWidth={isMajor ? 2.2 : isMedium ? 1.5 : 1}
-                          transform={`rotate(${deg} 120 120)`}
-                        />
-                      );
-                    })}
+        <div className="ps-qibla-grid">
+          {/* Precision Architectural Compass Dial */}
+          <div className="ps-compass-stage">
+            <div className={`ps-compass-dial ${isAligned ? 'is-aligned' : ''}`}>
+              <div
+                className="ps-compass-ring"
+                style={{ transform: `rotate(${heading !== null ? -heading : 0}deg)` }}
+                aria-label={`اتجاه القبلة ${qiblaBearing} درجة نحو ${cardinalAr}`}
+              >
+                <svg width="100%" height="100%" viewBox="0 0 240 240" aria-hidden="true">
+                  {COMPASS_TICKS.map(deg => {
+                    const isMajor = deg % 90 === 0;
+                    const isMedium = deg % 30 === 0;
+                    const len = isMajor ? 12 : isMedium ? 8 : 5;
+                    return (
+                      <line
+                        key={deg}
+                        x1="120"
+                        y1="24"
+                        x2="120"
+                        y2={24 + len}
+                        stroke={isMajor ? '#f3d485' : 'rgba(224, 191, 118, 0.45)'}
+                        strokeWidth={isMajor ? 2.2 : isMedium ? 1.5 : 1}
+                        transform={`rotate(${deg} 120 120)`}
+                      />
+                    );
+                  })}
+                </svg>
+                <span className="ps-compass-cardinal q-n">ش</span>
+                <span className="ps-compass-cardinal q-e">شر</span>
+                <span className="ps-compass-cardinal q-s">ج</span>
+                <span className="ps-compass-cardinal q-w">غ</span>
+              </div>
+
+              <div
+                className="ps-compass-pointer"
+                style={{ transform: `rotate(${relativeAngle}deg)` }}
+              >
+                <span className="ps-compass-kaaba" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" fill="#141c19" stroke="#e4c58a" strokeWidth="1.2" />
+                    <line x1="2.5" y1="6" x2="13.5" y2="6" stroke="#e4c58a" strokeWidth="1.6" />
                   </svg>
-                  <span className="ps-compass-cardinal q-n">ش</span>
-                  <span className="ps-compass-cardinal q-e">شر</span>
-                  <span className="ps-compass-cardinal q-s">ج</span>
-                  <span className="ps-compass-cardinal q-w">غ</span>
-                </div>
-
-                <div
-                  className="ps-compass-pointer"
-                  style={{ transform: `rotate(${relativeAngle}deg)` }}
-                >
-                  <span className="ps-compass-kaaba" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" fill="#141c19" stroke="#e4c58a" strokeWidth="1.2" />
-                      <line x1="2.5" y1="6" x2="13.5" y2="6" stroke="#e4c58a" strokeWidth="1.6" />
-                    </svg>
-                  </span>
-                  <span className="ps-compass-shaft" />
-                </div>
-              </div>
-
-              <div className="prayer-stack-sm">
-                <strong style={{ fontSize: 15, color: isAligned ? 'var(--ps-emerald)' : 'var(--ps-ink)' }}>
-                  {guidanceText}
-                </strong>
-                {sensorState === 'permission_required' && (
-                  <button type="button" className="prayer-primary-btn" onClick={requestIosCompass}>
-                    <Compass size={16} />
-                    <span>تفعيل البوصلة الحية (iPhone / iPad)</span>
-                  </button>
-                )}
+                </span>
+                <span className="ps-compass-shaft" />
               </div>
             </div>
 
-            {/* Precision Metrics Panel */}
-            <div className="ps-qibla-metrics">
-              <div className="ps-qibla-stat">
-                <span>زاوية القبلة من الشمال الحقيقي</span>
-                <strong>{qiblaBearing}° · {cardinalAr}</strong>
-              </div>
-
-              <div className="ps-qibla-stat">
-                <span>المسافة إلى الكعبة المشرفة</span>
-                <strong>{distanceKm.toLocaleString('ar-KW')} كم</strong>
-              </div>
-
-              <div className="ps-qibla-stat">
-                <span>إحداثيات موقعك الحالي</span>
-                <strong style={{ direction: 'ltr', textAlign: 'end', fontSize: 16 }}>
-                  {latitude.toFixed(4)}°, {longitude.toFixed(4)}°
-                </strong>
-              </div>
-
-              {needsCalibration && (
-                <div className="prayer-warning-box" role="status">
-                  <RefreshCw size={15} />
-                  <span>
-                    تحتاج البوصلة إلى معايرة: حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المعادن والمغناطيس.
-                  </span>
-                </div>
+            <div className="prayer-stack-sm">
+              <strong style={{ fontSize: 15, color: isAligned ? '#f8e2a4' : '#ffffff' }}>
+                {guidanceText}
+              </strong>
+              {sensorState === 'permission_required' && (
+                <button type="button" className="ps-hero-glass-btn" onClick={requestIosCompass}>
+                  <Compass size={16} />
+                  <span>تفعيل البوصلة الحية (iPhone / iPad)</span>
+                </button>
               )}
-
-              {sensorMessage && <p className="prayer-honest-note">{sensorMessage}</p>}
-
-              <p className="prayer-honest-note">
-                تنويه الدقة: ضع الجهاز أفقيًا وبعيدًا عن الأغطية المغناطيسية والأجهزة الإلكترونية للحصول على أدق قراءة ممكنة.
-              </p>
             </div>
+          </div>
+
+          {/* Precision Metrics Panel */}
+          <div className="ps-qibla-metrics">
+            <div className="ps-qibla-stat">
+              <span>زاوية القبلة من الشمال الحقيقي</span>
+              <strong>{qiblaBearing}° · {cardinalAr}</strong>
+            </div>
+
+            <div className="ps-qibla-stat">
+              <span>المسافة إلى الكعبة المشرفة</span>
+              <strong>{distanceKm.toLocaleString('ar-KW')} كم</strong>
+            </div>
+
+            <div className="ps-qibla-stat">
+              <span>إحداثيات موقعك الحالي</span>
+              <strong style={{ direction: 'ltr', textAlign: 'end', fontSize: 16 }}>
+                {latitude.toFixed(4)}°, {longitude.toFixed(4)}°
+              </strong>
+            </div>
+
+            {needsCalibration && (
+              <div className="ps-iqama-live" role="status">
+                <RefreshCw size={15} />
+                <span>
+                  تحتاج البوصلة إلى معايرة: حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المعادن والمغناطيس.
+                </span>
+              </div>
+            )}
+
+            {sensorMessage && (
+              <p style={{ margin: 0, fontSize: 12, color: '#e6cb8e', lineHeight: 1.7 }}>{sensorMessage}</p>
+            )}
+
+            <p style={{ margin: 0, fontSize: 12, color: 'rgba(242, 236, 222, 0.75)', lineHeight: 1.7 }}>
+              تنويه الدقة: ضع الجهاز أفقيًا وبعيدًا عن الأغطية المغناطيسية والأجهزة الإلكترونية للحصول على أدق قراءة ممكنة.
+            </p>
           </div>
         </div>
       </section>

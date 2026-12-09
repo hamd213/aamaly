@@ -412,7 +412,20 @@ export default function RadiosReelsView({
         <>
           {activeRadio && (
             <section className="audio-espresso-player" aria-label="الإذاعة قيد البث">
-              <div className="audio-espresso-top">
+              <svg className="ps-hero-mandala" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+                <circle cx="120" cy="120" r="106" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+                <circle cx="120" cy="120" r="82" stroke="currentColor" strokeWidth="1.2" />
+                {Array.from({ length: 12 }, (_, idx) => (
+                  <path
+                    key={idx}
+                    transform={`rotate(${idx * 30} 120 120)`}
+                    d="M120 16 C131 38 134 56 120 72 C106 56 109 38 120 16 Z"
+                    stroke="currentColor"
+                    strokeWidth="1.1"
+                  />
+                ))}
+              </svg>
+              <div className="audio-espresso-top" style={{ position: 'relative', zIndex: 1 }}>
                 <div className="audio-espresso-meta">
                   <h3>{activeRadio.name}</h3>
                   <p>{radioPlaying ? 'بث مباشر يعمل الآن · MP3Quran' : 'الإذاعة متوقفة مؤقتًا'}</p>
