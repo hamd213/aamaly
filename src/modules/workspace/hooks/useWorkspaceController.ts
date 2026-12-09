@@ -890,7 +890,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
     const selectedAccount = isIncomeOrExpense
       ? (all.money ?? []).find(row => row.id === (draft.accountId || '') && (row.kind === 'bank' || row.kind === 'cash'))
       : undefined;
-    const cardStoreForValidation = isIncomeOrExpense ? readCreditCardStore() : { cards: [], moves: [] };
+    const cardStoreForValidation = readCreditCardStore();
     const selectedCreditCard = isIncomeOrExpense
       ? cardStoreForValidation.cards.find(card => card.id === (draft.creditCardId || '') && card.active !== false)
       : undefined;
@@ -986,12 +986,14 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       : undefined;
     const record: RecordItem = {
       ...draft,
-      ...(isIncomeOrExpense ? {
-        accountId: selectedAccount?.id || '',
-        accountName: selectedCreditCard ? 'بطاقة ائتمانية · ' + selectedCreditCard.bank : (selectedAccount?.title || ''),
-        creditCardId: selectedCreditCard?.id || '',
-        sourceCardId: selectedCreditCard?.id,
-        sourceCardMoveId: cardMoveId,
+      ...(section === 'money' ? {
+        ...(isIncomeOrExpense ? {
+          accountId: selectedAccount?.id || '',
+          accountName: selectedCreditCard ? 'بطاقة ائتمانية · ' + selectedCreditCard.bank : (selectedAccount?.title || ''),
+        } : {}),
+        creditCardId: isIncomeOrExpense ? (selectedCreditCard?.id || '') : '',
+        sourceCardId: isIncomeOrExpense ? selectedCreditCard?.id : undefined,
+        sourceCardMoveId: isIncomeOrExpense ? cardMoveId : undefined,
       } : {}),
       ...(isExternalPartyTransfer ? {
         kind: externalTransferParty?.entityType === 'company' ? 'company_funds' : 'person_ledger',
@@ -1029,11 +1031,11 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
       updatedAt: new Date().toISOString(),
     };
-    if (isIncomeOrExpense) {
+    if (editing?.sourceCardMoveId || selectedCreditCard) {
       try {
         const previousCardMoveId = editing?.sourceCardMoveId;
         const nextCardMoves = cardStoreForValidation.moves.filter(move => move.id !== previousCardMoveId);
-        if (selectedCreditCard && cardMoveId) {
+        if (isIncomeOrExpense && selectedCreditCard && cardMoveId) {
           nextCardMoves.push({
             id: cardMoveId,
             cardId: selectedCreditCard.id,
