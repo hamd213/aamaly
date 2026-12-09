@@ -873,7 +873,9 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         setNotice(text(c('أدخل رسوم تحويل صحيحة غير سالبة.', 'Enter a valid non-negative transfer fee.')));
         return;
       }
-      if (transferFromAccount.currency !== transferToAccount.currency && parseFlexibleNumber(draft.convertedAmount || 0) <= 0) {
+      const receivedAmount = parseFlexibleNumber(draft.convertedAmount || 0);
+      if (transferFromAccount.currency !== transferToAccount.currency &&
+          (!Number.isFinite(receivedAmount) || receivedAmount <= 0)) {
         setNotice(text(c('أدخل المبلغ الذي وصل فعلياً إلى حساب الوجهة.', 'Enter the actual amount received by the destination account.')));
         return;
       }
