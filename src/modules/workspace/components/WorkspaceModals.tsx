@@ -4,6 +4,7 @@ import {
   computePropertyFinancials,
   isBankImportedMoneyMovement,
   isDirectBankImportedRow,
+  readCreditCardStore,
 } from '../../../domain/finance-selectors';
 import type { StatementAccountingType } from '../../../domain/bank-statement-accounting';
 import { convertInstallmentAmountForAccount, isCompatibleInstallmentAccount } from '../../../domain/installment-currency';
@@ -73,6 +74,8 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
     setEditingSchedule,
     saveScheduleEdit,
   } = ctrl;
+
+  const linkedCreditCards = readCreditCardStore().cards.filter(card => card.active !== false);
 
   return (
     <>
@@ -1504,21 +1507,39 @@ export function WorkspaceModals({ ctrl }: { ctrl: WorkspaceController }) {
                     <label>
                       {text(c('الحساب المرتبط', 'Linked account'))}
                       <select
-                        required={draft.kind === 'expense'}
-                        value={draft.accountId ?? ''}
+                        required={draft.kind === 'income' || draft.kind === 'expense'}
+                        value={draft.creditCardId ? 'card:' + draft.creditCardId : (draft.accountId ?? '')}
                         onChange={e => {
-                          const account = (all.money ?? []).find(row => row.id === e.target.value);
-                          setDraft({ ...draft, accountId: e.target.value, accountName: account?.title ?? '' });
+                          const value = e.target.value;
+                          if (value.startsWith('card:')) {
+                            const cardId = value.slice(5);
+                            const card = linkedCreditCards.find(item => item.id === cardId);
+                            setDraft({ ...draft, accountId: '', accountName: card ? 'بطاقة ائتمانية · ' + card.bank : '', creditCardId: cardId });
+                          } else {
+                            const account = (all.money ?? []).find(row => row.id === value);
+                            setDraft({ ...draft, accountId: value, accountName: account?.title ?? '', creditCardId: '' });
+                          }
                         }}
                       >
-                        <option value="">{text(c(draft.kind === 'expense' ? 'اختر حساب السداد' : 'بدون ربط', 'Select payment account'))}</option>
-                        {(all.money ?? [])
-                          .filter(row => (row.kind === 'bank' || row.kind === 'cash') && row.currency === draft.currency)
-                          .map(row => (
-                            <option key={row.id} value={row.id}>
-                              {row.title} · {row.currency}
-                            </option>
-                          ))}
+                        <option value="">{text(c('اختر البنك أو الكاش أو الفيزا', 'Select bank, cash, or credit card'))}</option>
+                        <optgroup label={text(c('البنك والمحافظ النقدية', 'Bank and cash accounts'))}>
+                          {(all.money ?? [])
+                            .filter(row => (row.kind === 'bank' || row.kind === 'cash') && row.currency === draft.currency)
+                            .map(row => (
+                              <option key={row.id} value={row.id}>
+                                {row.title} · {row.currency}
+                              </option>
+                            ))}
+                        </optgroup>
+                        {draft.currency === 'KWD' && linkedCreditCards.length > 0 && (
+                          <optgroup label={text(c('البطاقات الائتمانية', 'Credit cards'))}>
+                            {linkedCreditCards.map(card => (
+                              <option key={card.id} value={'card:' + card.id}>
+                                {card.bank} · Visa
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
                       </select>
                     </label>
                   </div>
