@@ -51,6 +51,7 @@ export type RecordItem = {
   paymentMethod?: string;
   accountName?: string;
   accountId?: string;
+  creditCardId?: string;
   fromAccount?: string;
   toAccount?: string;
   fromAccountId?: string;
