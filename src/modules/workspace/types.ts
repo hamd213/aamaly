@@ -58,6 +58,8 @@ export type RecordItem = {
   toAccountId?: string;
   toCurrency?: string;
   convertedAmount?: string;
+  /** Transfer fee deducted from the source account, in the source currency. */
+  transferFee?: string;
   transferPartyDirection?: 'from' | 'to';
   status: string;
   details: string;
