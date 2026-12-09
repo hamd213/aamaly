@@ -32,9 +32,11 @@ import {
 } from '../domain/prayer/prayer-suite-store';
 import {
   calculateDayScheduleOffline,
+  calculateQiblaBearing,
   formatDateKey,
   loadMonthPrayerSchedule,
 } from '../domain/prayer/prayer-times-service';
+import { computeSacredDayWindows, getArabicCardinalDirection } from '../domain/prayer/prayer-insights';
 import { syncPrayerNotifications, syncScheduleToIosWidget } from '../domain/prayer/notifications-service';
 import PrayerTimesView from './prayer/PrayerTimesView';
 import MushafView from './prayer/MushafView';
@@ -230,8 +232,28 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
 
   // Keep iOS WidgetKit shared App Group snapshot synced whenever today's schedule or progress updates
   useEffect(() => {
-    syncScheduleToIosWidget(todaySchedule, suite.settings.cityNameAr, completedPrayersToday.length);
-  }, [todaySchedule, suite.settings.cityNameAr, completedPrayersToday.length]);
+    const qiblaBearing = Math.round(
+      calculateQiblaBearing(suite.settings.latitude, suite.settings.longitude),
+    );
+    const sacred = computeSacredDayWindows(todaySchedule, now);
+    const tomorrowFajr = tomorrowSchedule?.entries.find(e => e.key === 'Fajr')?.time;
+    void syncScheduleToIosWidget(todaySchedule, suite.settings.cityNameAr, completedPrayersToday.length, {
+      completedKeys: completedPrayersToday,
+      qiblaBearing,
+      qiblaCardinal: getArabicCardinalDirection(qiblaBearing),
+      midnight: sacred?.midnight ?? todaySchedule.midnight,
+      lastThirdStart: sacred?.lastThird ?? todaySchedule.lastThird,
+      duhaStart: sacred?.duhaStart,
+      tomorrowFajr,
+    });
+  }, [
+    todaySchedule,
+    tomorrowSchedule,
+    suite.settings.cityNameAr,
+    suite.settings.latitude,
+    suite.settings.longitude,
+    completedPrayersToday,
+  ]);
 
   const handleSetPrayerMode = useCallback(
     (key: PrayerKey, mode: PrayerCompletionMode | null) => {

@@ -1,7 +1,15 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { AdhanSoundId, DayPrayerSchedule, PrayerKey, PrayerSettings } from './types';
-import { atTime, calculateDayScheduleOffline, PRAYER_LABELS_AR } from './prayer-times-service';
+import {
+  atTime,
+  calculateDayScheduleOffline,
+  calculateQiblaBearing,
+  formatDateKey,
+  PRAYER_LABELS_AR,
+} from './prayer-times-service';
+import { computeSacredDayWindows, getArabicCardinalDirection } from './prayer-insights';
+import { readPrayerSuiteData } from './prayer-suite-store';
 
 const PRAYER_NOTIF_ID_BASE = 71000;
 const PRAYER_NOTIF_ID_MAX = 71999;
@@ -204,21 +212,44 @@ export async function sendTestPrayerNotification(cityNameAr: string, sound: Adha
   return false;
 }
 
+export type PrayerWidgetSyncExtras = {
+  completedKeys?: string[];
+  qiblaBearing?: number;
+  qiblaCardinal?: string;
+  midnight?: string;
+  lastThirdStart?: string;
+  duhaStart?: string;
+  tomorrowFajr?: string;
+};
+
+function shortenWidgetCity(cityNameAr: string): string {
+  const first = cityNameAr.split('،')[0]?.trim() || cityNameAr;
+  return first === 'موقعي الجغرافي الحالي' ? 'موقعي الحالي' : first;
+}
+
 /**
- * Publishes today's prayer schedule & next prayer into the shared iOS App Group
+ * Publishes today's prayer schedule & rich metadata into the shared iOS App Group
  * (`group.com.aamaly.app`) via the native Swift bridge so WidgetKit & Lock Screen widgets stay fresh.
  */
 export async function syncScheduleToIosWidget(
   today: DayPrayerSchedule,
   cityNameAr: string,
   completedCount: number,
+  extras?: PrayerWidgetSyncExtras,
 ): Promise<boolean> {
   const payload = JSON.stringify({
     updatedAt: new Date().toISOString(),
     dateKey: today.dateKey,
     hijriDate: today.hijriDate,
-    cityNameAr,
+    cityNameAr: shortenWidgetCity(cityNameAr),
     completedCount,
+    completedKeys: extras?.completedKeys ?? [],
+    qiblaBearing: extras?.qiblaBearing,
+    qiblaCardinal: extras?.qiblaCardinal,
+    midnight: extras?.midnight ?? today.midnight,
+    lastThirdStart: extras?.lastThirdStart ?? today.lastThird,
+    duhaStart: extras?.duhaStart,
+    tomorrowFajr: extras?.tomorrowFajr,
     prayers: today.entries.map(e => ({
       key: e.key,
       nameAr: e.ar,
@@ -237,6 +268,56 @@ export async function syncScheduleToIosWidget(
   try {
     const res = await PrayerWidgetBridge.syncSchedule({ payload });
     return Boolean(res?.synced);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Calculates today's schedule from persisted prayer settings and publishes it to the
+ * iOS Prayer Widget immediately on app launch — even before opening the Prayer tab.
+ */
+export async function syncPrayerWidgetFromStorage(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  try {
+    const suite = readPrayerSuiteData();
+    const now = new Date();
+    const today = calculateDayScheduleOffline(now, suite.settings);
+    const tomorrow = calculateDayScheduleOffline(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+      suite.settings,
+    );
+    const dayKey = formatDateKey(now);
+
+    let completedKeys: PrayerKey[] = [];
+    try {
+      const raw = localStorage.getItem('aamaly-prayer-data-v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { checklists?: Record<string, PrayerKey[]> };
+        if (Array.isArray(parsed?.checklists?.[dayKey])) {
+          completedKeys = parsed.checklists[dayKey];
+        }
+      }
+    } catch {
+      // Ignore malformed progress cache
+    }
+
+    const qiblaBearing = Math.round(
+      calculateQiblaBearing(suite.settings.latitude, suite.settings.longitude),
+    );
+    const qiblaCardinal = getArabicCardinalDirection(qiblaBearing);
+    const sacred = computeSacredDayWindows(today, now);
+    const tomorrowFajr = tomorrow.entries.find(e => e.key === 'Fajr')?.time;
+
+    return await syncScheduleToIosWidget(today, suite.settings.cityNameAr, completedKeys.length, {
+      completedKeys,
+      qiblaBearing,
+      qiblaCardinal,
+      midnight: sacred?.midnight ?? today.midnight,
+      lastThirdStart: sacred?.lastThird ?? today.lastThird,
+      duhaStart: sacred?.duhaStart,
+      tomorrowFajr,
+    });
   } catch {
     return false;
   }

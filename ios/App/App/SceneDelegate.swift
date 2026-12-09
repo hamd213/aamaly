@@ -4,6 +4,7 @@ import Capacitor
 /// Registers Aamaly's app-target native plugins with the Capacitor bridge.
 class AamalyBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
+        super.capacitorDidLoad()
         bridge?.registerPluginInstance(AamalyPrayerWidgetPlugin())
     }
 }

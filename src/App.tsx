@@ -8,6 +8,7 @@ import { buildFinancialContextForAI, computeAccountBalances, computeCumulativeAc
 import { resolveNextUnpaidCommitmentDue } from './domain/payment-sync';
 import { parseFlexibleNumber } from './domain/money';
 import { syncFinanceSnapshotToIosWidget } from './domain/finance-widget-service';
+import { syncPrayerWidgetFromStorage } from './domain/prayer/notifications-service';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from './lib/supabase';
 import { readOtaAutoCheckPref, shouldRunAutoOtaCheck, writeOtaAutoCheckPref, type OtaAutoCheckPref } from './lib/ota-guard';
 import PrayerModule from './modules/PrayerModule';
@@ -179,15 +180,23 @@ function App() {
   useEffect(() => { writePreference('aamaly-show-balances', showBalance); syncNow(); }, [showBalance, syncNow]);
 
   useEffect(() => {
-    const syncFinanceWidget = () => { void syncFinanceSnapshotToIosWidget(); };
-    syncFinanceWidget();
-    window.addEventListener('aamaly-workspace-updated', syncFinanceWidget);
-    window.addEventListener('aamaly-cloud-data-updated', syncFinanceWidget);
-    window.addEventListener('focus', syncFinanceWidget);
+    const syncWidgets = () => {
+      void syncFinanceSnapshotToIosWidget();
+      void syncPrayerWidgetFromStorage();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') syncWidgets();
+    };
+    syncWidgets();
+    window.addEventListener('aamaly-workspace-updated', syncWidgets);
+    window.addEventListener('aamaly-cloud-data-updated', syncWidgets);
+    window.addEventListener('focus', syncWidgets);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('aamaly-workspace-updated', syncFinanceWidget);
-      window.removeEventListener('aamaly-cloud-data-updated', syncFinanceWidget);
-      window.removeEventListener('focus', syncFinanceWidget);
+      window.removeEventListener('aamaly-workspace-updated', syncWidgets);
+      window.removeEventListener('aamaly-cloud-data-updated', syncWidgets);
+      window.removeEventListener('focus', syncWidgets);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [showBalance]);
   useEffect(() => { writePreference('aamaly-dashboard-hidden-cards', hiddenDashboardModules); syncNow(); }, [hiddenDashboardModules, syncNow]);
