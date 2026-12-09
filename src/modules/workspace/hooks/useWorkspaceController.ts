@@ -27,7 +27,7 @@ import {
   reverseInstallmentPayment,
   type WorkspacePaymentSlice,
 } from '../../../domain/payment-sync';
-import { c, config, defaultScheduleDraft, statusValues, STORAGE_KEY } from '../constants';
+import { c, config, defaultScheduleDraft, statusValues, CREDIT_CARDS_KEY, STORAGE_KEY } from '../constants';
 import {
   blankDraft,
   calculateInstallmentDate,
@@ -477,7 +477,7 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       accountId: hasActualPosting ? salaryDraft.accountId : editing?.occurrences?.[occurrenceMonth]?.accountId,
     };
     const record: RecordItem = {
-      id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
+      id: recordId,
       title: salaryDraft.title.trim(),
       amount: amount.toFixed(3),
       currency: salaryDraft.currency,
@@ -886,23 +886,29 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
         return;
       }
     }
-    if (section === 'money' && draft.kind === 'expense' && !draft.accountId) {
-      setNotice(text(c('اختار الحساب البنكي أو الكاش الذي تم منه المصروف.', 'Choose the bank account or cash wallet used for this expense.')));
+    const isIncomeOrExpense = section === 'money' && (draft.kind === 'income' || draft.kind === 'expense');
+    const selectedAccount = isIncomeOrExpense
+      ? (all.money ?? []).find(row => row.id === (draft.accountId || '') && (row.kind === 'bank' || row.kind === 'cash'))
+      : undefined;
+    const cardStoreForValidation = isIncomeOrExpense ? readCreditCardStore() : { cards: [], moves: [] };
+    const selectedCreditCard = isIncomeOrExpense
+      ? cardStoreForValidation.cards.find(card => card.id === (draft.creditCardId || '') && card.active !== false)
+      : undefined;
+    if (isIncomeOrExpense && Boolean(draft.accountId) === Boolean(draft.creditCardId)) {
+      setNotice(text(c('لازم تختار حسابًا واحدًا فقط: بنك أو كاش أو بطاقة ائتمانية.', 'Choose exactly one destination/source: a bank account, cash wallet, or credit card.')));
       return;
     }
-    if (section === 'money' && (draft.kind === 'income' || draft.kind === 'expense') && draft.accountId) {
-      const linked = (all.money ?? []).find(row => row.id === draft.accountId && (row.kind === 'bank' || row.kind === 'cash'));
-      if (!linked || linked.currency !== draft.currency) {
-        setNotice(
-          text(
-            c(
-              'الحساب المرتبط غير صالح أو عملته مختلفة عن عملة الحركة.',
-              'The linked account is invalid or uses a different currency from this transaction.'
-            )
-          )
-        );
-        return;
-      }
+    if (isIncomeOrExpense && draft.accountId && (!selectedAccount || selectedAccount.currency !== draft.currency)) {
+      setNotice(text(c('الحساب البنكي أو النقدي غير صالح أو عملته مختلفة عن عملة الحركة.', 'The selected bank or cash account is invalid or uses a different currency from this transaction.')));
+      return;
+    }
+    if (isIncomeOrExpense && draft.creditCardId && (!selectedCreditCard || draft.currency !== 'KWD')) {
+      setNotice(text(c('البطاقة الائتمانية غير صالحة أو لا تتوافق عملتها مع الحركة. بطاقات الائتمان المسجلة تعمل بالدينار الكويتي.', 'The selected credit card is unavailable or incompatible with this transaction currency. Registered credit cards use KWD.')));
+      return;
+    }
+    if (isIncomeOrExpense && selectedCreditCard && parseFlexibleNumber(draft.amount) <= 0) {
+      setNotice(text(c('أدخل مبلغًا أكبر من صفر للحركة المرتبطة بالبطاقة.', 'Enter an amount greater than zero for a card-linked transaction.')));
+      return;
     }
     const isAccount = section === 'money' && (draft.kind === 'bank' || draft.kind === 'cash');
     if (
@@ -974,8 +980,19 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       : undefined;
     const isExternalPartyTransfer = Boolean(externalTransferParty && ((draft.transferPartyDirection || 'to') === 'to' ? transferFromAccount && !transferToAccount : transferToAccount && !transferFromAccount));
     const externalTransferAccount = (draft.transferPartyDirection || 'to') === 'to' ? transferFromAccount : transferToAccount;
+    const recordId = editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()));
+    const cardMoveId = selectedCreditCard
+      ? (editing?.sourceCardMoveId || ('cc-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()))))
+      : undefined;
     const record: RecordItem = {
       ...draft,
+      ...(isIncomeOrExpense ? {
+        accountId: selectedAccount?.id || '',
+        accountName: selectedCreditCard ? 'بطاقة ائتمانية · ' + selectedCreditCard.bank : (selectedAccount?.title || ''),
+        creditCardId: selectedCreditCard?.id || '',
+        sourceCardId: selectedCreditCard?.id,
+        sourceCardMoveId: cardMoveId,
+      } : {}),
       ...(isExternalPartyTransfer ? {
         kind: externalTransferParty?.entityType === 'company' ? 'company_funds' : 'person_ledger',
         accountingType: externalTransferParty?.entityType === 'company'
@@ -1012,6 +1029,28 @@ export function useWorkspaceController(props: WorkspaceSectionProps) {
       id: editing?.id ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now())),
       updatedAt: new Date().toISOString(),
     };
+    if (isIncomeOrExpense) {
+      try {
+        const previousCardMoveId = editing?.sourceCardMoveId;
+        const nextCardMoves = cardStoreForValidation.moves.filter(move => move.id !== previousCardMoveId);
+        if (selectedCreditCard && cardMoveId) {
+          nextCardMoves.push({
+            id: cardMoveId,
+            cardId: selectedCreditCard.id,
+            kind: draft.kind === 'expense' ? 'purchase' : 'transfer_in',
+            amount: parseFlexibleNumber(record.amount),
+            date: record.date,
+            note: record.title,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        localStorage.setItem(CREDIT_CARDS_KEY, JSON.stringify({ cards: cardStoreForValidation.cards, moves: nextCardMoves }));
+        window.dispatchEvent(new Event('aamaly-linked-money-updated'));
+      } catch {
+        setNotice(text(c('تعذر تحديث سجل البطاقة. لم يتم حفظ الحركة.', 'Could not update the credit card ledger. The transaction was not saved.')));
+        return;
+      }
+    }
     const normalizedInstallmentRecord: RecordItem =
       section === 'installments' && editing && editing.status !== 'paid' && record.status === 'overdue' && Boolean(record.date) && record.date >= today()
         ? { ...record, status: 'upcoming' }
