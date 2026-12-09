@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Columns2,
   Contrast,
+  Eye,
+  EyeOff,
   Headphones,
   Pause,
   Play,
@@ -42,6 +44,14 @@ const MUSHAF_THEMES: Array<{ id: MushafThemeId; labelAr: string }> = [
   { id: 'high_contrast', labelAr: 'تباين عالٍ' },
 ];
 
+const QUICK_SUNNAH_SURAHS: Array<{ labelAr: string; surah: number; ayah: number }> = [
+  { labelAr: 'سورة الكهف', surah: 18, ayah: 1 },
+  { labelAr: 'سورة الملك', surah: 67, ayah: 1 },
+  { labelAr: 'سورة يس', surah: 36, ayah: 1 },
+  { labelAr: 'آية الكرسي', surah: 2, ayah: 255 },
+  { labelAr: 'سورة الواقعة', surah: 56, ayah: 1 },
+];
+
 export type MushafViewProps = {
   dayKey: string;
   quranState: QuranReaderState;
@@ -66,6 +76,10 @@ export default function MushafView({
   const [loadingSurah, setLoadingSurah] = useState(false);
   const [error, setError] = useState('');
   const [showAppearance, setShowAppearance] = useState(false);
+
+  // Hifz memorization mask mode
+  const [hifzMaskMode, setHifzMaskMode] = useState(false);
+  const [revealedAyahs, setRevealedAyahs] = useState<Set<number>>(() => new Set());
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -111,6 +125,7 @@ export default function MushafView({
     let cancelled = false;
     setLoadingSurah(true);
     setError('');
+    setRevealedAyahs(new Set());
     fetchSurahDetail(quranState.lastSurah)
       .then(detail => {
         if (!cancelled) setActiveSurah(detail);
@@ -142,6 +157,7 @@ export default function MushafView({
 
   const openSurahAt = (surahNumber: number, ayahNumber = 1) => {
     setSelectedAyahNum(ayahNumber);
+    setRevealedAyahs(new Set());
     onUpdateQuran(prev => ({ ...prev, lastSurah: surahNumber, lastAyah: ayahNumber }));
     setSubPanel('reader');
   };
@@ -350,9 +366,28 @@ export default function MushafView({
         </button>
       </div>
 
-      {/* READER PANEL (IMG_2414) */}
+      {/* READER PANEL */}
       {subPanel === 'reader' && (
         <div className="prayer-stack-sm">
+          {/* Quick Sunnah Surahs Strip */}
+          <div className="mushaf-quick-surahs" aria-label="سور وآيات مستحبة سريعة">
+            {QUICK_SUNNAH_SURAHS.map(item => {
+              const isCurrent =
+                quranState.lastSurah === item.surah &&
+                (item.ayah === 1 || selectedAyahNum === item.ayah);
+              return (
+                <button
+                  key={`${item.surah}-${item.ayah}`}
+                  type="button"
+                  className={`prayer-mini-btn ${isCurrent ? 'is-active' : ''}`}
+                  onClick={() => openSurahAt(item.surah, item.ayah)}
+                >
+                  {item.labelAr}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Compact Single-Row Toolbar */}
           <div className="mushaf-compact-toolbar">
             <select
@@ -372,6 +407,19 @@ export default function MushafView({
             </select>
 
             <div className="mushaf-tool-icons">
+              <button
+                type="button"
+                className={`prayer-icon-btn ${hifzMaskMode ? 'is-active' : ''}`}
+                aria-label={hifzMaskMode ? 'إنهاء وضع اختبار الحفظ' : 'وضع اختبار الحفظ (إخفاء الآيات)'}
+                title={hifzMaskMode ? 'إنهاء اختبار الحفظ' : 'وضع اختبار الحفظ'}
+                onClick={() => {
+                  setHifzMaskMode(v => !v);
+                  setRevealedAyahs(new Set());
+                }}
+              >
+                {hifzMaskMode ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+
               <button
                 type="button"
                 className={`prayer-icon-btn ${autoScroll ? 'is-active' : ''}`}
@@ -429,6 +477,34 @@ export default function MushafView({
             </div>
           </div>
 
+          {hifzMaskMode && (
+            <div className="ps-active-window-bar">
+              <div>
+                <strong>وضع اختبار الحفظ مفعّل</strong>
+                <p>اضغط على أي آية مخفية لكشفها ومراجعة حفظك، أو استخدم أزرار الكشف السريع.</p>
+              </div>
+              <div className="prayer-inline-actions">
+                <button
+                  type="button"
+                  className="prayer-mini-btn"
+                  onClick={() => {
+                    if (!activeSurah) return;
+                    setRevealedAyahs(new Set(activeSurah.ayahs.map(a => a.numberInSurah)));
+                  }}
+                >
+                  إظهار الكل
+                </button>
+                <button
+                  type="button"
+                  className="prayer-mini-btn"
+                  onClick={() => setRevealedAyahs(new Set())}
+                >
+                  إخفاء الكل
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Inline Appearance & Speed Drawer */}
           {(showAppearance || autoScroll) && (
             <div className="mushaf-font-drawer">
@@ -483,7 +559,7 @@ export default function MushafView({
 
           {error && <div className="prayer-error">{error}</div>}
 
-          {/* Double-Framed Luxury Mushaf Page Container (IMG_2414) */}
+          {/* Double-Framed Luxury Mushaf Page Container */}
           <section className="mushaf-outer-shell">
             {loadingSurah ? (
               <div className="prayer-loading">جارٍ تحميل آيات السورة…</div>
@@ -509,25 +585,35 @@ export default function MushafView({
                     <div className="mushaf-verses-flow" style={{ fontSize: `${quranState.fontSize}px` }}>
                       {group.ayahs.map(ayah => {
                         const isSelected = ayah.numberInSurah === selectedAyahNum;
+                        const isMasked = hifzMaskMode && !revealedAyahs.has(ayah.numberInSurah);
+                        const handleAyahActivate = () => {
+                          if (hifzMaskMode) {
+                            setRevealedAyahs(prev => {
+                              const next = new Set(prev);
+                              if (next.has(ayah.numberInSurah)) next.delete(ayah.numberInSurah);
+                              else next.add(ayah.numberInSurah);
+                              return next;
+                            });
+                          }
+                          setSelectedAyahNum(ayah.numberInSurah);
+                          onUpdateQuran(prev => ({
+                            ...prev,
+                            lastSurah: activeSurah.number,
+                            lastAyah: ayah.numberInSurah,
+                            lastPage: ayah.page,
+                          }));
+                        };
                         return (
                           <span
                             key={ayah.number}
                             role="button"
                             tabIndex={0}
-                            className={`mushaf-ayah-span ${isSelected ? 'is-selected' : ''}`}
-                            onClick={() => {
-                              setSelectedAyahNum(ayah.numberInSurah);
-                              onUpdateQuran(prev => ({
-                                ...prev,
-                                lastSurah: activeSurah.number,
-                                lastAyah: ayah.numberInSurah,
-                                lastPage: ayah.page,
-                              }));
-                            }}
+                            className={`mushaf-ayah-span ${isSelected ? 'is-selected' : ''} ${isMasked ? 'is-masked' : ''}`}
+                            onClick={handleAyahActivate}
                             onKeyDown={e => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                setSelectedAyahNum(ayah.numberInSurah);
+                                handleAyahActivate();
                               }
                             }}
                           >

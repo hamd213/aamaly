@@ -33,6 +33,17 @@ export type PrayerNotificationSettings = {
   perPrayer: Record<PrayerKey, boolean>;
 };
 
+export type PrayerCompletionMode = 'jamaah' | 'ontime' | 'qadaa';
+
+export type IqamaMinutesMap = Record<PrayerKey, number>;
+
+export type QadaaTrackerData = {
+  remaining: Record<PrayerKey, number>;
+  completedTotal: number;
+  dailyGoal: number;
+  updatedAt: string;
+};
+
 export type PrayerSettings = {
   locationMode: 'preset' | 'gps';
   cityId: string;
@@ -42,6 +53,7 @@ export type PrayerSettings = {
   method: CalculationMethodId;
   madhab: MadhabId;
   adjustments: Record<ExtendedPrayerKey, number>;
+  iqamaMinutes: IqamaMinutesMap;
   notifications: PrayerNotificationSettings;
 };
 
@@ -182,6 +194,9 @@ export type PrayerSuiteData = {
   tafsirNotes: TafsirNote[];
   audio: AudioPreferences;
   worshipLogs: Record<string, WorshipDayLog>; // dateKey -> WorshipDayLog
+  prayerStatusesByDay: Record<string, Partial<Record<PrayerKey, PrayerCompletionMode>>>;
+  qadaa: QadaaTrackerData;
+  fridaySunnahByDay: Record<string, string[]>;
 };
 
 export type PrayerSectionTab =

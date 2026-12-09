@@ -7,13 +7,17 @@ import type {
   MemorizationItem,
   MushafScrollMode,
   MushafThemeId,
+  PrayerCompletionMode,
+  PrayerKey,
   PrayerSettings,
   PrayerSuiteData,
+  QadaaTrackerData,
   QuranBookmark,
   TafsirNote,
   VoiceRecordingMeta,
   WorshipDayLog,
 } from './types';
+import { DEFAULT_IQAMA_MINUTES } from './prayer-insights';
 
 export const PRAYER_SUITE_KEY = 'aamaly-prayer-suite-v1';
 
@@ -52,6 +56,7 @@ export function createDefaultPrayerSettings(): PrayerSettings {
       Maghrib: 0,
       Isha: 0,
     },
+    iqamaMinutes: { ...DEFAULT_IQAMA_MINUTES },
     notifications: {
       enabled: false,
       preAdhanMinutes: 10,
@@ -64,6 +69,15 @@ export function createDefaultPrayerSettings(): PrayerSettings {
         Isha: true,
       },
     },
+  };
+}
+
+export function createDefaultQadaaData(): QadaaTrackerData {
+  return {
+    remaining: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 },
+    completedTotal: 0,
+    dailyGoal: 5,
+    updatedAt: new Date(0).toISOString(),
   };
 }
 
@@ -112,6 +126,9 @@ export function createDefaultPrayerSuiteData(): PrayerSuiteData {
       lastPlayedSurah: null,
     },
     worshipLogs: {},
+    prayerStatusesByDay: {},
+    qadaa: createDefaultQadaaData(),
+    fridaySunnahByDay: {},
   };
 }
 
@@ -173,6 +190,16 @@ export function normalizePrayerSuiteData(input: unknown): PrayerSuiteData {
       Maghrib: clampInt(rawAdj.Maghrib, -60, 60, 0),
       Isha: clampInt(rawAdj.Isha, -60, 60, 0),
     },
+    iqamaMinutes: (() => {
+      const rawIq = isRecord(rawSettings.iqamaMinutes) ? rawSettings.iqamaMinutes : {};
+      return {
+        Fajr: clampInt(rawIq.Fajr, 0, 60, DEFAULT_IQAMA_MINUTES.Fajr),
+        Dhuhr: clampInt(rawIq.Dhuhr, 0, 60, DEFAULT_IQAMA_MINUTES.Dhuhr),
+        Asr: clampInt(rawIq.Asr, 0, 60, DEFAULT_IQAMA_MINUTES.Asr),
+        Maghrib: clampInt(rawIq.Maghrib, 0, 60, DEFAULT_IQAMA_MINUTES.Maghrib),
+        Isha: clampInt(rawIq.Isha, 0, 60, DEFAULT_IQAMA_MINUTES.Isha),
+      };
+    })(),
     notifications: {
       enabled: Boolean(rawNotif.enabled),
       preAdhanMinutes: validPreMin,
@@ -354,6 +381,57 @@ export function normalizePrayerSuiteData(input: unknown): PrayerSuiteData {
     }
   }
 
+  // Prayer completion modes by day (jamaah | ontime | qadaa)
+  const prayerStatusesByDay: Record<string, Partial<Record<PrayerKey, PrayerCompletionMode>>> = {};
+  if (isRecord(input.prayerStatusesByDay)) {
+    const validModes: readonly PrayerCompletionMode[] = ['jamaah', 'ontime', 'qadaa'];
+    const validKeys: readonly PrayerKey[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+    for (const [day, rawDay] of Object.entries(input.prayerStatusesByDay)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !isRecord(rawDay)) continue;
+      const cleanDay: Partial<Record<PrayerKey, PrayerCompletionMode>> = {};
+      for (const key of validKeys) {
+        if (validModes.includes(rawDay[key] as PrayerCompletionMode)) {
+          cleanDay[key] = rawDay[key] as PrayerCompletionMode;
+        }
+      }
+      if (Object.keys(cleanDay).length > 0) prayerStatusesByDay[day] = cleanDay;
+    }
+  }
+
+  // Qadaa missed-prayers tracker
+  const rawQadaa = isRecord(input.qadaa) ? input.qadaa : {};
+  const rawRem = isRecord(rawQadaa.remaining) ? rawQadaa.remaining : {};
+  const qadaa: QadaaTrackerData = {
+    remaining: {
+      Fajr: clampInt(rawRem.Fajr, 0, 50000, 0),
+      Dhuhr: clampInt(rawRem.Dhuhr, 0, 50000, 0),
+      Asr: clampInt(rawRem.Asr, 0, 50000, 0),
+      Maghrib: clampInt(rawRem.Maghrib, 0, 50000, 0),
+      Isha: clampInt(rawRem.Isha, 0, 50000, 0),
+    },
+    completedTotal: clampInt(rawQadaa.completedTotal, 0, 250000, 0),
+    dailyGoal: clampInt(rawQadaa.dailyGoal, 1, 50, 5),
+    updatedAt:
+      typeof rawQadaa.updatedAt === 'string' && !Number.isNaN(Date.parse(rawQadaa.updatedAt))
+        ? rawQadaa.updatedAt
+        : defaults.qadaa.updatedAt,
+  };
+
+  // Friday Sunnah checklist by day
+  const fridaySunnahByDay: Record<string, string[]> = {};
+  if (isRecord(input.fridaySunnahByDay)) {
+    const days = Object.keys(input.fridaySunnahByDay)
+      .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort()
+      .slice(-24);
+    for (const day of days) {
+      const arr = input.fridaySunnahByDay[day];
+      if (Array.isArray(arr)) {
+        fridaySunnahByDay[day] = [...new Set(arr.filter((v): v is string => typeof v === 'string').slice(0, 20))];
+      }
+    }
+  }
+
   return {
     version: 1,
     updatedAt,
@@ -378,6 +456,9 @@ export function normalizePrayerSuiteData(input: unknown): PrayerSuiteData {
     tafsirNotes,
     audio,
     worshipLogs,
+    prayerStatusesByDay,
+    qadaa,
+    fridaySunnahByDay,
   };
 }
 
@@ -429,6 +510,12 @@ export function mergePrayerSuiteData(localRaw: unknown, cloudRaw: unknown): Pray
     voiceRecordings: mergeById(primary.voiceRecordings, secondary.voiceRecordings),
     tafsirNotes: mergeById(primary.tafsirNotes, secondary.tafsirNotes),
     worshipLogs: { ...secondary.worshipLogs, ...primary.worshipLogs },
+    prayerStatusesByDay: { ...secondary.prayerStatusesByDay, ...primary.prayerStatusesByDay },
+    qadaa:
+      (Date.parse(primary.qadaa.updatedAt) || 0) >= (Date.parse(secondary.qadaa.updatedAt) || 0)
+        ? primary.qadaa
+        : secondary.qadaa,
+    fridaySunnahByDay: { ...secondary.fridaySunnahByDay, ...primary.fridaySunnahByDay },
     quran: {
       ...primary.quran,
       bookmarks: mergeById(primary.quran.bookmarks, secondary.quran.bookmarks),

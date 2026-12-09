@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Compass, MapPin, Navigation, RefreshCw } from 'lucide-react';
 import { calculateDistanceToKaabaKm, calculateQiblaBearing } from '../../domain/prayer/prayer-times-service';
+import { getArabicCardinalDirection } from '../../domain/prayer/prayer-insights';
 
 type OrientationEventWithWebkit = DeviceOrientationEvent & {
   webkitCompassHeading?: number;
@@ -10,6 +11,8 @@ type OrientationEventWithWebkit = DeviceOrientationEvent & {
 type DeviceOrientationCtor = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<'granted' | 'denied'>;
 };
+
+const COMPASS_TICKS = Array.from({ length: 24 }, (_, idx) => idx * 15);
 
 export type QiblaViewProps = {
   latitude: number;
@@ -28,11 +31,13 @@ export default function QiblaView({
 }: QiblaViewProps) {
   const qiblaBearing = calculateQiblaBearing(latitude, longitude);
   const distanceKm = calculateDistanceToKaabaKm(latitude, longitude);
+  const cardinalAr = getArabicCardinalDirection(qiblaBearing);
 
   const [heading, setHeading] = useState<number | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [sensorState, setSensorState] = useState<'idle' | 'active' | 'permission_required' | 'unsupported'>('idle');
   const [sensorMessage, setSensorMessage] = useState('');
+  const wasAlignedRef = useRef(false);
 
   const attachListeners = () => {
     const handleOrientation = (rawEvent: Event) => {
@@ -63,13 +68,12 @@ export default function QiblaView({
   useEffect(() => {
     if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') {
       setSensorState('unsupported');
-      setSensorMessage('هذا المتصفح لا يدعم مستشعر البوصلة المغناطيسية. يمكنك الاعتماد على زاوية القبلة من الشمال الحقيقي.');
+      setSensorMessage('هذا المتصفح لا يدعم مستشعر البوصلة المغناطيسية. تُعرض زاوية القبلة الدقيقة من الشمال الجغرافي.');
       return;
     }
 
     const ctor = DeviceOrientationEvent as DeviceOrientationCtor;
     if (typeof ctor.requestPermission === 'function') {
-      // iOS 13+ requires an explicit user tap to activate compass permission.
       setSensorState('permission_required');
       setSensorMessage('على أجهزة iPhone وiPad اضغط على «تفعيل البوصلة الحية» لمنح إذن مستشعر الاتجاه.');
       return;
@@ -111,78 +115,136 @@ export default function QiblaView({
   // Relative rotation to point toward the Kaaba from the current phone heading
   const relativeAngle = heading !== null ? ((qiblaBearing - heading) % 360 + 360) % 360 : qiblaBearing;
   const shortestDiff = relativeAngle > 180 ? 360 - relativeAngle : relativeAngle;
-  const isAligned = heading !== null && shortestDiff <= 6;
+  const isAligned = heading !== null && shortestDiff <= 5;
   const needsCalibration = accuracy !== null && accuracy < 0;
+
+  useEffect(() => {
+    if (isAligned && !wasAlignedRef.current) {
+      if (typeof navigator !== 'undefined') navigator.vibrate?.(22);
+    }
+    wasAlignedRef.current = isAligned;
+  }, [isAligned]);
+
+  const guidanceText = isAligned
+    ? 'أنت الآن متجه نحو القبلة بدقة'
+    : heading !== null
+      ? `اتجاه الهاتف ${Math.round(heading)}° · أدر الجهاز ${Math.round(shortestDiff)}° ${relativeAngle <= 180 ? 'يمينًا' : 'يسارًا'}`
+      : `${qiblaBearing}° نحو ${cardinalAr} من الشمال الجغرافي`;
 
   return (
     <div className="prayer-stack">
-      <section className="prayer-panel qibla-live-panel">
-        <div className="prayer-panel-head">
+      <section className="ps-card">
+        <div className="ps-card-head">
           <div>
-            <h4>اتجاه القبلة</h4>
+            <h3>بوصلة اتجاه القبلة</h3>
             <p className="prayer-meta-inline">
-              <MapPin size={13} /> {cityNameAr} · المسافة إلى الكعبة المشرفة {distanceKm.toLocaleString('ar-KW')} كم
+              <MapPin size={13} /> {cityNameAr} · {cardinalAr} ({qiblaBearing}°)
             </p>
           </div>
           <button type="button" className="prayer-soft-btn" onClick={onLocateGps} disabled={locating}>
             <Navigation size={14} />
-            {locating ? 'جارٍ التحديد...' : 'تحديث موقعي'}
+            <span>{locating ? 'جارٍ التحديد...' : 'تحديث موقعي'}</span>
           </button>
         </div>
 
-        <div className={`qibla-dial-shell ${isAligned ? 'is-aligned' : ''}`}>
-          <div
-            className="qibla-dial-ring"
-            style={{ transform: `rotate(${heading !== null ? -heading : 0}deg)` }}
-            aria-label={`اتجاه القبلة ${qiblaBearing} درجة من الشمال`}
-          >
-            <span className="qibla-cardinal q-n">ش</span>
-            <span className="qibla-cardinal q-e">شر</span>
-            <span className="qibla-cardinal q-s">ج</span>
-            <span className="qibla-cardinal q-w">غ</span>
-          </div>
+        <div className="ps-card-body">
+          <div className="ps-qibla-grid">
+            {/* Precision Architectural Compass Dial */}
+            <div className="ps-compass-stage">
+              <div className={`ps-compass-dial ${isAligned ? 'is-aligned' : ''}`}>
+                <div
+                  className="ps-compass-ring"
+                  style={{ transform: `rotate(${heading !== null ? -heading : 0}deg)` }}
+                  aria-label={`اتجاه القبلة ${qiblaBearing} درجة نحو ${cardinalAr}`}
+                >
+                  <svg width="100%" height="100%" viewBox="0 0 240 240" aria-hidden="true">
+                    {COMPASS_TICKS.map(deg => {
+                      const isMajor = deg % 90 === 0;
+                      const isMedium = deg % 30 === 0;
+                      const len = isMajor ? 12 : isMedium ? 8 : 5;
+                      return (
+                        <line
+                          key={deg}
+                          x1="120"
+                          y1="24"
+                          x2="120"
+                          y2={24 + len}
+                          stroke={isMajor ? 'var(--ps-emerald)' : 'var(--ps-border-strong)'}
+                          strokeWidth={isMajor ? 2.2 : isMedium ? 1.5 : 1}
+                          transform={`rotate(${deg} 120 120)`}
+                        />
+                      );
+                    })}
+                  </svg>
+                  <span className="ps-compass-cardinal q-n">ش</span>
+                  <span className="ps-compass-cardinal q-e">شر</span>
+                  <span className="ps-compass-cardinal q-s">ج</span>
+                  <span className="ps-compass-cardinal q-w">غ</span>
+                </div>
 
-          <div
-            className="qibla-needle"
-            style={{ transform: `rotate(${relativeAngle}deg)` }}
-          >
-            <span className="qibla-needle-tip">🕋</span>
-            <span className="qibla-needle-shaft" />
+                <div
+                  className="ps-compass-pointer"
+                  style={{ transform: `rotate(${relativeAngle}deg)` }}
+                >
+                  <span className="ps-compass-kaaba" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" fill="#141c19" stroke="#e4c58a" strokeWidth="1.2" />
+                      <line x1="2.5" y1="6" x2="13.5" y2="6" stroke="#e4c58a" strokeWidth="1.6" />
+                    </svg>
+                  </span>
+                  <span className="ps-compass-shaft" />
+                </div>
+              </div>
+
+              <div className="prayer-stack-sm">
+                <strong style={{ fontSize: 15, color: isAligned ? 'var(--ps-emerald)' : 'var(--ps-ink)' }}>
+                  {guidanceText}
+                </strong>
+                {sensorState === 'permission_required' && (
+                  <button type="button" className="prayer-primary-btn" onClick={requestIosCompass}>
+                    <Compass size={16} />
+                    <span>تفعيل البوصلة الحية (iPhone / iPad)</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Precision Metrics Panel */}
+            <div className="ps-qibla-metrics">
+              <div className="ps-qibla-stat">
+                <span>زاوية القبلة من الشمال الحقيقي</span>
+                <strong>{qiblaBearing}° · {cardinalAr}</strong>
+              </div>
+
+              <div className="ps-qibla-stat">
+                <span>المسافة إلى الكعبة المشرفة</span>
+                <strong>{distanceKm.toLocaleString('ar-KW')} كم</strong>
+              </div>
+
+              <div className="ps-qibla-stat">
+                <span>إحداثيات موقعك الحالي</span>
+                <strong style={{ direction: 'ltr', textAlign: 'end', fontSize: 16 }}>
+                  {latitude.toFixed(4)}°, {longitude.toFixed(4)}°
+                </strong>
+              </div>
+
+              {needsCalibration && (
+                <div className="prayer-warning-box" role="status">
+                  <RefreshCw size={15} />
+                  <span>
+                    تحتاج البوصلة إلى معايرة: حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المعادن والمغناطيس.
+                  </span>
+                </div>
+              )}
+
+              {sensorMessage && <p className="prayer-honest-note">{sensorMessage}</p>}
+
+              <p className="prayer-honest-note">
+                تنويه الدقة: ضع الجهاز أفقيًا وبعيدًا عن الأغطية المغناطيسية والأجهزة الإلكترونية للحصول على أدق قراءة ممكنة.
+              </p>
+            </div>
           </div>
         </div>
-
-        <div className="qibla-readout">
-          <strong>{qiblaBearing}°</strong>
-          <span>
-            {isAligned
-              ? 'أنت الآن متجه نحو القبلة بدقة'
-              : heading !== null
-                ? `اتجاه الهاتف ${Math.round(heading)}° · أدر الجهاز ${Math.round(shortestDiff)}° ${relativeAngle <= 180 ? 'يمينًا' : 'يسارًا'}`
-                : 'من الشمال الجغرافي مع عقارب الساعة'}
-          </span>
-        </div>
-
-        {sensorState === 'permission_required' && (
-          <button type="button" className="prayer-primary-btn" onClick={requestIosCompass}>
-            <Compass size={16} />
-            تفعيل البوصلة الحية (iPhone / iPad)
-          </button>
-        )}
-
-        {needsCalibration && (
-          <div className="prayer-warning-box" role="status">
-            <RefreshCw size={15} />
-            <span>
-              تحتاج البوصلة إلى معايرة: حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المغناطيس والأغطية المعدنية.
-            </span>
-          </div>
-        )}
-
-        {sensorMessage && <p className="prayer-honest-note">{sensorMessage}</p>}
-
-        <p className="prayer-honest-note">
-          تنويه الدقة: تتأثر البوصلة المغناطيسية بالمعادن والأجهزة الإلكترونية القريبة؛ تأكد من وضع الجهاز أفقيًا وبعيدًا عن التداخل المغناطيسي.
-        </p>
       </section>
     </div>
   );

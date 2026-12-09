@@ -1,8 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, LogOut, Send, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Flame,
+  History,
+  LogOut,
+  Plus,
+  Send,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import type {
   FamilyPrivacyLevel,
+  PrayerCompletionMode,
   PrayerKey,
+  QadaaTrackerData,
   WorshipDayLog,
 } from '../../domain/prayer/types';
 import { createDefaultWorshipDayLog } from '../../domain/prayer/prayer-suite-store';
@@ -17,16 +33,23 @@ import {
   type FamilyGroupBundle,
 } from '../../domain/prayer/family-prayer-service';
 import { PRAYER_LABELS_AR } from '../../domain/prayer/prayer-times-service';
+import {
+  computePrayerStreak,
+  FARDH_PRAYER_KEYS,
+  summarizePrayerModesForDays,
+  summarizeQadaa,
+} from '../../domain/prayer/prayer-insights';
 import { isSupabaseConfigured } from '../../lib/supabase';
-
-const FARDH_KEYS: PrayerKey[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 export type WorshipFamilyViewProps = {
   dayKey: string;
   fardhByDay: Record<string, string[]>;
+  prayerStatusesByDay: Record<string, Partial<Record<PrayerKey, PrayerCompletionMode>>>;
   tasbihByDay: Record<string, number>;
   worshipLogs: Record<string, WorshipDayLog>;
+  qadaa: QadaaTrackerData;
   onUpdateWorshipDay: (dayKey: string, next: WorshipDayLog) => void;
+  onUpdateQadaa: (updater: (prev: QadaaTrackerData) => QadaaTrackerData) => void;
 };
 
 function getLastNDaysKeys(days: number): string[] {
@@ -44,13 +67,20 @@ function getLastNDaysKeys(days: number): string[] {
 export default function WorshipFamilyView({
   dayKey,
   fardhByDay,
+  prayerStatusesByDay,
   tasbihByDay,
   worshipLogs,
+  qadaa,
   onUpdateWorshipDay,
+  onUpdateQadaa,
 }: WorshipFamilyViewProps) {
   const todayLog = worshipLogs[dayKey] || createDefaultWorshipDayLog();
   const todayFardh = (fardhByDay[dayKey] || []) as PrayerKey[];
   const todayTasbih = tasbihByDay[dayKey] || 0;
+
+  // Qadaa calculator drawer state
+  const [showQadaaSetup, setShowQadaaSetup] = useState(false);
+  const [bulkMissedDays, setBulkMissedDays] = useState(1);
 
   // Family state
   const [bundles, setBundles] = useState<FamilyGroupBundle[]>([]);
@@ -87,7 +117,10 @@ export default function WorshipFamilyView({
     refreshFamily();
   }, [dayKey]);
 
-  // Weekly & Monthly calm personal statistics (strictly factual counts — ZERO moral scoring!)
+  const streak = useMemo(() => computePrayerStreak(fardhByDay, new Date()), [fardhByDay]);
+  const qadaaSummary = useMemo(() => summarizeQadaa(qadaa), [qadaa]);
+
+  // Weekly & Monthly calm personal statistics + prayer quality breakdown
   const periodSummary = useMemo(() => {
     const last7 = getLastNDaysKeys(7);
     const last30 = getLastNDaysKeys(30);
@@ -115,14 +148,73 @@ export default function WorshipFamilyView({
         if (log.adhkarMorning || log.adhkarEvening) adhkarDays++;
       }
 
-      return { fardhTotal, sunanTotal, quranPages, fastingDays, witrDays, duhaDays, adhkarDays, tasbihTotal };
+      const modes = summarizePrayerModesForDays(prayerStatusesByDay, fardhByDay, keys);
+
+      return { fardhTotal, sunanTotal, quranPages, fastingDays, witrDays, duhaDays, adhkarDays, tasbihTotal, modes };
     };
 
     return { week: summarize(last7), month: summarize(last30), last7 };
-  }, [fardhByDay, tasbihByDay, worshipLogs]);
+  }, [fardhByDay, prayerStatusesByDay, tasbihByDay, worshipLogs]);
 
   const updateLog = (patch: Partial<WorshipDayLog>) => {
     onUpdateWorshipDay(dayKey, { ...todayLog, ...patch });
+  };
+
+  // Qadaa actions
+  const paySingleQadaa = (key: PrayerKey) => {
+    onUpdateQadaa(prev => {
+      const current = prev.remaining[key] || 0;
+      if (current <= 0) return prev;
+      return {
+        ...prev,
+        remaining: { ...prev.remaining, [key]: current - 1 },
+        completedTotal: prev.completedTotal + 1,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  };
+
+  const addSingleMissed = (key: PrayerKey) => {
+    onUpdateQadaa(prev => ({
+      ...prev,
+      remaining: { ...prev.remaining, [key]: (prev.remaining[key] || 0) + 1 },
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const payFullQadaaDay = () => {
+    onUpdateQadaa(prev => {
+      let paidNow = 0;
+      const nextRemaining = { ...prev.remaining };
+      for (const k of FARDH_PRAYER_KEYS) {
+        if ((nextRemaining[k] || 0) > 0) {
+          nextRemaining[k] = nextRemaining[k] - 1;
+          paidNow++;
+        }
+      }
+      if (paidNow === 0) return prev;
+      return {
+        ...prev,
+        remaining: nextRemaining,
+        completedTotal: prev.completedTotal + paidNow,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  };
+
+  const addBulkMissedDays = (daysCount: number) => {
+    const safeDays = Math.max(1, Math.min(3650, Math.round(daysCount)));
+    onUpdateQadaa(prev => {
+      const nextRemaining = { ...prev.remaining };
+      for (const k of FARDH_PRAYER_KEYS) {
+        nextRemaining[k] = (nextRemaining[k] || 0) + safeDays;
+      }
+      return {
+        ...prev,
+        remaining: nextRemaining,
+        updatedAt: new Date().toISOString(),
+      };
+    });
   };
 
   const handleCreateGroup = async () => {
@@ -199,13 +291,154 @@ export default function WorshipFamilyView({
 
   return (
     <div className="prayer-stack">
-      {/* Calm Personal Worship Tracker (No moral judgment or scores) */}
+      {/* Qadaa Missed Prayers Tracker */}
+      <section className="ps-card">
+        <div className="ps-card-head">
+          <div>
+            <h3>
+              <History size={16} /> متابع صلوات القضاء
+            </h3>
+            <p className="prayer-meta-inline">
+              المتبقي: {qadaaSummary.totalRemaining.toLocaleString('ar-KW')} صلاة · تم قضاؤها:{' '}
+              {qadaa.completedTotal.toLocaleString('ar-KW')}
+              {qadaaSummary.estimatedDays > 0
+                ? ` · المدة المتوقعة: ${qadaaSummary.estimatedDays.toLocaleString('ar-KW')} يومًا (بهدف ${qadaa.dailyGoal}/يوم)`
+                : ' · لا توجد صلوات فائتة مسجلة'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`prayer-soft-btn ${showQadaaSetup ? 'is-active' : ''}`}
+            onClick={() => setShowQadaaSetup(v => !v)}
+          >
+            <SlidersHorizontal size={14} />
+            <span>حاسبة وإعداد القضاء</span>
+          </button>
+        </div>
+
+        <div className="ps-card-body">
+          <div className="prayer-check-progress" aria-label={`نسبة إنجاز القضاء ${qadaaSummary.completionPercent}%`}>
+            <span style={{ width: `${qadaaSummary.completionPercent}%` }} />
+          </div>
+
+          {showQadaaSetup && (
+            <div className="prayer-stack-sm" style={{ padding: '14px', borderRadius: 12, background: 'var(--ps-soft)', border: '1px solid var(--ps-border)' }}>
+              <div className="prayer-form-grid">
+                <label className="prayer-field">
+                  <span>إضافة أيام فائتة لجميع الفروض (5 صلوات/يوم)</span>
+                  <div className="prayer-custom-form-row">
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={bulkMissedDays}
+                      onChange={e => setBulkMissedDays(Math.max(1, Number(e.target.value) || 1))}
+                    />
+                    <button
+                      type="button"
+                      className="prayer-primary-btn"
+                      onClick={() => addBulkMissedDays(bulkMissedDays)}
+                    >
+                      <Plus size={14} />
+                      إضافة {bulkMissedDays} يوم
+                    </button>
+                  </div>
+                </label>
+
+                <label className="prayer-field">
+                  <span>هدف القضاء اليومي (عدد الصلوات يوميًا)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={qadaa.dailyGoal}
+                    onChange={e =>
+                      onUpdateQadaa(prev => ({
+                        ...prev,
+                        dailyGoal: Math.max(1, Math.min(50, Number(e.target.value) || 5)),
+                        updatedAt: new Date().toISOString(),
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="prayer-adjustments-grid is-five">
+                {FARDH_PRAYER_KEYS.map(key => (
+                  <label key={key} className="prayer-adj-item">
+                    <span>تعديل {PRAYER_LABELS_AR[key]}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50000}
+                      value={qadaa.remaining[key] || 0}
+                      onChange={e =>
+                        onUpdateQadaa(prev => ({
+                          ...prev,
+                          remaining: {
+                            ...prev.remaining,
+                            [key]: Math.max(0, Number(e.target.value) || 0),
+                          },
+                          updatedAt: new Date().toISOString(),
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="ps-qadaa-grid">
+            {FARDH_PRAYER_KEYS.map(key => {
+              const count = qadaa.remaining[key] || 0;
+              return (
+                <article key={key} className="ps-qadaa-card">
+                  <span>{PRAYER_LABELS_AR[key]}</span>
+                  <strong className="ps-qadaa-count">{count.toLocaleString('ar-KW')}</strong>
+                  <div className="ps-qadaa-actions">
+                    <button
+                      type="button"
+                      className="is-pay"
+                      disabled={count <= 0}
+                      onClick={() => paySingleQadaa(key)}
+                      title={`تسجيل قضاء صلاة ${PRAYER_LABELS_AR[key]}`}
+                    >
+                      قضيت
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addSingleMissed(key)}
+                      aria-label={`إضافة فائتة لصلاة ${PRAYER_LABELS_AR[key]}`}
+                      title="إضافة صلاة فائتة"
+                    >
+                      +1
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {qadaaSummary.totalRemaining > 0 && (
+            <div className="prayer-panel-foot">
+              <button type="button" className="prayer-primary-btn" onClick={payFullQadaaDay}>
+                <CheckCircle2 size={15} />
+                <span>تسجيل قضاء يوم كامل (5 صلوات)</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Calm Personal Worship Tracker & Quality Breakdown */}
       <section className="prayer-panel">
         <div className="prayer-panel-head">
           <div>
-            <h4>متابع العبادات الشخصي اليومي</h4>
+            <h4>متابع العبادات الشخصي وسجل الالتزام</h4>
             <p className="prayer-meta-inline">
-              مساحة شخصية هادئة لتسجيل عباداتك اليومية دون أي درجات أو أحكام · الفروض المسجلة اليوم: {todayFardh.length}/5 · التسبيح: {todayTasbih}
+              <Flame size={13} /> السلسلة الحالية: {streak.currentStreak} يوم · أفضل سلسلة: {streak.bestStreak} يوم ·
+              فروض اليوم: {todayFardh.length}/5 · التسبيح: {todayTasbih}
             </p>
           </div>
         </div>
@@ -290,12 +523,17 @@ export default function WorshipFamilyView({
           </label>
         </div>
 
-        {/* Last 7 Days Calm Overview */}
+        {/* Last 7 & 30 Days Overview with Jama'ah / On-time / Qadaa breakdown */}
         <div className="worship-summary-grid">
           <article className="worship-stat-box">
             <h5>ملخص آخر 7 أيام</h5>
             <ul>
-              <li>الفروض المسجلة: <strong>{periodSummary.week.fardhTotal}</strong> صلاة</li>
+              <li>
+                الفروض المسجلة: <strong>{periodSummary.week.fardhTotal}</strong> صلاة (جماعة:{' '}
+                <strong>{periodSummary.week.modes.jamaah}</strong> · في الوقت:{' '}
+                <strong>{periodSummary.week.modes.ontime}</strong> · قضاء:{' '}
+                <strong>{periodSummary.week.modes.qadaa}</strong>)
+              </li>
               <li>ركعات السنن الرواتب: <strong>{periodSummary.week.sunanTotal}</strong> ركعة</li>
               <li>الورد القرآني: <strong>{periodSummary.week.quranPages}</strong> صفحة</li>
               <li>الوتر والضحى: <strong>{periodSummary.week.witrDays}</strong> وتر · <strong>{periodSummary.week.duhaDays}</strong> ضحى</li>
@@ -306,7 +544,12 @@ export default function WorshipFamilyView({
           <article className="worship-stat-box">
             <h5>ملخص آخر 30 يومًا</h5>
             <ul>
-              <li>الفروض المسجلة: <strong>{periodSummary.month.fardhTotal}</strong> صلاة</li>
+              <li>
+                الفروض المسجلة: <strong>{periodSummary.month.fardhTotal}</strong> صلاة (جماعة:{' '}
+                <strong>{periodSummary.month.modes.jamaah}</strong> · في الوقت:{' '}
+                <strong>{periodSummary.month.modes.ontime}</strong> · قضاء:{' '}
+                <strong>{periodSummary.month.modes.qadaa}</strong>)
+              </li>
               <li>ركعات السنن الرواتب: <strong>{periodSummary.month.sunanTotal}</strong> ركعة</li>
               <li>الورد القرآني: <strong>{periodSummary.month.quranPages}</strong> صفحة</li>
               <li>إجمالي التسبيح: <strong>{periodSummary.month.tasbihTotal.toLocaleString('ar-KW')}</strong></li>
@@ -354,7 +597,6 @@ export default function WorshipFamilyView({
 
         {familyStatus && <p className="prayer-status-text">{familyStatus}</p>}
 
-        {/* Active Groups */}
         {!familyLoading && bundles.length > 0 && (
           <div className="prayer-stack-sm">
             {bundles.map(bundle => {
@@ -437,11 +679,10 @@ export default function WorshipFamilyView({
                     })}
                   </div>
 
-                  {/* Gentle reminder nudge */}
                   <div className="family-nudge-box">
                     <div className="prayer-custom-form-row">
                       <select value={nudgePrayer} onChange={e => setNudgePrayer(e.target.value as PrayerKey)}>
-                        {FARDH_KEYS.map(k => (
+                        {FARDH_PRAYER_KEYS.map(k => (
                           <option key={k} value={k}>
                             صلاة {PRAYER_LABELS_AR[k]}
                           </option>
@@ -475,7 +716,6 @@ export default function WorshipFamilyView({
           </div>
         )}
 
-        {/* Create or Join Forms */}
         <div className="family-forms-split">
           <div className="family-form-card">
             <h5>إنشاء مجموعة عائلية جديدة</h5>

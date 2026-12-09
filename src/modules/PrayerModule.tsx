@@ -21,6 +21,7 @@ import {
 } from '../lib/prayer-progress';
 import type {
   DayPrayerSchedule,
+  PrayerCompletionMode,
   PrayerKey,
   PrayerSectionTab,
   PrayerSuiteData,
@@ -95,14 +96,14 @@ function savePrayerProgress(progress: PrayerProgressData): void {
 }
 
 const SECTION_TABS: Array<{ id: PrayerSectionTab; labelAr: string; icon: typeof Clock3 }> = [
-  { id: 'times', labelAr: 'المواقيت', icon: Clock3 },
-  { id: 'mushaf', labelAr: 'المصحف', icon: BookOpen },
-  { id: 'audio', labelAr: 'الصوتيات', icon: Headphones },
-  { id: 'tafsir', labelAr: 'التفسير', icon: BookText },
+  { id: 'times', labelAr: 'اليوم والمواقيت', icon: Clock3 },
+  { id: 'mushaf', labelAr: 'المصحف والختمة', icon: BookOpen },
   { id: 'adhkar', labelAr: 'الأذكار والسبحة', icon: Sparkles },
-  { id: 'radios', labelAr: 'الإذاعات والبطاقات', icon: Radio },
+  { id: 'audio', labelAr: 'التلاوات', icon: Headphones },
+  { id: 'tafsir', labelAr: 'التفسير', icon: BookText },
   { id: 'qibla', labelAr: 'القبلة', icon: Compass },
-  { id: 'tracker', labelAr: 'العبادات والعائلة', icon: HeartHandshake },
+  { id: 'tracker', labelAr: 'القضاء والعبادات', icon: HeartHandshake },
+  { id: 'radios', labelAr: 'الإذاعات والبطاقات', icon: Radio },
 ];
 
 export default function PrayerModule({ language: _language = 'ar' }: { language?: 'ar' | 'en' }) {
@@ -115,7 +116,7 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
   // Extended prayer suite state (aamaly-prayer-suite-v1)
   const [suite, setSuite] = useState<PrayerSuiteData>(() => readPrayerSuiteData());
 
-  // Schedule state (initialized immediately via offline Adhan engine so zero flicker!)
+  // Schedule state (initialized immediately via offline Adhan engine so zero flicker)
   const [monthSchedule, setMonthSchedule] = useState<DayPrayerSchedule[]>(() => [
     calculateDayScheduleOffline(new Date(), readPrayerSuiteData().settings),
   ]);
@@ -131,7 +132,7 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
   const [timesError, setTimesError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Cross-tab deep links (Mushaf -> Tafsir / Audio / Reels)
+  // Cross-tab deep links (Today / Mushaf -> Tafsir / Audio / Reels)
   const [tafsirTarget, setTafsirTarget] = useState<{ surah: number; ayah: number }>({ surah: 1, ayah: 1 });
   const [audioSurahSeed, setAudioSurahSeed] = useState<number | null>(null);
   const [reelSeed, setReelSeed] = useState<ReelSeed | null>(null);
@@ -149,15 +150,12 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
     }
   }, []);
 
-  // Refresh already-pending iOS prayer alerts after app updates/relaunches.
-  // iOS keeps scheduled notifications across installs, so older requests may still
-  // contain the previous system-default sound until they are replaced.
+  // Refresh pending iOS prayer alerts after app updates/relaunches
   useEffect(() => {
     if (!suite.settings.notifications.enabled) return;
     void syncPrayerNotifications(suite.settings, 5).catch(() => {
       // Keep the prayer screen usable if notification scheduling is unavailable.
     });
-    // Intentionally run once on mount: setting changes are synced by PrayerTimesView.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -217,7 +215,7 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
   const todaySchedule = useMemo(() => {
     const found = monthSchedule.find(d => d.dateKey === dayKey);
     return found || calculateDayScheduleOffline(now, suite.settings);
-  }, [monthSchedule, dayKey, suite.settings]);
+  }, [monthSchedule, dayKey, suite.settings, now]);
 
   const tomorrowSchedule = useMemo(() => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -227,23 +225,62 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
 
   const completedPrayersToday = progress.checklists[dayKey] || [];
   const tasbihToday = progress.tasbih[dayKey] || 0;
+  const prayerModesToday = suite.prayerStatusesByDay[dayKey] || {};
+  const fridaySunnahToday = suite.fridaySunnahByDay[dayKey] || [];
 
   // Keep iOS WidgetKit shared App Group snapshot synced whenever today's schedule or progress updates
   useEffect(() => {
     syncScheduleToIosWidget(todaySchedule, suite.settings.cityNameAr, completedPrayersToday.length);
   }, [todaySchedule, suite.settings.cityNameAr, completedPrayersToday.length]);
 
-  const handleTogglePrayerDone = useCallback(
-    (key: PrayerKey) => {
+  const handleSetPrayerMode = useCallback(
+    (key: PrayerKey, mode: PrayerCompletionMode | null) => {
       setProgress(prev => {
         const current = prev.checklists[dayKey] || [];
-        const updated = current.includes(key) ? current.filter(item => item !== key) : [...current, key];
+        const updated =
+          mode === null
+            ? current.filter(item => item !== key)
+            : current.includes(key)
+              ? current
+              : [...current, key];
         const next = updatePrayerChecklist(prev, dayKey, updated);
         savePrayerProgress(next);
         return next;
       });
+      updateSuite(prev => {
+        const currentDay = { ...(prev.prayerStatusesByDay[dayKey] || {}) };
+        if (mode === null) {
+          delete currentDay[key];
+        } else {
+          currentDay[key] = mode;
+        }
+        return {
+          ...prev,
+          prayerStatusesByDay: {
+            ...prev.prayerStatusesByDay,
+            [dayKey]: currentDay,
+          },
+        };
+      });
     },
-    [dayKey],
+    [dayKey, updateSuite],
+  );
+
+  const handleToggleFridaySunnah = useCallback(
+    (itemId: string) => {
+      updateSuite(prev => {
+        const curr = prev.fridaySunnahByDay[dayKey] || [];
+        const next = curr.includes(itemId) ? curr.filter(i => i !== itemId) : [...curr, itemId];
+        return {
+          ...prev,
+          fridaySunnahByDay: {
+            ...prev.fridaySunnahByDay,
+            [dayKey]: next,
+          },
+        };
+      });
+    },
+    [dayKey, updateSuite],
   );
 
   const handleUpdateTasbih = useCallback(
@@ -319,27 +356,39 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
     );
   }, [updateSuite]);
 
+  const handleOpenSurahAyah = useCallback(
+    (surah: number, ayah = 1) => {
+      updateSuite(prev => ({
+        ...prev,
+        quran: { ...prev.quran, lastSurah: surah, lastAyah: ayah },
+      }));
+      setActiveTab('mushaf');
+    },
+    [updateSuite],
+  );
+
   return (
-    <section className="prayer-module" dir="rtl" lang="ar">
-      {/* Clean, single-row scrollable sub-navigation bar (ZERO floating buttons) */}
-      <nav className="prayer-subnav" aria-label="أقسام الصلاة والعبادات">
-        {SECTION_TABS.map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`prayer-subnav-btn ${isActive ? 'is-active' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <Icon size={15} />
-              <span>{tab.labelAr}</span>
-            </button>
-          );
-        })}
-      </nav>
+    <section className="prayer-sanctuary" dir="rtl" lang="ar">
+      <div className="ps-nav-shell">
+        <nav className="ps-nav" aria-label="أقسام الصلاة والعبادات">
+          {SECTION_TABS.map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className={`ps-nav-tab ${isActive ? 'is-active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <Icon size={16} />
+                <span>{tab.labelAr}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {activeTab === 'times' && (
         <PrayerTimesView
@@ -352,12 +401,23 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
           locating={locating}
           error={timesError}
           completedPrayers={completedPrayersToday}
+          prayerModesToday={prayerModesToday}
+          fardhByDay={progress.checklists}
+          qadaa={suite.qadaa}
+          fridaySunnahDone={fridaySunnahToday}
           onLocateGps={handleLocateGps}
           onRefresh={() => setRefreshKey(k => k + 1)}
           onUpdateSettings={updater =>
             updateSuite(prev => ({ ...prev, settings: updater(prev.settings) }))
           }
-          onTogglePrayerDone={handleTogglePrayerDone}
+          onSetPrayerMode={handleSetPrayerMode}
+          onToggleFridaySunnah={handleToggleFridaySunnah}
+          onOpenSurahAyah={handleOpenSurahAyah}
+          onOpenTafsir={(surah, ayah) => {
+            setTafsirTarget({ surah, ayah });
+            setActiveTab('tafsir');
+          }}
+          onJumpTab={setActiveTab}
         />
       )}
 
@@ -487,10 +547,21 @@ export default function PrayerModule({ language: _language = 'ar' }: { language?
           fardhByDay={progress.checklists}
           tasbihByDay={progress.tasbih}
           worshipLogs={suite.worshipLogs}
+          prayerStatusesByDay={suite.prayerStatusesByDay}
+          qadaa={suite.qadaa}
           onUpdateWorshipDay={(dKey, log) =>
             updateSuite(prev => ({
               ...prev,
               worshipLogs: { ...prev.worshipLogs, [dKey]: log },
+            }))
+          }
+          onUpdateQadaa={updater =>
+            updateSuite(prev => ({
+              ...prev,
+              qadaa: {
+                ...updater(prev.qadaa),
+                updatedAt: new Date().toISOString(),
+              },
             }))
           }
         />

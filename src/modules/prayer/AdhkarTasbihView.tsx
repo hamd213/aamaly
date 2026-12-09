@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, Play, Plus, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { Mic, Play, Plus, RotateCcw, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
 import type { AdhkarCategoryId, DhikrItem, VoiceRecordingMeta } from '../../domain/prayer/types';
 import { ADHKAR_CATEGORIES, BUILTIN_ADHKAR } from '../../domain/prayer/adhkar-data';
 import {
@@ -7,6 +7,10 @@ import {
   loadVoiceRecordingUrl,
   saveVoiceRecordingBlob,
 } from '../../domain/prayer/media-storage';
+import {
+  POST_PRAYER_TASBIH_SEQUENCE,
+  resolveSequentialTasbihState,
+} from '../../domain/prayer/prayer-insights';
 
 const TASBIH_PRESETS = [
   'سبحان الله',
@@ -17,6 +21,36 @@ const TASBIH_PRESETS = [
   'اللهم صلِّ وسلم على نبينا محمد',
   'لا حول ولا قوة إلا بالله',
 ];
+
+function getDefaultCategoryByHour(): AdhkarCategoryId {
+  const hour = new Date().getHours();
+  if (hour < 15) return 'morning';
+  if (hour < 21) return 'evening';
+  return 'sleep';
+}
+
+function playSoftTapTick() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.032);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.035);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 80);
+  } catch {
+    // Silent fallback if AudioContext is blocked
+  }
+}
 
 export type AdhkarTasbihViewProps = {
   dayKey: string;
@@ -46,15 +80,20 @@ export default function AdhkarTasbihView({
   onDeleteVoiceRecording,
   onUpdateTasbihCount,
 }: AdhkarTasbihViewProps) {
-  const [category, setCategory] = useState<AdhkarCategoryId>('morning');
+  const [category, setCategory] = useState<AdhkarCategoryId>(() => getDefaultCategoryByHour());
   const [newDhikrText, setNewDhikrText] = useState('');
   const [newDhikrCount, setNewDhikrCount] = useState(3);
   const [newDhikrSource, setNewDhikrSource] = useState('');
 
-  // Tasbih state
+  // Tactile Tasbih state
+  const [tasbihMode, setTasbihMode] = useState<'post_prayer' | 'free'>('post_prayer');
+  const [seqCount, setSeqCount] = useState(0);
+  const [freeSessionCount, setFreeSessionCount] = useState(0);
+  const [roundsCompleted, setRoundsCompleted] = useState(0);
   const [tasbihType, setTasbihType] = useState(TASBIH_PRESETS[0]);
   const [customTasbihText, setCustomTasbihText] = useState('');
   const [tasbihTarget, setTasbihTarget] = useState(33);
+  const [soundOn, setSoundOn] = useState(false);
 
   // Voice recording state
   const [recordingForId, setRecordingForId] = useState<string | null>(null);
@@ -91,6 +130,10 @@ export default function AdhkarTasbihView({
       }).length,
     [visibleItems, adhkarCountsToday],
   );
+
+  const categoryProgressPct = visibleItems.length > 0
+    ? Math.round((completedInCategory / visibleItems.length) * 100)
+    : 0;
 
   const handleAddCustom = () => {
     const trimmed = newDhikrText.trim();
@@ -200,22 +243,65 @@ export default function AdhkarTasbihView({
     onDeleteVoiceRecording(id);
   };
 
-  const tapTasbih = () => {
-    onUpdateTasbihCount(value => (value >= tasbihTarget ? 1 : value + 1));
-    if (typeof navigator !== 'undefined') navigator.vibrate?.(15);
+  // Sequential post-prayer state
+  const seqState = useMemo(() => resolveSequentialTasbihState(seqCount), [seqCount]);
+
+  const handleTapTasbih = () => {
+    if (soundOn) playSoftTapTick();
+    if (typeof navigator !== 'undefined') navigator.vibrate?.(14);
+    onUpdateTasbihCount(current => current + 1);
+
+    if (tasbihMode === 'post_prayer') {
+      setSeqCount(prev => {
+        if (prev >= 100) return 1;
+        const next = prev + 1;
+        if (next === 100) {
+          setRoundsCompleted(r => r + 1);
+          if (typeof navigator !== 'undefined') navigator.vibrate?.([25, 40, 25]);
+        }
+        return next;
+      });
+    } else {
+      setFreeSessionCount(prev => {
+        const next = prev >= tasbihTarget ? 1 : prev + 1;
+        if (next === tasbihTarget) {
+          setRoundsCompleted(r => r + 1);
+          if (typeof navigator !== 'undefined') navigator.vibrate?.([20, 35, 20]);
+        }
+        return next;
+      });
+    }
   };
 
-  const displayedTasbih = customTasbihText.trim() || tasbihType;
+  const handleResetTasbih = () => {
+    if (tasbihMode === 'post_prayer') {
+      setSeqCount(0);
+    } else {
+      setFreeSessionCount(0);
+    }
+  };
+
+  const displayedPhrase =
+    tasbihMode === 'post_prayer'
+      ? seqState.step.phrase
+      : customTasbihText.trim() || tasbihType;
+
+  const ringCount = tasbihMode === 'post_prayer' ? seqState.stepCount : freeSessionCount;
+  const ringTarget = tasbihMode === 'post_prayer' ? seqState.step.target : tasbihTarget;
+  const ringRadius = 80;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringRatio = ringTarget > 0 ? Math.min(1, ringCount / ringTarget) : 0;
+  const ringDashOffset = ringCircumference * (1 - ringRatio);
 
   return (
-    <div className="prayer-stack">
-      {/* Adhkar Library */}
+    <div className="ps-adhkar-layout">
+      {/* Primary Column: Adhkar Library */}
       <section className="prayer-panel">
         <div className="prayer-panel-head">
           <div>
             <h4>الأذكار والأدعية المأثورة</h4>
             <p className="prayer-meta-inline">
-              تُحفظ عدادات الأذكار تلقائيًا لليوم وتُزامن مع حسابك · المنجز في القسم: {completedInCategory}/{visibleItems.length}
+              المنجز في هذا القسم: {completedInCategory}/{visibleItems.length} ({categoryProgressPct}%)
             </p>
           </div>
           {visibleItems.length > 0 && (
@@ -224,6 +310,10 @@ export default function AdhkarTasbihView({
               إعادة العدادات
             </button>
           )}
+        </div>
+
+        <div className="prayer-check-progress" aria-label={`نسبة إنجاز الأذكار ${categoryProgressPct}%`}>
+          <span style={{ width: `${categoryProgressPct}%` }} />
         </div>
 
         <div className="mushaf-underline-tabs" role="tablist" aria-label="أقسام الأذكار">
@@ -294,6 +384,7 @@ export default function AdhkarTasbihView({
                     disabled={done}
                     onClick={() => {
                       onUpdateDhikrRemaining(item.id, Math.max(0, remaining - 1));
+                      if (soundOn) playSoftTapTick();
                       if (typeof navigator !== 'undefined') navigator.vibrate?.(10);
                     }}
                   >
@@ -365,71 +456,184 @@ export default function AdhkarTasbihView({
         </div>
       </section>
 
-      {/* Digital Tasbih (100% synced with aamaly-prayer-data-v1) */}
-      <section className="prayer-tool-section tasbih-box">
-        <div className="prayer-section-heading">
+      {/* Secondary Column: Tactile Ring Tasbih & Post-Prayer Sequence */}
+      <section className="ps-card">
+        <div className="ps-card-head">
           <div>
-            <span>ذكر وتسبيح</span>
             <h3>المسبحة الإلكترونية</h3>
+            <p className="prayer-meta-inline">
+              إجمالي تسبيح اليوم: {tasbihCount.toLocaleString('ar-KW')}
+              {roundsCompleted > 0 ? ` · الدورات: ${roundsCompleted}` : ''}
+            </p>
           </div>
-          <span className="prayer-meta-inline">محفوظة ومزامَنة يوميًا</span>
-        </div>
-
-        <div className="prayer-form-grid">
-          <label className="prayer-field">
-            <span>اختر الذكر</span>
-            <select
-              value={tasbihType}
-              onChange={e => {
-                setTasbihType(e.target.value);
-                setCustomTasbihText('');
-              }}
-            >
-              {TASBIH_PRESETS.map(p => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="prayer-field">
-            <span>أو اكتب ذكرًا خاصًا</span>
-            <input
-              type="text"
-              placeholder="مثال: سبحان الله وبحمده"
-              value={customTasbihText}
-              onChange={e => setCustomTasbihText(e.target.value)}
-            />
-          </label>
-        </div>
-
-        <div className="tasbih-count">
-          {tasbihCount}
-          <small> / {tasbihTarget}</small>
-        </div>
-        <button type="button" className="tasbih-tap-btn" onClick={tapTasbih} aria-label="زيادة عداد التسبيح">
-          ＋
-        </button>
-
-        <div className="tasbih-controls">
-          <label>
-            الهدف{' '}
-            <select value={tasbihTarget} onChange={e => setTasbihTarget(Number(e.target.value))}>
-              <option value={33}>33</option>
-              <option value={99}>99</option>
-              <option value={100}>100</option>
-              <option value={300}>300</option>
-            </select>
-          </label>
-          <button type="button" onClick={() => onUpdateTasbihCount(0)}>
-            تصفير
+          <button
+            type="button"
+            className={`prayer-icon-btn ${soundOn ? 'is-active' : ''}`}
+            aria-label={soundOn ? 'كتم صوت النقر' : 'تفعيل صوت النقر الهادئ'}
+            title={soundOn ? 'كتم صوت النقر' : 'صوت نقر هادئ'}
+            onClick={() => setSoundOn(v => !v)}
+          >
+            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
           </button>
         </div>
 
-        <div className="prayer-check-progress">
-          <span style={{ width: `${Math.min(100, (tasbihCount / tasbihTarget) * 100)}%` }} />
+        <div className="ps-card-body">
+          <div className="prayer-cat-strip" role="tablist" aria-label="نمط التسبيح">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tasbihMode === 'post_prayer'}
+              className={`prayer-seg-btn ${tasbihMode === 'post_prayer' ? 'is-active' : ''}`}
+              onClick={() => setTasbihMode('post_prayer')}
+            >
+              تسبيح بعد الصلاة (33/33/33/1)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tasbihMode === 'free'}
+              className={`prayer-seg-btn ${tasbihMode === 'free' ? 'is-active' : ''}`}
+              onClick={() => setTasbihMode('free')}
+            >
+              تسبيح حر
+            </button>
+          </div>
+
+          {tasbihMode === 'post_prayer' ? (
+            <div className="ps-tasbih-steps" aria-label="مراحل تسبيح بعد الصلاة">
+              {POST_PRAYER_TASBIH_SEQUENCE.map(step => {
+                const isDone = seqState.completedRound || seqState.step.index > step.index;
+                const isActive = !seqState.completedRound && seqState.step.index === step.index;
+                const shortLabel =
+                  step.index === 0
+                    ? 'سبحان الله'
+                    : step.index === 1
+                      ? 'الحمد لله'
+                      : step.index === 2
+                        ? 'الله أكبر'
+                        : 'التهليل';
+                return (
+                  <div
+                    key={step.index}
+                    className={`ps-tasbih-step ${isDone ? 'is-done' : isActive ? 'is-active' : ''}`}
+                  >
+                    {shortLabel} ({step.target})
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="prayer-stack-sm">
+              <label className="prayer-field">
+                <span>اختر الذكر</span>
+                <select
+                  value={tasbihType}
+                  onChange={e => {
+                    setTasbihType(e.target.value);
+                    setCustomTasbihText('');
+                  }}
+                >
+                  {TASBIH_PRESETS.map(p => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="prayer-field">
+                <span>أو اكتب ذكرًا خاصًا</span>
+                <input
+                  type="text"
+                  placeholder="مثال: سبحان الله وبحمده"
+                  value={customTasbihText}
+                  onChange={e => setCustomTasbihText(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="ps-tasbih-stage">
+            <p className="ps-tasbih-phrase">{displayedPhrase}</p>
+
+            <button
+              type="button"
+              className="ps-tasbih-ring-btn"
+              onClick={handleTapTasbih}
+              aria-label={`زيادة عداد التسبيح: ${displayedPhrase}`}
+            >
+              <svg className="ps-tasbih-ring-svg" width="176" height="176" viewBox="0 0 176 176" aria-hidden="true">
+                <circle
+                  cx="88"
+                  cy="88"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--ps-border-strong)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="88"
+                  cy="88"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--ps-brass)"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringDashOffset}
+                  style={{ transition: 'stroke-dashoffset 140ms ease' }}
+                />
+              </svg>
+              <div className="ps-tasbih-ring-center">
+                <strong>{ringCount}</strong>
+                <small>
+                  {tasbihMode === 'post_prayer' && seqState.completedRound
+                    ? 'اكتملت المئة ✓'
+                    : `من ${ringTarget}`}
+                </small>
+              </div>
+            </button>
+
+            <div className="ps-tasbih-controls">
+              {tasbihMode === 'free' && (
+                <label className="prayer-inline-num">
+                  <span>الهدف</span>
+                  <select
+                    value={tasbihTarget}
+                    onChange={e => {
+                      setTasbihTarget(Number(e.target.value));
+                      setFreeSessionCount(0);
+                    }}
+                  >
+                    <option value={33}>33</option>
+                    <option value={99}>99</option>
+                    <option value={100}>100</option>
+                    <option value={300}>300</option>
+                  </select>
+                </label>
+              )}
+
+              <button type="button" className="prayer-soft-btn" onClick={handleResetTasbih}>
+                <RotateCcw size={14} />
+                <span>تصفير الدورة</span>
+              </button>
+
+              {tasbihCount > 0 && (
+                <button
+                  type="button"
+                  className="prayer-mini-btn danger"
+                  onClick={() => {
+                    onUpdateTasbihCount(0);
+                    setSeqCount(0);
+                    setFreeSessionCount(0);
+                    setRoundsCompleted(0);
+                  }}
+                >
+                  تصفير اليوم
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-        <strong className="tasbih-selected">{displayedTasbih}</strong>
       </section>
     </div>
   );
