@@ -609,7 +609,11 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                         move.kind === 'transfer' &&
                         (move.fromAccountId ? move.fromAccountId === activeAccount.id : (move.fromAccount ?? '').trim().toLocaleLowerCase() === accountName);
                       const isIncomingTransfer = move.kind === 'transfer' && !isOutgoingTransfer;
-                      const displayAmount = isIncomingTransfer ? move.convertedAmount || move.amount : move.amount;
+                      const displayAmount = isIncomingTransfer
+                        ? move.convertedAmount || move.amount
+                        : isOutgoingTransfer
+                          ? sumMoneyValues([move.amount || 0, move.transferFee || 0])
+                          : move.amount;
                       const displayCurrency = isIncomingTransfer ? move.toCurrency || move.currency : move.currency;
                       const isDebit =
                         move.kind === 'expense' ||
@@ -634,6 +638,9 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                                       : text(c('تحويل وارد', 'Transfer in'));
                       const subMeta = [
                         move.counterpartyName || move.category || '',
+                        isOutgoingTransfer && parseFlexibleNumber(move.transferFee || 0) > 0
+                          ? `${text(c('رسوم التحويل: ', 'Transfer fee: '))}${formatCardMoney(move.transferFee, move.currency)}`
+                          : '',
                         move.bankStatementBalance !== undefined && Number.isFinite(move.bankStatementBalance)
                           ? `${text(c('رصيد الكشف: ', 'Stmt bal: '))}${formatCardMoney(move.bankStatementBalance, displayCurrency)}`
                           : '',
