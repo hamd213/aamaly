@@ -639,7 +639,7 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                       const subMeta = [
                         move.counterpartyName || move.category || '',
                         isOutgoingTransfer && parseFlexibleNumber(move.transferFee || 0) > 0
-                          ? `${text(c('رسوم التحويل: ', 'Transfer fee: '))}${formatCardMoney(parseFlexibleNumber(move.transferFee), move.currency)}`
+                          ? `${text(c('رسوم التحويل: ', 'Transfer fee: '))}${formatCardMoney(parseFlexibleNumber(move.transferFee || 0), move.currency)}`
                           : '',
                         move.bankStatementBalance !== undefined && Number.isFinite(move.bankStatementBalance)
                           ? `${text(c('رصيد الكشف: ', 'Stmt bal: '))}${formatCardMoney(move.bankStatementBalance, displayCurrency)}`
