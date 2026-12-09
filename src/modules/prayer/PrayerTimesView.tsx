@@ -258,7 +258,8 @@ export default function PrayerTimesView({
 
   const iqamaMinStr = activeIqama ? String(Math.floor(activeIqama.remainingSec / 60)).padStart(2, '0') : '00';
   const iqamaSecStr = activeIqama ? String(activeIqama.remainingSec % 60).padStart(2, '0') : '00';
-  const shortCity = settings.cityNameAr.split('،')[0]?.trim() || settings.cityNameAr;
+  const rawShortCity = settings.cityNameAr.split('،')[0]?.trim() || settings.cityNameAr;
+  const shortCity = rawShortCity === 'موقعي الجغرافي الحالي' ? 'موقعي الحالي' : rawShortCity;
   const gregorianShortLabel = now.toLocaleDateString('ar-KW', {
     weekday: 'long',
     day: 'numeric',
