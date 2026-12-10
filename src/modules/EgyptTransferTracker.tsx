@@ -351,7 +351,11 @@ export function EgyptTransferTracker({
       };
     }
     const kwd = detectedWithTransfers.totalKwd;
-    const egp = kwd > 0 ? Math.round(kwd * fx) : detectedWithTransfers.totalEgp;
+    const egp = extraTransfers.kwd > 0
+      ? detectedWithTransfers.totalEgp
+      : kwd > 0
+        ? Math.round(kwd * fx)
+        : detectedWithTransfers.totalEgp;
     const expectedEgp =
       detectedWithTransfers.expectedTotalKwd > 0 ? Math.round(detectedWithTransfers.expectedTotalKwd * fx) : detectedWithTransfers.expectedTotalEgp;
     return {
