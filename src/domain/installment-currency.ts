@@ -615,11 +615,31 @@ export function extractEgyptTransferFromSalaryPlan({
 
   const candidates: SalaryEgyptCandidate[] = activeRows.map((entry) => {
     const amountKwd = toKwd(entry.amount, entry.currency);
-    const amountEgp = toEgp(entry.amount, entry.currency);
     const expectedKwd = toKwd(entry.expectedAmount, entry.currency);
     const expectedEgp = toEgp(entry.expectedAmount, entry.currency);
     const actualKwd = entry.actualAmount !== null ? toKwd(entry.actualAmount, entry.currency) : null;
-    const actualEgp = entry.actualAmount !== null ? toEgp(entry.actualAmount, entry.currency) : null;
+    // Salary-linked transfers retain the real destination-currency amount in the ledger.
+    // Prefer that recorded EGP value over recalculating it with today's/general FX rate.
+    const linkedTransfer = (moneyRecords ?? []).find(
+      (record) =>
+        record &&
+        !record.isDemo &&
+        record.kind === 'transfer' &&
+        record.sourceSalaryId === entry.id &&
+        (record.sourceSalaryMonth === month ||
+          (!record.sourceSalaryMonth && String(record.date ?? '').slice(0, 7) === month)) &&
+        String(record.currency ?? '').toUpperCase() === 'KWD' &&
+        String(record.toCurrency ?? '').toUpperCase() === 'EGP',
+    );
+    const recordedEgp = linkedTransfer ? parseNumericAmount(linkedTransfer.convertedAmount) : 0;
+    const actualEgp = entry.actualAmount !== null
+      ? recordedEgp > 0
+        ? Math.round(recordedEgp)
+        : toEgp(entry.actualAmount, entry.currency)
+      : null;
+    const amountEgp = entry.usingActual && actualEgp !== null
+      ? actualEgp
+      : toEgp(entry.amount, entry.currency);
     const textBlob = `${entry.title} ${entry.category}`;
     const isEgyptMatch = EGYPT_TRANSFER_RE.test(textBlob);
 
