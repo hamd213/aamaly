@@ -292,7 +292,11 @@ export function EgyptTransferTracker({
       linkedIds: store.linkedSalaryIds,
     });
     // Include real Kuwait-to-Egypt transfers unless they are already linked to a salary row.
-    const salaryLinkedIds = new Set(detected.candidates.map((candidate) => candidate.id));
+    const salaryLinkedIds = new Set(
+      detected.candidates
+        .filter((candidate) => candidate.isEgyptMatch || store.linkedSalaryIds?.includes(candidate.id))
+        .map((candidate) => candidate.id),
+    );
     const extraTransfers = (workspaceRecords.money ?? []).reduce(
       (sum, rawRecord) => {
         const record = rawRecord as SalaryBudgetSourceRow & {
@@ -326,8 +330,8 @@ export function EgyptTransferTracker({
     const detectedWithTransfers = extraTransfers.kwd > 0
       ? {
           ...detected,
-          totalKwd: Math.round((detectedWithTransfers.totalKwd + extraTransfers.kwd) * 1000) / 1000,
-          totalEgp: detectedWithTransfers.totalEgp + Math.round(extraTransfers.egp),
+          totalKwd: Math.round((detected.totalKwd + extraTransfers.kwd) * 1000) / 1000,
+          totalEgp: detected.totalEgp + Math.round(extraTransfers.egp),
           usingActual: true,
         }
       : detected;
@@ -351,7 +355,7 @@ export function EgyptTransferTracker({
     const expectedEgp =
       detectedWithTransfers.expectedTotalKwd > 0 ? Math.round(detectedWithTransfers.expectedTotalKwd * fx) : detectedWithTransfers.expectedTotalEgp;
     return {
-      detected,
+      detected: detectedWithTransfers,
       isAuto: true,
       budget: {
         budgetKwd: kwd,
