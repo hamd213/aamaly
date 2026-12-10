@@ -309,7 +309,7 @@ export function EgyptTransferTracker({
         };
         if (
           record.kind !== 'transfer' ||
-          String(record.date ?? '').slice(0, 7) !== targetMonth ||
+          egyptCycleMonthForDate(String(record.date ?? '').slice(0, 10)) !== targetMonth ||
           String(record.currency ?? '').toUpperCase() !== 'KWD' ||
           String(record.toCurrency ?? '').toUpperCase() !== 'EGP' ||
           (record.sourceSalaryId && salaryLinkedIds.has(record.sourceSalaryId))
