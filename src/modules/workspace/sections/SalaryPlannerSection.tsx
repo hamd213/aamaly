@@ -885,7 +885,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
       row.actualAmount !== undefined &&
       row.actualAmount !== null &&
       String(row.actualAmount).trim() !== '';
-    const actualAmount = hasActualAmount ? Math.max(0, parseFlexibleNumber(row.actualAmount)) : 0;
+    const actualAmount = hasActualAmount ? Math.max(0, parseFlexibleNumber(row.actualAmount ?? 0)) : 0;
 
     // For commitments, retain the planned amount until it is fully covered.
     // If actual payments exceed the plan, use the higher actual amount.
