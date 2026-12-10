@@ -35,6 +35,7 @@ import {
 import {
   buildEgyptExpenseLedgerEntry,
   isEgyptBankAccount,
+  isKuwaitBankAccount,
   pickDefaultBankAccount,
   type BankAccountOption,
   type BankExpenseRemovalFilter,
@@ -290,13 +291,53 @@ export function EgyptTransferTracker({
       fxRateEgpPerKwd: liveEgpPerKwd,
       linkedIds: store.linkedSalaryIds,
     });
+    // Include real Kuwait-to-Egypt transfers unless they are already linked to a salary row.
+    const salaryLinkedIds = new Set(detected.candidates.map((candidate) => candidate.id));
+    const extraTransfers = (workspaceRecords.money ?? []).reduce(
+      (sum, rawRecord) => {
+        const record = rawRecord as SalaryBudgetSourceRow & {
+          kind?: string;
+          fromAccountId?: string;
+          toAccountId?: string;
+          toCurrency?: string;
+          convertedAmount?: string;
+          sourceSalaryId?: string;
+        };
+        if (
+          record.kind !== 'transfer' ||
+          String(record.date ?? '').slice(0, 7) !== targetMonth ||
+          String(record.currency ?? '').toUpperCase() !== 'KWD' ||
+          String(record.toCurrency ?? '').toUpperCase() !== 'EGP' ||
+          (record.sourceSalaryId && salaryLinkedIds.has(record.sourceSalaryId))
+        ) return sum;
+        const fromAccount = bankAccounts.find((account) => account.id === record.fromAccountId);
+        const toAccount = bankAccounts.find((account) => account.id === record.toAccountId);
+        if (!fromAccount || !toAccount || !isKuwaitBankAccount(fromAccount) || !isEgyptBankAccount(toAccount)) return sum;
+        const sourceKwd = Math.max(0, parseFlexibleNumber(record.amount));
+        const convertedEgp = Math.max(0, parseFlexibleNumber(record.convertedAmount));
+        if (sourceKwd <= 0) return sum;
+        return {
+          kwd: sum.kwd + sourceKwd,
+          egp: sum.egp + (convertedEgp > 0 ? convertedEgp : Math.round(sourceKwd * liveEgpPerKwd)),
+        };
+      },
+      { kwd: 0, egp: 0 },
+    );
+    const detectedWithTransfers = extraTransfers.kwd > 0
+      ? {
+          ...detected,
+          totalKwd: Math.round((detectedWithTransfers.totalKwd + extraTransfers.kwd) * 1000) / 1000,
+          totalEgp: detectedWithTransfers.totalEgp + Math.round(extraTransfers.egp),
+          usingActual: true,
+        }
+      : detected;
     const saved = store.months[targetMonth];
     const isAuto = !saved?.manualOverride;
     const fx = saved?.fxRateEgpPerKwd || liveEgpPerKwd;
     if (!isAuto && saved) {
       const egp = saved.budgetEgp || Math.round(saved.budgetKwd * fx);
       return {
-        detected,
+        detected: detectedWithTransfers,
         isAuto: false,
         budget: saved,
         plannedEgp: egp,
@@ -305,10 +346,10 @@ export function EgyptTransferTracker({
         fx,
       };
     }
-    const kwd = detected.totalKwd;
-    const egp = kwd > 0 ? Math.round(kwd * fx) : detected.totalEgp;
+    const kwd = detectedWithTransfers.totalKwd;
+    const egp = kwd > 0 ? Math.round(kwd * fx) : detectedWithTransfers.totalEgp;
     const expectedEgp =
-      detected.expectedTotalKwd > 0 ? Math.round(detected.expectedTotalKwd * fx) : detected.expectedTotalEgp;
+      detectedWithTransfers.expectedTotalKwd > 0 ? Math.round(detectedWithTransfers.expectedTotalKwd * fx) : detectedWithTransfers.expectedTotalEgp;
     return {
       detected,
       isAuto: true,
@@ -322,7 +363,7 @@ export function EgyptTransferTracker({
         manualOverride: false,
       } as EgyptTransferMonthBudget,
       plannedEgp: expectedEgp,
-      actualEgp: detected.usingActual ? egp : 0,
+      actualEgp: detectedWithTransfers.usingActual ? egp : 0,
       budgetKwd: kwd,
       fx,
     };
