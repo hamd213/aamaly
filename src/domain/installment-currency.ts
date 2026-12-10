@@ -219,6 +219,8 @@ export interface SalaryBudgetSourceRow {
   status?: string;
   related?: string;
   kind?: string;
+  toCurrency?: string;
+  convertedAmount?: string;
   sourceCardFeeType?: string;
   sourceSalaryId?: string;
   sourceSalaryMonth?: string;
