@@ -317,8 +317,8 @@ export function EgyptTransferTracker({
         const fromAccount = bankAccounts.find((account) => account.id === record.fromAccountId);
         const toAccount = bankAccounts.find((account) => account.id === record.toAccountId);
         if (!fromAccount || !toAccount || !isKuwaitBankAccount(fromAccount) || !isEgyptBankAccount(toAccount)) return sum;
-        const sourceKwd = Math.max(0, parseFlexibleNumber(record.amount));
-        const convertedEgp = Math.max(0, parseFlexibleNumber(record.convertedAmount));
+        const sourceKwd = Math.max(0, parseFlexibleNumber(record.amount ?? 0));
+        const convertedEgp = Math.max(0, parseFlexibleNumber(record.convertedAmount ?? 0));
         if (sourceKwd <= 0) return sum;
         return {
           kwd: sum.kwd + sourceKwd,
