@@ -2678,6 +2678,23 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                 return 0;
                               })
                             );
+                            const actualPaidSum = sumMoneyValues(
+                              interactive.map(candidate => {
+                                const hasActualAmount =
+                                  candidate.actualAmount !== undefined &&
+                                  candidate.actualAmount !== null &&
+                                  String(candidate.actualAmount).trim() !== '';
+                                if (candidate.status === doneStatus) {
+                                  return hasActualAmount
+                                    ? Math.max(0, parseFlexibleNumber(candidate.actualAmount ?? 0))
+                                    : Math.max(0, parseFlexibleNumber(candidate.amount || 0));
+                                }
+                                if (candidate.status === 'partial') {
+                                  return Math.max(0, parseFlexibleNumber(candidate.actualAmount || 0));
+                                }
+                                return 0;
+                              })
+                            );
                             const syncedUnpaidSum = sumMoneyValues(
                               interactive.map(candidate => candidate.householdSyncedUnpaidKwd ?? 0)
                             );
@@ -2685,6 +2702,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                               interactive.map(candidate => candidate.householdSyncedExcessKwd ?? 0)
                             );
                             const displayedPaidSum = sumMoneyValues([paidSum, syncedExcessSum]);
+                            const overpaidSum = Math.max(0, sumMoneyValues([actualPaidSum, syncedExcessSum, -plannedSum]));
                             const remainingSum = isDone
                               ? 0
                               : Math.max(Math.max(0, sumMoneyValues([plannedSum, -paidSum])), syncedUnpaidSum);
@@ -2762,10 +2780,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
                                         {money(remainingSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
                                       </span>
                                     )}
-                                    {syncedExcessSum > 0.0005 && (
+                                    {overpaidSum > 0.0005 && (
                                       <span className="sp-cell-rem">
                                         {text(c('زيادة ', 'Over by '))}
-                                        {money(syncedExcessSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
+                                        {money(overpaidSum, line.currency)} {line.currency === 'KWD' ? text(c('د.ك', 'KWD')) : line.currency}
                                       </span>
                                     )}
                                   </button>
