@@ -7,14 +7,22 @@ import {
   ChevronRight,
   CirclePlus,
   Copy,
+  Croissant,
   Download,
   FileText,
   FolderOpen,
   FolderPlus,
+  HeartPulse,
   Home,
   Loader2,
+  Minus,
   Pencil,
+  Plus,
+  Radio,
   Receipt,
+  Shirt,
+  ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Trash2,
   Upload,
@@ -520,23 +528,8 @@ export function HouseholdExpensesTracker({
     [store.items, tableStartMonth, tableEndMonth, categoryFilter],
   );
 
-  // Expand receipt groups by default so every line item and its original
-  // pre-discount amount are visible directly in the household expenses table.
-  useEffect(() => {
-    const displayRows = buildHouseholdDisplayRows(visibleItems, {
-      rtl,
-      groupHeaders: store.groupHeaders,
-    });
-    setExpandedReceiptGroups((previous) => {
-      const next = new Set(previous);
-      displayRows.forEach((row) => {
-        if (row.type === 'group' && row.kind === 'receipt') {
-          next.add(row.key);
-        }
-      });
-      return next.size === previous.size ? previous : next;
-    });
-  }, [visibleItems, rtl, store.groupHeaders]);
+  // Keep receipt & merchant groups collapsed by default for a clean scannable ledger;
+  // tapping + or the group header expands all child items inline.
 
   const kpis = useMemo(() => {
     const totalLogged = monthItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
@@ -1722,7 +1715,42 @@ export function HouseholdExpensesTracker({
     });
   };
 
-  const renderHouseholdExpenseRow = (item: HouseholdExpenseItem, receiptGroupItems?: HouseholdExpenseItem[]) => {
+  const resolveLedgerIcon = (label: string, category?: string, kind?: 'receipt' | 'merchant') => {
+    const text = `${label || ''} ${category || ''}`.toLowerCase();
+    if (/co-?op|جمعيه|جمعية|سوبر|ماركت|لولو|lulu|كارفور|carrefour|سلطان|sultan|بقالة|تموين|grocer/.test(text)) {
+      if (kind === 'merchant') return <FolderOpen size={17} />;
+      return <ShoppingCart size={17} />;
+    }
+    if (/مخبز|خبز|فطير|جاتو|كيك|معجنات|bakery/.test(text)) {
+      return <Croissant size={17} />;
+    }
+    if (/افارول|بيبي|بيبى|اطفال|أطفال|ملابس|قميص|بنطلون|تيشيرت|shirt|baby|kids/.test(text)) {
+      return <Shirt size={17} />;
+    }
+    if (/فاشن|fashion|مول|mall|حذاء|شنطة|تسوق|shop|store/.test(text)) {
+      return <ShoppingBag size={17} />;
+    }
+    if (/اوريدو|أوريدو|ooredoo|زين|zain|stc|انترنت|إنترنت|اتصالات|تليفون|جوال|wifi|mobile/.test(text)) {
+      return <Radio size={17} />;
+    }
+    if (/بنزين|وقود|سيارة|صيانة|غسيل|car|fuel|petrol/.test(text) || category === 'car') {
+      return <Car size={17} />;
+    }
+    if (/صيدلية|دواء|علاج|طبيب|صحة|health|pharm/.test(text) || category === 'health') {
+      return <HeartPulse size={17} />;
+    }
+    if (category === 'household') {
+      return <Home size={17} />;
+    }
+    if (kind === 'merchant') return <FolderOpen size={17} />;
+    return <Receipt size={17} />;
+  };
+
+  const renderHouseholdExpenseRow = (
+    item: HouseholdExpenseItem,
+    receiptGroupItems?: HouseholdExpenseItem[],
+    isChild = false,
+  ) => {
     const paidAmount = householdPaidTotal(item);
     const isPaid = Boolean(item.settledInFull || item.status === 'paid' || paidAmount + 0.0005 >= Number(item.amount));
     const isPartial = paidAmount > 0.0005 && !isPaid;
@@ -1742,48 +1770,85 @@ export function HouseholdExpensesTracker({
       item.accountName || '',
     ].map(value => value.trim()).filter(Boolean))];
     const paymentSourceLabel = paymentSources.length
-      ? paymentSources.join('، ')
+      ? paymentSources.join(' · ')
       : item.status === 'paid' ? t('غير محدد', 'Not specified') : '—';
+
+    const metaParts = [
+      item.date || null,
+      getCategoryLabel(item.category),
+      String(item.quantity || 1),
+      !isChild && item.merchant ? item.merchant : null,
+    ].filter(Boolean);
+
     return (
-      <tr key={item.id} className="sp-row-expense-item">
-        <th scope="row" className="sp-sticky-col">
-          <div className="tr-item-title-cell">
-            <strong>{item.name}</strong>
-            {(item.merchant || item.notes) && <small>{[item.merchant, item.notes].filter(Boolean).join(' · ')}</small>}
-          </div>
-        </th>
-        <td>{getCategoryLabel(item.category)}</td>
-        <td dir="ltr">{item.quantity || 1}</td>
-        <td dir="ltr">{item.date || '—'}</td>
-        <td><span className="tr-payment-source-cell">{paymentSourceLabel}</span></td>
-        <td className="is-expense sp-tap-cell">
-          <button
-            type="button"
-            className={'sp-cell-tap-btn' + (isPaid ? ' is-paid' : isPartial ? ' is-partial' : '')}
-            onClick={() => toggleItemStatus(item.id)}
-            aria-pressed={isPaid}
-          >
-            <span className="sp-cell-val" dir="ltr">{formatAmt(displayAmt, item.currency)} {item.currency}</span>
+      <div
+        key={item.id}
+        className={`hh-ledger-card ${isChild ? 'is-child' : 'is-item'}`}
+      >
+        {/* Col 1: Item & Details */}
+        <div className="hh-col-details">
+          <span className="hh-row-icon" aria-hidden="true">
+            {resolveLedgerIcon(`${item.name} ${item.merchant || ''}`, item.category)}
+          </span>
+          <div className="hh-row-text">
+            <strong className="hh-row-title">{item.name}</strong>
+            <span className="hh-row-meta">{metaParts.join(' · ')}</span>
             {derivedOriginalAmount !== undefined && derivedOriginalAmount > Number(item.amount) + 0.0005 && (
-              <span className="sp-cell-rem">{t('السعر الأصلي:', 'Original price:')} {formatAmt(derivedOriginalAmount, item.currency)} {item.currency}</span>
-            )}
-            <span className="sp-cell-state">
-              {isPaid ? t('مدفوع ✓', 'Paid ✓') : isPartial ? t('مدفوع', 'Paid') : t('متوقع', 'Planned')}
-            </span>
-            {isPartial && (
-              <span className="sp-cell-rem">
-                {t(`متبقي ${formatAmt(remainingAmt, item.currency)} ${curUnit}`, `Remaining ${formatAmt(remainingAmt, item.currency)} ${item.currency}`)}
+              <span className="hh-row-discount-note">
+                {t('الأصل:', 'Orig:')} <span dir="ltr">{formatAmt(derivedOriginalAmount, item.currency)} {item.currency}</span>
               </span>
             )}
-          </button>
-        </td>
-        <td>
-          <div className="tr-row-actions">
-            <button type="button" className="tr-icon-btn" onClick={() => openEditModal(item)} aria-label={t('تعديل', 'Edit')}><Pencil size={15} /></button>
-            <button type="button" className="tr-icon-btn is-danger" onClick={() => deleteItem(item.id)} aria-label={t('حذف', 'Delete')}><Trash2 size={15} /></button>
           </div>
-        </td>
-      </tr>
+        </div>
+
+        {/* Col 2: Payment source / Qty */}
+        <div className="hh-col-source">
+          <span>{paymentSourceLabel}</span>
+        </div>
+
+        {/* Col 3: Amount & Actions */}
+        <div className="hh-col-amount-actions">
+          <button
+            type="button"
+            className={`hh-amt-pill ${isPaid ? 'is-paid' : isPartial ? 'is-partial' : 'is-planned'}`}
+            onClick={() => toggleItemStatus(item.id)}
+            aria-pressed={isPaid}
+            title={t('اضغط لتغيير حالة الدفع', 'Tap to toggle payment status')}
+          >
+            <span className="hh-amt-val" dir="ltr">
+              {formatAmt(displayAmt, item.currency)} {item.currency}
+            </span>
+            <span className="hh-amt-state">
+              {isPaid
+                ? t('✓ مدفوع', '✓ Paid')
+                : isPartial
+                  ? t(`متبقي ${formatAmt(remainingAmt, item.currency)} ${curUnit}`, `Left ${formatAmt(remainingAmt, item.currency)}`)
+                  : t('متوقع', 'Planned')}
+            </span>
+          </button>
+
+          <div className="hh-row-actions">
+            <button
+              type="button"
+              className="hh-sq-btn"
+              onClick={() => openEditModal(item)}
+              aria-label={t('تعديل', 'Edit')}
+              title={t('تعديل', 'Edit')}
+            >
+              <Pencil size={15} />
+            </button>
+            <button
+              type="button"
+              className="hh-sq-btn is-danger"
+              onClick={() => deleteItem(item.id)}
+              aria-label={t('حذف', 'Delete')}
+              title={t('حذف', 'Delete')}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
     );
   };
 
@@ -2227,123 +2292,139 @@ export function HouseholdExpensesTracker({
             </div>
           </div>
         ) : (
-          <div className="sp-table-frame">
-            <div className="sp-table-wrap tr-household-table-scroll">
-              <table className="sp-table tr-sheet-table">
-                <thead>
-                  <tr>
-                    <th className="sp-sticky-col">{t('الصنف / البند', 'Item')}</th>
-                    <th>{t('التصنيف', 'Category')}</th>
-                    <th>{t('الكمية', 'Qty')}</th>
-                    <th>{t('التاريخ', 'Date')}</th>
-                    <th>{t('جهة الدفع', 'Payment source')}</th>
-                    <th>{t('المبلغ (اضغط للتأكيد)', 'Amount (tap to toggle)')}</th>
-                    <th>{t('إجراء', 'Actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {buildHouseholdDisplayRows(visibleItems, {
-                    rtl,
-                    groupHeaders: store.groupHeaders,
-                  }).map((row) => {
-                    if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
-                    const expanded = expandedReceiptGroups.has(row.key);
-                    const total = row.items.reduce(
-                      (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
-                      0,
-                    );
-                    const isReceiptGroup = row.kind === 'receipt';
-                    return (
-                      <Fragment key={row.key}>
-                        <tr className="tr-receipt-group-row">
-                          <th scope="row" className="sp-sticky-col">
-                            <div className="tr-receipt-group-bar">
+          <div className="hh-ledger-shell">
+            {/* Dark Navy 3-Column Header Bar */}
+            <div className="hh-ledger-head" role="row">
+              <span className="hh-head-details">{t('البند والتفاصيل', 'Item & Details')}</span>
+              <span className="hh-head-source">{t('جهة الدفع / الكمية', 'Payment / Qty')}</span>
+              <span className="hh-head-amount">{t('المبلغ والإجراء', 'Amount & Action')}</span>
+            </div>
+
+            {/* Stacked Rounded Ledger Cards */}
+            <div className="hh-ledger-list">
+              {buildHouseholdDisplayRows(visibleItems, {
+                rtl,
+                groupHeaders: store.groupHeaders,
+              }).map((row) => {
+                if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
+
+                const expanded = expandedReceiptGroups.has(row.key);
+                const total = row.items.reduce(
+                  (sum, item) => sum + toActiveCurrency(item.amount, item.currency),
+                  0,
+                );
+                const isReceiptGroup = row.kind === 'receipt';
+                const hasUnpaidItems = isReceiptGroup && row.items.some(
+                  (item) =>
+                    Number(item.amount) - householdPaidTotal(item) >
+                    ((item.currency || 'KWD').toUpperCase() === 'EGP' ? 0.5 : 0.0005),
+                );
+                const groupSources = [
+                  ...new Set(
+                    row.items
+                      .flatMap((item) => [
+                        ...(item.payments ?? []).map((payment) => payment.accountName || ''),
+                        item.accountName || '',
+                      ])
+                      .map((value) => value.trim())
+                      .filter(Boolean),
+                  ),
+                ];
+                const groupSourceLabel = groupSources.length ? groupSources.join(' · ') : '—';
+                const groupMeta = `${row.dateLabel} · ${isReceiptGroup ? t('فاتورة', 'Receipt') : t('مجموعة', 'Group')} · ${t(`صنف ${row.items.length}`, `${row.items.length} items`)}`;
+
+                return (
+                  <Fragment key={row.key}>
+                    <div className={`hh-ledger-group-wrap ${expanded ? 'is-expanded' : ''}`}>
+                      <div className={`hh-ledger-card is-group ${expanded ? 'is-expanded' : ''}`}>
+                        {/* Col 1: Group Icon + Title + Meta */}
+                        <button
+                          type="button"
+                          className="hh-col-details hh-group-trigger"
+                          onClick={() => toggleGroupExpanded(row.key)}
+                          aria-expanded={expanded}
+                        >
+                          <span className="hh-row-icon" aria-hidden="true">
+                            {resolveLedgerIcon(row.title, row.items[0]?.category, row.kind)}
+                          </span>
+                          <div className="hh-row-text">
+                            <strong className="hh-row-title">{row.title}</strong>
+                            <span className="hh-row-meta">{groupMeta}</span>
+                          </div>
+                        </button>
+
+                        {/* Col 2: Payment Source(s) */}
+                        <div className="hh-col-source">
+                          <span>{groupSourceLabel}</span>
+                        </div>
+
+                        {/* Col 3: Total Amount + Expand/Edit Square Buttons */}
+                        <div className="hh-col-amount-actions">
+                          <div className="hh-group-amt-stack">
+                            <strong className="hh-group-amt" dir="ltr">
+                              {formatAmt(total, activeCurrency)} {activeCurrency}
+                            </strong>
+                            {hasUnpaidItems && (
                               <button
                                 type="button"
-                                className="tr-receipt-group-toggle"
-                                onClick={() => toggleGroupExpanded(row.key)}
-                                aria-expanded={expanded}
+                                className="hh-pay-group-btn"
+                                onClick={() => openHouseholdGroupPaymentModal(row.items)}
                               >
-                                {isReceiptGroup ? <Receipt size={16} /> : <FolderOpen size={16} />}
-                                <span className="tr-receipt-group-meta">
-                                  <strong>{row.title}</strong>
-                                  <small>
-                                    {row.dateLabel} · {row.items.length} {t('صنف', 'items')}
-                                  </small>
-                                </span>
-                                <span className="tr-receipt-group-chevron">{expanded ? '−' : '+'}</span>
+                                <Check size={12} />
+                                <span>{t('سداد الفاتورة', 'Pay receipt')}</span>
                               </button>
-                              <button
-                                type="button"
-                                className="tr-receipt-group-edit-btn"
-                                onClick={() => openRenameGroupModal(row)}
-                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
-                                title={t('تعديل عنوان المجموعة', 'Rename group header')}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                            </div>
-                          </th>
-                          <td>{isReceiptGroup ? t('فاتورة', 'Receipt') : t('مجموعة', 'Group')}</td>
-                          <td>
-                            {row.items.length} {t('صنف', 'items')}
-                          </td>
-                          <td dir="ltr">{row.dateLabel}</td>
-                          <td>{[...new Set(row.items.flatMap(item => [...(item.payments ?? []).map(payment => payment.accountName || ''), item.accountName || '']).map(value => value.trim()).filter(Boolean))].join('، ') || '—'}</td>
-                          <td dir="ltr" className="tr-receipt-group-total">
-                            {formatAmt(total, activeCurrency)} {activeCurrency}
-                          </td>
-                          <td>
-                            <div className="tr-row-actions">
-                              {isReceiptGroup && row.items.some((item) => Number(item.amount) - householdPaidTotal(item) > ((item.currency || 'KWD').toUpperCase() === 'EGP' ? 0.5 : 0.0005)) && (
-                                <button type="button" className="aw-secondary" style={{ padding: '5px 8px', fontSize: 11, whiteSpace: 'nowrap' }} onClick={() => openHouseholdGroupPaymentModal(row.items)}>
-                                  <Check size={13} /> {t('سداد الفاتورة', 'Pay receipt')}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="tr-icon-btn"
-                                onClick={() => openRenameGroupModal(row)}
-                                aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tr-icon-btn"
-                                onClick={() => toggleGroupExpanded(row.key)}
-                                aria-label={expanded ? t('طي المجموعة', 'Collapse group') : t('فتح المجموعة', 'Expand group')}
-                              >
-                                {expanded ? '−' : '+'}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {expanded && row.items.map((item) => renderHouseholdExpenseRow(item, row.items))}
-                        <tr className="tr-receipt-group-separator" aria-hidden="true">
-                          <td colSpan={7} />
-                        </tr>
-                      </Fragment>
-                    );
-                  })}
-                  <tr className="sp-row-net-total">
-                    <th scope="row" className="sp-sticky-col">
-                      {t('إجمالي البنود المعروضة', 'Total shown')}
-                    </th>
-                    <td>{visibleItems.length} {t('بند', 'items')}</td>
-                    <td>—</td>
-                    <td>—</td>
-                    <td dir="ltr">
-                      {formatAmt(
-                        visibleItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0),
-                        activeCurrency,
-                      )}{' '}
-                      {activeCurrency}
-                    </td>
-                    <td>{kpis.usedPct}%</td>
-                  </tr>
-                </tbody>
-              </table>
+                            )}
+                          </div>
+
+                          <div className="hh-row-actions">
+                            <button
+                              type="button"
+                              className="hh-sq-btn"
+                              onClick={() => toggleGroupExpanded(row.key)}
+                              aria-label={expanded ? t('طي المجموعة', 'Collapse group') : t('فتح المجموعة', 'Expand group')}
+                              aria-expanded={expanded}
+                            >
+                              {expanded ? <Minus size={15} /> : <Plus size={15} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="hh-sq-btn"
+                              onClick={() => openRenameGroupModal(row)}
+                              aria-label={t('تعديل عنوان المجموعة', 'Rename group header')}
+                              title={t('تعديل عنوان المجموعة', 'Rename group header')}
+                            >
+                              <Pencil size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {expanded && (
+                        <div className="hh-ledger-children">
+                          {row.items.map((item) => renderHouseholdExpenseRow(item, row.items, true))}
+                        </div>
+                      )}
+                    </div>
+                  </Fragment>
+                );
+              })}
+
+              {/* Summary Footer Card */}
+              <div className="hh-ledger-total-card">
+                <div className="hh-total-label">
+                  <strong>{t('إجمالي البنود المعروضة', 'Total shown')}</strong>
+                  <span>
+                    {visibleItems.length} {t('بند', 'items')} · {kpis.usedPct}%
+                  </span>
+                </div>
+                <strong className="hh-total-amount" dir="ltr">
+                  {formatAmt(
+                    visibleItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0),
+                    activeCurrency,
+                  )}{' '}
+                  {activeCurrency}
+                </strong>
+              </div>
             </div>
           </div>
         )}

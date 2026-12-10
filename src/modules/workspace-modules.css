@@ -4473,6 +4473,495 @@
   .tr-receipt-group-bar { min-width: 195px; max-width: 245px; }
 }
 
+/* ============================================================================
+   HOUSEHOLD EXPENSES LEDGER — Stacked Card Table (IMG_2901)
+   ============================================================================ */
+.hh-ledger-shell {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.hh-ledger-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(70px, 0.68fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 14px 14px 6px 6px;
+  background: #0F1D32;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.hh-head-details {
+  text-align: start;
+}
+
+.hh-head-source {
+  text-align: center;
+}
+
+.hh-head-amount {
+  text-align: end;
+}
+
+.hh-ledger-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.hh-ledger-group-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hh-ledger-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(70px, 0.68fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid #E8E0D4;
+  background: #FFFDF9;
+  box-shadow: 0 2px 8px rgba(15, 29, 50, 0.035);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.hh-ledger-card:hover {
+  border-color: #D7CBB6;
+  box-shadow: 0 4px 14px rgba(15, 29, 50, 0.06);
+}
+
+.hh-ledger-card.is-group.is-expanded {
+  border-color: #CFC0A8;
+  background: #FDF9F1;
+}
+
+.hh-ledger-card.is-child {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #FAF7F1;
+  border-color: #EAE2D5;
+  box-shadow: none;
+}
+
+.hh-col-details {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: start;
+}
+
+.hh-group-trigger {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.hh-row-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #F4EFE6;
+  color: #2A2420;
+  display: inline-grid;
+  place-items: center;
+}
+
+.hh-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hh-row-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #161F2E;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hh-row-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6F6B66;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hh-row-discount-note {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8E6D3B;
+  font-variant-numeric: tabular-nums;
+}
+
+.hh-col-source {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #364152;
+  min-width: 0;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.hh-col-amount-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hh-group-amt-stack {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.hh-group-amt {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #161F2E;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hh-pay-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid #A8DEC0;
+  background: #E8F6EE;
+  color: #166534;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hh-amt-pill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 10px;
+  border-radius: 11px;
+  min-width: 86px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.hh-amt-pill:active {
+  transform: scale(0.97);
+}
+
+.hh-amt-pill.is-paid {
+  background: #E8F6EE;
+  border: 1px solid #A8DEC0;
+  color: #166534;
+}
+
+.hh-amt-pill.is-partial {
+  background: #FEF3C7;
+  border: 1px solid #F59E0B;
+  color: #92400E;
+}
+
+.hh-amt-pill.is-planned {
+  background: #F6F2EA;
+  border: 1px solid #DFD6C5;
+  color: #475569;
+}
+
+.hh-amt-val {
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.hh-amt-state {
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.hh-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hh-sq-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #DFD7C8;
+  background: #FFFDF9;
+  color: #334155;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.hh-sq-btn:hover {
+  background: #F4EFE6;
+  border-color: #C7B99E;
+  color: #0F1D32;
+}
+
+.hh-sq-btn.is-danger:hover {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
+}
+
+.hh-ledger-children {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+  margin-inline-start: 16px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid #E2D9C8;
+}
+
+.hh-ledger-total-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid #DFD5C3;
+  background: #F5F0E6;
+}
+
+.hh-total-label {
+  display: grid;
+  gap: 2px;
+}
+
+.hh-total-label strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #161F2E;
+}
+
+.hh-total-label span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B655D;
+  font-variant-numeric: tabular-nums;
+}
+
+.hh-total-amount {
+  font-size: 15px;
+  font-weight: 900;
+  color: #0F1D32;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Dark Mode for Household Expenses Card Ledger */
+.theme-dark .hh-ledger-head {
+  background: #17253B;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+}
+
+.theme-dark .hh-ledger-card {
+  background: #1D1A22;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.theme-dark .hh-ledger-card.is-group.is-expanded {
+  background: #241F2A;
+  border-color: rgba(214, 178, 132, 0.28);
+}
+
+.theme-dark .hh-ledger-card.is-child {
+  background: #18151D;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.theme-dark .hh-row-icon {
+  background: rgba(214, 178, 132, 0.12);
+  color: #F1E4D2;
+}
+
+.theme-dark .hh-row-title,
+.theme-dark .hh-group-amt,
+.theme-dark .hh-total-label strong,
+.theme-dark .hh-total-amount {
+  color: #F8F4F0;
+}
+
+.theme-dark .hh-row-meta,
+.theme-dark .hh-col-source,
+.theme-dark .hh-total-label span {
+  color: #B4ACB9;
+}
+
+.theme-dark .hh-amt-pill.is-paid,
+.theme-dark .hh-pay-group-btn {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(74, 222, 128, 0.36);
+  color: #86EFAC;
+}
+
+.theme-dark .hh-amt-pill.is-partial {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #FDE68A;
+}
+
+.theme-dark .hh-amt-pill.is-planned {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #CBD5E1;
+}
+
+.theme-dark .hh-sq-btn {
+  background: #26212C;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #E2DCF0;
+}
+
+.theme-dark .hh-sq-btn:hover {
+  background: #312B38;
+  border-color: rgba(214, 178, 132, 0.35);
+}
+
+.theme-dark .hh-ledger-children {
+  border-inline-start-color: rgba(214, 178, 132, 0.28);
+}
+
+.theme-dark .hh-ledger-total-card {
+  background: #241F2A;
+  border-color: rgba(214, 178, 132, 0.22);
+}
+
+@media (max-width: 640px) {
+  .hh-ledger-head {
+    grid-template-columns: minmax(0, 1.25fr) minmax(56px, 0.62fr) auto;
+    gap: 6px;
+    padding: 11px 11px;
+    font-size: 11.5px;
+  }
+
+  .hh-ledger-card {
+    grid-template-columns: minmax(0, 1.25fr) minmax(56px, 0.62fr) auto;
+    gap: 6px;
+    padding: 9px 10px;
+    border-radius: 13px;
+  }
+
+  .hh-ledger-card.is-child {
+    padding: 8px 9px;
+  }
+
+  .hh-col-details {
+    gap: 7px;
+  }
+
+  .hh-row-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .hh-row-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .hh-row-title {
+    font-size: 12.5px;
+  }
+
+  .hh-row-meta {
+    font-size: 10px;
+  }
+
+  .hh-col-source {
+    font-size: 11px;
+  }
+
+  .hh-col-amount-actions {
+    gap: 5px;
+  }
+
+  .hh-group-amt {
+    font-size: 12px;
+  }
+
+  .hh-amt-pill {
+    padding: 4px 7px;
+    min-width: 72px;
+    border-radius: 9px;
+  }
+
+  .hh-amt-val {
+    font-size: 11px;
+  }
+
+  .hh-amt-state {
+    font-size: 9.5px;
+  }
+
+  .hh-row-actions {
+    gap: 4px;
+  }
+
+  .hh-sq-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+
+  .hh-sq-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .hh-ledger-children {
+    margin-inline-start: 10px;
+    padding-inline-start: 8px;
+  }
+}
+
 .sp-table-frame {
   width: 100%;
   max-width: 100%;
