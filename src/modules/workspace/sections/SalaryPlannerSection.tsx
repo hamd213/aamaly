@@ -899,6 +899,13 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     }
     return plannedAmount;
   };
+  // Household spending above the linked Salary Planner budget is attached
+  // separately by payment sync, so include it once in commitment totals.
+  const effectiveCommitmentAmount = (row: RecordItem) =>
+    sumMoneyValues([
+      effectiveRowAmount(row),
+      Math.max(0, parseFlexibleNumber(row.householdSyncedExcessKwd ?? 0)),
+    ]);
 
   const revertCandidatesForMonth = (targetMonth: string, itemsToRevert: RecordItem[]) => {
     setAll(prev => {
@@ -1848,7 +1855,7 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
     const months = projectionMonths.map((month, idx) => {
       const items = currency === 'KWD' ? projectionItemsByMonth[idx] : resolveSalaryMonthItems(month, currency);
       const income = items.filter(row => row.plannerType === 'income').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
-      const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveRowAmount(row), 0);
+      const expenses = items.filter(row => row.plannerType === 'commitment').reduce((sum, row) => sum + effectiveCommitmentAmount(row), 0);
       const closing = opening + income - expenses;
       const result = { month, opening, income, expenses, closing };
       opening = closing;
@@ -1881,7 +1888,10 @@ export function SalaryPlannerSection({ ctrl }: { ctrl: WorkspaceController }) {
           values: row.months.map((_, index) => {
             const matching = projectionItemsByMonth[index].filter(candidate => salaryDetailKey(candidate) === group.key);
             if (!matching.length) return null;
-            const total = matching.reduce((sum, candidate) => sum + effectiveRowAmount(candidate), 0);
+            const total = matching.reduce(
+              (sum, candidate) => sum + (targetType === 'commitment' ? effectiveCommitmentAmount(candidate) : effectiveRowAmount(candidate)),
+              0
+            );
             return Math.abs(total) < 0.0005 ? null : total;
           }),
         }))
