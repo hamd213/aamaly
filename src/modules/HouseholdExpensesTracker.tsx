@@ -530,6 +530,21 @@ export function HouseholdExpensesTracker({
 
   // Keep receipt & merchant groups collapsed by default for a clean scannable ledger;
   // tapping + or the group header expands all child items inline.
+  const displayRows = useMemo(
+    () => buildHouseholdDisplayRows(visibleItems, {
+      rtl,
+      groupHeaders: store.groupHeaders,
+    }),
+    [visibleItems, rtl, store.groupHeaders],
+  );
+  const collapsibleGroupKeys = displayRows
+    .filter((row) => row.type !== 'item')
+    .map((row) => row.key);
+
+  const collapseAllGroups = () => {
+    const visibleKeys = new Set(collapsibleGroupKeys);
+    setExpandedReceiptGroups((prev) => new Set([...prev].filter((key) => !visibleKeys.has(key))));
+  };
 
   const kpis = useMemo(() => {
     const totalLogged = monthItems.reduce((sum, item) => sum + toActiveCurrency(item.amount, item.currency), 0);
@@ -2266,6 +2281,12 @@ export function HouseholdExpensesTracker({
         <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('من', 'From')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('إلى', 'To')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
+          {collapsibleGroupKeys.length > 0 && (
+            <button type="button" className="aw-secondary" onClick={collapseAllGroups}>
+              <Minus size={14} />
+              <span>{t('طي كل المجموعات', 'Collapse all groups')}</span>
+            </button>
+          )}
         </div>
         {visibleItems.length === 0 ? (
           <div className="tr-empty-state">
@@ -2298,10 +2319,7 @@ export function HouseholdExpensesTracker({
 
             {/* Stacked Rounded Ledger Cards */}
             <div className="hh-ledger-list">
-              {buildHouseholdDisplayRows(visibleItems, {
-                rtl,
-                groupHeaders: store.groupHeaders,
-              }).map((row) => {
+              {displayRows.map((row) => {
                 if (row.type === 'item') return renderHouseholdExpenseRow(row.item);
 
                 const expanded = expandedReceiptGroups.has(row.key);
