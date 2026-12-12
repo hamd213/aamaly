@@ -541,9 +541,20 @@ export function HouseholdExpensesTracker({
     .filter((row) => row.type !== 'item')
     .map((row) => row.key);
 
-  const collapseAllGroups = () => {
+  const allGroupsExpanded = collapsibleGroupKeys.length > 0
+    && collapsibleGroupKeys.every((key) => expandedReceiptGroups.has(key));
+
+  const toggleAllGroups = () => {
     const visibleKeys = new Set(collapsibleGroupKeys);
-    setExpandedReceiptGroups((prev) => new Set([...prev].filter((key) => !visibleKeys.has(key))));
+    setExpandedReceiptGroups((prev) => {
+      const next = new Set(prev);
+      if (allGroupsExpanded) {
+        visibleKeys.forEach((key) => next.delete(key));
+      } else {
+        visibleKeys.forEach((key) => next.add(key));
+      }
+      return next;
+    });
   };
 
   const kpis = useMemo(() => {
@@ -2282,9 +2293,11 @@ export function HouseholdExpensesTracker({
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('من', 'From')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('إلى', 'To')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
           {collapsibleGroupKeys.length > 0 && (
-            <button type="button" className="aw-secondary" onClick={collapseAllGroups}>
-              <Minus size={14} />
-              <span>{t('طي كل المجموعات', 'Collapse all groups')}</span>
+            <button type="button" className="aw-secondary" onClick={toggleAllGroups}>
+              {allGroupsExpanded ? <Minus size={14} /> : <Plus size={14} />}
+              <span>{allGroupsExpanded
+                ? t('طي كل المجموعات', 'Collapse all groups')
+                : t('فتح كل المجموعات', 'Expand all groups')}</span>
             </button>
           )}
         </div>
