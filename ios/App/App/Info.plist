@@ -24,7 +24,7 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-  <key>NSFaceIDUsageDescription</key>
+  <key>UIFileSharingEnabled</key>\n  <true/>\n  <key>LSSupportsOpeningDocumentsInPlace</key>\n  <true/>\n  <key>NSFaceIDUsageDescription</key>
   <string>نستخدم Face ID لتأكيد هويتك وتسهيل الدخول الآمن إلى حسابك في أعمالي.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>نستخدم موقعك الجغرافي أثناء استخدام التطبيق لحساب مواقيت الصلاة واتجاه القبلة بدقة.</string>
