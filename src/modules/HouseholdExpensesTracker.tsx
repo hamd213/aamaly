@@ -2292,8 +2292,16 @@ export function HouseholdExpensesTracker({
         <div className="tr-month-range-filters" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'8px 0'}} aria-label={t('تصفية نطاق الشهور', 'Filter month range')}>
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('من', 'From')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableStartMonth} onChange={e => setTableStartMonth(e.target.value)} /></label>
           <label style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>{t('إلى', 'To')} <input type="month" style={{width:132,padding:'5px 7px',fontSize:12}} value={tableEndMonth} onChange={e => setTableEndMonth(e.target.value)} /></label>
-          {collapsibleGroupKeys.length > 0 && (
-            <button type="button" className="aw-secondary" onClick={toggleAllGroups}>
+          {visibleItems.length > 0 && (
+            <button
+              type="button"
+              className="aw-secondary"
+              onClick={toggleAllGroups}
+              disabled={collapsibleGroupKeys.length === 0}
+              title={collapsibleGroupKeys.length === 0
+                ? t('لا توجد مجموعات قابلة للفتح في النطاق الحالي', 'No collapsible groups in the current range')
+                : undefined}
+            >
               {allGroupsExpanded ? <Minus size={14} /> : <Plus size={14} />}
               <span>{allGroupsExpanded
                 ? t('طي كل المجموعات', 'Collapse all groups')
