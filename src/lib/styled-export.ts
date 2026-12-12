@@ -114,7 +114,7 @@ const renderHtmlToPdfBlob = async (
   },
 ): Promise<Blob> => {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
-  const orientation = options?.orientation ?? 'landscape';
+  const orientation = options?.orientation ?? 'portrait';
   const backgroundColor = options?.backgroundColor ?? '#FAF7F0';
   const paddingPx = options?.paddingPx ?? 30;
   const marginMm = options?.marginMm ?? 7;
@@ -932,27 +932,35 @@ export const shareOrDownloadBlob = async (
       : filename.toLowerCase().endsWith('.xlsx')
         ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         : 'application/octet-stream');
-
   const typedBlob = blob.type ? blob : new Blob([blob], { type: inferredMime });
-  const nav = navigator as Navigator & {
-    canShare?: (data?: ShareData) => boolean;
-    share?: (data?: ShareData) => Promise<void>;
-  };
 
-  if (Capacitor.isNativePlatform() && typeof nav.share === 'function') {
-    try {
-      const file = new File([typedBlob], filename, { type: inferredMime });
-      const canShareFiles = typeof nav.canShare === 'function' ? nav.canShare({ files: [file] }) : true;
-      if (canShareFiles) {
-        await nav.share({ files: [file], title: title || filename });
-        return;
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return;
-      }
-      // Fall through to anchor download if share fails unexpectedly
-    }
+  if (Capacitor.isNativePlatform() && inferredMime === 'application/pdf') {
+    const [{ Filesystem, Directory }] = await Promise.all([import('@capacitor/filesystem')]);
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error || new Error('Unable to read PDF'));
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const comma = result.indexOf(',');
+        if (comma < 0) reject(new Error('Invalid PDF data'));
+        else resolve(result.slice(comma + 1));
+      };
+      reader.readAsDataURL(typedBlob);
+    });
+    const safeName = filename.replace(/[\\/:*?"<>|]/g, '_');
+    await Filesystem.mkdir({ path: 'Aamaly', directory: Directory.Documents, recursive: true }).catch(() => undefined);
+    await Filesystem.writeFile({
+      path: `Aamaly/${safeName}`,
+      data: base64,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+
+    // Open the generated PDF immediately while retaining its saved copy in Files.
+    const previewUrl = URL.createObjectURL(typedBlob);
+    const opened = window.open(previewUrl, '_blank');
+    if (!opened) window.location.href = previewUrl;
+    return;
   }
 
   const url = URL.createObjectURL(typedBlob);
