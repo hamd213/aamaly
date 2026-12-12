@@ -91,9 +91,9 @@ export interface HouseholdExpenseItem {
   updatedAt?: string;
 }
 
-const householdPaidTotal = (item: HouseholdExpenseItem) => item.payments?.length
-  ? item.payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)
-  : item.status === 'paid' ? Number(item.amount) || 0 : 0;
+const householdPaidTotal = (item: HouseholdExpenseItem) => item.status === 'paid'
+  ? Number(item.amount) || 0
+  : item.payments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) ?? 0;
 
 export interface HouseholdCategoryDef {
   id: string;
