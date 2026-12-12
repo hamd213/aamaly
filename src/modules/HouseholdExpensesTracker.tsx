@@ -1020,6 +1020,7 @@ export function HouseholdExpensesTracker({
         accountDebitAmount: itemDebit,
         accountCurrency: selectedAccount?.currency || currency,
         ...(selectedAccount ? { accountId: selectedAccount.id, accountName: selectedAccount.title } : {}),
+        paymentMethod: selectedAccount ? 'account' : 'cash',
         date: groupPaymentTarget.paidDate,
         ...(postedEntry && item.id === ledgerAnchorItem.id ? { ledgerEntryId: postedEntry.id } : {}),
         groupPaymentId,
@@ -1054,7 +1055,7 @@ export function HouseholdExpensesTracker({
     setNotice(
       selectedAccount
         ? t(`تم سداد الفاتورة بالكامل من «${selectedAccount.title}» وتحديث ${nextItems.length} صنف.`, `Receipt fully paid from "${selectedAccount.title}"; ${nextItems.length} items updated.`)
-        : t(`تم اعتماد سداد الفاتورة وتحديث ${nextItems.length} صنف دون تسجيل حركة بنكية.`, `Receipt marked paid; ${nextItems.length} items updated without a bank entry.`),
+        : t(`تم سداد الفاتورة نقداً وتحديث ${nextItems.length} صنف.`, `Receipt paid in cash; ${nextItems.length} items updated.`),
     );
   };
 
@@ -1608,7 +1609,7 @@ export function HouseholdExpensesTracker({
       currency: cur,
       date: effectiveDate,
       merchant: scanMerchant.trim(),
-      status: 'paid',
+      status: 'planned',
       source: 'receipt',
       notes: receiptGroupKeyNotes,
       updatedAt: nowIso,
@@ -1621,12 +1622,7 @@ export function HouseholdExpensesTracker({
 
     if (targetMonth !== month) setMonth(targetMonth);
     setScannerOpen(false);
-    setNotice(
-      t(
-        `تمت إضافة ${newRecords.length} بند بإجمالي ${formatAmt(targetNet, cur)} ${cur}${scanMerchant ? ` (${scanMerchant})` : ''}.`,
-        `Saved ${newRecords.length} receipt items totaling ${formatAmt(targetNet, cur)} ${cur}${scanMerchant ? ` from ${scanMerchant}` : ''}.`,
-      ),
-    );
+    openHouseholdGroupPaymentModal(newRecords);
   };
 
   const existingMerchants = useMemo(() => {
@@ -3358,7 +3354,7 @@ export function HouseholdExpensesTracker({
                     : '';
                   setGroupPaymentTarget({ ...groupPaymentTarget, accountId, convertedDebitAmount: converted });
                 }}>
-                  <option value="">{t('بدون تسجيل حساب بنكي', 'Do not post to an account')}</option>
+                  <option value="">{t('كاش', 'Cash')}</option>
                   {paymentSourceOptions.map((account) => <option key={account.id} value={account.id}>{account.title} · {account.currency}</option>)}
                 </select>
               </label>
