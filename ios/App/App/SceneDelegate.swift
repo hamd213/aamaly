@@ -6,6 +6,7 @@ class AamalyBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(AamalyPrayerWidgetPlugin())
+        bridge?.registerPluginInstance(AamalyPdfPlugin())
     }
 }
 
