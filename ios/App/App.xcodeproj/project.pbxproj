@@ -21,6 +21,7 @@
 		A10000000000000000000001 /* AamalyPrayerWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* AamalyPrayerWidgetPlugin.swift */; };
 		A10000000000000000000002 /* AamalyPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* AamalyPrayerWidget.swift */; };
 		A10000000000000000000003 /* AamalyPrayerWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* AamalyPrayerWidget.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000020 /* AamalyPdfPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* AamalyPdfPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,6 +67,7 @@
 		A10000000000000000000006 /* AamalyPrayerWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AamalyPrayerWidget.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000007 /* AamalyPrayerWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AamalyPrayerWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000016 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000021 /* AamalyPdfPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AamalyPdfPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -115,6 +117,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A10000000000000000000004 /* AamalyPrayerWidgetPlugin.swift */,
+				A10000000000000000000021 /* AamalyPdfPlugin.swift */,
 				A10000000000000000000016 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -252,6 +255,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A10000000000000000000001 /* AamalyPrayerWidgetPlugin.swift in Sources */,
+				A10000000000000000000020 /* AamalyPdfPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
