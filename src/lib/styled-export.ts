@@ -923,7 +923,7 @@ export const buildLeaveEntitlementFormPdfBlob = async (opts: LeaveEntitlementFor
 export const shareOrDownloadBlob = async (
   blob: Blob,
   filename: string,
-  title?: string,
+  _title?: string,
 ): Promise<void> => {
   const inferredMime =
     blob.type ||
