@@ -542,6 +542,59 @@ export const buildStyledSheetsExcelBlob = async (opts: {
   return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 };
 
+const renderHtmlPagesToPdfBlob = async (
+  pages: string[],
+  rtl: boolean,
+  widthPx: number,
+): Promise<Blob> => {
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  const marginMm = 7;
+  const pageWidth = pdf.internal.pageSize.getWidth() - marginMm * 2;
+  const pageHeight = pdf.internal.pageSize.getHeight() - marginMm * 2;
+
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+    const element = document.createElement('div');
+    element.dir = rtl ? 'rtl' : 'ltr';
+    element.lang = rtl ? 'ar' : 'en';
+    element.style.cssText = `position:fixed;left:-20000px;top:0;width:${widthPx}px;padding:24px;background:#FAF7F0;color:#21121B;font-family:'Cairo','Tajawal',Tahoma,Arial,sans-serif;box-sizing:border-box;`;
+    element.innerHTML = pages[pageIndex];
+    document.body.appendChild(element);
+    try {
+      const rawW = Math.max(1, element.scrollWidth || widthPx);
+      const rawH = Math.max(1, element.scrollHeight || 1);
+      // Render one page at a time at high resolution to avoid downscaling a
+      // many-page mega-canvas on iPhones. 2x gives crisp text when zooming.
+      const scale = Math.min(2, Math.sqrt(9_000_000 / (rawW * rawH)));
+      const canvas = await html2canvas(element, {
+        scale: Math.max(1.5, scale),
+        backgroundColor: '#FAF7F0',
+        logging: false,
+        width: rawW,
+        windowWidth: rawW,
+      });
+      if (pageIndex > 0) pdf.addPage('a4', 'portrait');
+      pdf.setFillColor(250, 247, 240);
+      pdf.rect(0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight(), 'F');
+      const naturalHeight = (canvas.height * pageWidth) / canvas.width;
+      const fit = Math.min(1, pageHeight / naturalHeight);
+      const drawWidth = pageWidth * fit;
+      const drawHeight = naturalHeight * fit;
+      const x = marginMm + (pageWidth - drawWidth) / 2;
+      const image = canvas.toDataURL('image/png');
+      pdf.addImage(image, 'PNG', x, marginMm, drawWidth, drawHeight, undefined, 'FAST');
+      pdf.setFontSize(8);
+      pdf.setTextColor(120, 110, 100);
+      pdf.text(`${pageIndex + 1} / ${pages.length}`, pdf.internal.pageSize.getWidth() / 2, pdf.internal.pageSize.getHeight() - 3, { align: 'center' });
+      canvas.width = 1;
+      canvas.height = 1;
+    } finally {
+      element.remove();
+    }
+  }
+  return pdf.output('blob');
+};
+
 export const buildStyledTablePdfBlob = async (opts: {
   title: string;
   subtitle: string;
@@ -561,7 +614,7 @@ export const buildStyledTablePdfBlob = async (opts: {
             : metric.tone === 'red' ? '#B63B32'
             : metric.tone === 'bronze' ? '#8C5E36'
             : '#21121B';
-          return `<div style="padding:12px 14px;border-radius:14px;background:#FFFFFF;border:1px solid #E2D9CB;box-shadow:0 3px 10px rgba(45,22,36,0.04)">
+          return `<div style="padding:12px 14px;border-radius:14px;background:#FFFFFF;border:1px solid #E2D9CB">
             <div style="font-size:11px;font-weight:700;color:#6E5F66;margin-bottom:5px">${escapeHtml(metric.label)}</div>
             <div style="font-size:17px;font-weight:800;color:${valColor};direction:ltr;text-align:${rtl ? 'right' : 'left'}">${escapeHtml(metric.value)}</div>
           </div>`;
@@ -569,54 +622,53 @@ export const buildStyledTablePdfBlob = async (opts: {
       </div>`
     : '';
 
-  const bodyHtml = rows.map((row, idx) => {
-    if (row.kind === 'section') {
-      return `<tr style="background:#E2DCD0">
-        <td colspan="${headers.length}" style="padding:10px 14px;font-size:13px;font-weight:800;color:#21121B;border-top:1px solid #C8BFA9;border-bottom:1px solid #C8BFA9;text-align:start">${escapeHtml(row.cells[0] ?? '')}</td>
-      </tr>`;
-    }
-    if (row.kind === 'total') {
-      return `<tr style="background:linear-gradient(90deg,#694B23 0%,#9E7A4A 52%,#684922 100%)">
-        ${row.cells.map((cell, cIdx) => `<td style="padding:11px 12px;font-size:13px;font-weight:800;color:#FFFFFF;text-align:${cIdx === 0 ? 'start' : 'center'};border-inline-end:1px solid rgba(255,255,255,0.16)">${escapeHtml(cell)}</td>`).join('')}
-      </tr>`;
-    }
-    const bg = idx % 2 === 0 ? '#F1EDE4' : '#EBE6DC';
-    return `<tr style="background:${bg}">
-      ${row.cells.map((cell, cIdx) => {
-        const text = String(cell ?? '');
-        const badge = statusColIndex === cIdx ? statusStyleForText(text) : null;
-        const inner = badge
-          ? `<span style="display:inline-block;padding:4px 11px;border-radius:999px;background:${badge.htmlBg};color:${badge.htmlText};font-size:11.5px;font-weight:800;white-space:nowrap">${escapeHtml(text)}</span>`
-          : escapeHtml(text);
-        return `<td style="padding:10px 12px;font-size:12.5px;font-weight:${cIdx === 0 ? '700' : '600'};color:#2E1F28;text-align:${cIdx === 0 ? 'start' : 'center'};border-bottom:1px solid #DFD9CD;border-inline-end:1px solid rgba(206,198,184,0.45);vertical-align:middle">${inner}</td>`;
-      }).join('')}
-    </tr>`;
-  }).join('');
-
-  const html = `
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;padding:18px 20px;border-radius:18px;background:linear-gradient(135deg,#4B2E3E 0%,#361E2C 52%,#261320 100%);color:#FFFFFF">
+  const headerHtml = (firstPage: boolean) => `
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:14px;padding:${firstPage ? '18px 20px' : '12px 16px'};border-radius:16px;background:linear-gradient(135deg,#4B2E3E 0%,#361E2C 52%,#261320 100%);color:#FFFFFF">
       <div>
-        <div style="font-size:10.5px;font-weight:700;color:#DFC098;letter-spacing:0.12em;margin-bottom:4px">AAMALY - YOUR LIFE IN BALANCE</div>
-        <h1 style="margin:0;font-size:24px;font-weight:900;color:#FFFFFF;line-height:1.25">${escapeHtml(title)}</h1>
-        <div style="font-size:12.5px;color:rgba(244,236,240,0.84);margin-top:4px">${escapeHtml(subtitle)}</div>
+        <div style="font-size:10px;font-weight:700;color:#DFC098;letter-spacing:0.1em;margin-bottom:4px">AAMALY - YOUR LIFE IN BALANCE</div>
+        <h1 style="margin:0;font-size:${firstPage ? '24px' : '19px'};font-weight:900;color:#FFFFFF;line-height:1.25">${escapeHtml(title)}</h1>
+        <div style="font-size:12px;color:rgba(244,236,240,0.84);margin-top:4px">${escapeHtml(subtitle)}</div>
       </div>
     </div>
-    ${summaryHtml}
-    <div style="padding:8px;border-radius:20px;background:#FFFFFF;border:1px solid #E4DCCE;box-shadow:0 8px 24px rgba(45,22,36,0.08)">
-      <div style="border-radius:14px;overflow:hidden;border:1px solid #DCD5C9">
-        <table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums">
-          <thead>
-            <tr style="background:#E7E2D8">
-              ${headers.map((header, idx) => `<th style="padding:12px;font-size:12.5px;font-weight:800;color:#21121B;text-align:${idx === 0 ? 'start' : 'center'};border-bottom:1px solid #D4CCBE;border-inline-end:1px solid rgba(206,198,184,0.45)">${escapeHtml(header)}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>${bodyHtml}</tbody>
+    ${firstPage ? summaryHtml : ''}
+  `;
+
+  const renderRow = (row: StyledPdfTableRow, idx: number) => {
+    if (row.kind === 'section') {
+      return `<tr style="background:#E2DCD0"><td colspan="${headers.length}" style="padding:10px 14px;font-size:13px;font-weight:800;color:#21121B;border-top:1px solid #C8BFA9;border-bottom:1px solid #C8BFA9;text-align:start">${escapeHtml(row.cells[0] ?? '')}</td></tr>`;
+    }
+    if (row.kind === 'total') {
+      return `<tr style="background:#80613B">${row.cells.map((cell, cIdx) => `<td style="padding:11px 12px;font-size:13px;font-weight:800;color:#FFFFFF;text-align:${cIdx === 0 ? 'start' : 'center'};border-inline-end:1px solid rgba(255,255,255,0.16)">${escapeHtml(cell)}</td>`).join('')}</tr>`;
+    }
+    const bg = idx % 2 === 0 ? '#F1EDE4' : '#EBE6DC';
+    return `<tr style="background:${bg}">${row.cells.map((cell, cIdx) => {
+      const text = String(cell ?? '');
+      const badge = statusColIndex === cIdx ? statusStyleForText(text) : null;
+      const inner = badge
+        ? `<span style="display:inline-block;padding:4px 9px;border-radius:999px;background:${badge.htmlBg};color:${badge.htmlText};font-size:11.5px;font-weight:800;white-space:nowrap">${escapeHtml(text)}</span>`
+        : escapeHtml(text);
+      return `<td style="padding:9px 10px;font-size:12.5px;font-weight:${cIdx === 0 ? '700' : '600'};color:#2E1F28;text-align:${cIdx === 0 ? 'start' : 'center'};border-bottom:1px solid #DFD9CD;border-inline-end:1px solid rgba(206,198,184,0.45);vertical-align:middle">${inner}</td>`;
+    }).join('')}</tr>`;
+  };
+
+  const tableHead = `<thead><tr style="background:#E7E2D8">${headers.map((header, idx) => `<th style="padding:11px 9px;font-size:12.5px;font-weight:800;color:#21121B;text-align:${idx === 0 ? 'start' : 'center'};border-bottom:1px solid #D4CCBE;border-inline-end:1px solid rgba(206,198,184,0.45)">${escapeHtml(header)}</th>`).join('')}</tr></thead>`;
+  const chunks: StyledPdfTableRow[][] = [];
+  const rowsPerPage = 17;
+  for (let i = 0; i < rows.length; i += rowsPerPage) chunks.push(rows.slice(i, i + rowsPerPage));
+  if (!chunks.length) chunks.push([]);
+
+  const pages = chunks.map((chunk, pageIndex) => `
+    ${headerHtml(pageIndex === 0)}
+    <div style="padding:7px;border-radius:16px;background:#FFFFFF;border:1px solid #E4DCCE">
+      <div style="border-radius:12px;overflow:hidden;border:1px solid #DCD5C9">
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums">
+          ${tableHead}
+          <tbody>${chunk.map((row, idx) => renderRow(row, idx + pageIndex * rowsPerPage)).join('')}</tbody>
         </table>
       </div>
     </div>
-  `;
-
-  return renderHtmlToPdfBlob(html, rtl, 1220);
+  `);
+  return renderHtmlPagesToPdfBlob(pages, rtl, 1220);
 };
 
 export type LeaveEntitlementRowInput = {
