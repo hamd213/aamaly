@@ -1,11 +1,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type ExcelJS from 'exceljs';
 
 interface AamalyPdfPluginApi {
   openPdf(options: { path: string }): Promise<{ opened: boolean }>;
 }
 
 const AamalyPdf = registerPlugin<AamalyPdfPluginApi>('AamalyPdf');
-import type ExcelJS from 'exceljs';
 
 export type BudgetExportLine = {
   label: string;
@@ -135,8 +135,9 @@ const renderHtmlToPdfBlob = async (
   try {
     const rawW = Math.max(1, element.scrollWidth || widthPx);
     const rawH = Math.max(1, element.scrollHeight || 1);
-    const maxCanvasPixels = Capacitor.isNativePlatform() ? 10_000_000 : 14_000_000;
-    const safeScale = Math.min(2, Math.max(1, Math.sqrt(maxCanvasPixels / (rawW * rawH))));
+    const isNative = Capacitor.isNativePlatform();
+    const maxCanvasPixels = isNative ? 6_000_000 : 14_000_000;
+    const safeScale = Math.max(0.5, Math.min(isNative ? 1.25 : 2, Math.sqrt(maxCanvasPixels / (rawW * rawH))));
     const canvas = await html2canvas(element, {
       scale: safeScale,
       backgroundColor,
