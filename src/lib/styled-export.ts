@@ -1,4 +1,10 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface AamalyPdfPluginApi {
+  openPdf(options: { path: string }): Promise<{ opened: boolean }>;
+}
+
+const AamalyPdf = registerPlugin<AamalyPdfPluginApi>('AamalyPdf');
 import type ExcelJS from 'exceljs';
 
 export type BudgetExportLine = {
@@ -948,18 +954,18 @@ export const shareOrDownloadBlob = async (
       reader.readAsDataURL(typedBlob);
     });
     const safeName = filename.replace(/[\\/:*?"<>|]/g, '_');
-    await Filesystem.mkdir({ path: 'Aamaly', directory: Directory.Documents, recursive: true }).catch(() => undefined);
+    await Filesystem.mkdir({ path: 'Aamaly', directory: Directory.Documents, recursive: true });
+    const savedPath = `Aamaly/${safeName}`;
     await Filesystem.writeFile({
-      path: `Aamaly/${safeName}`,
+      path: savedPath,
       data: base64,
       directory: Directory.Documents,
       recursive: true,
     });
 
-    // Open the generated PDF immediately while retaining its saved copy in Files.
-    const previewUrl = URL.createObjectURL(typedBlob);
-    const opened = window.open(previewUrl, '_blank');
-    if (!opened) window.location.href = previewUrl;
+    // Present the saved file with iOS Quick Look; window.open is blocked by WKWebView
+    // after asynchronous PDF generation and therefore cannot provide reliable preview.
+    await AamalyPdf.openPdf({ path: savedPath });
     return;
   }
 
