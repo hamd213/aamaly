@@ -1880,7 +1880,6 @@ export function HouseholdExpensesTracker({
     if (isExportingPdf) return;
     setIsExportingPdf(true);
     setExportPdfNotice(t('جاري تجهيز ملف PDF…', 'Preparing PDF…'));
-    try {
     const summaryMetrics: StyledPdfSummaryMetric[] = [
       { label: t('ميزانية البيت الشهرية', 'Monthly budget'), value: `${formatAmt(kpis.budget, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
       { label: t('إجمالي المصروف الفعلي', 'Total spent'), value: `${formatAmt(kpis.totalPaid, activeCurrency)} ${activeCurrency}`, tone: 'ink' },
