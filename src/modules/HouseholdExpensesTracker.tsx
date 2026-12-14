@@ -353,6 +353,8 @@ export function HouseholdExpensesTracker({
   } | null>(null);
   const [groupTitleDraft, setGroupTitleDraft] = useState('');
   const [notice, setNotice] = useState('');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [exportPdfNotice, setExportPdfNotice] = useState('');
 
   // Payment source confirmation modal ("مدفوع منين؟")
   const [paymentTarget, setPaymentTarget] = useState<{
@@ -1875,6 +1877,10 @@ export function HouseholdExpensesTracker({
   };
 
   const exportPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    setExportPdfNotice(t('جاري تجهيز ملف PDF…', 'Preparing PDF…'));
+    try {
     const summaryMetrics: StyledPdfSummaryMetric[] = [
       { label: t('ميزانية البيت الشهرية', 'Monthly budget'), value: `${formatAmt(kpis.budget, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
       { label: t('إجمالي المصروف الفعلي', 'Total spent'), value: `${formatAmt(kpis.totalPaid, activeCurrency)} ${activeCurrency}`, tone: 'ink' },
@@ -1923,13 +1929,20 @@ export function HouseholdExpensesTracker({
         statusColIndex: 6,
         rtl,
       });
+      setExportPdfNotice(t('تم تجهيز التقرير، جارٍ حفظه وفتحه…', 'Report ready. Saving and opening…'));
       await shareOrDownloadBlob(
         blob,
         `household-expenses-${month}.pdf`,
         t('تقرير مصاريف البيت والسيارة (PDF)', 'Household & Car Expenses PDF'),
       );
-    } catch {
-      setNotice(t('تعذر تصدير ملف PDF حالياً. حاول مرة أخرى.', 'Could not export PDF right now. Please try again.'));
+      setExportPdfNotice('');
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error ?? '');
+      setExportPdfNotice(
+        t('فشل تصدير PDF: ', 'PDF export failed: ') + (detail || t('سبب غير معروف', 'Unknown error')),
+      );
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
@@ -1996,6 +2009,11 @@ export function HouseholdExpensesTracker({
 
   return (
     <section className="aw-workspace aw-salary sp-salary-screen tr-tracker-screen" dir={rtl ? 'rtl' : 'ltr'}>
+      {exportPdfNotice && (
+        <div className="aw-notice" role="status" aria-live="polite" style={{ margin: '0 0 12px', overflowWrap: 'anywhere' }}>
+          {exportPdfNotice}
+        </div>
+      )}
       <header className="sp-hero">
         <div className="sp-hero-copy">
           <span className="sp-hero-eyebrow">{t('ميزانية المنزل والسيارة', 'HOUSEHOLD & CAR BUDGET')}</span>
@@ -2277,9 +2295,9 @@ export function HouseholdExpensesTracker({
           </div>
           <div className="sp-budget-tools">
             <div className="sp-budget-exports">
-              <button type="button" className="sp-export-btn" onClick={() => void exportPdf()}>
+              <button type="button" className="sp-export-btn" onClick={() => void exportPdf()} disabled={isExportingPdf}>
                 <FileText size={14} />
-                <span>PDF</span>
+                <span>{isExportingPdf ? t('جاري التجهيز…', 'Preparing…') : 'PDF'}</span>
               </button>
               <button type="button" className="sp-export-btn" onClick={() => void exportExcel()}>
                 <Download size={14} />
