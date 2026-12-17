@@ -1769,6 +1769,56 @@ describe('payment-sync Single Source of Truth', () => {
     expect(overBudgetRow.householdSyncedExcessKwd).toBe(30);
   });
 
+  it('matches Household Expenses paid totals instead of bank debit amounts', () => {
+    const summary = summarizeHouseholdMonthForSalary({
+      store: {
+        items: [
+          {
+            id: 'hh-fully-paid',
+            month: '2026-12',
+            category: 'groceries',
+            status: 'paid',
+            amount: 10,
+            currency: 'KWD',
+            date: '2026-12-01',
+            payments: [{
+              amount: 7.205,
+              accountDebitAmount: 12.795,
+              accountCurrency: 'KWD',
+              accountId: 'acc-kw',
+              ledgerEntryId: 'hh-paid-ledger',
+            }],
+          },
+          {
+            id: 'hh-partial',
+            month: '2026-12',
+            category: 'produce',
+            status: 'planned',
+            amount: 20,
+            currency: 'KWD',
+            date: '2026-12-02',
+            payments: [{
+              amount: 5,
+              accountDebitAmount: 8.5,
+              accountCurrency: 'KWD',
+              accountId: 'acc-kw',
+              ledgerEntryId: 'hh-partial-ledger',
+            }],
+          },
+        ],
+      },
+      month: '2026-11',
+    });
+
+    // HouseholdExpensesTracker counts the full item amount when status='paid',
+    // and payment tranche amounts for items that are not fully paid.
+    // Bank debit values are not the expense total shown in its dashboard.
+    expect(summary.totalPaidKwd).toBe(15);
+    expect(summary.homePaidKwd).toBe(15);
+    expect(summary.totalUnpaidKwd).toBe(15);
+    expect(summary.hasBankPosted).toBe(true);
+  });
+
   it('mirrors Household Expenses item-cycle totals for early payments and Dec 1 expenses', () => {
     const store = {
       items: [
