@@ -1,6 +1,8 @@
-# Aamaly — Personal Wealth & Life OS
+# Aamaly — Personal Finance & Life Management
 
-Aamaly is a from-scratch rebuild inspired by the product vision and requirements explored in Hayati. It is a personal finance, wealth, commitments, and life-management workspace — not a copy or fork of Hayati's source code.
+Aamaly is a personal finance, wealth, commitments, and life-management workspace. It brings accounts, income, expenses, budgets, installments, transfers, assets, savings goals, documents, and reports together in one place. Aamaly is focused on financial and personal administration; religious and worship features are outside the product scope.
+
+The implementation is a from-scratch rebuild inspired by the product vision and requirements explored in Hayati — not a copy or fork of Hayati's source code.
 
 ## Product principles
 
