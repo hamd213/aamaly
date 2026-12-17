@@ -791,38 +791,34 @@ export function summarizeHouseholdMonthForSalary({
         if (pAmt <= 0) continue;
         paidInItemCurAllCycles += pAmt;
 
-        // Household Expenses totals all payment tranches under the expense item,
-        // regardless of payment date. Mirror that same item-cycle grouping here.
+        // Payment tranches are grouped by the expense item's 28th-to-27th cycle,
+        // not by the individual payment date.
         if (itemMonth !== month) continue;
 
-        paidInItemCurForCycle += pAmt;
-        const pCur = String(p?.accountCurrency || '').trim().toUpperCase();
-        const pDebit = Math.max(0, parseNumericAmount(p?.accountDebitAmount));
-        if (pCur === 'KWD' && pDebit > 0) {
-          paidInKwdForCycle += pDebit;
-        } else {
-          paidInKwdForCycle += toKwd(pAmt, itemCur);
-        }
         if (p?.accountId || p?.ledgerEntryId) {
           itemHasBankInCycle = true;
           if (!itemAccIdForCycle && p.accountId) itemAccIdForCycle = p.accountId;
         }
       }
-    } else if (item.status === 'paid') {
+    }
+
+    // Keep this in lockstep with HouseholdExpensesTracker.householdPaidTotal:
+    // a fully-paid item contributes its full item amount; otherwise contribute
+    // the sum of its payment tranches. Convert the expense amount using the
+    // item's currency, not the bank account debit (which may include FX/fees).
+    if (item.status === 'paid') {
       paidInItemCurAllCycles = plannedRaw;
-      const paymentDate = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
-        ? item.date
-        : '';
-      const paymentCycle = paymentDate ? householdCycleMonthForDate(paymentDate) : itemMonth;
-      if (paymentCycle === month) {
+      if (itemMonth === month) {
         paidInItemCurForCycle = plannedRaw;
-        paidInKwdForCycle = toKwd(plannedRaw, itemCur);
         if (item.accountId || item.ledgerEntryId) {
           itemHasBankInCycle = true;
-          if (item.accountId) itemAccIdForCycle = item.accountId;
+          if (!itemAccIdForCycle && item.accountId) itemAccIdForCycle = item.accountId;
         }
       }
+    } else if (itemMonth === month) {
+      paidInItemCurForCycle = paidInItemCurAllCycles;
     }
+    paidInKwdForCycle = toKwd(paidInItemCurForCycle, itemCur);
 
     // Keep cash and bank payments together in paid totals, but only mark a bank
     // posting when a bank-linked payment exists in this salary cycle.
