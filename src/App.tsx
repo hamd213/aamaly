@@ -907,26 +907,12 @@ function App() {
       <div className="page-content">{active==='home'?renderHome():renderModule()}</div>
       <footer className="app-footer"><span>© 2026 Aamaly</span><span><ShieldCheck size={14}/>{t('بياناتك خاصة وتحت سيطرتك','Your data stays in your control')}</span><span>v{APP_VERSION} · {APP_BUILD}</span></footer>
     </main>
-    <nav className="mobile-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
-      <div className="mobile-tabbar-items" dir="rtl">
-        <button type="button" className={active==='home'?'selected':''} aria-current={active==='home'?'page':undefined} onClick={()=>switchTo('home')}>
-          <Home size={20} strokeWidth={1.7}/><span dir="auto">{t('الرئيسية','Home')}</span>
-        </button>
-        <button type="button" className={active==='finance'?'selected':''} aria-current={active==='finance'?'page':undefined} onClick={()=>switchTo('finance')}>
-          <Wallet size={20} strokeWidth={1.7}/><span dir="auto">{t('الإدارة المالية','Financial Management')}</span>
-        </button>
-        <button type="button" className={'tab-add assistant-tab'+(assistantOpen?' selected':'')} onClick={()=>switchTo('assistant')} aria-label={t('المساعد الذكي','AI assistant')} title={t('المساعد الذكي','AI assistant')}>
-          <Sparkles size={22} strokeWidth={2}/>
-          <span dir="auto">{t('المساعد','Assistant')}</span>
-        </button>
-        <button type="button" className={active==='islamic'?'selected':''} aria-current={active==='islamic'?'page':undefined} onClick={()=>switchTo('islamic')}>
-          <Moon size={20} strokeWidth={1.7}/><span dir="auto">{t('الصلاة والعبادات','Prayer & worship')}</span>
-        </button>
-        <button type="button" className={active==='settings'?'selected':''} aria-current={active==='settings'?'page':undefined} onClick={()=>switchTo('settings')}>
-          <Settings2 size={20} strokeWidth={1.7}/><span dir="auto">{t('الإعدادات','Settings')}</span>
-        </button>
+    <nav className="mobile-tabbar finpay-tabbar" aria-label={t('التنقل الرئيسي','Primary navigation')}>
+      <div className="mobile-tabbar-items" dir={rtl?'rtl':'ltr'}>
+        {([{id:'home',icon:Home,ar:'الرئيسية',en:'Home'}, {id:'finance',icon:Wallet,ar:'المالية',en:'Finance'}] as const).map(({id,icon:Icon,ar,en})=><button key={id} type="button" className={active===id?'selected':''} aria-current={active===id?'page':undefined} onClick={()=>switchTo(id)}><Icon size={22}/><span>{t(ar,en)}</span></button>)}
+        <button type="button" className="finpay-add-tab" onClick={()=>setQuickAddOpen(true)} aria-label={t('إضافة جديدة','Quick add')}><span className="finpay-add-circle"><Plus size={25}/></span><span>{t('إضافة','Add')}</span></button>
+        {([{id:'reports',icon:ChartNoAxesCombined,ar:'التقارير',en:'Reports'}, {id:'account',icon:User,ar:'حسابي',en:'Account'}] as const).map(({id,icon:Icon,ar,en})=><button key={id} type="button" className={active===id?'selected':''} aria-current={active===id?'page':undefined} onClick={()=>switchTo(id)}><Icon size={22}/><span>{t(ar,en)}</span></button>)}
       </div>
-      <div className="mobile-home-indicator" aria-hidden="true"><span/></div>
     </nav>
 
     {quickAddOpen && <div className="quick-add-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setQuickAddOpen(false);}}>
