@@ -329,6 +329,68 @@ export const buildBudgetPlanExcelBlob = async (opts: {
   return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 };
 
+export type BudgetPlanSummary = {
+  openingFirst: number;
+  incomePeriod: number;
+  obligationsPeriod: number;
+  netFinal: number;
+  monthly: { month: string; opening: number; income: number; obligations: number; net: number }[];
+  incomeItems: { label: string; total: number; average: number; share: number }[];
+  obligationItems: { label: string; total: number; average: number; share: number }[];
+};
+
+/** Pure summary behind the budget-details report: period KPIs, one row per
+ * month (opening / income / obligations / remaining) and per-item totals. */
+export const summarizeBudgetPlan = (months: string[], lines: BudgetExportLine[]): BudgetPlanSummary => {
+  const sum = (values: (number | null)[]) => values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+  const byKind = (kind: BudgetExportLine['kind']) => lines.find(line => line.kind === kind);
+  const opening = byKind('opening');
+  const incomeTotal = byKind('income-total');
+  const expenseTotal = byKind('expense-total');
+  const netTotal = byKind('net-total');
+  const itemsOf = (kind: BudgetExportLine['kind']) => {
+    const items = lines.filter(line => line.kind === kind)
+      .map(line => ({ label: line.label, total: sum(line.values) }))
+      .filter(item => item.total !== 0)
+      .sort((a, b) => b.total - a.total);
+    const grand = items.reduce((acc, item) => acc + item.total, 0);
+    return items.map(item => ({
+      ...item,
+      average: months.length ? item.total / months.length : 0,
+      share: grand > 0 ? Math.round((item.total / grand) * 100) : 0,
+    }));
+  };
+  const incomeItems = itemsOf('income-item');
+  const obligationItems = itemsOf('expense-item');
+  const monthly = months.map((month, i) => {
+    const openingValue = opening?.values[i] ?? 0;
+    const incomeWithOpening = incomeTotal?.values[i] ?? openingValue;
+    return {
+      month,
+      opening: openingValue,
+      income: Math.max(0, incomeWithOpening - openingValue),
+      obligations: expenseTotal?.values[i] ?? 0,
+      net: netTotal?.values[i] ?? incomeWithOpening - (expenseTotal?.values[i] ?? 0),
+    };
+  });
+  return {
+    openingFirst: opening?.values[0] ?? 0,
+    incomePeriod: incomeItems.reduce((acc, item) => acc + item.total, 0),
+    obligationsPeriod: obligationItems.reduce((acc, item) => acc + item.total, 0),
+    netFinal: monthly.length ? monthly[monthly.length - 1].net : 0,
+    monthly,
+    incomeItems,
+    obligationItems,
+  };
+};
+
+/**
+ * Budget-details report drawn page by page like the Shoghly report:
+ * KPI cards, a per-month income-vs-obligations chart, a monthly summary
+ * table, then income and obligations sections with per-item totals.
+ * Portrait A4 pages filled top to bottom — no squeezed 14-column table
+ * floating over a blank page.
+ */
 export const buildBudgetPlanPdfBlob = async (opts: {
   kicker: string;
   title: string;
@@ -342,82 +404,265 @@ export const buildBudgetPlanPdfBlob = async (opts: {
   rtl: boolean;
 }): Promise<Blob> => {
   const { kicker, title, currencyLabel, planningMonth, itemHeader, months, lines, formatValue, note, rtl } = opts;
+  const t = (ar: string, en: string) => (rtl ? ar : en);
+  const summary = summarizeBudgetPlan(months, lines);
+  const currency = lines[0]?.currency ?? 'KWD';
+  const money = (value: number) => formatValue(value, currency);
 
-  const rowsHtml = lines.map((line, idx) => {
-    const isIncomeTotal = line.kind === 'income-total';
-    const isExpenseTotal = line.kind === 'expense-total';
-    const isNet = line.kind === 'net-total';
-    const isTotal = isIncomeTotal || isExpenseTotal;
+  try {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('600 28px Cairo'),
+        document.fonts.load('700 28px Cairo'),
+        document.fonts.load('800 40px Cairo'),
+      ]),
+      new Promise(resolve => setTimeout(resolve, 2500)),
+    ]);
+  } catch { /* system font fallback */ }
 
-    const rowBg = isNet
-      ? 'background:linear-gradient(90deg,#694B23 0%,#9E7A4A 52%,#684922 100%);'
-      : isTotal
-        ? 'background:#E2DCD0;'
-        : idx % 2 === 0
-          ? 'background:#F1EDE4;'
-          : 'background:#EBE6DC;';
+  const W = 1240;
+  const H = 1754;
+  const M = 64;
+  const INK = '#21121B';
+  const MUTED = '#767C8A';
+  const BRONZE = '#8C6839';
+  const GREEN = '#16734F';
+  const RED = '#B63B32';
+  const CONTENT_BOTTOM = H - 92;
 
-    const labelColor = isNet ? '#FFFFFF' : '#21121B';
-    const badgeHtml = isIncomeTotal
-      ? '<span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;background:#4BA374;color:#fff;font-size:13px;font-weight:900;line-height:1">+</span>'
-      : isExpenseTotal
-        ? '<span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;background:#C16058;color:#fff;font-size:13px;font-weight:900;line-height:1">−</span>'
-        : '';
+  interface PageCtx { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; y: number }
+  const pages: PageCtx[] = [];
+  const rr = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  };
+  const truncate = (ctx: CanvasRenderingContext2D, value: string, maxWidth: number): string => {
+    if (ctx.measureText(value).width <= maxWidth) return value;
+    let out = value;
+    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) out = out.slice(0, -1);
+    return `${out}…`;
+  };
+  const text = (
+    ctx: CanvasRenderingContext2D, value: string, x: number, y: number,
+    size = 28, weight = 600, color = INK, align: CanvasTextAlign = 'right', maxWidth?: number,
+  ) => {
+    ctx.save();
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.font = `${weight} ${size}px Cairo, Tahoma, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.fillText(maxWidth ? truncate(ctx, value, maxWidth) : value, x, y);
+    ctx.restore();
+  };
+  const newPage = (subtitle: string): PageCtx => {
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('PDF canvas unavailable');
+    ctx.fillStyle = '#F7F3F0';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = BRONZE;
+    ctx.fillRect(0, 0, W, 14);
+    text(ctx, t('أعمالي', 'AAMALY'), W - M, 72, 40, 800, INK);
+    text(ctx, planningMonth, M, 72, 24, 700, MUTED, 'left');
+    text(ctx, title, W - M, 148, 46, 800, INK, 'right', W - M * 2);
+    text(ctx, subtitle, W - M, 196, 25, 600, MUTED, 'right', W - M * 2);
+    const page: PageCtx = { canvas, ctx, y: 238 };
+    pages.push(page);
+    return page;
+  };
+  const card = (page: PageCtx, x: number, y: number, w: number, h: number, fill = '#FFFFFF') => {
+    page.ctx.save();
+    page.ctx.shadowColor = 'rgba(33,18,27,0.08)';
+    page.ctx.shadowBlur = 24;
+    page.ctx.shadowOffsetY = 8;
+    rr(page.ctx, x, y, w, h, 28);
+    page.ctx.fillStyle = fill;
+    page.ctx.fill();
+    page.ctx.restore();
+  };
+  let page = newPage(`${kicker} · ${currencyLabel} · ${months.length} ${t('شهر', 'months')}`);
+  const sectionTitle = (heading: string, sub: string, needed = 240) => {
+    if (page.y + needed > CONTENT_BOTTOM) page = newPage(`${currencyLabel} · ${t('تكملة', 'continued')}`);
+    page.y += 10;
+    text(page.ctx, heading, W - M, page.y + 20, 34, 800, INK, 'right', W - M * 2);
+    text(page.ctx, sub, W - M, page.y + 58, 23, 600, MUTED, 'right', W - M * 2);
+    page.y += 84;
+  };
 
-    const borderStyle = isNet
-      ? 'border-bottom:0;'
-      : isTotal
-        ? 'border-top:1px solid #C8BFA9;border-bottom:1px solid #C8BFA9;'
-        : 'border-bottom:1px solid #DFD9CD;';
+  // KPI cards
+  const kpis = [
+    { label: t('الرصيد الافتتاحي', 'Opening balance'), value: money(summary.openingFirst), color: INK },
+    { label: t('دخل الفترة', 'Period income'), value: money(summary.incomePeriod), color: GREEN },
+    { label: t('التزامات الفترة', 'Period obligations'), value: money(summary.obligationsPeriod), color: RED },
+    { label: t('المتبقي نهاية الفترة', 'Remaining at period end'), value: money(summary.netFinal), color: BRONZE },
+  ];
+  const gap = 18;
+  const kw = (W - M * 2 - gap * 3) / 4;
+  kpis.forEach((kpi, i) => {
+    const x = W - M - kw - i * (kw + gap);
+    card(page, x, page.y, kw, 132);
+    text(page.ctx, kpi.value, x + kw / 2, page.y + 48, 30, 800, kpi.color, 'center', kw - 16);
+    text(page.ctx, kpi.label, x + kw / 2, page.y + 94, 22, 700, MUTED, 'center', kw - 16);
+  });
+  page.y += 132 + 26;
 
-    const cellsHtml = line.values.map(val => {
-      const neg = typeof val === 'number' && val < 0;
-      const color = isNet ? (neg ? '#FFD6CF' : '#FFFFFF') : neg ? '#B63B32' : isTotal ? '#1D1018' : '#2E1F28';
-      const weight = isNet || isTotal || neg ? '800' : '600';
-      const display = val === null ? '—' : formatValue(val, line.currency);
-      return `<td style="padding:11px 9px;text-align:center;font-size:13px;font-weight:${weight};color:${color};white-space:nowrap;direction:ltr;${borderStyle}border-inline-end:1px solid ${isNet ? 'rgba(255,255,255,0.14)' : 'rgba(206,198,184,0.45)'}">${escapeHtml(display)}</td>`;
-    }).join('');
+  // Chart: income vs obligations per month
+  sectionTitle(
+    t('الدخل مقابل الالتزامات كل شهر', 'Income vs obligations by month'),
+    `${t('أخضر: الدخل', 'Green: income')} · ${t('أحمر: الالتزامات', 'Red: obligations')} · ${currencyLabel}`,
+    430,
+  );
+  {
+    const chartH = 300;
+    const chartY = page.y;
+    card(page, M, chartY, W - M * 2, chartH + 64);
+    const maxValue = Math.max(1, ...summary.monthly.flatMap(m => [m.income, m.obligations]));
+    const innerW = W - M * 2 - 56;
+    const slot = innerW / Math.max(1, summary.monthly.length);
+    const barW = Math.min(26, slot * 0.32);
+    summary.monthly.forEach((m, i) => {
+      const cx = W - M - 28 - slot * (i + 0.5);
+      const baseY = chartY + 24 + chartH;
+      const incomeH = Math.max(m.income > 0 ? 6 : 0, (m.income / maxValue) * chartH);
+      const obligH = Math.max(m.obligations > 0 ? 6 : 0, (m.obligations / maxValue) * chartH);
+      rr(page.ctx, cx - barW - 2, baseY - incomeH, barW, incomeH, 6);
+      page.ctx.fillStyle = GREEN;
+      page.ctx.fill();
+      rr(page.ctx, cx + 2, baseY - obligH, barW, obligH, 6);
+      page.ctx.fillStyle = RED;
+      page.ctx.fill();
+      text(page.ctx, m.month.slice(2), cx, baseY + 26, 19, 700, MUTED, 'center', slot - 4);
+    });
+    page.y += chartH + 64 + 22;
+  }
 
-    return `<tr style="${rowBg}">
-      <th style="padding:11px 14px;text-align:start;font-size:13px;font-weight:${isNet || isTotal ? '800' : '700'};color:${labelColor};white-space:nowrap;${borderStyle}border-inline-end:1px solid ${isNet ? 'rgba(255,255,255,0.2)' : '#D4CCBE'}">
-        <span style="display:inline-flex;align-items:center;justify-content:space-between;gap:10px;width:100%">
-          <span>${escapeHtml(line.label)}</span>
-          ${badgeHtml}
-        </span>
-      </th>
-      ${cellsHtml}
-    </tr>`;
-  }).join('');
+  // Generic split table, RTL columns right to left
+  const drawTable = (
+    headers: string[],
+    widths: number[],
+    rows: { cells: string[]; kind?: 'item' | 'total'; tone?: string }[],
+  ) => {
+    const headerH = 58;
+    const drawHeader = () => {
+      rr(page.ctx, M, page.y, W - M * 2, headerH, 18);
+      page.ctx.fillStyle = '#1C1E24';
+      page.ctx.fill();
+      let x = W - M;
+      headers.forEach((header, i) => {
+        const w = widths[i] * (W - M * 2);
+        text(page.ctx, header, x - 12, page.y + headerH / 2, 22, 800, '#FFFFFF', 'right', w - 20);
+        x -= w;
+      });
+      page.y += headerH + 8;
+    };
+    drawHeader();
+    rows.forEach((row, rowIndex) => {
+      const rowH = 56;
+      if (page.y + rowH > CONTENT_BOTTOM) {
+        page = newPage(`${currencyLabel} · ${t('تكملة', 'continued')}`);
+        drawHeader();
+      }
+      const isTotal = row.kind === 'total';
+      rr(page.ctx, M, page.y, W - M * 2, rowH - 6, 14);
+      page.ctx.fillStyle = isTotal ? (row.tone ?? BRONZE) : rowIndex % 2 ? '#FBF8F5' : '#FFFFFF';
+      page.ctx.fill();
+      let x = W - M;
+      row.cells.forEach((cell, i) => {
+        const w = widths[i] * (W - M * 2);
+        text(
+          page.ctx, cell, x - 12, page.y + (rowH - 6) / 2,
+          i === 0 ? 24 : 22, isTotal || i === 0 ? 800 : 600,
+          isTotal ? '#FFFFFF' : INK, 'right', w - 20,
+        );
+        x -= w;
+      });
+      page.y += rowH;
+    });
+    page.y += 14;
+  };
 
-  const html = `
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #DCD3C4">
-      <div>
-        <div style="font-size:13px;font-weight:700;color:#685760;margin-bottom:2px">${escapeHtml(kicker)}</div>
-        <h1 style="margin:0;font-size:28px;font-weight:900;color:#21121B;line-height:1.2">${escapeHtml(title)}</h1>
-        <div style="font-size:11px;font-weight:700;color:#8C6839;letter-spacing:0.1em;margin-top:4px">AAMALY - YOUR LIFE IN BALANCE</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <span style="padding:6px 14px;border-radius:999px;background:#EFE9DF;border:1px solid #DFD5C6;color:#7A634A;font-size:12px;font-weight:800">${escapeHtml(currencyLabel)}</span>
-        <span style="padding:6px 14px;border-radius:999px;background:#2D1624;color:#FFFFFF;font-size:12px;font-weight:800;direction:ltr">${escapeHtml(planningMonth)}</span>
-      </div>
-    </div>
-    <div style="padding:8px;border-radius:20px;background:#FFFFFF;border:1px solid #E4DCCE;box-shadow:0 8px 24px rgba(45,22,36,0.08)">
-      <div style="border-radius:14px;overflow:hidden;border:1px solid #DCD5C9">
-        <table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums">
-          <thead>
-            <tr style="background:#E7E2D8">
-              <th style="padding:13px 14px;text-align:start;font-size:13px;font-weight:800;color:#21121B;border-bottom:1px solid #D4CCBE;border-inline-end:1px solid #D4CCBE;min-width:160px">${escapeHtml(itemHeader)}</th>
-              ${months.map(m => `<th style="padding:13px 9px;text-align:center;font-size:13px;font-weight:800;color:#21121B;border-bottom:1px solid #D4CCBE;white-space:nowrap;direction:ltr">${escapeHtml(m)}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    </div>
-    <p style="margin:14px 4px 0;font-size:12px;color:#6B5E64;text-align:center;line-height:1.6">${escapeHtml(note)}</p>
-  `;
+  // Monthly summary: opening / income / obligations / remaining
+  sectionTitle(
+    t('ملخص كل شهر', 'Monthly summary'),
+    t('الرصيد الافتتاحي والدخل والالتزامات وصافي المتبقي شهرًا بشهر', 'Opening, income, obligations and remaining, month by month'),
+    360,
+  );
+  drawTable(
+    [t('الشهر', 'Month'), t('افتتاحي', 'Opening'), t('الدخل', 'Income'), t('الالتزامات', 'Obligations'), t('صافي المتبقي', 'Remaining')],
+    [0.18, 0.2, 0.2, 0.2, 0.22],
+    [
+      ...summary.monthly.map(m => ({
+        cells: [m.month, money(m.opening), money(m.income), money(m.obligations), money(m.net)],
+      })),
+      {
+        kind: 'total' as const,
+        cells: [t('إجمالي الفترة', 'Period total'), money(summary.openingFirst), money(summary.incomePeriod), money(summary.obligationsPeriod), money(summary.netFinal)],
+      },
+    ],
+  );
 
-  return renderHtmlToPdfBlob(html, rtl, Math.max(1320, 220 + months.length * 98));
+  // Income section
+  sectionTitle(
+    t('الدخل', 'Income'),
+    `${summary.incomeItems.length} ${t('بند', 'items')} · ${t('الإجمالي', 'Total')} ${money(summary.incomePeriod)}`,
+    300,
+  );
+  drawTable(
+    [itemHeader, t('إجمالي الفترة', 'Period total'), t('متوسط شهري', 'Monthly average'), t('النسبة', 'Share')],
+    [0.44, 0.24, 0.2, 0.12],
+    [
+      ...summary.incomeItems.map(item => ({
+        cells: [item.label, money(item.total), money(item.average), `${item.share}%`],
+      })),
+      { kind: 'total' as const, tone: GREEN, cells: [t('إجمالي الدخل', 'Total income'), money(summary.incomePeriod), money(months.length ? summary.incomePeriod / months.length : 0), '100%'] },
+    ],
+  );
+
+  // Obligations section
+  sectionTitle(
+    t('الالتزامات', 'Obligations'),
+    `${summary.obligationItems.length} ${t('بند', 'items')} · ${t('الإجمالي', 'Total')} ${money(summary.obligationsPeriod)}`,
+    300,
+  );
+  drawTable(
+    [itemHeader, t('إجمالي الفترة', 'Period total'), t('متوسط شهري', 'Monthly average'), t('النسبة', 'Share')],
+    [0.44, 0.24, 0.2, 0.12],
+    [
+      ...summary.obligationItems.map(item => ({
+        cells: [item.label, money(item.total), money(item.average), `${item.share}%`],
+      })),
+      { kind: 'total' as const, tone: RED, cells: [t('إجمالي الالتزامات', 'Total obligations'), money(summary.obligationsPeriod), money(months.length ? summary.obligationsPeriod / months.length : 0), '100%'] },
+    ],
+  );
+
+  // Final remaining card + note
+  if (page.y + 220 > CONTENT_BOTTOM) page = newPage(`${currencyLabel} · ${t('تكملة', 'continued')}`);
+  card(page, M, page.y, W - M * 2, 132, '#2D1624');
+  text(page.ctx, `${t('صافي المتبقي نهاية الفترة', 'Remaining at period end')}: ${money(summary.netFinal)}`, W - M - 30, page.y + 44, 34, 800, '#FFFFFF', 'right', W - M * 2 - 60);
+  text(
+    page.ctx,
+    `${t('دخل', 'Income')} ${money(summary.incomePeriod)} · ${t('التزامات', 'Obligations')} ${money(summary.obligationsPeriod)} · ${months.length} ${t('شهر', 'months')}`,
+    W - M - 30, page.y + 92, 25, 700, '#DFC098', 'right', W - M * 2 - 60,
+  );
+  page.y += 132 + 18;
+  text(page.ctx, note, W / 2, page.y + 16, 22, 600, MUTED, 'center', W - M * 2);
+
+  pages.forEach((p, i) => {
+    text(p.ctx, `${t('أعمالي · تفاصيل الميزانية', 'Aamaly · Budget Details')} · ${t('صفحة', 'Page')} ${i + 1} ${t('من', 'of')} ${pages.length}`, W / 2, H - 42, 22, 600, MUTED, 'center');
+  });
+
+  const pageImages = pages.map(p => p.canvas.toDataURL('image/jpeg', 0.92));
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  pageImages.forEach((image, i) => {
+    if (i > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+  });
+  return pdf.output('blob');
 };
 
 export const buildStyledSheetsExcelBlob = async (opts: {
