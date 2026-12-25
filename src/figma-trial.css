@@ -1896,3 +1896,24 @@ textarea:focus,
  .aw-backdrop .aw-modal{border-radius:22px 22px 0 0!important;padding:18px 16px calc(18px + env(safe-area-inset-bottom))!important;max-height:90dvh!important;overflow-y:auto!important}
  .aw-backdrop .aw-modal :is(input,select,textarea){font-size:16px!important}
 }
+
+/* FinPay: account activity on compact screens */
+.aw-finance-hub .fc-history-panel .fc-table-wrap tbody tr:hover{background:var(--surface-soft,#f7f6fc)}
+.aw-finance-hub .fc-history-panel .fc-amt-in{color:#168b73!important;font-weight:700}
+.aw-finance-hub .fc-history-panel .fc-amt-out{color:#d93659!important;font-weight:700}
+@media(max-width:600px){
+ .aw-finance-hub .fc-history-panel .fc-table-wrap{overflow:visible!important;border:0!important}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap table,
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody{display:block!important;width:100%!important}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap thead{display:none!important}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody tr{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:13px 12px;margin:0 0 9px;border:1px solid var(--line,#e8e6f1);border-radius:15px;background:var(--surface,#fff)}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td{display:block!important;border:0!important;padding:0!important;white-space:normal!important;min-width:0}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td:nth-child(1){grid-column:1;grid-row:2;font-size:12px;color:var(--muted,#77758c)}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td:nth-child(2){grid-column:1;grid-row:1;font-weight:700}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td:nth-child(3){grid-column:1;grid-row:3;font-size:12px;color:var(--muted,#77758c)}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td:nth-child(4){grid-column:2;grid-row:1;font-size:15px;text-align:end;white-space:nowrap!important}
+ .aw-finance-hub .fc-history-panel .fc-table-wrap tbody td:nth-child(5){grid-column:2;grid-row:2 / span 2;align-self:end;text-align:end}
+ .aw-finance-hub .fc-history-panel .fc-account-mini-stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .aw-finance-hub .fc-history-panel .fc-account-mini-stats>div{padding:8px!important;min-width:0}
+ .aw-finance-hub .fc-history-panel .fc-account-mini-stats strong{font-size:12px!important;overflow-wrap:anywhere}
+}
