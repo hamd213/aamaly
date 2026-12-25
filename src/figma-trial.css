@@ -1917,3 +1917,11 @@ textarea:focus,
  .aw-finance-hub .fc-history-panel .fc-account-mini-stats>div{padding:8px!important;min-width:0}
  .aw-finance-hub .fc-history-panel .fc-account-mini-stats strong{font-size:12px!important;overflow-wrap:anywhere}
 }
+
+/* Preserve Arabic layout direction throughout the FinPay UI. */
+.app-shell[dir="rtl"] { direction: rtl; }
+.app-shell[dir="rtl"] .finpay-home,
+.app-shell[dir="rtl"] .finpay-tabbar .mobile-tabbar-items { direction: rtl; }
+.app-shell[dir="rtl"] .finpay-home h2 { text-align: right; }
+.app-shell[dir="rtl"] .finpay-card-top,
+.app-shell[dir="rtl"] .finpay-card-bottom { direction: rtl; }
