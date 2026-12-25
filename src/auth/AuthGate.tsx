@@ -7,6 +7,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
+import { isRecoveryLanding, recoveryLinkError, recoveryRedirectUrl } from './auth-redirect';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
@@ -14,7 +15,7 @@ type Language = 'ar' | 'en';
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
-  const [mode, setMode] = useState<Mode>(() => window.location.hash.includes('type=recovery') ? 'update' : 'signin');
+  const [mode, setMode] = useState<Mode>(() => recoveryLinkError(window.location.hash) ? 'forgot' : isRecoveryLanding(window.location.search, window.location.hash) ? 'update' : 'signin');
   const [language, setLanguage] = useState<Language>('ar');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,9 +39,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const rtl = language === 'ar';
   const t = (ar: string, en: string) => rtl ? ar : en;
   const biometricServer = window.location.hostname || 'aamaly.app';
-  const authRedirectUrl = Capacitor.isNativePlatform()
-    ? ((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app')
-    : window.location.origin;
+  const authRedirectUrl = recoveryRedirectUrl(
+    Capacitor.isNativePlatform(),
+    window.location.origin,
+    import.meta.env.VITE_PUBLIC_APP_URL as string | undefined,
+  );
 
   useEffect(() => {
     if (!isSupabaseConfigured && import.meta.env.PROD) {
@@ -49,6 +52,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
+    if (recoveryLinkError(window.location.hash)) {
+      setMode('forgot');
+      setError('رابط الاستعادة منتهي أو تم استخدامه من قبل. اطلب رابطًا جديدًا من هنا، وافتحه مرة واحدة فقط.');
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    const authCode = new URLSearchParams(window.location.search).get('code');
+    if (authCode) {
+      supabase.auth.exchangeCodeForSession?.(authCode) ?? Promise.resolve({ error: new Error('expired') }).then(({ error: exchangeError }) => {
+        if (!active) return;
+        if (exchangeError) { setMode('forgot'); setError('رابط الاستعادة منتهي أو تم استخدامه من قبل. اطلب رابطًا جديدًا من هنا.'); }
+        else setMode('update');
+      }).catch(() => { if (active) { setMode('forgot'); setError('رابط الاستعادة منتهي أو تم استخدامه من قبل. اطلب رابطًا جديدًا من هنا.'); } });
+    }
     supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setChecking(false); }
     }).catch(() => { if (active) setChecking(false); });
@@ -246,7 +262,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         setNotice(localDataPreserved
           ? t('تم تحديث كلمة المرور. توجد تغييرات غير متزامنة محفوظة على هذا الجهاز؛ سجّل الدخول بالحساب نفسه عند توفر الإنترنت لمزامنتها.','Password updated. Unsynced changes were kept on this device; sign in with the same account when online to sync them.')
           : t('تم تحديث كلمة المرور. سجّل الدخول بكلمتك الجديدة.','Password updated. Sign in with your new password.'));
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        window.history.replaceState(null, '', window.location.pathname);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('حدث خطأ. حاول مرة أخرى.','Something went wrong. Please try again.'));
