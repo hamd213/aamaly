@@ -1792,3 +1792,28 @@ textarea:focus,
 .app-shell .sidebar .nav-item.active { background:rgba(86,85,185,.12) !important; border-color:rgba(86,85,185,.22) !important; box-shadow:none !important; }
 .app-shell .sidebar .nav-item.active .drawer-icon { background:#3629B7 !important; border-color:#3629B7 !important; color:white !important; }
 .app-shell .sidebar .nav-item.active .drawer-label { color:var(--green) !important; }
+
+/* FinPay home: stacked cards and three-column service launcher */
+.finpay-home{max-width:620px;margin:0 auto;padding:12px 0 30px;display:flex;flex-direction:column;gap:28px}
+.finpay-cards{position:relative;padding:0 0 14px;isolation:isolate}
+.finpay-card-back{position:absolute;bottom:0;height:75%;border-radius:20px;box-shadow:0 6px 22px #3629b722}
+.finpay-card-back.back-one{inset-inline:4%;background:#ff4267}
+.finpay-card-back.back-two{inset-inline:8%;bottom:-8px;background:#5655b9;z-index:-1}
+.finpay-card{position:relative;overflow:hidden;border-radius:20px;min-height:190px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;background:linear-gradient(125deg,#3629b7,#5655b9);color:white;box-shadow:0 10px 28px #3629b72b}
+.finpay-card-art{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 100% 0%,#ffffff24 0 24%,transparent 25%),radial-gradient(ellipse at 90% 100%,#ffffff16 0 32%,transparent 33%)}
+.finpay-card-top,.finpay-card-bottom,.finpay-card-balance{position:relative;display:flex;align-items:center;gap:10px}
+.finpay-card-top,.finpay-card-bottom{justify-content:space-between}
+.finpay-card-top button,.finpay-card-balance{background:none;border:0;color:inherit;cursor:pointer;padding:0}
+.finpay-card-top button{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#ffffff22}
+.finpay-card-balance strong{font-size:clamp(30px,8vw,42px);font-weight:700;letter-spacing:-1px;line-height:1.2}
+.finpay-card-bottom{font-size:13px;color:#ffffffe0}
+.finpay-home h2{font-size:19px;margin:0 0 14px;font-weight:700}
+.finpay-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.finpay-grid button{min-height:100px;aspect-ratio:1.08;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:1px solid #3629b70b;border-radius:17px;background:var(--surface,#fff);color:var(--text,#24233d);box-shadow:0 5px 22px #3629b710;cursor:pointer;padding:10px 5px;font:inherit}
+.finpay-grid button svg{color:#3629b7;flex-shrink:0}
+.finpay-grid button span{font-size:12px;line-height:1.4;text-align:center}
+.finpay-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.finpay-summary-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:7px;border:0;border-radius:18px;padding:16px;background:#52d5ba;color:#162d34;font:inherit;cursor:pointer}
+.finpay-summary-grid button:nth-child(2){background:#ff4267;color:white}
+.finpay-summary-grid strong{font-size:15px}
+@media(min-width:900px){.finpay-home{max-width:680px}}
