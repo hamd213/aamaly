@@ -96,17 +96,29 @@ describe('ota-guard', () => {
     expect(shouldRunAutoOtaCheck({ buildOrigin: 'ci', userPreference: 'off' })).toBe(false);
   });
 
-  it('allows a newer OtaKit sequence over the same native builtin version', () => {
+  it('does not prompt a fresh IPA whose embedded version is the latest OTA version', () => {
+    const decision = evaluateOtaCandidate({
+      latestVersion: '1.6.4+otk.9f04e760ea69.42',
+      releaseId: 'rel-42',
+      embeddedVersion: '1.6.4',
+      builtinVersion: '1.6.4',
+      currentVersion: '1.6.4',
+      currentStatus: 'builtin',
+    });
+    expect(decision.allow).toBe(false);
+    expect(decision.reason).toBe('older_or_same');
+  });
+
+  it('does not prompt when the latest OTA is older than the installed IPA version', () => {
     const decision = evaluateOtaCandidate({
       latestVersion: '1.6.3+otk.9f04e760ea69.42',
       releaseId: 'rel-42',
-      embeddedVersion: '1.6.3',
-      builtinVersion: '1.6.3',
-      currentVersion: '1.6.3',
+      embeddedVersion: '1.6.4',
+      builtinVersion: '1.6.4',
+      currentVersion: '1.6.4',
       currentStatus: 'builtin',
     });
-    expect(decision.allow).toBe(true);
-    expect(decision.reason).toBe('newer');
+    expect(decision.allow).toBe(false);
   });
 
   it('compares OtaKit sequence numbers when the base app version is unchanged', () => {

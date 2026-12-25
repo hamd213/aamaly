@@ -122,6 +122,21 @@ export function evaluateOtaCandidate(input: OtaCandidateInput): OtaCandidateDeci
   }
 
   if (cmp === 0) {
+    // An IPA built from the same commit as the latest OTA already embeds that
+    // release (embedded version equals the OTA core version), so never prompt
+    // on first launch just because OtaKit appended a sequence. A new OTA
+    // prompt requires bumping package.json version on the release push.
+    const embeddedCore = parseVersion(input.embeddedVersion)?.core;
+    const latestCore = parseVersion(input.latestVersion)?.core;
+    if (
+      input.currentStatus === 'builtin' &&
+      embeddedCore && latestCore &&
+      embeddedCore.length === latestCore.length &&
+      embeddedCore.every((segment, i) => segment === latestCore[i])
+    ) {
+      return { allow: false, reason: 'older_or_same', effectiveCurrentVersion };
+    }
+
     // Build metadata is normally ignored by SemVer, but OtaKit uses the final
     // numeric segment (+otk.<hash>.<sequence>) as a monotonically increasing
     // release sequence. A native builtin has no OTA sequence, so treat it as 0.

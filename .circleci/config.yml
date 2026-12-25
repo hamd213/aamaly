@@ -50,8 +50,11 @@ jobs:
       - run:
           name: Upload and automatically release bundle to OtaKit
           command: |
-            BASE_VERSION="$(node -p "require('./package.json').version")"
-            OTAKIT_VERSION="${BASE_VERSION}.$(printf '%06d' "${CIRCLE_BUILD_NUM}")"
+            # OTA version is exactly package.json version (no build-number suffix),
+            # so an IPA built from the same commit already carries the latest
+            # update number and is not prompted to update on first launch.
+            # Bump package.json version on every release push for a new OTA prompt.
+            OTAKIT_VERSION="$(node -p "require('./package.json').version")"
             echo "Releasing Aamaly OTA version: ${OTAKIT_VERSION}"
             OTAKIT_VERSION="${OTAKIT_VERSION}" npx -y @otakit/cli@latest upload --release
 
