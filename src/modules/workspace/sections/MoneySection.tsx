@@ -658,16 +658,16 @@ export function MoneyBody({ ctrl }: { ctrl: WorkspaceController }) {
                       );
                       return (
                         <tr key={move.id}>
-                          <td>{move.date || '—'}</td>
-                          <td>
+                          <td data-label={text(c('التاريخ', 'Date'))}>{move.date || '—'}</td>
+                          <td data-label={text(c('البيان', 'Description'))}>
                             <div>{move.title || move.category || '—'}</div>
                             {subMeta && <small className="aw-footnote">{subMeta}</small>}
                           </td>
-                          <td>{pendingLabel + kindLabel}</td>
-                          <td className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
+                          <td data-label={text(c('التصنيف المحاسبي', 'Accounting class'))}>{pendingLabel + kindLabel}</td>
+                          <td data-label={text(c('المبلغ', 'Amount'))} className={isDebit ? 'fc-amt-out' : 'fc-amt-in'} dir="ltr">
                             {(isDebit ? '− ' : '+ ') + formatCardMoney(parseFlexibleNumber(displayAmount || 0), displayCurrency)}
                           </td>
-                          <td>
+                          <td data-label={text(c('إجراء', 'Action'))}>
                             {!isSystemLinkedMove ? (
                               <div style={{ display: 'inline-flex', gap: 4 }}>
                                 <button
