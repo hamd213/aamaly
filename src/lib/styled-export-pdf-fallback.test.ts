@@ -1,46 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { openPdf } = vi.hoisted(() => ({ openPdf: vi.fn() }));
+const { openFile, writeFile, getUri } = vi.hoisted(() => ({
+  openFile: vi.fn(),
+  writeFile: vi.fn(async () => undefined),
+  getUri: vi.fn(async () => ({ uri: 'file:///Documents/report.pdf' })),
+}));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => true },
-  registerPlugin: () => ({ openPdf }),
 }));
 vi.mock('@capacitor/filesystem', () => ({
-  Filesystem: { mkdir: vi.fn(async () => undefined), writeFile: vi.fn(async () => undefined) },
+  Filesystem: { writeFile, getUri },
   Directory: { Documents: 'DOCUMENTS' },
+}));
+vi.mock('@capawesome-team/capacitor-file-opener', () => ({
+  FileOpener: { openFile },
 }));
 
 import { shareOrDownloadBlob } from './styled-export';
 
-const appended: unknown[] = [];
-const fakeElement = () => ({
-  id: '',
-  style: {} as Record<string, string>,
-  textContent: '',
-  src: '',
-  title: '',
-  type: '',
-  href: '',
-  download: '',
-  onclick: null as null | (() => void),
-  children: [] as unknown[],
-  setAttribute: vi.fn(),
-  append(...kids: unknown[]) { this.children.push(...kids); },
-  remove: vi.fn(),
-  click: vi.fn(),
-});
-
 beforeEach(() => {
-  appended.length = 0;
-  openPdf.mockReset();
-  vi.stubGlobal('document', {
-    getElementById: () => null,
-    createElement: () => fakeElement(),
-    body: { appendChild: (el: unknown) => appended.push(el) },
-  });
-  vi.stubGlobal('window', { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms) });
-  (URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:preview');
-  (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
+  openFile.mockReset();
+  writeFile.mockClear();
+  getUri.mockClear();
   vi.stubGlobal('FileReader', class {
     onload: null | (() => void) = null;
     onerror: null | (() => void) = null;
@@ -49,19 +30,25 @@ beforeEach(() => {
   });
 });
 
-describe('native PDF preview fallback', () => {
-  it('opens in-app preview when the native plugin rejects (missing from IPA)', async () => {
-    openPdf.mockRejectedValue(new Error('AamalyPdf plugin is not implemented'));
-    await shareOrDownloadBlob(new Blob(['%PDF'], { type: 'application/pdf' }), 'household-expenses-2026-11.pdf', 'Report');
-    expect(openPdf).toHaveBeenCalledTimes(1);
-    expect(appended).toHaveLength(1);
-    expect((appended[0] as { id: string }).id).toBe('aamaly-pdf-preview');
+describe('native PDF opening, exactly like Shoghly', () => {
+  it('saves the PDF in Documents and opens the file itself with FileOpener', async () => {
+    openFile.mockResolvedValue(undefined);
+    await shareOrDownloadBlob(new Blob(['%PDF'], { type: 'application/pdf' }), 'report.pdf', 'Report');
+    expect(writeFile).toHaveBeenCalledWith(expect.objectContaining({
+      path: 'report.pdf',
+      directory: 'DOCUMENTS',
+    }));
+    expect(getUri).toHaveBeenCalledWith({ path: 'report.pdf', directory: 'DOCUMENTS' });
+    expect(openFile).toHaveBeenCalledWith({
+      path: 'file:///Documents/report.pdf',
+      mimeType: 'application/pdf',
+    });
   });
 
-  it('uses native Quick Look and no overlay when the plugin works', async () => {
-    openPdf.mockResolvedValue({ opened: true });
-    await shareOrDownloadBlob(new Blob(['%PDF'], { type: 'application/pdf' }), 'report.pdf', 'Report');
-    expect(openPdf).toHaveBeenCalledTimes(1);
-    expect(appended).toHaveLength(0);
+  it('rejects instead of opening an in-app preview when the native plugin is missing', async () => {
+    openFile.mockRejectedValue(new Error('FileOpener plugin is not implemented'));
+    await expect(
+      shareOrDownloadBlob(new Blob(['%PDF'], { type: 'application/pdf' }), 'report.pdf', 'Report'),
+    ).rejects.toThrow('not implemented');
   });
 });

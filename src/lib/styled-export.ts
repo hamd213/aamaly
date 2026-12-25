@@ -1,11 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import type ExcelJS from 'exceljs';
-
-interface AamalyPdfPluginApi {
-  openPdf(options: { path: string }): Promise<{ opened: boolean }>;
-}
-
-const AamalyPdf = registerPlugin<AamalyPdfPluginApi>('AamalyPdf');
 
 export type BudgetExportLine = {
   label: string;
@@ -1328,74 +1322,11 @@ export const buildLeaveEntitlementFormPdfBlob = async (opts: LeaveEntitlementFor
   });
 };
 
-/**
- * Exports a generated PDF or Excel Blob reliably across Capacitor iOS/Android
- * (using the native Share Sheet via Web Share API so users can Save to Files / Share)
- * and desktop/mobile web browsers (standard anchor download).
- */
-const showInAppPdfPreview = (blob: Blob, filename: string, title?: string, pageImages?: string[]): void => {
-  document.getElementById('aamaly-pdf-preview')?.remove();
-  const url = URL.createObjectURL(blob);
-  const overlay = document.createElement('div');
-  overlay.id = 'aamaly-pdf-preview';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-label', title || filename);
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#14100d;display:flex;flex-direction:column;';
-  const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;color:#fff;font-family:inherit;';
-  const label = document.createElement('div');
-  label.textContent = title || filename;
-  label.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px;';
-  const shareBtn = document.createElement('button');
-  shareBtn.type = 'button';
-  shareBtn.textContent = 'مشاركة';
-  shareBtn.style.cssText = 'border:0;border-radius:999px;padding:9px 16px;background:#f59e0b;color:#1c1206;font-weight:800;font-size:14px;';
-  shareBtn.onclick = async () => {
-    const file = new File([blob], filename, { type: 'application/pdf' });
-    const nav = navigator as Navigator & { canShare?: (d?: ShareData) => boolean; share?: (d?: ShareData) => Promise<void> };
-    try {
-      if (nav.share && nav.canShare?.({ files: [file] })) { await nav.share({ files: [file], title: title || filename }); return; }
-    } catch { /* fall through to download */ }
-    const a = document.createElement('a');
-    a.href = url; a.download = filename; a.click();
-  };
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.textContent = '✕';
-  closeBtn.setAttribute('aria-label', 'إغلاق المعاينة');
-  closeBtn.style.cssText = 'border:0;border-radius:999px;width:38px;height:38px;background:rgba(255,255,255,.16);color:#fff;font-size:17px;font-weight:800;';
-  closeBtn.onclick = () => { overlay.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); };
-  bar.append(label, shareBtn, closeBtn);
-  overlay.append(bar);
-  if (pageImages?.length) {
-    // Shoghly-style preview: report pages as full-width images, stacked and
-    // scrollable, so nothing is clipped the way an iframe PDF viewer clips
-    // an A4 page inside WKWebView.
-    const pagesEl = document.createElement('div');
-    pagesEl.style.cssText = 'flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 16px);box-sizing:border-box;';
-    pageImages.forEach((src, i) => {
-      const img = document.createElement('img');
-      img.src = src;
-      img.alt = `صفحة ${i + 1} من تقرير PDF`;
-      img.style.cssText = 'display:block;width:100%;height:auto;border-radius:10px;margin:0 auto 12px;background:#fff;';
-      pagesEl.append(img);
-    });
-    overlay.append(pagesEl);
-  } else {
-    const frame = document.createElement('iframe');
-    frame.src = url;
-    frame.title = title || filename;
-    frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;';
-    overlay.append(frame);
-  }
-  document.body.appendChild(overlay);
-};
-
 export const shareOrDownloadBlob = async (
   blob: Blob,
   filename: string,
   _title?: string,
-  pageImages?: string[],
+  _pageImages?: string[],
 ): Promise<void> => {
   const inferredMime =
     blob.type ||
@@ -1407,45 +1338,36 @@ export const shareOrDownloadBlob = async (
   const typedBlob = blob.type ? blob : new Blob([blob], { type: inferredMime });
 
   if (Capacitor.isNativePlatform() && inferredMime === 'application/pdf') {
-    try {
-      const [{ Filesystem, Directory }] = await Promise.all([import('@capacitor/filesystem')]);
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(reader.error || new Error('Unable to read PDF'));
-        reader.onload = () => {
-          const result = String(reader.result || '');
-          const comma = result.indexOf(',');
-          if (comma < 0) reject(new Error('Invalid PDF data'));
-          else resolve(result.slice(comma + 1));
-        };
-        reader.readAsDataURL(typedBlob);
-      });
-      const safeName = filename.replace(/[\\/:*?"<>|]/g, '_');
-      await Filesystem.mkdir({ path: 'Aamaly', directory: Directory.Documents, recursive: true });
-      const savedPath = `Aamaly/${safeName}`;
-      await Filesystem.writeFile({
-        path: savedPath,
-        data: base64,
-        directory: Directory.Documents,
-        recursive: true,
-      });
-
-      // Present the saved file with iOS Quick Look; window.open is blocked by WKWebView
-      // after asynchronous PDF generation and therefore cannot provide reliable preview.
-      // If the native plugin is missing from the installed IPA, rejects, or hangs
-      // (presenter already presenting), fall back to an in-app preview instead of
-      // leaving the button stuck on "Preparing…" with no preview at all.
-      await Promise.race([
-        AamalyPdf.openPdf({ path: savedPath }),
-        new Promise<never>((_resolve, reject) => {
-          window.setTimeout(() => reject(new Error('PDF preview timed out')), 6000);
-        }),
-      ]);
-      return;
-    } catch {
-      showInAppPdfPreview(typedBlob, filename, _title, pageImages);
-      return;
-    }
+    // Exactly like Shoghly: save the PDF file itself in Documents, then open
+    // that file with the native iOS viewer (FileOpener / Quick Look).
+    // No in-app preview. If the native plugin is not in the installed IPA
+    // yet, this rejects and the caller shows its error notice instead of
+    // silently opening an internal preview.
+    const [{ Filesystem, Directory }, { FileOpener }] = await Promise.all([
+      import('@capacitor/filesystem'),
+      import('@capawesome-team/capacitor-file-opener'),
+    ]);
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error || new Error('Unable to read PDF'));
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const comma = result.indexOf(',');
+        if (comma < 0) reject(new Error('Invalid PDF data'));
+        else resolve(result.slice(comma + 1));
+      };
+      reader.readAsDataURL(typedBlob);
+    });
+    const safeName = filename.replace(/[\\/:*?"<>|]/g, '_');
+    await Filesystem.writeFile({
+      path: safeName,
+      data: base64,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    const { uri } = await Filesystem.getUri({ path: safeName, directory: Directory.Documents });
+    await FileOpener.openFile({ path: uri, mimeType: 'application/pdf' });
+    return;
   }
 
   const url = URL.createObjectURL(typedBlob);
