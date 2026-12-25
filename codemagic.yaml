@@ -8,6 +8,8 @@ workflows:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.aamaly.app"
+        VITE_SUPABASE_URL: "https://lmsgtfyondjafvuqzuvz.supabase.co"
+        VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_5E3Ogf5aeJkBFP89rNAv6g_t6WNnZyJ"
       xcode: latest
       node: 22
     scripts:
@@ -17,6 +19,11 @@ workflows:
         script: npm test
       - name: Build web application
         script: npm run build
+      - name: Verify Supabase connection is embedded
+        script: |
+          set -e
+          grep -rq "lmsgtfyondjafvuqzuvz.supabase.co" dist/assets || { echo "Supabase URL missing from build"; exit 1; }
+          grep -rq "sb_publishable_" dist/assets || { echo "Supabase publishable key missing from build"; exit 1; }
       - name: Sync Capacitor iOS project
         script: npx cap sync ios
       - name: Resolve iOS Swift packages
@@ -51,6 +58,9 @@ workflows:
     environment:
       groups:
         - otakit
+      vars:
+        VITE_SUPABASE_URL: "https://lmsgtfyondjafvuqzuvz.supabase.co"
+        VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_5E3Ogf5aeJkBFP89rNAv6g_t6WNnZyJ"
       node: 22
     scripts:
       - name: Install JavaScript dependencies

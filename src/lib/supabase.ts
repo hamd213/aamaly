@@ -1,7 +1,14 @@
 import { createClient, type AuthChangeEvent, type Session, type SupabaseClient, type User } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
+// Public project defaults so a fresh install (e.g. an IPA built without
+// VITE_* build variables) connects to Supabase immediately, without waiting
+// for an OTA update. The publishable key is designed for client use; data
+// protection is enforced by Row Level Security. Build variables still win.
+const DEFAULT_SUPABASE_URL = 'https://lmsgtfyondjafvuqzuvz.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_5E3Ogf5aeJkBFP89rNAv6g_t6WNnZyJ';
+
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_SUPABASE_URL;
+const supabaseKey = ((import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined) || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
