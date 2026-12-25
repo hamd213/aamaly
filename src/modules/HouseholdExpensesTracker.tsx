@@ -2008,11 +2008,6 @@ export function HouseholdExpensesTracker({
 
   return (
     <section className="aw-workspace aw-salary sp-salary-screen tr-tracker-screen" dir={rtl ? 'rtl' : 'ltr'}>
-      {exportPdfNotice && (
-        <div className="aw-notice" role="status" aria-live="polite" style={{ margin: '0 0 12px', overflowWrap: 'anywhere' }}>
-          {exportPdfNotice}
-        </div>
-      )}
       <header className="sp-hero">
         <div className="sp-hero-copy">
           <span className="sp-hero-eyebrow">{t('ميزانية المنزل والسيارة', 'HOUSEHOLD & CAR BUDGET')}</span>
@@ -2302,6 +2297,11 @@ export function HouseholdExpensesTracker({
                 <Download size={14} />
                 <span>Excel</span>
               </button>
+              {exportPdfNotice && (
+                <div className="aw-notice" role="status" aria-live="polite" style={{ marginTop: 8, overflowWrap: 'anywhere' }}>
+                  {exportPdfNotice}
+                </div>
+              )}
             </div>
           </div>
         </div>
