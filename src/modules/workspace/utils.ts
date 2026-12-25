@@ -9,6 +9,7 @@ import {
 import {
   buildStyledSheetsExcelBlob,
   buildStyledTablePdfBlob,
+  shareOrDownloadBlob,
   type StyledExcelSheetSpec,
   type StyledPdfSummaryMetric,
   type StyledPdfTableRow,
@@ -72,7 +73,14 @@ export const shareOrDownloadFile = async (
     canShare?: (data?: ShareData) => boolean;
     share?: (data?: ShareData) => Promise<void>;
   };
-  if (blob.type === 'application/pdf') {
+  if (blob.type === 'application/pdf' || filename.toLowerCase().endsWith('.pdf')) {
+    // نفس الزرار القديم يفتح ملف PDF نفسه بمعاينة النظام (Quick Look) زي شغلي،
+    // لا نافذة blob محجوبة في WKWebView. على الويب تفضل المعاينة في تبويب.
+    if (Capacitor.isNativePlatform()) {
+      if (previewWindow && !previewWindow.closed) previewWindow.close();
+      await shareOrDownloadBlob(blob, filename, title);
+      return;
+    }
     const url = URL.createObjectURL(blob);
     if (previewWindow && !previewWindow.closed) previewWindow.location.href = url;
     else {
