@@ -1944,3 +1944,65 @@ textarea:focus,
  .app-shell .aw-workspace .aw-hero-actions{display:flex;flex-wrap:wrap;gap:8px}
  .app-shell .aw-workspace .aw-record{padding:14px}
 }
+
+/* FinPay navigation redesign — replace the old botanical/teal drawer */
+.app-shell .sidebar {
+  background:var(--surface,#fff)!important;
+  border-inline-end:1px solid var(--line,#e8e6f1)!important;
+  box-shadow:0 4px 24px rgba(54,41,183,.06)!important;
+  padding:18px 14px!important;
+}
+.app-shell .sidebar .brand {
+  min-height:0!important;margin:0 0 18px!important;padding:12px 8px!important;
+  background:transparent!important;justify-content:flex-start!important;gap:11px!important;
+  border-bottom:1px solid var(--line)!important;
+}
+.app-shell .sidebar .brand-mark {
+  width:44px!important;height:44px!important;border-radius:14px!important;
+  background:linear-gradient(135deg,#5655b9,#3629b7)!important;
+  border:0!important;box-shadow:0 5px 14px #3629b72b!important;
+}
+.app-shell .sidebar .brand-mark img {width:30px!important;height:30px!important}
+.app-shell .sidebar .brand strong {color:var(--ink)!important;font-size:19px!important}
+.app-shell .sidebar .brand small {color:var(--muted)!important;font-size:8px!important;letter-spacing:.4px!important}
+.app-shell .sidebar .drawer-focus {display:none!important}
+.app-shell .sidebar .side-nav {gap:14px!important}
+.app-shell .sidebar .side-nav-group {display:flex;flex-direction:column;gap:3px}
+.app-shell .sidebar .side-nav-group-title {
+  font-size:11px!important;font-weight:700!important;color:var(--muted)!important;
+  margin:6px 10px!important;letter-spacing:0!important;text-align:start!important;
+}
+.app-shell .sidebar .nav-item {
+  display:flex!important;align-items:center!important;gap:12px!important;
+  width:100%!important;min-height:43px!important;padding:8px 11px!important;
+  border:0!important;border-radius:13px!important;background:transparent!important;
+  box-shadow:none!important;color:var(--ink)!important;text-align:start!important;
+}
+.app-shell .sidebar .nav-item .drawer-icon {
+  width:32px!important;height:32px!important;flex:0 0 32px!important;
+  border:0!important;border-radius:10px!important;background:var(--surface-soft)!important;
+  color:#5655b9!important;display:grid!important;place-items:center!important;
+}
+.app-shell .sidebar .nav-item .drawer-label {font-size:13px!important;font-weight:600!important}
+.app-shell .sidebar .nav-item.active {
+  background:#eeecff!important;color:#3629b7!important;box-shadow:none!important;
+}
+.app-shell .sidebar .nav-item.active .drawer-icon {
+  background:#3629b7!important;color:#fff!important;border:0!important;
+}
+.app-shell .sidebar .nav-item .nav-indicator {display:none!important}
+.app-shell .sidebar .sidebar-bottom {margin-top:auto!important;padding-top:14px}
+.app-shell .sidebar .profile-chip {
+  width:100%!important;background:var(--surface-soft)!important;
+  border:1px solid var(--line)!important;border-radius:14px!important;padding:12px!important;
+}
+.app-shell.theme-dark .sidebar .nav-item.active {background:#302a61!important;color:#dedaff!important}
+@media(min-width:901px){
+ .app-shell[dir="rtl"] {flex-direction:row!important;direction:rtl!important}
+ .app-shell[dir="rtl"]>.sidebar {order:0!important}
+ .app-shell[dir="rtl"]>.main-area {order:1!important;direction:rtl!important}
+}
+@media(max-width:900px){
+ .app-shell .sidebar {padding:16px 14px!important}
+ .app-shell .sidebar .brand .mobile-close {margin-inline-start:auto}
+}
