@@ -1925,3 +1925,22 @@ textarea:focus,
 .app-shell[dir="rtl"] .finpay-home h2 { text-align: right; }
 .app-shell[dir="rtl"] .finpay-card-top,
 .app-shell[dir="rtl"] .finpay-card-bottom { direction: rtl; }
+
+/* FinPay: shared records and wealth overview */
+.app-shell .aw-workspace .aw-hero{background:var(--surface,#fff);border:1px solid var(--line,#e8e6f1);border-radius:22px;box-shadow:0 5px 22px #3629b70b}
+.app-shell .aw-workspace .aw-hero .aw-icon{background:#edeaff;color:#3629b7;border-radius:15px}
+.app-shell .aw-workspace .aw-metrics article{border:1px solid var(--line,#e8e6f1);background:var(--surface,#fff);border-radius:17px;box-shadow:0 4px 16px #3629b70b}
+.app-shell .aw-workspace .aw-metrics .aw-total{background:#3629b7;color:#fff;border-color:#3629b7}
+.app-shell .aw-workspace .aw-metrics .aw-total span,
+.app-shell .aw-workspace .aw-metrics .aw-total strong{color:#fff}
+.app-shell .aw-workspace .aw-record{border-radius:17px;border:1px solid var(--line,#e8e6f1);background:var(--surface,#fff)}
+.app-shell .aw-workspace .aw-record-icon{border-radius:13px;background:#edeaff;color:#3629b7}
+.app-shell .aw-workspace .aw-record-title{color:var(--ink,#24233d)}
+@media(max-width:700px){
+ .app-shell .aw-workspace .aw-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .app-shell .aw-workspace .aw-metrics article{min-width:0;padding:12px}
+ .app-shell .aw-workspace .aw-metrics article strong{overflow-wrap:anywhere}
+ .app-shell .aw-workspace .aw-hero{padding:16px;gap:12px}
+ .app-shell .aw-workspace .aw-hero-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .app-shell .aw-workspace .aw-record{padding:14px}
+}
