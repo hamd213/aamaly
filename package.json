@@ -15,6 +15,7 @@
     "ios:mac": "rm -rf dist ios/App/App/public && npm run build && npx cap sync ios && touch ios/App/App/public"
   },
   "dependencies": {
+    "@capacitor/app": "^8.0.0",
     "@capacitor/core": "^8.0.0",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/geolocation": "^8.0.0",

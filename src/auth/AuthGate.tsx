@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import type { Session } from '@supabase/supabase-js';
 import { clearUserLocalStorage, CloudSyncProvider } from '../lib/cloud-sync';
@@ -7,7 +8,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import './auth.css';
 import aamalyMark from '../assets/aamaly-mark.svg';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
-import { isRecoveryLanding, recoveryLinkError, recoveryRedirectUrl } from './auth-redirect';
+import { isRecoveryLanding, parseAuthCallbackUrl, recoveryLinkError, recoveryRedirectUrl } from './auth-redirect';
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'update';
 type Language = 'ar' | 'en';
@@ -77,6 +78,54 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       }
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
+  }, []);
+
+  // Deep link: aamaly://auth-callback opens the app from the recovery email
+  // so the new password is set here, not on the web fallback page.
+  const handledCallbackUrl = useRef('');
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    const handleCallbackUrl = async (url: string) => {
+      const params = parseAuthCallbackUrl(url);
+      if (!params || handledCallbackUrl.current === url) return;
+      handledCallbackUrl.current = url;
+      if (params.error) {
+        if (!active) return;
+        setMode('forgot');
+        setError('رابط الاستعادة منتهي أو تم استخدامه من قبل. اطلب رابطًا جديدًا من هنا، وافتحه مرة واحدة فقط.');
+        return;
+      }
+      try {
+        if (params.code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+          if (exchangeError) throw exchangeError;
+        } else if (params.accessToken && params.refreshToken) {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: params.accessToken,
+            refresh_token: params.refreshToken,
+          });
+          if (sessionError) throw sessionError;
+        } else {
+          return;
+        }
+        if (!active) return;
+        setError('');
+        setNotice('');
+        // Recovery (and any unknown type) goes straight to choosing a new
+        // password inside the app; signup confirmation just signs in.
+        if (params.type !== 'signup') setMode('update');
+      } catch {
+        if (!active) return;
+        setMode('forgot');
+        setError('رابط الاستعادة منتهي أو تم استخدامه من قبل. اطلب رابطًا جديدًا من هنا، وافتحه مرة واحدة فقط.');
+      }
+    };
+    const listener = CapacitorApp.addListener('appUrlOpen', ({ url }) => { void handleCallbackUrl(url); });
+    void CapacitorApp.getLaunchUrl().then((launch) => {
+      if (launch?.url) void handleCallbackUrl(launch.url);
+    }).catch(() => undefined);
+    return () => { active = false; void listener.then((handle) => handle.remove()).catch(() => undefined); };
   }, []);
 
   useEffect(() => {
