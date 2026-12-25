@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { shareOrDownloadBlob, buildStyledTablePdfBlob } = vi.hoisted(() => ({
-  shareOrDownloadBlob: vi.fn(async () => undefined),
+  shareOrDownloadBlob: vi.fn(async (_blob: Blob, _filename: string, _title?: string) => undefined),
   buildStyledTablePdfBlob: vi.fn(async () => new Blob(['%PDF'], { type: 'application/pdf' })),
 }));
 
