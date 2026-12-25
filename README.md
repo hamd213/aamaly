@@ -59,3 +59,5 @@ Build in verified increments:
 6. Automated tests, security review, iOS build configuration, and OTA pipeline.
 
 No production data, API secrets, or Hayati credentials are copied into this repository.
+
+<!-- Aamaly main branch sync marker -->
