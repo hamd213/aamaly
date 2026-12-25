@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { openPdf } = vi.hoisted(() => ({ openPdf: vi.fn() }));
+const { openFile, writeFile, getUri } = vi.hoisted(() => ({
+  openFile: vi.fn(),
+  writeFile: vi.fn(async () => undefined),
+  getUri: vi.fn(async () => ({ uri: 'file:///Documents/household-expenses-2026-12.pdf' })),
+}));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => true },
-  registerPlugin: () => ({ openPdf }),
 }));
 vi.mock('@capacitor/filesystem', () => ({
-  Filesystem: { mkdir: vi.fn(async () => undefined), writeFile: vi.fn(async () => undefined) },
+  Filesystem: { writeFile, getUri },
   Directory: { Documents: 'DOCUMENTS' },
+}));
+vi.mock('@capawesome-team/capacitor-file-opener', () => ({
+  FileOpener: { openFile },
 }));
 
 import { groupHouseholdReportItems, shareOrDownloadBlob, type HouseholdReportItemInput } from './styled-export';
@@ -45,42 +51,11 @@ describe('household report grouping', () => {
   });
 });
 
-const appended: unknown[] = [];
-const created: Array<Record<string, unknown>> = [];
-const fakeElement = () => {
-  const el: Record<string, unknown> = {
-    id: '',
-    style: {} as Record<string, string>,
-    textContent: '',
-    src: '',
-    alt: '',
-    title: '',
-    type: '',
-    href: '',
-    download: '',
-    onclick: null,
-    children: [] as unknown[],
-    setAttribute: vi.fn(),
-    append(...kids: unknown[]) { (this.children as unknown[]).push(...kids); },
-    remove: vi.fn(),
-    click: vi.fn(),
-  };
-  created.push(el);
-  return el;
-};
 
 beforeEach(() => {
-  appended.length = 0;
-  created.length = 0;
-  openPdf.mockReset();
-  vi.stubGlobal('document', {
-    getElementById: () => null,
-    createElement: () => fakeElement(),
-    body: { appendChild: (el: unknown) => appended.push(el) },
-  });
-  vi.stubGlobal('window', { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms) });
-  (URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:preview');
-  (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
+  openFile.mockReset();
+  writeFile.mockClear();
+  getUri.mockClear();
   vi.stubGlobal('FileReader', class {
     onload: null | (() => void) = null;
     onerror: null | (() => void) = null;
@@ -89,17 +64,31 @@ beforeEach(() => {
   });
 });
 
-describe('household report preview', () => {
-  it('shows full-width page images like Shoghly when native Quick Look is missing', async () => {
-    openPdf.mockRejectedValue(new Error('AamalyPdf plugin is not implemented'));
+describe('household report opening', () => {
+  it('opens the PDF file itself natively like Shoghly, no in-app preview', async () => {
+    openFile.mockResolvedValue(undefined);
     await shareOrDownloadBlob(
       new Blob(['%PDF'], { type: 'application/pdf' }),
       'household-expenses-2026-12.pdf',
       'تقرير مصاريف البيت والسيارة (PDF)',
       ['data:image/jpeg;base64,AAA', 'data:image/jpeg;base64,BBB'],
     );
-    const images = created.filter(el => String(el.src).startsWith('data:image/jpeg'));
-    expect(images).toHaveLength(2);
-    expect(appended).toHaveLength(1);
+    expect(writeFile).toHaveBeenCalledWith(expect.objectContaining({
+      path: 'household-expenses-2026-12.pdf',
+      directory: 'DOCUMENTS',
+    }));
+    expect(openFile).toHaveBeenCalledWith({
+      path: 'file:///Documents/household-expenses-2026-12.pdf',
+      mimeType: 'application/pdf',
+    });
+  });
+
+  it('rejects instead of an in-app preview when the native plugin is missing', async () => {
+    openFile.mockRejectedValue(new Error('FileOpener plugin is not implemented'));
+    await expect(shareOrDownloadBlob(
+      new Blob(['%PDF'], { type: 'application/pdf' }),
+      'household-expenses-2026-12.pdf',
+      'تقرير مصاريف البيت والسيارة (PDF)',
+    )).rejects.toThrow('not implemented');
   });
 });
