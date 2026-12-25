@@ -1817,3 +1817,30 @@ textarea:focus,
 .finpay-summary-grid button:nth-child(2){background:#ff4267;color:white}
 .finpay-summary-grid strong{font-size:15px}
 @media(min-width:900px){.finpay-home{max-width:680px}}
+
+/* FinPay mobile navigation */
+@media (max-width: 900px) {
+  .app-shell .mobile-tabbar.finpay-tabbar {
+    position:fixed;inset-inline:0;bottom:0;z-index:40;
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom)) !important;
+    background:var(--surface,#fff) !important;border-top:1px solid var(--line,#e8e6f1) !important;
+    box-shadow:0 -5px 24px #3629b712 !important;
+  }
+  .app-shell .finpay-tabbar .mobile-tabbar-items {
+    display:grid !important;grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+    align-items:center;gap:2px;max-width:520px;margin:auto;
+  }
+  .app-shell .finpay-tabbar .mobile-tabbar-items > button {
+    position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:4px;min-width:0;min-height:49px;padding:4px 0 !important;
+    border:0 !important;border-radius:12px;background:transparent !important;
+    color:var(--muted,#77758c) !important;box-shadow:none !important;font:inherit;
+  }
+  .app-shell .finpay-tabbar .mobile-tabbar-items > button:before {display:none !important}
+  .app-shell .finpay-tabbar .mobile-tabbar-items > button.selected {color:#3629b7 !important}
+  .app-shell .finpay-tabbar .mobile-tabbar-items > button > span {font-size:11px;line-height:1.3}
+  .app-shell .finpay-tabbar .finpay-add-tab .finpay-add-circle {
+    display:grid;place-items:center;width:40px;height:40px;border-radius:14px;
+    background:#3629b7;color:white;box-shadow:0 4px 12px #3629b744;
+  }
+}
