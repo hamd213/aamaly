@@ -762,9 +762,9 @@ function App() {
       ? n.toLocaleString('en-US', { minimumFractionDigits: currency === 'KWD' ? 3 : 2, maximumFractionDigits: currency === 'KWD' ? 3 : 2 })
       : '••••••';
     const shortcuts: { ar: string; en: string; icon: typeof Home; action: () => void }[] = [
-      {ar:'الحسابات والبطاقات',en:'Accounts & cards',icon:Wallet,action:()=>switchTo('money')},
+      {ar:'الحسابات والبطاقات',en:'Accounts & cards',icon:Wallet,action:()=>navigateFinanceView('money','')},
       {ar:'التحويلات',en:'Transfers',icon:ArrowLeftRight,action:()=>{setQuickAddType('transfer');setActive('finance');setQuickAddSignal(v=>v+1);}},
-      {ar:'المصروفات',en:'Expenses',icon:ArrowDownLeft,action:()=>navigateFinanceView('money','expense')},
+      {ar:'المصروفات',en:'Expenses',icon:ArrowDownLeft,action:()=>navigateFinanceView('commitments','planning')},
       {ar:'الالتزامات',en:'Commitments',icon:Receipt,action:()=>switchTo('commitments')},
       {ar:'الأهداف',en:'Goals',icon:Target,action:()=>switchTo('goals')},
       {ar:'الأصول',en:'Assets',icon:Gem,action:()=>switchTo('wealth')},
@@ -778,7 +778,7 @@ function App() {
         <div className="finpay-card">
           <div className="finpay-card-art" aria-hidden="true"/>
           <div className="finpay-card-top"><span>{t('السيولة المتوفرة','Available liquidity')}</span><button type="button" onClick={()=>setShowBalance(v=>!v)} aria-label={t('إظهار أو إخفاء الرصيد','Toggle balance')}>{showBalance?<Eye size={19}/>:<EyeOff size={19}/>}</button></div>
-          <button type="button" className="finpay-card-balance" onClick={()=>switchTo('money')}><strong dir="ltr">{fmt(dashboardStats.kwdBalance,'KWD')}</strong><span>{t('د.ك','KWD')}</span></button>
+          <button type="button" className="finpay-card-balance" onClick={()=>navigateFinanceView('money','')}><strong dir="ltr">{fmt(dashboardStats.kwdBalance,'KWD')}</strong><span>{t('د.ك','KWD')}</span></button>
           <div className="finpay-card-bottom"><span>{t('الرصيد بالجنيه','EGP balance')} · {fmt(dashboardStats.egpBalance,'EGP')} {t('ج.م','EGP')}</span><Wallet size={26}/></div>
         </div>
       </section>
