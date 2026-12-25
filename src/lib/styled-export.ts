@@ -671,6 +671,360 @@ export const buildStyledTablePdfBlob = async (opts: {
   return renderHtmlPagesToPdfBlob(pages, rtl, 1220);
 };
 
+export type HouseholdReportItemInput = {
+  name: string;
+  categoryId: string;
+  categoryLabel: string;
+  merchant?: string;
+  quantity: number;
+  date?: string;
+  amountText: string;
+  /** Amount converted to the report currency, used for every total. */
+  amountValue: number;
+  paidValue: number;
+  statusLabel: string;
+  paid: boolean;
+};
+
+export type HouseholdReportGroup = {
+  categoryId: string;
+  categoryLabel: string;
+  items: HouseholdReportItemInput[];
+  count: number;
+  total: number;
+  paid: number;
+  remaining: number;
+};
+
+/** Groups report items by expense category, biggest category first. */
+export const groupHouseholdReportItems = (
+  items: HouseholdReportItemInput[],
+): HouseholdReportGroup[] => {
+  const map = new Map<string, HouseholdReportGroup>();
+  for (const item of items) {
+    const group = map.get(item.categoryId) ?? {
+      categoryId: item.categoryId,
+      categoryLabel: item.categoryLabel,
+      items: [],
+      count: 0,
+      total: 0,
+      paid: 0,
+      remaining: 0,
+    };
+    group.items.push(item);
+    group.count += 1;
+    group.total += Number(item.amountValue) || 0;
+    group.paid += Number(item.paidValue) || 0;
+    map.set(item.categoryId, group);
+  }
+  const groups = [...map.values()];
+  for (const group of groups) {
+    group.items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    group.remaining = Math.max(0, group.total - group.paid);
+  }
+  return groups.sort((a, b) => b.total - a.total || a.categoryLabel.localeCompare(b.categoryLabel, 'ar'));
+};
+
+const HOUSEHOLD_CATEGORY_COLORS = [
+  '#8C6839', '#16734F', '#2563EB', '#B63B32', '#7C3AED',
+  '#0E7490', '#C2410C', '#4D7C0F', '#A21CAF', '#475569',
+];
+
+/**
+ * Household & car report drawn page by page like the Shoghly report:
+ * KPI cards, a category summary with bars, then one section table per
+ * expense category with its own subtotal, flowing across A4 pages.
+ * Returns the PDF plus page images so the in-app preview can show the
+ * pages full-width (never a clipped iframe) when native Quick Look
+ * is unavailable in the installed IPA.
+ */
+export const buildHouseholdExpensesReportPdf = async (opts: {
+  title: string;
+  subtitle: string;
+  summaryMetrics: StyledPdfSummaryMetric[];
+  items: HouseholdReportItemInput[];
+  currency: string;
+  formatAmount: (value: number) => string;
+  rtl: boolean;
+}): Promise<{ blob: Blob; pageImages: string[] }> => {
+  const { title, subtitle, summaryMetrics, items, currency, formatAmount, rtl } = opts;
+  const t = (ar: string, en: string) => (rtl ? ar : en);
+  const groups = groupHouseholdReportItems(items);
+  const grandTotal = groups.reduce((sum, g) => sum + g.total, 0);
+  const grandPaid = groups.reduce((sum, g) => sum + g.paid, 0);
+  const money = (value: number) => `${formatAmount(value)} ${currency}`;
+  const pctOf = (value: number) => (grandTotal > 0 ? Math.round((value / grandTotal) * 100) : 0);
+
+  try {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('600 28px Cairo'),
+        document.fonts.load('700 28px Cairo'),
+        document.fonts.load('800 40px Cairo'),
+      ]),
+      new Promise(resolve => setTimeout(resolve, 2500)),
+    ]);
+  } catch { /* system font fallback */ }
+
+  const W = 1240;
+  const H = 1754;
+  const M = 64;
+  const INK = '#21121B';
+  const MUTED = '#767C8A';
+  const BRONZE = '#8C6839';
+  const GREEN = '#16734F';
+  const RED = '#B63B32';
+  const CONTENT_BOTTOM = H - 92;
+
+  interface PageCtx { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; y: number }
+  const pages: PageCtx[] = [];
+
+  const rr = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  };
+  const truncate = (ctx: CanvasRenderingContext2D, value: string, maxWidth: number): string => {
+    if (ctx.measureText(value).width <= maxWidth) return value;
+    let out = value;
+    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) out = out.slice(0, -1);
+    return `${out}…`;
+  };
+  const text = (
+    ctx: CanvasRenderingContext2D, value: string, x: number, y: number,
+    size = 28, weight = 600, color = INK, align: CanvasTextAlign = 'right', maxWidth?: number,
+  ) => {
+    ctx.save();
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.font = `${weight} ${size}px Cairo, Tahoma, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.fillText(maxWidth ? truncate(ctx, value, maxWidth) : value, x, y);
+    ctx.restore();
+  };
+  const wrapLines = (ctx: CanvasRenderingContext2D, value: string, maxWidth: number, size: number, weight: number): string[] => {
+    ctx.save();
+    ctx.font = `${weight} ${size}px Cairo, Tahoma, sans-serif`;
+    const lines: string[] = [];
+    for (const para of String(value ?? '').split('\n')) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) { lines.push(''); continue; }
+      let line = words[0];
+      for (const word of words.slice(1)) {
+        if (ctx.measureText(`${line} ${word}`).width <= maxWidth) line = `${line} ${word}`;
+        else { lines.push(line); line = word; }
+      }
+      lines.push(line);
+    }
+    ctx.restore();
+    return lines;
+  };
+
+  const newPage = (pageTitle: string, pageSubtitle: string): PageCtx => {
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('PDF canvas unavailable');
+    ctx.fillStyle = '#F7F3F0';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = BRONZE;
+    ctx.fillRect(0, 0, W, 14);
+    text(ctx, t('أعمالي', 'AAMALY'), W - M, 72, 40, 800, INK);
+    text(ctx, new Intl.DateTimeFormat(rtl ? 'ar-EG' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()), M, 72, 24, 700, MUTED, 'left');
+    text(ctx, pageTitle, W - M, 148, 46, 800, INK, 'right', W - M * 2);
+    text(ctx, pageSubtitle, W - M, 196, 25, 600, MUTED, 'right', W - M * 2);
+    const page: PageCtx = { canvas, ctx, y: 238 };
+    pages.push(page);
+    return page;
+  };
+  const card = (page: PageCtx, x: number, y: number, w: number, h: number, fill = '#FFFFFF') => {
+    page.ctx.save();
+    page.ctx.shadowColor = 'rgba(33,18,27,0.08)';
+    page.ctx.shadowBlur = 24;
+    page.ctx.shadowOffsetY = 8;
+    rr(page.ctx, x, y, w, h, 28);
+    page.ctx.fillStyle = fill;
+    page.ctx.fill();
+    page.ctx.restore();
+  };
+  const sectionTitle = (page: PageCtx, heading: string, sub: string): PageCtx => {
+    let current = page;
+    if (current.y + 240 > CONTENT_BOTTOM) current = newPage(title, `${subtitle} · ${t('تكملة', 'continued')}`);
+    current.y += 10;
+    text(current.ctx, heading, W - M, current.y + 20, 34, 800, INK, 'right', W - M * 2);
+    text(current.ctx, sub, W - M, current.y + 58, 23, 600, MUTED, 'right', W - M * 2);
+    current.y += 84;
+    return current;
+  };
+
+  let page = newPage(
+    title,
+    `${subtitle} · ${items.length} ${t('بند', 'items')} · ${groups.length} ${t('تصنيف', 'categories')} · ${t('الإجمالي', 'Total')} ${money(grandTotal)}`,
+  );
+
+  // KPI cards
+  if (summaryMetrics.length) {
+    const gap = 18;
+    const cols = Math.min(4, summaryMetrics.length);
+    const kw = (W - M * 2 - gap * (cols - 1)) / cols;
+    summaryMetrics.slice(0, 4).forEach((metric, i) => {
+      const x = W - M - kw - i * (kw + gap);
+      card(page, x, page.y, kw, 132);
+      const color = metric.tone === 'green' ? GREEN : metric.tone === 'red' ? RED : metric.tone === 'bronze' ? BRONZE : INK;
+      text(page.ctx, metric.value, x + kw / 2, page.y + 48, 32, 800, color, 'center', kw - 20);
+      const labelLines = wrapLines(page.ctx, metric.label, kw - 24, 22, 700);
+      labelLines.slice(0, 2).forEach((line, li) => {
+        text(page.ctx, line, x + kw / 2, page.y + 92 + li * 26, 22, 700, MUTED, 'center');
+      });
+    });
+    page.y += 132 + 26;
+  }
+
+  // Category summary with bars
+  page = sectionTitle(
+    page,
+    t('ملخص التصنيفات', 'Category summary'),
+    t('كل تصنيف: عدد بنوده وإجماليه ونسبته من مصروف الشهر', 'Each category: item count, total and share of the month'),
+  );
+  if (!groups.length) {
+    card(page, M, page.y, W - M * 2, 76);
+    text(page.ctx, t('مفيش مصاريف مسجلة في الشهر ده', 'No expenses logged this month'), W / 2, page.y + 38, 26, 700, MUTED, 'center');
+    page.y += 76 + 16;
+  }
+  const maxGroupTotal = Math.max(1, ...groups.map(g => g.total));
+  groups.forEach((group, gi) => {
+    if (page.y + 64 > CONTENT_BOTTOM) page = newPage(title, `${subtitle} · ${t('تكملة', 'continued')}`);
+    const color = HOUSEHOLD_CATEGORY_COLORS[gi % HOUSEHOLD_CATEGORY_COLORS.length];
+    const labelW = 330;
+    const trackX = M + 190;
+    const trackW = W - M * 2 - labelW - 214;
+    text(page.ctx, group.categoryLabel, W - M, page.y + 20, 26, 800, INK, 'right', labelW - 14);
+    text(page.ctx, `${group.count} ${t('بند', 'items')} · ${pctOf(group.total)}%`, W - M, page.y + 50, 21, 600, MUTED, 'right', labelW - 14);
+    rr(page.ctx, trackX, page.y + 14, trackW, 28, 14);
+    page.ctx.fillStyle = '#EFE7DA';
+    page.ctx.fill();
+    const fillW = Math.max(group.total > 0 ? 28 : 0, (group.total / maxGroupTotal) * trackW);
+    if (fillW) {
+      rr(page.ctx, trackX + trackW - fillW, page.y + 14, fillW, 28, 14);
+      page.ctx.fillStyle = color;
+      page.ctx.fill();
+    }
+    text(page.ctx, money(group.total), M, page.y + 28, 25, 800, INK, 'left', 180);
+    page.y += 72;
+  });
+  page.y += 10;
+
+  // One table section per category
+  const headers = [
+    t('البند', 'Item'), t('المتجر / الجهة', 'Merchant'), t('الكمية', 'Qty'),
+    t('التاريخ', 'Date'), t('المبلغ', 'Amount'), t('الحالة', 'Status'),
+  ];
+  const widths = [0.31, 0.17, 0.08, 0.14, 0.17, 0.13];
+  const lineH = 27;
+
+  const drawGroupTable = (group: HouseholdReportGroup, color: string) => {
+    page = sectionTitle(
+      page,
+      group.categoryLabel,
+      `${group.count} ${t('بند', 'items')} · ${t('الإجمالي', 'Total')} ${money(group.total)} · ${pctOf(group.total)}% ${t('من الشهر', 'of the month')} · ${t('مدفوع', 'Paid')} ${money(group.paid)}`,
+    );
+    const headerLines = headers.map((header, i) => wrapLines(page.ctx, header, widths[i] * (W - M * 2) - 20, 21, 800));
+    const headerH = Math.max(...headerLines.map(l => l.length)) * lineH + 16;
+    const drawHeader = () => {
+      rr(page.ctx, M, page.y, W - M * 2, headerH, 18);
+      page.ctx.fillStyle = '#1C1E24';
+      page.ctx.fill();
+      let x = W - M;
+      headerLines.forEach((lines, i) => {
+        const w = widths[i] * (W - M * 2);
+        lines.forEach((line, li) => text(page.ctx, line, x - 10, page.y + 8 + lineH / 2 + li * lineH, 21, 800, '#FFFFFF', 'right', w - 16));
+        x -= w;
+      });
+      page.y += headerH + 8;
+    };
+    drawHeader();
+
+    const drawRow = (cells: string[], rowIndex: number, kind: 'item' | 'total', paidFlags?: boolean) => {
+      const lines = cells.map((cell, i) => wrapLines(
+        page.ctx, cell, widths[i] * (W - M * 2) - 20, i === 0 ? 24 : 21, kind === 'total' || i === 0 ? 800 : 600,
+      ));
+      const rowH = Math.max(...lines.map(l => l.length)) * lineH + 18;
+      if (page.y + rowH > CONTENT_BOTTOM) {
+        page = newPage(title, `${subtitle} · ${group.categoryLabel} · ${t('تكملة', 'continued')}`);
+        drawHeader();
+      }
+      rr(page.ctx, M, page.y, W - M * 2, rowH - 6, 14);
+      page.ctx.fillStyle = kind === 'total' ? color : rowIndex % 2 ? '#FBF8F5' : '#FFFFFF';
+      page.ctx.fill();
+      let x = W - M;
+      lines.forEach((cellLines, i) => {
+        const w = widths[i] * (W - M * 2);
+        const cellColor = kind === 'total'
+          ? '#FFFFFF'
+          : i === 5
+            ? (paidFlags ? GREEN : '#7A572E')
+            : INK;
+        cellLines.forEach((line, li) => {
+          text(
+            page.ctx, line, x - 10, page.y + 9 + lineH / 2 + li * lineH,
+            i === 0 ? 24 : 21, kind === 'total' || i === 0 || i === 5 ? 800 : 600,
+            cellColor, 'right', w - 16,
+          );
+        });
+        x -= w;
+      });
+      page.y += rowH;
+    };
+
+    group.items.forEach((item, idx) => {
+      drawRow([
+        item.name,
+        item.merchant || '—',
+        String(item.quantity || 1),
+        item.date || '—',
+        item.amountText,
+        item.statusLabel,
+      ], idx, 'item', item.paid);
+    });
+    drawRow([
+      `${t('إجمالي', 'Total')} ${group.categoryLabel}`,
+      `${group.count} ${t('بند', 'items')}`,
+      '—',
+      '—',
+      money(group.total),
+      group.remaining > 0 ? `${t('متبقي', 'Left')} ${money(group.remaining)}` : t('مدفوع كله', 'All paid'),
+    ], 0, 'total');
+    page.y += 14;
+  };
+  groups.forEach((group, gi) => drawGroupTable(group, HOUSEHOLD_CATEGORY_COLORS[gi % HOUSEHOLD_CATEGORY_COLORS.length]));
+
+  // Grand total card
+  if (page.y + 150 > CONTENT_BOTTOM) page = newPage(title, `${subtitle} · ${t('تكملة', 'continued')}`);
+  card(page, M, page.y, W - M * 2, 132, '#2D1624');
+  text(page.ctx, `${t('إجمالي الشهر', 'Monthly total')}: ${money(grandTotal)}`, W - M - 30, page.y + 44, 34, 800, '#FFFFFF', 'right', W - M * 2 - 60);
+  text(
+    page.ctx,
+    `${t('مدفوع', 'Paid')} ${money(grandPaid)} · ${t('متبقي / متوقع', 'Remaining / planned')} ${money(Math.max(0, grandTotal - grandPaid))} · ${items.length} ${t('بند في', 'items in')} ${groups.length} ${t('تصنيف', 'categories')}`,
+    W - M - 30, page.y + 92, 25, 700, '#DFC098', 'right', W - M * 2 - 60,
+  );
+  page.y += 132 + 16;
+
+  pages.forEach((p, i) => {
+    text(p.ctx, `${t('أعمالي · تقرير مصاريف البيت والسيارة', 'Aamaly · Household & Car Expenses')} · ${t('صفحة', 'Page')} ${i + 1} ${t('من', 'of')} ${pages.length}`, W / 2, H - 42, 22, 600, MUTED, 'center');
+  });
+
+  const pageImages = pages.map(p => p.canvas.toDataURL('image/jpeg', 0.92));
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  pageImages.forEach((image, i) => {
+    if (i > 0) pdf.addPage('a4', 'portrait');
+    pdf.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+  });
+  return { blob: pdf.output('blob'), pageImages };
+};
+
 export type LeaveEntitlementRowInput = {
   label: string;
   fromDate?: string;
@@ -979,7 +1333,7 @@ export const buildLeaveEntitlementFormPdfBlob = async (opts: LeaveEntitlementFor
  * (using the native Share Sheet via Web Share API so users can Save to Files / Share)
  * and desktop/mobile web browsers (standard anchor download).
  */
-const showInAppPdfPreview = (blob: Blob, filename: string, title?: string): void => {
+const showInAppPdfPreview = (blob: Blob, filename: string, title?: string, pageImages?: string[]): void => {
   document.getElementById('aamaly-pdf-preview')?.remove();
   const url = URL.createObjectURL(blob);
   const overlay = document.createElement('div');
@@ -1012,11 +1366,28 @@ const showInAppPdfPreview = (blob: Blob, filename: string, title?: string): void
   closeBtn.style.cssText = 'border:0;border-radius:999px;width:38px;height:38px;background:rgba(255,255,255,.16);color:#fff;font-size:17px;font-weight:800;';
   closeBtn.onclick = () => { overlay.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); };
   bar.append(label, shareBtn, closeBtn);
-  const frame = document.createElement('iframe');
-  frame.src = url;
-  frame.title = title || filename;
-  frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;';
-  overlay.append(bar, frame);
+  overlay.append(bar);
+  if (pageImages?.length) {
+    // Shoghly-style preview: report pages as full-width images, stacked and
+    // scrollable, so nothing is clipped the way an iframe PDF viewer clips
+    // an A4 page inside WKWebView.
+    const pagesEl = document.createElement('div');
+    pagesEl.style.cssText = 'flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 16px);box-sizing:border-box;';
+    pageImages.forEach((src, i) => {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = `صفحة ${i + 1} من تقرير PDF`;
+      img.style.cssText = 'display:block;width:100%;height:auto;border-radius:10px;margin:0 auto 12px;background:#fff;';
+      pagesEl.append(img);
+    });
+    overlay.append(pagesEl);
+  } else {
+    const frame = document.createElement('iframe');
+    frame.src = url;
+    frame.title = title || filename;
+    frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;';
+    overlay.append(frame);
+  }
   document.body.appendChild(overlay);
 };
 
@@ -1024,6 +1395,7 @@ export const shareOrDownloadBlob = async (
   blob: Blob,
   filename: string,
   _title?: string,
+  pageImages?: string[],
 ): Promise<void> => {
   const inferredMime =
     blob.type ||
@@ -1071,7 +1443,7 @@ export const shareOrDownloadBlob = async (
       ]);
       return;
     } catch {
-      showInAppPdfPreview(typedBlob, filename, _title);
+      showInAppPdfPreview(typedBlob, filename, _title, pageImages);
       return;
     }
   }

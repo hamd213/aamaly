@@ -58,11 +58,11 @@ import type { CreditCardAccount } from './workspace/types';
 import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
+  buildHouseholdExpensesReportPdf,
   buildStyledSheetsExcelBlob,
-  buildStyledTablePdfBlob,
   shareOrDownloadBlob,
+  type HouseholdReportItemInput,
   type StyledPdfSummaryMetric,
-  type StyledPdfTableRow,
 } from '../lib/styled-export';
 
 const STORAGE_KEY = 'aamaly-household-expenses-v1';
@@ -1887,45 +1887,37 @@ export function HouseholdExpensesTracker({
       { label: t('مصاريف السيارة والوقود', 'Car & fuel'), value: `${formatAmt(kpis.carTotal, activeCurrency)} ${activeCurrency}`, tone: 'bronze' },
       { label: t('المتبقي من الميزانية', 'Remaining'), value: `${formatAmt(kpis.remaining, activeCurrency)} ${activeCurrency}`, tone: kpis.remaining >= 0 ? 'green' : 'red' },
     ];
-    const headers = [
-      t('البند', 'Item'),
-      t('التصنيف', 'Category'),
-      t('المتجر / الجهة', 'Merchant'),
-      t('الكمية', 'Qty'),
-      t('التاريخ', 'Date'),
-      t('المبلغ', 'Amount'),
-      t('الحالة', 'Status'),
-    ];
-    const rows: StyledPdfTableRow[] = monthItems.map((item) => ({
-      cells: [
-        item.name,
-        getCategoryLabel(item.category),
-        item.merchant || '—',
-        String(item.quantity || 1),
-        item.date || '—',
-        `${formatAmt(item.amount, item.currency)} ${item.currency}`,
-        item.status === 'paid' ? t('مدفوع', 'Paid') : t('متوقع', 'Planned'),
-      ],
-    }));
-    rows.push({
-      kind: 'total',
-      cells: [
-        t('الإجمالي الشهري', 'Monthly total'),
-        `${monthItems.length}`,
-        '—',
-        '—',
-        '—',
-        `${formatAmt(kpis.totalLogged, activeCurrency)} ${activeCurrency}`,
-        `${kpis.usedPct}%`,
-      ],
+    const reportItems: HouseholdReportItemInput[] = monthItems.map((item) => {
+      const amountValue = toActiveCurrency(item.amount, item.currency);
+      const paidValue = toActiveCurrency(householdPaidTotal(item), item.currency);
+      const original = (item.currency || activeCurrency).toUpperCase() !== activeCurrency.toUpperCase()
+        ? `\n${formatAmt(item.amount, item.currency)} ${item.currency}`
+        : '';
+      return {
+        name: item.name,
+        categoryId: item.category,
+        categoryLabel: getCategoryLabel(item.category),
+        merchant: item.merchant,
+        quantity: item.quantity || 1,
+        date: item.date,
+        amountText: `${formatAmt(amountValue, activeCurrency)} ${activeCurrency}${original}`,
+        amountValue,
+        paidValue,
+        statusLabel: item.status === 'paid'
+          ? t('مدفوع', 'Paid')
+          : paidValue > 0
+            ? t('جزئي', 'Partial')
+            : t('متوقع', 'Planned'),
+        paid: item.status === 'paid',
+      };
     });
-      const blob = await buildStyledTablePdfBlob({
+      const { blob, pageImages } = await buildHouseholdExpensesReportPdf({
         title: t('تقرير مصاريف البيت والسيارة', 'Household & Car Expenses Report'),
         subtitle: formatMonthLabel(month),
         summaryMetrics,
-        headers,
-        rows,
-        statusColIndex: 6,
+        items: reportItems,
+        currency: activeCurrency,
+        formatAmount: (value) => formatAmt(value, activeCurrency),
         rtl,
       });
       setExportPdfNotice(t('تم تجهيز التقرير، جارٍ حفظه وفتحه…', 'Report ready. Saving and opening…'));
@@ -1933,6 +1925,7 @@ export function HouseholdExpensesTracker({
         blob,
         `household-expenses-${month}.pdf`,
         t('تقرير مصاريف البيت والسيارة (PDF)', 'Household & Car Expenses PDF'),
+        pageImages,
       );
       setExportPdfNotice('');
     } catch (error) {
