@@ -1749,3 +1749,46 @@ textarea:focus,
 }
 
 
+
+/* iBank / FinPay — isolated visual experiment */
+:root {
+  --bg:#F5F5FA; --surface:#FFFFFF; --surface-soft:#F0EFF9;
+  --ink:#17152F; --muted:#68677B; --line:#E7E5F2;
+  --green:#3629B7; --green-deep:#241B78; --teal:#5655B9;
+  --gold:#FFAF2A; --fg-navy:#241B78; --fg-mint:#52D5BA;
+  --fg-coral:#FF4267; --fg-coral-grad:linear-gradient(135deg,#5655B9,#3629B7);
+  --shadow:0 5px 30px rgba(54,41,183,.07);
+}
+.theme-dark {
+  --bg:#15132B; --surface:#211E3A; --surface-soft:#302C50;
+  --ink:#F5F3FF; --muted:#B7B3D1; --line:#393554;
+  --green:#A29AFF; --green-deep:#3629B7; --teal:#A29AFF;
+}
+.app-shell .sidebar .brand,
+.fg-hero-card,
+.app-shell .sidebar .profile-chip .avatar {
+  background:linear-gradient(135deg,#5655B9 0%,#3629B7 100%) !important;
+}
+.fg-hero-overlap { display:block !important; }
+.fg-hero-overlap .fg-plant-backdrop { display:none !important; }
+.fg-hero-overlap .fg-hero-card {
+  width:100% !important; margin:0 !important; min-height:180px;
+  border-radius:24px !important; color:white !important;
+  box-shadow:0 10px 30px rgba(54,41,183,.22) !important;
+}
+.fg-hero-card .fg-hero-stripes, .fg-hero-card .fg-hero-blob { opacity:.18; }
+.fg-cf-card.is-income { background:#DDF8F2 !important; color:#16463F !important; }
+.fg-cf-card.is-expense { background:#FFE4EA !important; color:#772238 !important; }
+.theme-dark .fg-cf-card.is-income { background:#17483F !important; color:#DDF8F2 !important; }
+.theme-dark .fg-cf-card.is-expense { background:#54253B !important; color:#FFE4EA !important; }
+.fg-cf-card, .fg-quick-tile, .surface-card, .submodule-card {
+  border-radius:20px !important;
+  box-shadow:0 5px 30px rgba(54,41,183,.07) !important;
+}
+.fg-quick-tile { transform:none !important; background:var(--surface) !important; color:var(--ink) !important; border:1px solid var(--line) !important; }
+.fg-quick-tile svg { color:#5655B9; }
+.fg-quick-tile:hover { border-color:#5655B9 !important; }
+.app-shell .sidebar .brand-mark, .app-shell .sidebar .profile-chip .avatar { background:linear-gradient(135deg,#5655B9,#3629B7) !important; }
+.app-shell .sidebar .nav-item.active { background:rgba(86,85,185,.12) !important; border-color:rgba(86,85,185,.22) !important; box-shadow:none !important; }
+.app-shell .sidebar .nav-item.active .drawer-icon { background:#3629B7 !important; border-color:#3629B7 !important; color:white !important; }
+.app-shell .sidebar .nav-item.active .drawer-label { color:var(--green) !important; }
