@@ -52,11 +52,12 @@ export function HomeRequests({ language }: { language: 'ar' | 'en' }) {
     try {
       let entries: Array<{ name: string; original?: string; category?: string; quantity?: number }> | null = null;
       let aiError = '';
-      const accept = (dataJson: { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }> } | null) => {
+      const accept = (dataJson: { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }> } | null): Array<{ name: string; original?: string; category?: string; quantity?: number }> | null => {
         if (dataJson && Array.isArray(dataJson.items) && dataJson.items.length) {
           const mapped = dataJson.items.filter((i) => i.name?.trim()).map((i) => ({ name: String(i.name), original: i.original, category: i.category, quantity: i.quantity }));
-          if (mapped.length) entries = mapped;
+          if (mapped.length) return mapped;
         }
+        return null;
       };
       if (!isSupabaseConfigured) {
         aiError = t('البرنامج مش مربوط بالحساب، فالذكاء الاصطناعي مش هيشتغل.', 'App is not connected, so AI cannot run.');
@@ -66,7 +67,7 @@ export function HomeRequests({ language }: { language: 'ar' | 'en' }) {
           const { data: fnData, error: fnError } = await supabase.functions.invoke('parse-receipt', {
             body: { mode: 'rename-items', text: paste.slice(0, 8000) },
           });
-          if (!fnError) accept(fnData as { items?: Array<{ name?: string }> });
+          if (!fnError) entries = accept(fnData as { items?: Array<{ name?: string }> });
           else aiError = fnError.message || '';
         } catch (e) { aiError = e instanceof Error ? e.message : ''; }
         if (!entries) {
@@ -85,7 +86,7 @@ export function HomeRequests({ language }: { language: 'ar' | 'en' }) {
                 body: JSON.stringify({ mode: 'rename-items', text: paste.slice(0, 8000) }),
               });
               const dataJson = (await response.json().catch(() => ({}))) as { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }>; error?: string };
-              if (response.ok) accept(dataJson);
+              if (response.ok) entries = accept(dataJson);
               else if (dataJson.error) aiError = dataJson.error;
             }
           } catch (e) { if (!aiError) aiError = e instanceof Error ? e.message : ''; }
