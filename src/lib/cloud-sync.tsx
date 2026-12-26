@@ -31,6 +31,7 @@ export const STORAGE_KEYS = [
   'aamaly-employment-decision-profile-v1',
   'aamaly-egypt-transfer-v1',
   'aamaly-household-expenses-v1',
+  'aamaly-home-requests-v1',
   'aamaly-statement-classification-memory-v1',
   'aamaly-money-categories-v1',
   'aamaly-deleted-ids-v1',
