@@ -22,7 +22,7 @@ export function FinanceHub({
   const [salarySubview, setSalarySubview] = useState<SalarySubview>(() => {
     try {
       const sub = localStorage.getItem('aamaly-finance-last-subview');
-      const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'end-service'];
+      const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'home-requests', 'end-service'];
       return sub && validSubs.includes(sub as SalarySubview) ? (sub as SalarySubview) : 'planning';
     } catch {
       return 'planning';
@@ -59,7 +59,7 @@ export function FinanceHub({
           setTab(saved as ModuleSection | 'cards');
         }
         const sub = localStorage.getItem('aamaly-finance-last-subview');
-        const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'end-service'];
+        const validSubs: SalarySubview[] = ['planning', 'egypt-transfer', 'household', 'home-requests', 'end-service'];
         if (sub && validSubs.includes(sub as SalarySubview)) {
           setSalarySubview(sub as SalarySubview);
           localStorage.removeItem('aamaly-finance-last-subview');
@@ -191,6 +191,16 @@ export function FinanceHub({
               }}
             >
               {rtl ? 'مصاريف البيت' : 'Household & car'}
+            </button>
+            <button
+              type="button"
+              className={tab === 'commitments' && salarySubview === 'home-requests' ? 'is-active' : ''}
+              onClick={() => {
+                setTab('commitments');
+                setSalarySubview('home-requests');
+              }}
+            >
+              {rtl ? 'طلبات البيت' : 'Home requests'}
             </button>
             <button
               type="button"

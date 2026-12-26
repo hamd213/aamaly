@@ -1,5 +1,6 @@
 import { EgyptTransferTracker } from '../EgyptTransferTracker';
 import { HouseholdExpensesTracker } from '../HouseholdExpensesTracker';
+import { HomeRequests } from '../HomeRequests';
 import { c } from './constants';
 import type { WorkspaceSectionProps } from './types';
 import { useWorkspaceController } from './hooks/useWorkspaceController';
@@ -69,6 +70,15 @@ export function WorkspaceSection(props: WorkspaceSectionProps) {
         onPostBankExpense={postTableBankEntry}
         onRemoveBankExpense={removeTableBankEntry}
       />
+    );
+  }
+
+  // طلبات البيت قسم مستقل لوحده: قائمة شراء بس، من غير أي تأثير على المصاريف أو الفلوس.
+  if (section === 'commitments' && salarySubview === 'home-requests') {
+    return (
+      <section className="aw-workspace" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <HomeRequests language={language} />
+      </section>
     );
   }
 

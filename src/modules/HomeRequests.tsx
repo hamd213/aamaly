@@ -51,22 +51,44 @@ export function HomeRequests({ language }: { language: 'ar' | 'en' }) {
     setBusy(true); setNotice('');
     try {
       let entries: Array<{ name: string; original?: string; category?: string; quantity?: number }> | null = null;
-      if (isSupabaseConfigured) {
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
-        if (token) {
-          const base = Capacitor.isNativePlatform()
-            ? (((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app').replace(/\/+$/, ''))
-            : '';
-          const response = await fetch(`${base}/api/parse-receipt`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ mode: 'rename-items', text: paste.slice(0, 8000) }),
+      let aiError = '';
+      const accept = (dataJson: { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }> } | null) => {
+        if (dataJson && Array.isArray(dataJson.items) && dataJson.items.length) {
+          const mapped = dataJson.items.filter((i) => i.name?.trim()).map((i) => ({ name: String(i.name), original: i.original, category: i.category, quantity: i.quantity }));
+          if (mapped.length) entries = mapped;
+        }
+      };
+      if (!isSupabaseConfigured) {
+        aiError = t('البرنامج مش مربوط بالحساب، فالذكاء الاصطناعي مش هيشتغل.', 'App is not connected, so AI cannot run.');
+      } else {
+        // نفس خدمة الذكاء الشغالة في قراءة الفواتير الأول، وبعدها خدمة الويب احتياطيًا.
+        try {
+          const { data: fnData, error: fnError } = await supabase.functions.invoke('parse-receipt', {
+            body: { mode: 'rename-items', text: paste.slice(0, 8000) },
           });
-          const dataJson = (await response.json().catch(() => ({}))) as { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }> };
-          if (response.ok && Array.isArray(dataJson.items) && dataJson.items.length) {
-            entries = dataJson.items.filter((i) => i.name?.trim()).map((i) => ({ name: String(i.name), original: i.original, category: i.category, quantity: i.quantity }));
-          }
+          if (!fnError) accept(fnData as { items?: Array<{ name?: string }> });
+          else aiError = fnError.message || '';
+        } catch (e) { aiError = e instanceof Error ? e.message : ''; }
+        if (!entries) {
+          try {
+            const { data } = await supabase.auth.getSession();
+            const token = data.session?.access_token;
+            if (!token) {
+              aiError = t('سجّل الدخول الأول عشان الذكاء الاصطناعي يشتغل.', 'Sign in first so AI can run.');
+            } else {
+              const base = Capacitor.isNativePlatform()
+                ? (((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || 'https://aamaly.vercel.app').replace(/\/+$/, ''))
+                : '';
+              const response = await fetch(`${base}/api/parse-receipt`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ mode: 'rename-items', text: paste.slice(0, 8000) }),
+              });
+              const dataJson = (await response.json().catch(() => ({}))) as { items?: Array<{ name?: string; original?: string; category?: string; quantity?: number }>; error?: string };
+              if (response.ok) accept(dataJson);
+              else if (dataJson.error) aiError = dataJson.error;
+            }
+          } catch (e) { if (!aiError) aiError = e instanceof Error ? e.message : ''; }
         }
       }
       if (entries?.length) {
@@ -74,7 +96,7 @@ export function HomeRequests({ language }: { language: 'ar' | 'en' }) {
         setNotice(t(`اتضافت ${entries.length} طلبات بأسماء مظبوطة بالذكاء الاصطناعي.`, `Added ${entries.length} requests, renamed by AI.`));
       } else {
         setItems((prev) => [...makeHomeRequests(lines.map((name) => ({ name }))), ...prev]);
-        setNotice(t('اتضافت الطلبات زي ما هي، الذكاء الاصطناعي ما ردش دلوقتي.', 'Added as pasted; AI did not respond right now.'));
+        setNotice(t('اتضافت الطلبات زي ما هي. الذكاء الاصطناعي ما اشتغلش: ', 'Added as pasted. AI failed: ') + (aiError || t('سبب غير معروف', 'unknown reason')));
       }
       setPaste('');
     } finally { setBusy(false); }

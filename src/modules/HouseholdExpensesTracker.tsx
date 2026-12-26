@@ -54,7 +54,6 @@ import { Capacitor } from '@capacitor/core';
 import { OtaKit } from '@otakit/capacitor-updater';
 import { recordDeletedIds, useCloudSync } from '../lib/cloud-sync';
 import { CREDIT_CARDS_KEY } from './workspace/constants';
-import { HomeRequests } from './HomeRequests';
 import type { CreditCardAccount } from './workspace/types';
 import { canUseDirectNativeIosCamera } from '../lib/ota-guard';
 import { extractSupabaseFunctionError, isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -2039,8 +2038,6 @@ export function HouseholdExpensesTracker({
           {notice}
         </p>
       )}
-
-      <HomeRequests language={language} />
 
       {/* Month navigator card */}
       <div className="sp-month-card">

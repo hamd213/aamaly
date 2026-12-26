@@ -20,7 +20,7 @@ export type Section = ModuleSection | 'finance';
 
 export type Lang = 'ar' | 'en';
 
-export type SalarySubview = 'planning' | 'egypt-transfer' | 'household' | 'end-service';
+export type SalarySubview = 'planning' | 'egypt-transfer' | 'household' | 'home-requests' | 'end-service';
 
 export type Copy = { ar: string; en: string };
 

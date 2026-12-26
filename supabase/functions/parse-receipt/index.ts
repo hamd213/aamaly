@@ -109,6 +109,18 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+
+const RENAME_SYSTEM_INSTRUCTION = `أنت مساعد طلبات بيت. المستخدم يلصق قائمة طلبات بيت مكتوبة بسرعة أو منسوخة من محادثة.
+مهمتك إعادة تسمية كل طلب باسم عربي واضح ومختصر ومهذب (مثال: "لبن" تصبح "حليب"، "٢ كيلو طماطم" تصبح name="طماطم" وquantity=2).
+القواعد: كل طلب عنصر مستقل وافصل المتلزق، احتفظ بالأصل في original، الكمية رقم فقط، صنّف ضمن groceries, produce, meat_dairy, bakery_drinks, household, car, health, other، لا تخترع ولا تحذف.`;
+const RENAME_SCHEMA = {
+  type: Type.OBJECT,
+  properties: { items: { type: Type.ARRAY, items: { type: Type.OBJECT,
+    properties: { name: { type: Type.STRING }, original: { type: Type.STRING }, category: { type: Type.STRING }, quantity: { type: Type.NUMBER } },
+    required: ["name", "original", "category", "quantity"] } } },
+  required: ["items"],
+};
+
 function sanitizeCategory(raw: unknown): string {
   const normalized = String(raw ?? "").trim().toLowerCase();
   if (VALID_CATEGORIES.has(normalized)) return normalized;
@@ -514,6 +526,38 @@ Deno.serve(async (req: Request) => {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
     return json({ error: "تعذر قراءة بيانات الفاتورة المرسلة." }, 400, origin);
+  }
+
+  if (body?.mode === "rename-items") {
+    const text = typeof body?.text === "string" ? body.text.trim().slice(0, 8000) : "";
+    if (!text) return json({ error: "الصق طلبات البيت الأول." }, 400, origin);
+    try {
+      const ai = new GoogleGenAI({ apiKey: geminiApiKey, httpOptions: { headers: { "User-Agent": "aistudio-build" }, timeout: 25_000, retryOptions: { attempts: 1 } } });
+      const response = await generateWithRetryAndFallback(ai,
+        Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite",
+        Deno.env.get("GEMINI_FALLBACK_MODEL") || "gemini-3.1-flash-lite",
+        [{ role: "user" as const, parts: [{ text: `أعد تسمية طلبات البيت دي:\n${text}` }] }],
+        { systemInstruction: RENAME_SYSTEM_INSTRUCTION, responseMimeType: "application/json", responseSchema: RENAME_SCHEMA });
+      const rawText = response.text?.trim();
+      if (!rawText) return json({ error: "تعذر إعادة تسمية الطلبات حاليًا." }, 502, origin);
+      let parsed: { items?: Array<Record<string, unknown>> };
+      try { parsed = JSON.parse(rawText); } catch {
+        const match = rawText.match(/\{[\s\S]*\}/);
+        if (!match) return json({ error: "تعذر تحليل استجابة إعادة التسمية." }, 502, origin);
+        parsed = JSON.parse(match[0]);
+      }
+      const items = (Array.isArray(parsed.items) ? parsed.items : []).map((item) => ({
+        name: typeof item?.name === "string" ? item.name.trim() : "",
+        original: typeof item?.original === "string" ? item.original.trim() : "",
+        category: sanitizeCategory(item?.category),
+        quantity: Number.isFinite(Number(item?.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 1,
+      })).filter((item) => item.name.length > 0).slice(0, 100);
+      if (!items.length) return json({ error: "لم يتم التعرف على طلبات واضحة." }, 502, origin);
+      return json({ items }, 200, origin);
+    } catch (error) {
+      console.error("[parse-receipt rename] error:", error instanceof Error ? error.message : error);
+      return json({ error: "تعذر إعادة تسمية الطلبات حاليًا." }, 502, origin);
+    }
   }
 
   const defaultCurrency = sanitizeCurrency(body?.defaultCurrency, "KWD");
